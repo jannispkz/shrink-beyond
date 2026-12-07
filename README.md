@@ -63,3 +63,7 @@ Inspired by:
 ## Follow me
 
 [@jannispkz on X](https://x.com/jannispkz)
+
+## License
+
+[MIT](LICENSE)
