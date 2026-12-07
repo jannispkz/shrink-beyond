@@ -1,7 +1,0 @@
-{
-  "type": "tinymod:microbes",
-  "generator": {
-    "type": "tinymod:microbes",
-    "biome": "tinymod:microbes"
-  }
-}

@@ -1,7 +1,0 @@
-{
-  "type": "tinymod:marbles",
-  "generator": {
-    "type": "tinymod:marbles",
-    "biome": "tinymod:marbles"
-  }
-}

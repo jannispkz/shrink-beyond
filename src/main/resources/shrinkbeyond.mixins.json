@@ -1,0 +1,46 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "shrinkbeyond.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BlockItemMixin",
+    "BushBlockMixin",
+    "ChunkMapAccessor",
+    "CraftingMenuMixin",
+    "CraftingMenusMixin",
+    "EntityMixin",
+    "InventoryChangeTriggerMixin",
+    "InventoryMixin",
+    "LeavesBlockMixin",
+    "LevelStorageSourceMixin",
+    "LivingEntityMixin",
+    "PlayerMixin",
+    "RangedAttributeMixin",
+    "ResultSlotMixin",
+    "ServerEntityMixin",
+    "ServerPlaceRecipeMixin",
+    "TransientCraftingContainerMixin"
+  ],
+  "client": [
+    "client.CameraMixin",
+    "client.ClientLevelMixin",
+    "client.ClientPacketListenerMixin",
+    "client.GameRendererMixin",
+    "client.GuiMixin",
+    "client.HumanoidArmorLayerMixin",
+    "client.ItemRendererMixin",
+    "client.LevelRendererMixin",
+    "client.LivingEntityAccessor",
+    "client.LocalPlayerMixin",
+    "client.MinecraftMixin",
+    "client.ModelBlockRendererMixin",
+    "client.ParticleEngineMixin",
+    "client.ParticleMixin",
+    "client.ProgramMixin",
+    "client.WorldOpenFlowsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

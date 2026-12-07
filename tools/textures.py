@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-OUT = Path(__file__).parent.parent / "src/main/resources/assets/tinymod/textures"
+OUT = Path(__file__).parent.parent / "src/main/resources/assets/shrinkbeyond/textures"
 
 
 def save(name, pixels):

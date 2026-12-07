@@ -1,0 +1,86 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 0,
+        "x": 0
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 90,
+        "x": 0
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 180,
+        "x": 0
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 270,
+        "x": 0
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 0,
+        "x": 90
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 90,
+        "x": 90
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 180,
+        "x": 90
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 270,
+        "x": 90
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 0,
+        "x": 180
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 90,
+        "x": 180
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 180,
+        "x": 180
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 270,
+        "x": 180
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 0,
+        "x": 270
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 90,
+        "x": 270
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 180,
+        "x": 270
+      },
+      {
+        "model": "shrinkbeyond:block/amber_sponge",
+        "y": 270,
+        "x": 270
+      }
+    ]
+  }
+}

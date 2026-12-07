@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "shrinkbeyond:block/fish_trophy",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "shrinkbeyond:block/fish_trophy",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "shrinkbeyond:block/fish_trophy",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "shrinkbeyond:block/fish_trophy",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,334 @@
+package shrinkbeyond.pixel;
+
+import it.unimi.dsi.fastutil.objects.Reference2IntMap;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/**
+ * The 16x16x16 pixels inside one block. Never changes after it is made, so the renderer can read it from other
+ * threads while the game keeps editing.
+ */
+public final class PixelGrid {
+	public static final int SIZE = 16;
+	public static final int VOLUME = SIZE * SIZE * SIZE;
+	private static final int MAX_MATERIALS = 255;
+	/** Pixels saved without this are from when blocks of grass were still green all the way through. */
+	private static final String GRASS_ON_TOP = "grass_on_top";
+
+	public static final PixelGrid EMPTY = new PixelGrid(new byte[VOLUME], List.of(Pixel.AIR));
+
+	/** Index into the palette for every pixel. Palette entry 0 is always air. */
+	private final byte[] cells;
+	private final List<Pixel> palette;
+	private final int count;
+	private VoxelShape shape;
+	private VoxelShape collision;
+
+	private PixelGrid(byte[] cells, List<Pixel> palette) {
+		this.cells = cells;
+		this.palette = palette;
+		int filled = 0;
+		for (byte cell : cells) {
+			if (cell != 0) {
+				filled++;
+			}
+		}
+		this.count = filled;
+	}
+
+	public static int index(int x, int y, int z) {
+		return y << 8 | z << 4 | x;
+	}
+
+	/** Fills every pixel whose middle is inside the shape. Grass only grows on the topmost ones. */
+	public static PixelGrid of(BlockState material, VoxelShape shape) {
+		Editor editor = EMPTY.edit();
+		BlockState below = Pixels.below(material);
+		int top = first(shape.max(Direction.Axis.Y)) - 1;
+		shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> {
+			for (int y = first(minY); y < first(maxY); y++) {
+				for (int z = first(minZ); z < first(maxZ); z++) {
+					for (int x = first(minX); x < first(maxX); x++) {
+						editor.set(index(x, y, z), y == top ? material : below);
+					}
+				}
+			}
+		});
+		return editor.build();
+	}
+
+	private static int first(double edge) {
+		return Math.clamp((int) Math.round(edge * SIZE), 0, SIZE);
+	}
+
+	public Pixel pixel(int index) {
+		return this.palette.get(this.cells[index] & 255);
+	}
+
+	public Pixel pixel(int x, int y, int z) {
+		return this.pixel(index(x, y, z));
+	}
+
+	public BlockState get(int index) {
+		return this.pixel(index).state();
+	}
+
+	public BlockState get(int x, int y, int z) {
+		return this.get(index(x, y, z));
+	}
+
+	public boolean isFilled(int index) {
+		return this.cells[index] != 0;
+	}
+
+	public boolean isFilled(int x, int y, int z) {
+		return this.cells[index(x, y, z)] != 0;
+	}
+
+	public int count() {
+		return this.count;
+	}
+
+	public int count(BlockState material) {
+		return this.counts().getInt(material);
+	}
+
+	public Reference2IntMap<BlockState> counts() {
+		int[] counts = new int[this.palette.size()];
+		for (byte cell : this.cells) {
+			counts[cell & 255]++;
+		}
+		Reference2IntMap<BlockState> result = new Reference2IntOpenHashMap<>();
+		for (int i = 1; i < counts.length; i++) {
+			if (counts[i] > 0) {
+				result.mergeInt(this.palette.get(i).state(), counts[i], Integer::sum);
+			}
+		}
+		return result;
+	}
+
+	/** The material there is most of, air when there are no pixels. Dirt with grass on top counts as grass. */
+	public BlockState mainMaterial() {
+		BlockState main = Blocks.AIR.defaultBlockState();
+		int most = 0;
+		for (Reference2IntMap.Entry<BlockState> entry : this.counts().reference2IntEntrySet()) {
+			if (entry.getIntValue() > most) {
+				most = entry.getIntValue();
+				main = entry.getKey();
+			}
+		}
+		for (Pixel pixel : this.palette) {
+			if (pixel.state() != main && Pixels.below(pixel.state()) == main) {
+				return pixel.state();
+			}
+		}
+		return main;
+	}
+
+	/** Whether one side of the block is completely covered, so light and sight cannot pass through it. */
+	public boolean isSideSolid(Direction side) {
+		int depth = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? SIZE - 1 : 0;
+		for (int a = 0; a < SIZE; a++) {
+			for (int b = 0; b < SIZE; b++) {
+				Pixel pixel = switch (side.getAxis()) {
+					case X -> this.pixel(depth, a, b);
+					case Y -> this.pixel(a, depth, b);
+					case Z -> this.pixel(a, b, depth);
+				};
+				if (!pixel.hidesOthers()) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** A few pixels of something bright give a little light, a lot of them give all of it. A little torch gives almost all of it. */
+	public int light() {
+		int light = 0;
+		for (Pixel pixel : this.palette) {
+			if (pixel.isBuilt()) {
+				light = Math.max(light, Math.round(pixel.state().getLightEmission() * 0.8F));
+			}
+		}
+		for (Reference2IntMap.Entry<BlockState> entry : this.counts().reference2IntEntrySet()) {
+			int full = entry.getKey().getLightEmission();
+			if (full > 0) {
+				double share = Math.min(1.0, entry.getIntValue() / 64.0);
+				light = Math.max(light, (int) Math.ceil(full * (0.4 + 0.6 * share)));
+			}
+		}
+		return Math.min(light, 15);
+	}
+
+	public VoxelShape shape() {
+		if (this.shape == null) {
+			if (this.count == 0) {
+				this.shape = Shapes.empty();
+			} else if (this.count == VOLUME) {
+				this.shape = Shapes.block();
+			} else {
+				BitSetDiscreteVoxelShape filled = new BitSetDiscreteVoxelShape(SIZE, SIZE, SIZE);
+				for (int i = 0; i < VOLUME; i++) {
+					if (this.cells[i] != 0) {
+						filled.fill(i & 15, i >> 8, i >> 4 & 15);
+					}
+				}
+				this.shape = new PixelShape(this, filled);
+			}
+		}
+		return this.shape;
+	}
+
+	/** What you bump into. Little stairs and fences have their own shape here, and little torches none at all. */
+	public VoxelShape collision() {
+		if (this.collision == null) {
+			this.collision = this.palette.stream().allMatch(pixel -> pixel.isAir() || pixel.isWhole()) ? this.shape() : PixelShape.exact(this);
+		}
+		return this.collision;
+	}
+
+	/** Whether tiny players built something in here. */
+	public boolean hasBuildings() {
+		return this.palette.stream().anyMatch(Pixel::isBuilt);
+	}
+
+	/** The normal block this grid is identical to, or null when it has been changed. */
+	public BlockState wholeBlock() {
+		if (this.count != VOLUME || this.hasBuildings()) {
+			return null;
+		}
+		BlockState below = this.get(0);
+		BlockState top = this.get(VOLUME - 1);
+		if (below != top && below != Pixels.below(top)) {
+			return null;
+		}
+		for (int i = 0; i < VOLUME; i++) {
+			if (this.get(i) != (i >> 8 == SIZE - 1 ? top : below)) {
+				return null;
+			}
+		}
+		return Block.isShapeFullBlock(top.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) ? top : null;
+	}
+
+	public Editor edit() {
+		return new Editor(this);
+	}
+
+	public CompoundTag save() {
+		CompoundTag tag = new CompoundTag();
+		ListTag materials = new ListTag();
+		for (int i = 1; i < this.palette.size(); i++) {
+			CompoundTag material = NbtUtils.writeBlockState(this.palette.get(i).state());
+			material.putBoolean("built", this.palette.get(i).isBuilt());
+			materials.add(material);
+		}
+		tag.put("materials", materials);
+		tag.putByteArray("pixels", this.cells);
+		tag.putBoolean(GRASS_ON_TOP, true);
+		return tag;
+	}
+
+	public static PixelGrid load(CompoundTag tag, HolderGetter<Block> blocks) {
+		byte[] cells = tag.getByteArray("pixels");
+		if (cells.length != VOLUME) {
+			return EMPTY;
+		}
+		List<Pixel> palette = new ArrayList<>();
+		palette.add(Pixel.AIR);
+		ListTag materials = tag.getList("materials", Tag.TAG_COMPOUND);
+		for (int i = 0; i < materials.size(); i++) {
+			CompoundTag material = materials.getCompound(i);
+			BlockState state = NbtUtils.readBlockState(blocks, material);
+			palette.add(material.getBoolean("built") ? Pixel.built(state) : Pixel.natural(state));
+		}
+
+		// A material from a removed mod loads as air, so those pixels have to become empty.
+		byte[] safe = cells.clone();
+		for (int i = 0; i < VOLUME; i++) {
+			int material = safe[i] & 255;
+			if (material >= palette.size() || palette.get(material).isAir()) {
+				safe[i] = 0;
+			}
+		}
+		PixelGrid grid = new PixelGrid(safe, palette);
+		if (tag.contains(GRASS_ON_TOP)) {
+			return grid;
+		}
+		Editor editor = grid.edit();
+		for (int i = 0; i < index(0, SIZE - 1, 0); i++) {
+			editor.set(i, Pixels.below(grid.get(i)));
+		}
+		return editor.build();
+	}
+
+	public static final class Editor {
+		private final byte[] cells;
+		private final List<Pixel> palette;
+
+		private Editor(PixelGrid grid) {
+			this.cells = grid.cells.clone();
+			this.palette = new ArrayList<>(grid.palette);
+		}
+
+		public boolean set(int index, BlockState material) {
+			return this.set(index, Pixel.natural(material));
+		}
+
+		/** Returns false when the block already holds too many different materials. */
+		public boolean set(int index, Pixel pixel) {
+			if (pixel.isAir()) {
+				this.cells[index] = 0;
+				return true;
+			}
+			int slot = this.palette.indexOf(pixel);
+			if (slot < 0) {
+				if (this.palette.size() > MAX_MATERIALS) {
+					return false;
+				}
+				slot = this.palette.size();
+				this.palette.add(pixel);
+			}
+			this.cells[index] = (byte) slot;
+			return true;
+		}
+
+		public PixelGrid build() {
+			boolean[] used = new boolean[this.palette.size()];
+			for (byte cell : this.cells) {
+				used[cell & 255] = true;
+			}
+			used[0] = true;
+
+			List<Pixel> kept = new ArrayList<>();
+			byte[] moved = new byte[this.palette.size()];
+			for (int i = 0; i < used.length; i++) {
+				if (used[i]) {
+					moved[i] = (byte) kept.size();
+					kept.add(this.palette.get(i));
+				}
+			}
+			byte[] packed = Arrays.copyOf(this.cells, VOLUME);
+			for (int i = 0; i < VOLUME; i++) {
+				packed[i] = moved[packed[i] & 255];
+			}
+			return new PixelGrid(packed, List.copyOf(kept));
+		}
+	}
+}

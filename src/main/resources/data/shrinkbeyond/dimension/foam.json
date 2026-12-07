@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:foam",
+  "generator": {
+    "type": "shrinkbeyond:foam",
+    "biome": "shrinkbeyond:foam"
+  }
+}

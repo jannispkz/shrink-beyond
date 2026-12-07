@@ -3,19 +3,21 @@ loaderVersion="[0,)"
 license="All Rights Reserved"
 
 [[mods]]
-modId="tinymod"
+modId="shrinkbeyond"
 version="${version}"
-displayName="Tiny Mod"
-description='''Eat a red mushroom, get tiny, and dig and build with single pixels.'''
+displayName="Shrink Beyond"
+authors="jannispkz"
+logoFile="shrinkbeyond.png"
+description='''Eat a red mushroom to shrink and a brown one to grow again. Build with tiny blocks, ride a toy car, and keep shrinking past cells and bacteria, all the way down to the atoms.'''
 
-[[dependencies.tinymod]]
+[[dependencies.shrinkbeyond]]
 modId="forge"
 mandatory=true
 versionRange="[52,)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.tinymod]]
+[[dependencies.shrinkbeyond]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.21.1]"

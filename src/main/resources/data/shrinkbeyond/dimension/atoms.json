@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:atoms",
+  "generator": {
+    "type": "shrinkbeyond:atoms",
+    "biome": "shrinkbeyond:atoms"
+  }
+}

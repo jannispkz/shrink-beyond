@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:strings",
+  "generator": {
+    "type": "shrinkbeyond:strings",
+    "biome": "shrinkbeyond:strings"
+  }
+}

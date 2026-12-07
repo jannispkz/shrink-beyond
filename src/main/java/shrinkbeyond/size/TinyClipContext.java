@@ -1,0 +1,28 @@
+package shrinkbeyond.size;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/**
+ * Lets tiny players look through grass and flowers. They stand inside those plants, so otherwise the plant would be
+ * the only thing they could ever point at.
+ */
+public class TinyClipContext extends ClipContext {
+	public TinyClipContext(Vec3 from, Vec3 to, ClipContext.Block block, ClipContext.Fluid fluid, Entity entity) {
+		super(from, to, block, fluid, entity);
+	}
+
+	@Override
+	public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+		return state.getCollisionShape(level, pos).isEmpty() && !state.is(Blocks.BROWN_MUSHROOM)
+			? Shapes.empty()
+			: super.getBlockShape(state, level, pos);
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:inside",
+  "generator": {
+    "type": "shrinkbeyond:empty",
+    "biome": "shrinkbeyond:inside"
+  }
+}

@@ -4,8 +4,8 @@ plugins {
 }
 
 version = '0.1.0'
-group = 'tinymod'
-base.archivesName = 'tinymod-1.21.1'
+group = 'shrinkbeyond'
+base.archivesName = 'shrinkbeyond-1.21.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -15,14 +15,18 @@ minecraft {
 	runs {
 		configureEach {
 			workingDir = layout.projectDirectory.dir('run')
-			systemProperty 'forge.enabledGameTestNamespaces', 'tinymod'
-			args '--mixin.config', 'tinymod.mixins.json'
+			systemProperty 'forge.enabledGameTestNamespaces', 'shrinkbeyond'
+			args '--mixin.config', 'shrinkbeyond.mixins.json'
 		}
 
 		register('client') {
 			systemProperty 'forge.enableGameTest', 'true'
+			// macOS only lets the window open on the first thread
+			if (System.getProperty('os.name').toLowerCase().contains('mac')) {
+				jvmArgs '-XstartOnFirstThread'
+			}
 			if (providers.gradleProperty('robot').present) {
-				systemProperty 'tinymod.robot', providers.gradleProperty('robot').get()
+				systemProperty 'shrinkbeyond.robot', providers.gradleProperty('robot').get()
 				args '--username', providers.gradleProperty('player').getOrElse('Dev')
 			}
 		}
@@ -48,9 +52,9 @@ processResources {
 }
 
 jar {
-	manifest.attributes 'MixinConfigs': 'tinymod.mixins.json'
+	manifest.attributes 'MixinConfigs': 'shrinkbeyond.mixins.json'
 	// Tests and the test robot
-	exclude 'tinymod/dev/**', 'data/tinymod/structure/**'
+	exclude 'shrinkbeyond/dev/**', 'data/shrinkbeyond/structure/**'
 }
 
 tasks.withType(JavaCompile).configureEach {

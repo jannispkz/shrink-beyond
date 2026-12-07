@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:microbes",
+  "generator": {
+    "type": "shrinkbeyond:microbes",
+    "biome": "shrinkbeyond:microbes"
+  }
+}

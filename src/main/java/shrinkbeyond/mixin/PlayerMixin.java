@@ -1,0 +1,33 @@
+package shrinkbeyond.mixin;
+
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.size.TinyMovement;
+import shrinkbeyond.size.TinySize;
+
+@Mixin(Player.class)
+abstract class PlayerMixin {
+	/** The view bobs less the slower you walk, and tiny players are always slow. */
+	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;horizontalDistance()D"))
+	private double shrinkbeyond$bobLikeNormal(Vec3 movement) {
+		return movement.horizontalDistance() / TinyMovement.stride((Player) (Object) this);
+	}
+
+	/** Swimming up and down where you look. */
+	@ModifyVariable(method = "travel", at = @At(value = "LOAD", ordinal = 2), ordinal = 0)
+	private double shrinkbeyond$diveSlower(double upwards) {
+		return upwards * TinySize.scaleOf((Player) (Object) this);
+	}
+
+	/** How much water there has to be above someone to swim up into it. */
+	@ModifyConstant(method = "travel", constant = {@Constant(doubleValue = 1.0), @Constant(doubleValue = 0.1)})
+	private double shrinkbeyond$swimToTheTop(double height) {
+		return height * TinySize.scaleOf((Player) (Object) this);
+	}
+}

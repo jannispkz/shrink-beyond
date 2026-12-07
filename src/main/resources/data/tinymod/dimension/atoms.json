@@ -1,7 +1,0 @@
-{
-  "type": "tinymod:atoms",
-  "generator": {
-    "type": "tinymod:atoms",
-    "biome": "tinymod:atoms"
-  }
-}

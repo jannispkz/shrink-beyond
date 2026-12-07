@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:gap",
+  "generator": {
+    "type": "shrinkbeyond:gap",
+    "biome": "shrinkbeyond:gap"
+  }
+}

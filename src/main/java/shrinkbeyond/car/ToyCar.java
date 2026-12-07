@@ -1,0 +1,192 @@
+package shrinkbeyond.car;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.size.TinySize;
+
+/** A red toy car. Tiny players can drive it and use its glove compartment, everyone else just picks it up. */
+public class ToyCar extends Mob {
+	private static final double SCALE = 0.1;
+	private static final float TURNING = 4.5F;
+	private static final int GLOVE_COMPARTMENT = 9;
+
+	private final SimpleContainer gloveCompartment = new SimpleContainer(GLOVE_COMPARTMENT);
+	/** How hard the car pushes forward, which builds up slowly. */
+	private float drive;
+
+	public ToyCar(EntityType<? extends ToyCar> type, Level level) {
+		super(type, level);
+	}
+
+	public static AttributeSupplier.Builder attributes() {
+		return createMobAttributes()
+			.add(Attributes.SCALE, SCALE)
+			.add(Attributes.GRAVITY, 0.08 * SCALE)
+			.add(Attributes.STEP_HEIGHT, 1.1 / 16.0)
+			.add(Attributes.MOVEMENT_SPEED, 0.04);
+	}
+
+	// Driving
+
+	@Nullable
+	@Override
+	public LivingEntity getControllingPassenger() {
+		return this.getFirstPassenger() instanceof Player player ? player : super.getControllingPassenger();
+	}
+
+	@Override
+	protected void tickRidden(Player driver, Vec3 input) {
+		float turn = -driver.xxa * TURNING * Mth.clamp(this.drive * 2.0F, -1.0F, 1.0F);
+		this.setYRot(this.getYRot() + turn);
+		this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
+		if (driver.isLocalPlayer()) {
+			driver.setYRot(driver.getYRot() + turn);
+		}
+		if (this.level().isClientSide && Math.abs(this.drive) > 0.1F && this.tickCount % 3 == 0) {
+			this.playSound(SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 0.05F, 0.9F + Math.abs(this.drive) * 0.7F);
+		}
+	}
+
+	@Override
+	protected Vec3 getRiddenInput(Player driver, Vec3 input) {
+		this.drive = Mth.lerp(0.07F, this.drive, driver.zza > 0.0F ? driver.zza : driver.zza * 0.5F);
+		return new Vec3(0.0, 0.0, this.drive);
+	}
+
+	@Override
+	protected float getRiddenSpeed(Player driver) {
+		return (float) this.getAttributeValue(Attributes.MOVEMENT_SPEED);
+	}
+
+	// Using it
+
+	@Override
+	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+		if (TinySize.isSpeck(player)) {
+			return InteractionResult.PASS;
+		}
+		if (this.level().isClientSide) {
+			return InteractionResult.SUCCESS;
+		}
+		if (!TinySize.isTiny(player)) {
+			player.getInventory().placeItemBackInInventory(this.toItem());
+			this.playSound(SoundEvents.ITEM_PICKUP, 0.3F, 1.2F);
+			this.discard();
+		} else if (player.isSecondaryUseActive()) {
+			this.openGloveCompartment(player);
+		} else if (!this.isVehicle()) {
+			player.setYRot(this.getYRot());
+			player.startRiding(this);
+		}
+		return InteractionResult.CONSUME;
+	}
+
+	private void openGloveCompartment(Player player) {
+		player.openMenu(new SimpleMenuProvider(
+			(id, inventory, user) -> new ChestMenu(MenuType.GENERIC_9x1, id, inventory, this.gloveCompartment, 1),
+			Component.translatable("container.shrinkbeyond.glove_compartment")
+		));
+		this.level().playSound(null, this.blockPosition(), SoundEvents.BARREL_OPEN, SoundSource.NEUTRAL, 0.4F, 1.8F);
+	}
+
+	void setContents(ItemStack stack) {
+		stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(this.gloveCompartment.getItems());
+		this.setCustomName(stack.get(DataComponents.CUSTOM_NAME));
+	}
+
+	private ItemStack toItem() {
+		ItemStack stack = new ItemStack(ToyCars.ITEM.get());
+		if (!this.gloveCompartment.isEmpty()) {
+			stack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(this.gloveCompartment.getItems()));
+		}
+		stack.set(DataComponents.CUSTOM_NAME, this.getCustomName());
+		return stack;
+	}
+
+	@Override
+	public boolean hurt(DamageSource source, float amount) {
+		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+			return super.hurt(source, amount);
+		}
+		if (!this.level().isClientSide && this.isAlive() && source.getEntity() instanceof Player player && player.mayBuild()) {
+			if (!player.hasInfiniteMaterials()) {
+				Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), this.toItem());
+			}
+			this.discard();
+			return true;
+		}
+		return false;
+	}
+
+	@Override
+	public void addAdditionalSaveData(CompoundTag tag) {
+		super.addAdditionalSaveData(tag);
+		tag.put("GloveCompartment", this.gloveCompartment.createTag(this.registryAccess()));
+	}
+
+	@Override
+	public void readAdditionalSaveData(CompoundTag tag) {
+		super.readAdditionalSaveData(tag);
+		this.gloveCompartment.fromTag(tag.getList("GloveCompartment", CompoundTag.TAG_COMPOUND), this.registryAccess());
+	}
+
+	// It only looks like something alive to the game
+
+	@Override
+	protected void registerGoals() {
+	}
+
+	@Override
+	public boolean requiresCustomPersistence() {
+		return true;
+	}
+
+	@Override
+	public boolean canBeLeashed() {
+		return false;
+	}
+
+	@Override
+	public boolean isAffectedByPotions() {
+		return false;
+	}
+
+	@Override
+	public boolean canBeSeenAsEnemy() {
+		return false;
+	}
+
+	@Override
+	protected boolean shouldDropLoot() {
+		return false;
+	}
+
+	@Override
+	public ItemStack getPickResult() {
+		return new ItemStack(ToyCars.ITEM.get());
+	}
+}
