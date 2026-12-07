@@ -52,3 +52,10 @@ All keys can be changed in the controls menu.
 - Minecraft 1.21.1
 - Forge 52.1.20 or newer
 - Needed on both the server and every player's game
+
+## Credits
+
+Inspired by:
+- [Sock 4: Sock Lops](https://youtu.be/IWlXxoz6Gpc?t=296) by David Firth
+- the Gulliver mod
+- the Tiny Blocks mod
