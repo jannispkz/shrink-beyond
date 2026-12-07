@@ -1,0 +1,20 @@
+package tinymod.play;
+
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import tinymod.pixel.Pixel;
+
+/**
+ * One dig or placement, with everything needed to take it back.
+ *
+ * @param before what each changed pixel was
+ * @param after what it became
+ * @param gained the items the player got for it
+ * @param spent the items it took
+ */
+record PixelEdit(ResourceKey<Level> dimension, Map<BlockPos, Pixel> before, Map<BlockPos, Pixel> after, List<ItemStack> gained, List<ItemStack> spent) {
+}

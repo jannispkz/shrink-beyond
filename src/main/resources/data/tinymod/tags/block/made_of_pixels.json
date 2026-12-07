@@ -1,0 +1,18 @@
+{
+  "values": [
+    "#minecraft:stairs",
+    "#minecraft:slabs",
+    "#minecraft:fences",
+    "#minecraft:walls",
+    "#minecraft:wool_carpets",
+    "minecraft:moss_carpet",
+    "minecraft:glass_pane",
+    "#c:glass_panes",
+    "minecraft:iron_bars",
+    "minecraft:snow",
+    "minecraft:dirt_path",
+    "minecraft:farmland",
+    "minecraft:cactus",
+    "minecraft:honey_block"
+  ]
+}

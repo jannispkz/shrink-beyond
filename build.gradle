@@ -1,0 +1,58 @@
+plugins {
+	id 'java'
+	id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+}
+
+version = '0.1.0'
+group = 'tinymod'
+base.archivesName = 'tinymod-1.21.1'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+minecraft {
+	mappings channel: 'official', version: '1.21.1'
+
+	runs {
+		configureEach {
+			workingDir = layout.projectDirectory.dir('run')
+			systemProperty 'forge.enabledGameTestNamespaces', 'tinymod'
+			args '--mixin.config', 'tinymod.mixins.json'
+		}
+
+		register('client') {
+			systemProperty 'forge.enableGameTest', 'true'
+			if (providers.gradleProperty('robot').present) {
+				systemProperty 'tinymod.robot', providers.gradleProperty('robot').get()
+				args '--username', providers.gradleProperty('player').getOrElse('Dev')
+			}
+		}
+	}
+}
+
+repositories {
+	minecraft.mavenizer(it)
+	maven fg.forgeMaven
+	maven fg.minecraftLibsMaven
+	mavenCentral()
+}
+
+dependencies {
+	implementation minecraft.dependency('net.minecraftforge:forge:1.21.1-52.1.20')
+}
+
+processResources {
+	inputs.property 'version', version
+	filesMatching('META-INF/mods.toml') {
+		expand 'version': version
+	}
+}
+
+jar {
+	manifest.attributes 'MixinConfigs': 'tinymod.mixins.json'
+	// Tests and the test robot
+	exclude 'tinymod/dev/**', 'data/tinymod/structure/**'
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}

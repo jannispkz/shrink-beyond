@@ -1,0 +1,7 @@
+{
+  "type": "tinymod:numbers",
+  "generator": {
+    "type": "tinymod:numbers",
+    "biome": "tinymod:numbers"
+  }
+}

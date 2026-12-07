@@ -1,0 +1,7 @@
+{
+  "type": "tinymod:foam",
+  "generator": {
+    "type": "tinymod:foam",
+    "biome": "tinymod:foam"
+  }
+}

@@ -1,0 +1,139 @@
+package tinymod.pixel;
+
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+import org.jetbrains.annotations.Nullable;
+import tinymod.TinyMod;
+
+/** Reads and writes the pixels of any block in the world, whether or not it has been changed before. */
+public final class Pixels {
+	/** Blocks that are not full cubes but can still be taken apart, like stairs and fences. */
+	private static final TagKey<Block> SHAPED = TagKey.create(Registries.BLOCK, TinyMod.id("made_of_pixels"));
+	private static final TagKey<Block> PROTECTED = TagKey.create(Registries.BLOCK, TinyMod.id("not_made_of_pixels"));
+
+	/** Blocks that only have their own look on the topmost pixels. */
+	private static final Map<Block, Block> BELOW_THE_TOP = Map.of(
+		Blocks.GRASS_BLOCK, Blocks.DIRT,
+		Blocks.PODZOL, Blocks.DIRT,
+		Blocks.MYCELIUM, Blocks.DIRT,
+		Blocks.DIRT_PATH, Blocks.DIRT,
+		Blocks.FARMLAND, Blocks.DIRT,
+		Blocks.CRIMSON_NYLIUM, Blocks.NETHERRACK,
+		Blocks.WARPED_NYLIUM, Blocks.NETHERRACK
+	);
+
+	private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, TinyMod.ID);
+	private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, TinyMod.ID);
+
+	public static final RegistryObject<PixelBlock> BLOCK = BLOCKS.register("pixels", () -> new PixelBlock(
+		BlockBehaviour.Properties.of()
+			.strength(1.5F, 3.0F)
+			.dynamicShape()
+			.forceSolidOn()
+			.noLootTable()
+			.lightLevel(state -> state.getValue(PixelBlock.LIGHT))
+			.pushReaction(PushReaction.BLOCK)
+			.isValidSpawn((state, level, pos, type) -> false)
+			.isRedstoneConductor((state, level, pos) -> false)
+			.isSuffocating((state, level, pos) -> false)
+			.isViewBlocking((state, level, pos) -> false)
+	));
+	public static final RegistryObject<BlockEntityType<PixelBlockEntity>> BLOCK_ENTITY = BLOCK_ENTITIES.register(
+		"pixels", () -> BlockEntityType.Builder.of(PixelBlockEntity::new, BLOCK.get()).build(null)
+	);
+
+	private Pixels() {
+	}
+
+	public static void register(IEventBus bus) {
+		BLOCKS.register(bus);
+		BLOCK_ENTITIES.register(bus);
+	}
+
+	/** Whether this kind of block can be taken apart into pixels. */
+	public static boolean isMaterial(BlockState state) {
+		return isSimple(state) && (state.is(SHAPED)
+			|| Block.isShapeFullBlock(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO))
+				&& !state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
+	}
+
+	/** Whether tiny players can place this as a little block. Most things that do more than stand there cannot be tiny yet. */
+	public static boolean canBuildWith(BlockState state) {
+		return isMaterial(state) || isSimple(state) && !state.isSignalSource() && !state.is(BlockTags.RAILS) && !state.is(BlockTags.CROPS);
+	}
+
+	private static boolean isSimple(BlockState state) {
+		return !state.isAir()
+			&& !(state.getBlock() instanceof PixelBlock)
+			&& state.getFluidState().isEmpty()
+			&& !state.hasBlockEntity()
+			&& state.getRenderShape() == RenderShape.MODEL
+			&& state.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) >= 0.0F
+			&& !state.is(PROTECTED);
+	}
+
+	/** The pixels at this spot, or null when the block there cannot be changed by tiny players. */
+	@Nullable
+	public static PixelGrid read(BlockGetter level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			return pixels.grid();
+		}
+		if (isMaterial(state)) {
+			return PixelGrid.of(state, state.getShape(level, pos));
+		}
+		return state.canBeReplaced() && state.getFluidState().isEmpty() ? PixelGrid.EMPTY : null;
+	}
+
+	/** Puts pixels in the world, as a normal block again when they form exactly that. */
+	public static void write(Level level, BlockPos pos, PixelGrid grid) {
+		BlockState whole = grid.count() == 0 ? Blocks.AIR.defaultBlockState() : grid.wholeBlock();
+		if (whole != null) {
+			level.setBlock(pos, whole, Block.UPDATE_ALL);
+			return;
+		}
+
+		BlockState state = BLOCK.get().stateFor(grid);
+		if (level.getBlockState(pos) != state) {
+			// Neighbours are told below, after the pixels are in. Otherwise plants on top would think the ground is gone.
+			level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		}
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			pixels.setGrid(grid);
+		}
+		if (!level.isClientSide) {
+			level.blockUpdated(pos, BLOCK.get());
+			state.updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
+		}
+	}
+
+	/** What this block is made of under its top layer. */
+	public static BlockState below(BlockState state) {
+		Block below = BELOW_THE_TOP.get(state.getBlock());
+		return below == null ? state : below.defaultBlockState();
+	}
+
+	/** For rules that only know normal blocks: sees a pixel block as the material it is mostly made of. */
+	public static BlockState mainMaterial(BlockGetter level, BlockPos pos, BlockState state) {
+		return state.getBlock() instanceof PixelBlock && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().count() > 0
+			? pixels.grid().mainMaterial()
+			: state;
+	}
+}

@@ -1,0 +1,422 @@
+package tinymod.play;
+
+import it.unimi.dsi.fastutil.objects.Reference2IntMap;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import org.jetbrains.annotations.Nullable;
+import tinymod.pixel.Pixel;
+import tinymod.pixel.PixelGrid;
+import tinymod.pixel.PixelLevel;
+import tinymod.pixel.PixelRegion;
+import tinymod.pixel.Pixels;
+import tinymod.size.TinySize;
+
+/** Everything tiny players do with pixels. The client runs the same edits right away so nothing feels delayed. */
+public final class PixelActions {
+	private static final int UNDO_STEPS = 50;
+	private static final int ALLOWED_BURST_TICKS = 40;
+
+	private static final Map<UUID, Deque<PixelEdit>> HISTORY = new HashMap<>();
+	private static final Map<UUID, Long> DIGGING_UNTIL = new HashMap<>();
+
+	private PixelActions() {
+	}
+
+	public static void register() {
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+			InteractionResult result = onUseBlock(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
+			if (result != InteractionResult.PASS) {
+				event.setCanceled(true);
+				event.setCancellationResult(result);
+			}
+		});
+		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
+			if (TinySize.isTiny(event.getPlayer()) && !canKnockOver(event.getPlayer(), event.getPos(), event.getState())) {
+				event.setCanceled(true);
+			}
+		});
+		TinyInventory.register();
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+			Brush.forget(event.getEntity());
+			HISTORY.remove(event.getEntity().getUUID());
+			DIGGING_UNTIL.remove(event.getEntity().getUUID());
+		});
+	}
+
+	/** Small plants and the like break in one go, even for a tiny player. */
+	public static boolean canKnockOver(Player player, BlockPos pos, BlockState state) {
+		return !TinySize.isSpeck(player) && !Pixels.isMaterial(state) && state.getDestroySpeed(player.level(), pos) == 0.0F;
+	}
+
+	// Digging
+
+	/** How long digging this piece takes, or -1 when it cannot be dug. */
+	public static int digTicks(Player player, PixelGrid grid, PixelRegion region) {
+		if (player.hasInfiniteMaterials()) {
+			return 1;
+		}
+		float[] slowest = {Float.POSITIVE_INFINITY};
+		region.forEach(index -> {
+			BlockState material = grid.get(index);
+			if (!material.isAir()) {
+				slowest[0] = Math.min(slowest[0], material.getDestroyProgress(player, player.level(), region.pos()));
+			}
+		});
+		return slowest[0] <= 0.0F ? -1 : (int) Math.ceil(1.0F / (slowest[0] * Brush.speed(region.size())));
+	}
+
+	/** Called by the client when it finished digging a piece. */
+	public static void dig(ServerPlayer player, PixelRegion region) {
+		if (!region.isValid() || !player.serverLevel().isLoaded(region.pos())) {
+			return;
+		}
+		PixelGrid grid = canWorkOn(player, region) && region.size() <= Brush.digLimit(player) ? Pixels.read(player.level(), region.pos()) : null;
+		if (grid == null || !isFastEnough(player, digTicks(player, grid, region)) || !remove(player, region)) {
+			resend(player, region.pos());
+		}
+	}
+
+	public static boolean remove(Player player, PixelRegion region) {
+		PixelLevel pixels = new PixelLevel(player.level());
+		List<BlockPos> dug = new ArrayList<>(region.pixels());
+		dug.removeIf(at -> pixels.pixel(at).isAir());
+		if (dug.isEmpty()) {
+			return false;
+		}
+		BlockState first = pixels.pixel(dug.getFirst()).state();
+		dug.forEach(at -> pixels.set(at, Pixel.AIR));
+		if (!apply(player, region, pixels, List.of())) {
+			return false;
+		}
+		playSound(player, region, first.getSoundType(), first.getSoundType().getBreakSound());
+		if (player instanceof ServerPlayer serverPlayer) {
+			wearDown(serverPlayer, dug.size());
+		}
+		return true;
+	}
+
+	private static boolean isFastEnough(ServerPlayer player, int ticks) {
+		if (ticks < 0) {
+			return false;
+		}
+		long now = player.level().getGameTime();
+		long until = Math.max(now, DIGGING_UNTIL.getOrDefault(player.getUUID(), 0L));
+		// Lag can deliver several digs at once, so only a long streak of impossible digs is refused.
+		if (until - now > ALLOWED_BURST_TICKS) {
+			return false;
+		}
+		DIGGING_UNTIL.put(player.getUUID(), until + ticks);
+		return true;
+	}
+
+	// Placing
+
+	private static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+		if (player.isSpectator() || !TinySize.isTiny(player)) {
+			return InteractionResult.PASS;
+		}
+		Block material = materialInHand(player, hand);
+		if (material == null) {
+			return InteractionResult.PASS;
+		}
+
+		InteractionResult used = useClickedBlock(player, level, hand, hit);
+		if (used.consumesAction()) {
+			return used;
+		}
+		return place(player, hand, hit, material) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+	}
+
+	/** What the thing in this hand is placed as, or null when it cannot be placed tiny. */
+	@Nullable
+	private static Block materialInHand(Player player, InteractionHand hand) {
+		Block block = TinyItem.blockOf(player.getItemInHand(hand));
+		return block != null && Pixels.canBuildWith(block.defaultBlockState()) ? block : null;
+	}
+
+	/** Doors, chests and buttons still work like normal, the same way the game itself checks them first. */
+	private static InteractionResult useClickedBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
+		if (player.isSecondaryUseActive() && holding) {
+			return InteractionResult.PASS;
+		}
+		BlockState state = level.getBlockState(hit.getBlockPos());
+		ItemInteractionResult withItem = state.useItemOn(player.getItemInHand(hand), level, player, hand, hit);
+		if (withItem.consumesAction()) {
+			return withItem.result();
+		}
+		return withItem == ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION && hand == InteractionHand.MAIN_HAND
+			? state.useWithoutItem(level, player, hit)
+			: InteractionResult.PASS;
+	}
+
+	private static boolean place(Player player, InteractionHand hand, BlockHitResult hit, Block block) {
+		PixelLevel pixels = new PixelLevel(player.level());
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		boolean secondSlab = LittleBlocks.completesSlab(pixels.pixel(region.first()), block, hit.getDirection());
+		if (!secondSlab) {
+			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() ? Brush.of(player) : 1);
+		}
+		if (!canWorkOn(player, region)) {
+			return refuse(player, region, null);
+		}
+
+		int needed;
+		if (secondSlab) {
+			needed = 1;
+			pixels.set(region.first(), Pixel.built(block.defaultBlockState().setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE)));
+		} else {
+			needed = fill(player, hit, block, pixels, region);
+		}
+		if (needed == 0 || !isFree(player.level(), pixels.after())) {
+			return refuse(player, region, null);
+		}
+
+		ItemStack held = player.getItemInHand(hand);
+		boolean free = player.hasInfiniteMaterials();
+		if (!free && !TinyInventory.canPay(player, held, needed)) {
+			return refuse(player, region, "message.tinymod.not_enough");
+		}
+		List<ItemStack> price = free ? List.of() : List.of(TinyItem.shrink(held).copyWithCount(needed));
+		if (!apply(player, region, pixels, price)) {
+			return refuse(player, region, null);
+		}
+		if (!free) {
+			TinyInventory.pay(player, held, needed);
+		}
+		SoundType sound = block.defaultBlockState().getSoundType();
+		playSound(player, region, sound, sound.getPlaceSound());
+		return true;
+	}
+
+	/** Fills the empty pixels of a region and returns how many there were, or 0 when it is not possible. */
+	private static int fill(Player player, BlockHitResult hit, Block block, PixelLevel pixels, PixelRegion region) {
+		List<BlockPos> empty = new ArrayList<>(region.pixels());
+		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir());
+		int count = empty.size();
+		// A hole in a big block is mended with more of that block, starting at its edges.
+		while (empty.removeIf(at -> mend(pixels, at, block))) {
+			continue;
+		}
+		for (BlockPos at : empty) {
+			if (!LittleBlocks.putUp(pixels, at, LittleBlocks.turned(block, player, hit, pixels, at))) {
+				return 0;
+			}
+		}
+		return count;
+	}
+
+	private static boolean mend(PixelLevel pixels, BlockPos at, Block block) {
+		Map<Pixel, Integer> around = new HashMap<>();
+		for (Direction direction : Direction.values()) {
+			Pixel pixel = pixels.pixel(at.relative(direction));
+			if (!pixel.isBuilt() && pixel.state().is(block) && around.merge(pixel, 1, Integer::sum) == 3) {
+				pixels.set(at, pixel);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether nobody stands where these pixels go. */
+	private static boolean isFree(Level level, Map<BlockPos, Pixel> pixels) {
+		AABB space = null;
+		for (Map.Entry<BlockPos, Pixel> pixel : pixels.entrySet()) {
+			if (!pixel.getValue().collision().isEmpty()) {
+				AABB box = pixel.getValue().collision().bounds().move(pixel.getKey());
+				space = space == null ? box : space.minmax(box);
+			}
+		}
+		if (space == null) {
+			return true;
+		}
+		double size = 1.0 / PixelGrid.SIZE;
+		return level.isUnobstructed(null, Shapes.create(new AABB(space.getMinPosition().scale(size), space.getMaxPosition().scale(size))));
+	}
+
+	private static boolean refuse(Player player, PixelRegion region, @Nullable String message) {
+		if (player instanceof ServerPlayer serverPlayer) {
+			if (message != null) {
+				player.displayClientMessage(Component.translatable(message), true);
+			}
+			resend(serverPlayer, region.pos());
+		}
+		return false;
+	}
+
+	// Shared
+
+	private static boolean canWorkOn(Player player, PixelRegion region) {
+		Level level = player.level();
+		return TinySize.isTiny(player)
+			&& !TinySize.isSpeck(player)
+			&& player.isAlive()
+			&& player.mayBuild()
+			&& !player.isSpectator()
+			&& !level.isOutsideBuildHeight(region.pos())
+			&& level.mayInteract(player, region.pos())
+			&& canReach(player, region);
+	}
+
+	static boolean canReach(Player player, PixelRegion region) {
+		return region.box().distanceToSqr(player.getEyePosition()) <= Math.pow(player.blockInteractionRange() + 0.15, 2);
+	}
+
+	private static boolean apply(Player player, PixelRegion region, PixelLevel pixels, List<ItemStack> spent) {
+		pixels.updateNeighbours();
+		if (!pixels.write()) {
+			return false;
+		}
+		if (player instanceof ServerPlayer serverPlayer) {
+			List<BlockState> gone = new ArrayList<>();
+			pixels.before().forEach((at, pixel) -> {
+				if (pixels.after().get(at).isAir() && !pixel.isAir()) {
+					gone.add(pixel.state());
+				}
+			});
+			List<ItemStack> gained = player.hasInfiniteMaterials() ? List.of() : drops(serverPlayer, region.pos(), gone);
+			TinyInventory.give(serverPlayer, gained);
+
+			Deque<PixelEdit> history = HISTORY.computeIfAbsent(serverPlayer.getUUID(), id -> new ArrayDeque<>());
+			history.push(new PixelEdit(player.level().dimension(), pixels.before(), pixels.after(), gained, spent));
+			if (history.size() > UNDO_STEPS) {
+				history.removeLast();
+			}
+		}
+		return true;
+	}
+
+	/** Every pixel drops what its block would drop, but tiny. */
+	private static List<ItemStack> drops(ServerPlayer player, BlockPos pos, List<BlockState> dug) {
+		ItemStack tool = TinyItem.grow(player.getMainHandItem());
+		List<ItemStack> drops = new ArrayList<>();
+		for (BlockState material : dug) {
+			if (canCollect(player, material)) {
+				Block.getDrops(material, player.serverLevel(), pos, null, player, tool).forEach(drop -> add(drops, TinyItem.shrink(drop)));
+			}
+		}
+		return drops;
+	}
+
+	private static void add(List<ItemStack> stacks, ItemStack more) {
+		for (ItemStack stack : stacks) {
+			if (ItemStack.isSameItemSameComponents(stack, more)) {
+				stack.grow(more.getCount());
+				return;
+			}
+		}
+		stacks.add(more);
+	}
+
+	private static boolean canCollect(Player player, BlockState material) {
+		return !material.requiresCorrectToolForDrops() || player.getMainHandItem().isCorrectToolForDrops(material);
+	}
+
+	/** A tiny tool is worth about one pixel of a normal tool, which a whole block wears down by about 8. */
+	private static void wearDown(ServerPlayer player, int pixels) {
+		ItemStack tool = player.getMainHandItem();
+		if (TinyItem.isTiny(tool) || player.getRandom().nextInt(512) < pixels) {
+			tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+		}
+	}
+
+	private static void playSound(Player player, PixelRegion region, SoundType type, SoundEvent sound) {
+		Vec3 at = region.box().getCenter();
+		float pitch = region.size() >= 4 ? 1.2F : 1.6F;
+		player.level().playSound(player, at.x, at.y, at.z, sound, SoundSource.BLOCKS, type.getVolume() * 0.35F, type.getPitch() * pitch);
+	}
+
+	/** Puts the real block back on a client that guessed wrong. */
+	private static void resend(ServerPlayer player, BlockPos pos) {
+		player.connection.send(new ClientboundBlockUpdatePacket(player.level(), pos));
+		BlockEntity entity = player.level().getBlockEntity(pos);
+		if (entity != null && entity.getUpdatePacket() != null) {
+			player.connection.send(entity.getUpdatePacket());
+		}
+	}
+
+	public static void undo(ServerPlayer player) {
+		Level level = player.level();
+		Deque<PixelEdit> history = HISTORY.get(player.getUUID());
+		PixelEdit edit = history == null ? null : history.peek();
+		if (edit == null || edit.dimension() != level.dimension() || !edit.after().keySet().stream().map(PixelLevel::blockOf).allMatch(level::isLoaded)) {
+			player.displayClientMessage(Component.translatable("message.tinymod.nothing_to_undo"), true);
+			return;
+		}
+		if (!isFree(level, edit.before())) {
+			player.displayClientMessage(Component.translatable("message.tinymod.in_the_way"), true);
+			return;
+		}
+
+		history.pop();
+		PixelLevel pixels = new PixelLevel(level);
+		// Somebody else may have changed the same pixels since then.
+		boolean same = edit.after().entrySet().stream().allMatch(pixel -> pixels.canChange(pixel.getKey()) && pixels.pixel(pixel.getKey()) == pixel.getValue());
+		edit.before().forEach(pixels::set);
+		if (!same || !pixels.blocks().stream().allMatch(block -> level.mayInteract(player, block))) {
+			player.displayClientMessage(Component.translatable("message.tinymod.nothing_to_undo"), true);
+			return;
+		}
+		if (!player.hasInfiniteMaterials() && edit.gained().stream().anyMatch(stack -> TinyInventory.count(player, stack) < stack.getCount())) {
+			player.displayClientMessage(Component.translatable("message.tinymod.not_enough"), true);
+			return;
+		}
+		if (pixels.write() && !player.hasInfiniteMaterials()) {
+			edit.gained().forEach(stack -> TinyInventory.take(player, stack, stack.getCount()));
+			TinyInventory.give(player, edit.spent());
+		}
+	}
+
+	/** A normal sized player broke a block of pixels. They get a normal block when it was mostly one, and crumbs otherwise. */
+	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, ItemStack tool) {
+		BlockState main = grid.mainMaterial();
+		// Most of a block of grass is dirt.
+		if (grid.count(Pixels.below(main)) >= PixelGrid.VOLUME / 2) {
+			Block.dropResources(main, player.level(), pos, null, player, tool);
+			return;
+		}
+		for (Reference2IntMap.Entry<BlockState> entry : grid.counts().reference2IntEntrySet()) {
+			BlockState state = entry.getKey();
+			boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
+			if (!upperHalf && canCollect(player, state)) {
+				ItemStack crumbs = TinyItem.shrink(new ItemStack(state.getBlock()));
+				crumbs.setCount(Math.min(entry.getIntValue(), crumbs.getMaxStackSize()));
+				Block.popResource(player.level(), pos, crumbs);
+			}
+		}
+	}
+}

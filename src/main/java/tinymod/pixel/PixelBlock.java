@@ -1,0 +1,196 @@
+package tinymod.pixel;
+
+import com.mojang.serialization.MapCodec;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.PipeBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
+import tinymod.play.LittleBlocks;
+import tinymod.play.PixelActions;
+import tinymod.size.TinySize;
+
+/**
+ * A block made of pixels. The pixels live in the block entity. The block state only holds what the light engine needs
+ * to know, because that cannot look at block entities: how bright it is and which sides nothing can shine through.
+ */
+public class PixelBlock extends BaseEntityBlock {
+	public static final MapCodec<PixelBlock> CODEC = simpleCodec(PixelBlock::new);
+	public static final IntegerProperty LIGHT = BlockStateProperties.LEVEL;
+	private static final Map<Direction, BooleanProperty> SOLID_SIDES = PipeBlock.PROPERTY_BY_DIRECTION;
+
+	private final VoxelShape[] occlusionShapes = new VoxelShape[64];
+
+	public PixelBlock(Properties properties) {
+		super(properties);
+		BlockState state = this.stateDefinition.any().setValue(LIGHT, 0);
+		for (BooleanProperty side : SOLID_SIDES.values()) {
+			state = state.setValue(side, false);
+		}
+		this.registerDefaultState(state);
+	}
+
+	@Override
+	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+		builder.add(LIGHT);
+		SOLID_SIDES.values().forEach(builder::add);
+	}
+
+	public BlockState stateFor(PixelGrid grid) {
+		BlockState state = this.defaultBlockState().setValue(LIGHT, grid.light());
+		for (Direction side : Direction.values()) {
+			state = state.setValue(SOLID_SIDES.get(side), grid.isSideSolid(side));
+		}
+		return state;
+	}
+
+	@Override
+	protected MapCodec<? extends BaseEntityBlock> codec() {
+		return CODEC;
+	}
+
+	@Override
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new PixelBlockEntity(pos, state);
+	}
+
+	@Override
+	protected RenderShape getRenderShape(BlockState state) {
+		return RenderShape.MODEL;
+	}
+
+	@Override
+	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().shape() : Shapes.block();
+	}
+
+	@Override
+	protected VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+		int key = 0;
+		for (Direction side : Direction.values()) {
+			if (state.getValue(SOLID_SIDES.get(side))) {
+				key |= 1 << side.ordinal();
+			}
+		}
+		if (this.occlusionShapes[key] == null) {
+			VoxelShape shape = Shapes.empty();
+			for (Direction side : Direction.values()) {
+				if ((key & 1 << side.ordinal()) != 0) {
+					shape = Shapes.or(shape, sideShape(side));
+				}
+			}
+			this.occlusionShapes[key] = shape;
+		}
+		return this.occlusionShapes[key];
+	}
+
+	private static VoxelShape sideShape(Direction side) {
+		return switch (side) {
+			case DOWN -> box(0, 0, 0, 16, 1, 16);
+			case UP -> box(0, 15, 0, 16, 16, 16);
+			case NORTH -> box(0, 0, 0, 16, 16, 1);
+			case SOUTH -> box(0, 0, 15, 16, 16, 16);
+			case WEST -> box(0, 0, 0, 1, 16, 16);
+			case EAST -> box(15, 0, 0, 16, 16, 16);
+		};
+	}
+
+	@Override
+	protected boolean useShapeForLightOcclusion(BlockState state) {
+		return true;
+	}
+
+	@Override
+	protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+		return false;
+	}
+
+	@Override
+	protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+		return 1;
+	}
+
+	@Override
+	protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+		return 1.0F;
+	}
+
+	@Override
+	protected boolean isPathfindable(BlockState state, PathComputationType type) {
+		return false;
+	}
+
+	@Override
+	protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().collision() : Shapes.block();
+	}
+
+	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+		return LittleBlocks.use(player, hit) ? InteractionResult.sidedSuccess(level.isClientSide) : InteractionResult.PASS;
+	}
+
+	/** Little ladders and vines can be climbed by whoever has their feet in them. */
+	@Override
+	public boolean isLadder(BlockState state, LevelReader level, BlockPos pos, LivingEntity entity) {
+		BlockPos feet = BlockPos.containing(entity.position().scale(PixelGrid.SIZE));
+		return TinySize.isTiny(entity)
+			&& PixelLevel.blockOf(feet).equals(pos)
+			&& level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
+			&& pixels.grid().get(feet.getX() & 15, feet.getY() & 15, feet.getZ() & 15).is(BlockTags.CLIMBABLE);
+	}
+
+	/** At normal size the block breaks like the material it is mostly made of. */
+	@Override
+	protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+		BlockState material = Pixels.mainMaterial(level, pos, state);
+		return material == state || material.isAir() ? 1.0F : material.getDestroyProgress(player, level, pos);
+	}
+
+	@Override
+	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+		BlockState material = Pixels.mainMaterial(level, pos, state);
+		return material == state ? ItemStack.EMPTY : new ItemStack(material.getBlock());
+	}
+
+	@Override
+	protected void spawnDestroyParticles(Level level, Player player, BlockPos pos, BlockState state) {
+		BlockState material = Pixels.mainMaterial(level, pos, state);
+		if (material != state && !material.isAir()) {
+			super.spawnDestroyParticles(level, player, pos, material);
+		}
+	}
+
+	@Override
+	public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity entity, ItemStack tool) {
+		player.awardStat(Stats.BLOCK_MINED.get(this));
+		player.causeFoodExhaustion(0.005F);
+		if (player instanceof ServerPlayer serverPlayer && entity instanceof PixelBlockEntity pixels) {
+			PixelActions.breakAll(serverPlayer, pos, pixels.grid(), tool);
+		}
+	}
+}

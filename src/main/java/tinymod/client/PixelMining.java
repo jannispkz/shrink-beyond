@@ -1,0 +1,160 @@
+package tinymod.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.TerrainParticle;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import org.jetbrains.annotations.Nullable;
+import tinymod.net.Network;
+import tinymod.pixel.PixelGrid;
+import tinymod.pixel.PixelRegion;
+import tinymod.pixel.Pixels;
+import tinymod.play.Brush;
+import tinymod.play.PixelActions;
+import tinymod.play.TinyItem;
+import tinymod.size.TinySize;
+
+/** Holding the attack button while tiny digs pixels instead of breaking the block. */
+public final class PixelMining {
+	private static final int PAUSE_TICKS = 3;
+
+	@Nullable
+	private static PixelRegion digging;
+	private static int progress;
+	private static int needed;
+	private static int pause;
+	private static int lastTick;
+
+	private PixelMining() {
+	}
+
+	/** The piece you would dig right now, or null when you are not looking at anything that has pixels. */
+	@Nullable
+	public static PixelRegion target(Minecraft client) {
+		return client.player == null ? null : lookedAt(client, Brush.forDigging(client.player));
+	}
+
+	@Nullable
+	private static PixelRegion lookedAt(Minecraft client, int size) {
+		LocalPlayer player = client.player;
+		if (player == null || player.isSpectator() || !TinySize.isTiny(player) || TinySize.isSpeck(player) || !(client.hitResult instanceof BlockHitResult hit) || hit.getType() == HitResult.Type.MISS) {
+			return null;
+		}
+		PixelRegion region = PixelRegion.lookedAt(hit, size);
+		PixelGrid grid = Pixels.read(player.level(), region.pos());
+		return grid == null || grid.count() == 0 ? null : region;
+	}
+
+	public static float progress(PixelRegion region) {
+		return region.equals(digging) && needed > 0 && Minecraft.getInstance().player.tickCount - lastTick <= 1 ? (float) progress / needed : 0.0F;
+	}
+
+	/** Middle click takes the block you look at in your hand, like it does for normal blocks. */
+	public static boolean onPick(Minecraft client) {
+		PixelRegion region = lookedAt(client, 1);
+		if (region == null) {
+			return false;
+		}
+		ItemStack block = new ItemStack(Pixels.read(client.level, region.pos()).get(region.corner()).getBlock());
+		Inventory inventory = client.player.getInventory();
+		int slot = inventory.findSlotMatchingItem(TinyItem.shrink(block));
+		if (slot == -1) {
+			slot = inventory.findSlotMatchingItem(block);
+		}
+		if (Inventory.isHotbarSlot(slot)) {
+			inventory.selected = slot;
+		} else if (slot != -1) {
+			client.gameMode.handlePickItem(slot);
+		} else if (client.player.hasInfiniteMaterials()) {
+			inventory.setPickedItem(block);
+			client.gameMode.handleCreativeModeItemAdd(block, 36 + inventory.selected);
+		}
+		return true;
+	}
+
+	/** Runs every tick the attack button is held. Returns true to keep the game from breaking the whole block. */
+	public static boolean onAttack(Minecraft client) {
+		LocalPlayer player = client.player;
+		if (!TinySize.isTiny(player) || player.isSpectator() || !(client.hitResult instanceof BlockHitResult hit) || hit.getType() == HitResult.Type.MISS) {
+			return false;
+		}
+
+		PixelRegion region = target(client);
+		if (region == null) {
+			digging = null;
+			BlockPos pos = hit.getBlockPos();
+			if (PixelActions.canKnockOver(player, pos, player.level().getBlockState(pos))) {
+				return false;
+			}
+			player.displayClientMessage(TinySize.isSpeck(player)
+				? Component.translatable("message.tinymod.too_small", Component.keybind("key.tinymod.right_hip"))
+				: Component.translatable("message.tinymod.too_big_to_break"), true);
+			return true;
+		}
+
+		// A fresh click is reported twice in one tick.
+		if (player.tickCount == lastTick) {
+			return true;
+		}
+		if (player.tickCount != lastTick + 1) {
+			digging = null;
+			pause = 0;
+		}
+		lastTick = player.tickCount;
+		if (pause > 0) {
+			pause--;
+			return true;
+		}
+
+		PixelGrid grid = Pixels.read(player.level(), region.pos());
+		if (!region.equals(digging)) {
+			digging = region;
+			progress = 0;
+		}
+		needed = PixelActions.digTicks(player, grid, region);
+		player.swing(InteractionHand.MAIN_HAND);
+		if (needed >= 0 && ++progress >= needed) {
+			finish(player, grid, region);
+		}
+		return true;
+	}
+
+	private static void finish(LocalPlayer player, PixelGrid grid, PixelRegion region) {
+		spawnCrumbs((ClientLevel) player.level(), grid, region);
+		Network.sendToServer(new Network.Dig(region));
+		PixelActions.remove(player, region);
+		digging = null;
+		progress = 0;
+		pause = PAUSE_TICKS;
+	}
+
+	private static void spawnCrumbs(ClientLevel level, PixelGrid grid, PixelRegion region) {
+		RandomSource random = level.random;
+		AABB box = region.box();
+		int[] left = {12};
+		region.forEach(index -> {
+			BlockState material = grid.get(index);
+			if (material.isAir() || left[0] <= 0) {
+				return;
+			}
+			int amount = region.size() == 1 ? 8 : 1;
+			for (int i = 0; i < amount; i++) {
+				left[0]--;
+				double x = box.minX + random.nextDouble() * box.getXsize();
+				double y = box.minY + random.nextDouble() * box.getYsize();
+				double z = box.minZ + random.nextDouble() * box.getZsize();
+				Minecraft.getInstance().particleEngine.add(new TerrainParticle(level, x, y, z, 0.0, 0.0, 0.0, material, region.pos()).scale(1.5F));
+			}
+		});
+	}
+}

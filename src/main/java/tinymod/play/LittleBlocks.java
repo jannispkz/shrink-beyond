@@ -1,0 +1,140 @@
+package tinymod.play;
+
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.PipeBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoorHingeSide;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import tinymod.pixel.Pixel;
+import tinymod.pixel.PixelGrid;
+import tinymod.pixel.PixelLevel;
+import tinymod.pixel.PixelRegion;
+import tinymod.size.TinySize;
+
+/** Doors, stairs, torches and everything else that tiny players put up one by one. */
+public final class LittleBlocks {
+	private static final Map<Block, Block> ON_WALLS = Map.of(Blocks.TORCH, Blocks.WALL_TORCH, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH);
+
+	private LittleBlocks() {
+	}
+
+	/** How a block is turned when someone places it like this. */
+	static BlockState turned(Block block, Player player, BlockHitResult hit, PixelLevel pixels, BlockPos at) {
+		Direction face = hit.getDirection();
+		Direction ahead = player.getDirection();
+		boolean onWall = face.getAxis().isHorizontal();
+		BlockState state = (onWall ? ON_WALLS.getOrDefault(block, block) : block).defaultBlockState();
+		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock;
+		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock;
+		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
+		boolean secondDoor = pixels.getBlockState(at.relative(ahead.getCounterClockWise())).is(block);
+		if (block instanceof VineBlock || block instanceof MultifaceBlock) {
+			state = state.trySetValue(PipeBlock.PROPERTY_BY_DIRECTION.get(face.getOpposite()), true);
+		}
+		return state
+			.trySetValue(BlockStateProperties.AXIS, face.getAxis())
+			.trySetValue(BlockStateProperties.FACING, face)
+			.trySetValue(BlockStateProperties.HORIZONTAL_FACING, hangs && onWall ? face : facesAway ? ahead : ahead.getOpposite())
+			.trySetValue(BlockStateProperties.HALF, upper ? Half.TOP : Half.BOTTOM)
+			.trySetValue(BlockStateProperties.SLAB_TYPE, upper ? SlabType.TOP : SlabType.BOTTOM)
+			.trySetValue(BlockStateProperties.HANGING, face == Direction.DOWN)
+			.trySetValue(BlockStateProperties.DOOR_HINGE, secondDoor ? DoorHingeSide.RIGHT : DoorHingeSide.LEFT);
+	}
+
+	/** Puts up a little block, both halves of it when it is two high. Returns false when it cannot stand there. */
+	static boolean putUp(PixelLevel pixels, BlockPos at, BlockState state) {
+		pixels.set(at, Pixel.built(state));
+		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+			BlockPos above = at.above();
+			if (!pixels.canChange(above) || !pixels.pixel(above).isAir()) {
+				return false;
+			}
+			pixels.set(above, Pixel.built(state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)));
+		}
+		if (!state.canSurvive(pixels, at)) {
+			return false;
+		}
+		pixels.set(at, Pixel.built(Block.updateFromNeighbourShapes(state, pixels, at)));
+		return !pixels.pixel(at).isAir();
+	}
+
+	/** Whether the two slabs are halves of the same little block. */
+	static boolean completesSlab(Pixel there, Block block, Direction face) {
+		return there.isBuilt()
+			&& there.state().is(block)
+			&& there.state().hasProperty(BlockStateProperties.SLAB_TYPE)
+			&& face.getAxis().isVertical()
+			&& there.state().getValue(BlockStateProperties.SLAB_TYPE) == (face == Direction.UP ? SlabType.BOTTOM : SlabType.TOP);
+	}
+
+	/** Tiny players can open little doors and use a little crafting table. */
+	public static boolean use(Player player, BlockHitResult hit) {
+		if (!TinySize.isTiny(player) || TinySize.isSpeck(player)) {
+			return false;
+		}
+		Level level = player.level();
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		PixelLevel pixels = new PixelLevel(level);
+		Pixel pixel = pixels.pixel(region.first());
+		BlockState state = pixel.state();
+		if (state.is(Blocks.CRAFTING_TABLE)) {
+			if (!level.isClientSide) {
+				TinyCrafting.openTable(player, region);
+			}
+			return true;
+		}
+		if (!pixel.isBuilt() || !opensByHand(state)) {
+			return false;
+		}
+
+		BlockState used = state.cycle(BlockStateProperties.OPEN);
+		boolean open = used.getValue(BlockStateProperties.OPEN);
+		if (open && state.getBlock() instanceof FenceGateBlock && state.getValue(FenceGateBlock.FACING) == player.getDirection().getOpposite()) {
+			used = used.setValue(FenceGateBlock.FACING, player.getDirection());
+		}
+		pixels.set(region.first(), Pixel.built(used));
+		pixels.updateNeighbours();
+		pixels.write();
+		Vec3 at = region.box().getCenter();
+		level.playSound(player, at.x, at.y, at.z, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, 1.4F + level.random.nextFloat() * 0.1F);
+		return true;
+	}
+
+	private static boolean opensByHand(BlockState state) {
+		return state.hasProperty(BlockStateProperties.OPEN)
+			&& !state.is(Blocks.IRON_TRAPDOOR)
+			&& !(state.getBlock() instanceof DoorBlock door && !door.type().canOpenByHand());
+	}
+
+	private static SoundEvent sound(Block block, boolean open) {
+		if (block instanceof DoorBlock door) {
+			return open ? door.type().doorOpen() : door.type().doorClose();
+		}
+		if (block instanceof FenceGateBlock) {
+			return open ? SoundEvents.FENCE_GATE_OPEN : SoundEvents.FENCE_GATE_CLOSE;
+		}
+		return open ? SoundEvents.WOODEN_TRAPDOOR_OPEN : SoundEvents.WOODEN_TRAPDOOR_CLOSE;
+	}
+}

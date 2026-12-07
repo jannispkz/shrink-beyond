@@ -1,0 +1,7 @@
+{
+  "type": "tinymod:inside",
+  "generator": {
+    "type": "tinymod:empty",
+    "biome": "tinymod:inside"
+  }
+}

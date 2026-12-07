@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "kind=0": {
+      "model": "tinymod:block/number_0"
+    },
+    "kind=1": {
+      "model": "tinymod:block/number_1"
+    },
+    "kind=2": {
+      "model": "tinymod:block/number_2"
+    },
+    "kind=3": {
+      "model": "tinymod:block/number_3"
+    },
+    "kind=4": {
+      "model": "tinymod:block/number_4"
+    },
+    "kind=5": {
+      "model": "tinymod:block/number_5"
+    }
+  }
+}
