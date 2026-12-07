@@ -8,7 +8,7 @@ version="${version}"
 displayName="Shrink Beyond"
 authors="jannispkz"
 logoFile="shrinkbeyond.png"
-description='''Eat a red mushroom to shrink and a brown one to grow again. Build with tiny blocks, ride a toy car, and keep shrinking past cells and bacteria, all the way down to the atoms.'''
+description='''Eat a red mushroom to shrink and a brown one to grow again. Build with tiny blocks, ride a toy car, and see how far down you can go.'''
 
 [[dependencies.shrinkbeyond]]
 modId="forge"

@@ -1,10 +1,10 @@
 # Shrink Beyond
 
-![Tiny next to a cow and some flowers](docs/screenshots/1-tiny.png)
+![Eating a red mushroom and shrinking](docs/media/shrink.gif)
 
 Eat a red mushroom and you shrink to the size of a single pixel. Grass blades become trees, a cow becomes a mountain, and you can dig and build with blocks one pixel wide. When you want to be big again, eat a brown mushroom.
 
-But you can keep going. Shrink further and the cracks between pixels open up beneath you. Fall in, and you go past cells and bacteria, into the atoms, and further still, all the way down to the smallest thing there is.
+But you can keep going. Shrink further and the cracks between the pixels open up beneath you. Fall in, and see how far down it goes.
 
 Made for survival with friends: everything uses normal items, the normal inventory and normal crafting.
 
@@ -23,17 +23,16 @@ Made for survival with friends: everything uses normal items, the normal invento
 **Go beyond**
 - Once you are tiny, hold **N** to get even smaller and **M** to get bigger again.
 - Each step down keeps the place you came from recognisable, only bigger.
-- Below the pixels: the gaps between them, microbes, atoms, the inside of an atom, its core, the strings everything is made of, the foam of space, the ones and zeros underneath, and finally a white world with a way home.
-- Float through hoops with your eyes closed to win small trophies.
+- Shrink far enough and the cracks between the pixels open up. What is down there is for you to find out.
 - Friends who follow you down land near you.
 
-## Screenshots
+## See it
 
 | | |
 |---|---|
-| ![Speck](docs/screenshots/2-speck.png) | ![Atoms](docs/screenshots/3-atoms.png) |
-| ![Marbles](docs/screenshots/4-marbles.png) | ![Strings](docs/screenshots/5-strings.png) |
-| ![Foam](docs/screenshots/6-foam.png) | ![Numbers](docs/screenshots/7-numbers.png) |
+| ![Building with tiny blocks](docs/media/build.gif) | ![A tiny house](docs/media/house.png) |
+| ![The tiny house from normal size](docs/media/house-scale.png) | ![Driving the toy car](docs/media/car.gif) |
+| ![Growing back](docs/media/grow.gif) | ![The cracks between the pixels open](docs/media/teaser.gif) |
 
 ## Controls
 

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -16,11 +17,21 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.play.TinyItem;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
@@ -55,6 +66,13 @@ public class Robot {
 
 	private static Path answers;
 
+	// A recording that runs while the robot does other things
+	private static AtomicBoolean recording;
+	private static List<NativeImage> recorded;
+	private static StringBuilder recordTimes;
+	private static String recordName;
+	private static Thread recorder;
+
 	@SubscribeEvent
 	public static void start(FMLClientSetupEvent event) {
 		String script = System.getProperty("shrinkbeyond.robot");
@@ -67,6 +85,8 @@ public class Robot {
 	}
 
 	private static void follow(Path script) {
+		// The robot plays in the background, where the game would otherwise pause itself.
+		CLIENT.execute(() -> CLIENT.options.pauseOnLostFocus = false);
 		int done = 0;
 		while (true) {
 			try {
@@ -177,6 +197,91 @@ public class Robot {
 			case "release" -> CLIENT.submit(() -> key(words[1]).setDown(false)).join();
 			case "click" -> CLIENT.submit(() -> CLIENT.screen.mouseClicked(Double.parseDouble(words[1]), Double.parseDouble(words[2]), 0)).join();
 			case "hud" -> CLIENT.submit(() -> CLIENT.options.hideGui = words[1].equals("off")).join();
+			// Takes pictures at half size until "stop", while the commands in between are carried out.
+			case "record" -> {
+				AtomicBoolean running = recording = new AtomicBoolean(true);
+				List<NativeImage> images = recorded = new ArrayList<>();
+				StringBuilder times = recordTimes = new StringBuilder("ms between pictures:");
+				recordName = words[1];
+				recorder = new Thread(() -> {
+					long last = Util.getMillis();
+					try {
+						while (running.get() && images.size() < 500) {
+							ticks(1);
+							CLIENT.submit(() -> {
+								NativeImage full = Screenshot.takeScreenshot(CLIENT.getMainRenderTarget());
+								NativeImage half = new NativeImage(full.getWidth() / 2, full.getHeight() / 2, false);
+								full.resizeSubRectTo(0, 0, full.getWidth(), full.getHeight(), half);
+								full.close();
+								images.add(half);
+							}).join();
+							times.append(' ').append(Util.getMillis() - last);
+							last = Util.getMillis();
+						}
+					} catch (InterruptedException error) {
+						throw new RuntimeException(error);
+					}
+				}, "Recorder");
+				recorder.setDaemon(true);
+				recorder.start();
+			}
+			case "stop" -> {
+				recording.set(false);
+				recorder.join();
+				for (int i = 0; i < recorded.size(); i++) {
+					try (NativeImage image = recorded.get(i)) {
+						image.writeToFile(answers.resolveSibling("%s%03d.png".formatted(recordName, i)));
+					}
+				}
+				return recordTimes.toString();
+			}
+			// Turns the head smoothly instead of all at once.
+			case "pan" -> {
+				float yaw0 = CLIENT.player.getYRot();
+				float pitch0 = CLIENT.player.getXRot();
+				float yaw1 = Float.parseFloat(words[1]);
+				float pitch1 = Float.parseFloat(words[2]);
+				int steps = Integer.parseInt(words[3]);
+				for (int i = 1; i <= steps; i++) {
+					float t = (float) i / steps;
+					float eased = t * t * (3 - 2 * t);
+					CLIENT.submit(() -> {
+						CLIENT.player.setYRot(yaw0 + (yaw1 - yaw0) * eased);
+						CLIENT.player.setXRot(pitch0 + (pitch1 - pitch0) * eased);
+					}).join();
+					ticks(1);
+				}
+			}
+			// Fills a box of pixels with little blocks, to set up a scene. Positions count pixels.
+			case "pixfill" -> {
+				MinecraftServer server = CLIENT.getSingleplayerServer();
+				String spec = words[7];
+				return server.submit(() -> {
+					ServerLevel level = server.getPlayerList().getPlayers().getFirst().serverLevel();
+					BlockState state;
+					try {
+						state = BlockStateParser.parseForBlock(level.holderLookup(Registries.BLOCK), spec, false).blockState();
+					} catch (Exception error) {
+						throw new RuntimeException(error);
+					}
+					PixelLevel pixels = new PixelLevel(level);
+					BlockPos from = new BlockPos(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3]));
+					BlockPos to = new BlockPos(Integer.parseInt(words[4]), Integer.parseInt(words[5]), Integer.parseInt(words[6]));
+					for (BlockPos at : BlockPos.betweenClosed(from, to)) {
+						pixels.set(at, Pixel.built(state));
+					}
+					pixels.updateNeighbours();
+					return pixels.write() ? "ok" : "does not fit";
+				}).join();
+			}
+			// Gives tiny items, like the ones a tiny player digs up.
+			case "tiny" -> {
+				MinecraftServer server = CLIENT.getSingleplayerServer();
+				server.submit(() -> {
+					ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
+					player.getInventory().add(TinyItem.shrink(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(words[1])), Integer.parseInt(words[2]))));
+				}).join();
+			}
 			case "camera" ->CLIENT.submit(() -> CLIENT.options.setCameraType(CameraType.valueOf(words[1]))).join();
 			case "move" -> {
 				CLIENT.submit(() -> CLIENT.gameMode.handleInventoryMouseClick(CLIENT.player.containerMenu.containerId, Integer.parseInt(words[1]), 0, ClickType.valueOf(words[2]), CLIENT.player)).join();
@@ -269,6 +374,10 @@ public class Robot {
 		// Players start counting again when they change worlds.
 		int until = CLIENT.gui.getGuiTicks() + ticks;
 		while (CLIENT.gui.getGuiTicks() < until) {
+			// Something outside the game can open the pause menu, and then time stands still for ever.
+			if (CLIENT.screen instanceof PauseScreen) {
+				CLIENT.execute(() -> CLIENT.setScreen(null));
+			}
 			Thread.sleep(10);
 		}
 	}
