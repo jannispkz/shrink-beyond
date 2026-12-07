@@ -59,3 +59,7 @@ Inspired by:
 - [Sock 4: Sock Lops](https://youtu.be/IWlXxoz6Gpc?t=296) by David Firth
 - the Gulliver mod
 - the Tiny Blocks mod
+
+## Follow me
+
+[@jannispkz on X](https://x.com/jannispkz)
