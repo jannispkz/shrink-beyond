@@ -69,8 +69,8 @@ public final class HideoutView {
 
 	private static final class Inside extends EntityRenderer<Hideout> {
 		private final ItemRenderer items;
-		/** Worked out once for each shape the walls have had. */
-		private final Map<PixelGrid, List<BakedQuad>> walls = new WeakHashMap<>();
+		/** Worked out once for each shape and light the walls have had. */
+		private final Map<ShellLight, List<BakedQuad>> walls = new WeakHashMap<>();
 
 		Inside(EntityRendererProvider.Context context) {
 			super(context);
@@ -91,14 +91,15 @@ public final class HideoutView {
 			if (!Hideouts.isHidingPlace(state)) {
 				return;
 			}
-			int light = RoomLight.at(level, pos);
+			PixelGrid left = Shells.pixels(level, pos, state);
+			ShellLight light = ShellLight.of(level, pos, left);
 			AABB room = Hideouts.inside(state);
 			pose.pushPose();
 			// From the middle of the block to its corner.
 			pose.translate(-0.5F, -0.5F, -0.5F);
 			// A barrel with holes or an open lid is drawn with its walls as part of the chunk.
 			if (state.getRenderShape() != RenderShape.MODEL || !Shells.isChanged(level, pos, state)) {
-				this.walls(level, pos, state, pose, buffers, light);
+				this.walls(level, pos, state, left, light, pose, buffers);
 			}
 			view.items().forEach((slot, stack) -> {
 				if (slot < COLUMNS * ROWS) {
@@ -109,23 +110,24 @@ public final class HideoutView {
 		}
 
 		/** The inside of what is left of the walls, holes and all. */
-		private void walls(Level level, BlockPos pos, BlockState state, PoseStack pose, MultiBufferSource buffers, int light) {
-			PixelGrid left = Shells.pixels(level, pos, state);
-			List<BakedQuad> walls = this.walls.computeIfAbsent(left, grid -> PixelModel.insideOf(
-				level, pos, grid, PixelGrid.of(Shells.material(state), TinyShapes.normal(state)), light
+		private void walls(Level level, BlockPos pos, BlockState state, PixelGrid left, ShellLight light, PoseStack pose, MultiBufferSource buffers) {
+			List<BakedQuad> walls = this.walls.computeIfAbsent(light, lit -> PixelModel.insideOf(
+				level, pos, left, PixelGrid.of(Shells.material(state), TinyShapes.normal(state)), lit
 			).values().stream().flatMap(List::stream).toList());
 			VertexConsumer out = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
 			float[] shade = {1.0F, 1.0F, 1.0F, 1.0F};
-			int[] lights = {light, light, light, light};
+			// The faces carry their own light.
+			int[] lights = new int[4];
 			for (BakedQuad quad : walls) {
 				out.putBulkData(pose.last(), quad, shade, 1.0F, 1.0F, 1.0F, 1.0F, lights, OverlayTexture.NO_OVERLAY, true);
 			}
 		}
 
 		/** Things lie around on the floor, in the order of their slots. More of them make a little pile. */
-		private void item(Level level, AABB room, int slot, ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light) {
+		private void item(Level level, AABB room, int slot, ItemStack stack, PoseStack pose, MultiBufferSource buffers, ShellLight lit) {
 			double x = room.minX + (slot % COLUMNS + 0.5) * (room.maxX - room.minX) / COLUMNS;
 			double z = room.minZ + (slot / COLUMNS + 0.5) * (room.maxZ - room.minZ) / ROWS;
+			int light = lit.at(PixelGrid.index((int) x, (int) room.minY, (int) z));
 			boolean block = this.items.getModel(stack, level, null, 0).isGui3d();
 			int pile = stack.getCount() > 32 ? 3 : stack.getCount() > 1 ? 2 : 1;
 			for (int i = 0; i < pile; i++) {

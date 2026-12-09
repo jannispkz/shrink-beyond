@@ -3,24 +3,36 @@ package shrinkbeyond.mixin.client;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.client.RoomLight;
+import shrinkbeyond.client.ShellLight;
+import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(EntityRenderer.class)
 abstract class EntityRendererMixin<T extends Entity> {
-	/** Tiny players inside a hollow block, and their hands, would be pitch black. */
+	/** Whatever is inside a hollow block, and a tiny player's hand, would be pitch black or lit like it is outside. */
 	@Inject(method = "getPackedLightCoords", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$lightInside(T entity, float partialTick, CallbackInfoReturnable<Integer> info) {
-		if (TinySize.isTiny(entity)) {
-			BlockPos pos = BlockPos.containing(entity.getLightProbePosition(partialTick));
-			if (TinyShapes.isRoom(entity.level().getBlockState(pos))) {
-				info.setReturnValue(RoomLight.at(entity.level(), pos));
+		Vec3 probe = entity.getLightProbePosition(partialTick);
+		BlockPos pos = BlockPos.containing(probe);
+		BlockState state = entity.level().getBlockState(pos);
+		if (Hideouts.isHidingPlace(state)) {
+			PixelGrid pixels = Shells.pixels(entity.level(), pos, state);
+			int pixel = PixelGrid.index((int) ((probe.x - pos.getX()) * 16), (int) ((probe.y - pos.getY()) * 16), (int) ((probe.z - pos.getZ()) * 16));
+			if (!pixels.isFilled(pixel)) {
+				info.setReturnValue(ShellLight.of(entity.level(), pos, pixels).at(pixel));
 			}
+		} else if (TinySize.isTiny(entity) && TinyShapes.isRoom(state)) {
+			info.setReturnValue(RoomLight.at(entity.level(), pos));
 		}
 	}
 }

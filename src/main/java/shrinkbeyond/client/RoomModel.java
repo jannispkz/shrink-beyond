@@ -69,7 +69,8 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 			return own;
 		}
 		PixelGrid original = ORIGINALS.computeIfAbsent(state, key -> PixelGrid.of(key, TinyShapes.normal(key)));
-		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(level, pos.immutable(), holes, original, RoomLight.at(level, pos));
+		ShellLight light = container ? ShellLight.of(level, pos, holes) : ShellLight.even(RoomLight.at(level, pos));
+		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(level, pos.immutable(), holes, original, light);
 		return own.derive().with(ROOM, new Room(holes, original, walls)).build();
 	}
 

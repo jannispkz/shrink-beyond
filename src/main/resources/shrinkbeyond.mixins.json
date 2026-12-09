@@ -58,6 +58,7 @@
     "client.ModelBlockRendererMixin",
     "client.ParticleEngineMixin",
     "client.ParticleMixin",
+    "client.PixelSignMixin",
     "client.ProgramMixin",
     "client.RenderFaceMixin",
     "client.RoomBunkCameraMixin",

@@ -60,9 +60,9 @@ public final class Solids {
 		TinyShapes.gaps(state -> state.getBlock() instanceof BasePressurePlateBlock, state -> TinyShapes.box(1, 0, 1, 15, 1, 15));
 		TinyShapes.gaps(state -> state.getBlock() instanceof TripWireHookBlock, TinyShapes::normal);
 		TinyShapes.gaps(state -> state.getBlock() instanceof StandingSignBlock,
-			state -> Shapes.or(TinyShapes.box(7, 0, 7, 9, 9, 9), board(state.getValue(StandingSignBlock.ROTATION), 8, 9, 16)));
+			state -> Shapes.or(TinyShapes.box(7, 0, 7, 9, 8, 9), board(state.getValue(StandingSignBlock.ROTATION), 8, 8, 16)));
 		TinyShapes.gaps(state -> state.getBlock() instanceof WallSignBlock,
-			state -> TinyShapes.turn(TinyShapes.box(0, 4, 14, 16, 13, 16), state.getValue(WallSignBlock.FACING)));
+			state -> TinyShapes.turn(TinyShapes.box(0, 4, 14, 16, 12, 16), state.getValue(WallSignBlock.FACING)));
 		TinyShapes.gaps(state -> state.getBlock() instanceof CeilingHangingSignBlock,
 			state -> board(state.getValue(CeilingHangingSignBlock.ROTATION), 7, 0, 10));
 		// The bar it hangs from is solid for everyone already.

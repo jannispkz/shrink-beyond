@@ -4,19 +4,26 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.client.PixelModel;
 import shrinkbeyond.client.RoomModel;
+import shrinkbeyond.client.ShellLight;
+import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.Shells;
 
 /**
  * Smooth lighting expects faces on the outside of a block. Faces deeper inside would turn almost black, so those are
@@ -52,5 +59,37 @@ abstract class ModelBlockRendererMixin {
 			this.tesselateBlock(level, room.inner(), state, pos, pose, vertices, false, random, seed, overlay, data, type);
 			info.cancel();
 		}
+	}
+
+	/**
+	 * The walls inside a barrel only have their own light. And the game has none for a face against a solid block, but
+	 * through the holes in a barrel it can be seen.
+	 */
+	@Redirect(
+		method = "putQuadData",
+		at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexConsumer;putBulkData(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lnet/minecraft/client/renderer/block/model/BakedQuad;[FFFFF[IIZ)V")
+	)
+	private void shrinkbeyond$lightAroundHoles(
+		VertexConsumer vertices, PoseStack.Pose pose, BakedQuad quad, float[] shade, float red, float green, float blue, float alpha,
+		int[] lights, int overlay, boolean ownColor, BlockAndTintGetter level, BlockState state, BlockPos pos
+	) {
+		Direction side = quad.getDirection();
+		BlockPos next = pos.relative(side);
+		BlockState other = level.getBlockState(next);
+		if (quad instanceof PixelModel.LitInside) {
+			lights = new int[4];
+		} else if (Hideouts.isHidingPlace(other) && Shells.isChanged(level, next, other) && shrinkbeyond$isOnSide(quad, side)) {
+			int through = ShellLight.of(level, next, Shells.pixels(level, next, other)).through(side.getOpposite());
+			if (through >= 0) {
+				lights = new int[] {through, through, through, through};
+			}
+		}
+		vertices.putBulkData(pose, quad, shade, red, green, blue, alpha, lights, overlay, ownColor);
+	}
+
+	@Unique
+	private static boolean shrinkbeyond$isOnSide(BakedQuad quad, Direction side) {
+		float at = Float.intBitsToFloat(quad.getVertices()[side.getAxis().ordinal()]);
+		return Math.abs(at - (side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1.0F : 0.0F)) < 0.001F;
 	}
 }
