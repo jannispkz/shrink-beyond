@@ -209,6 +209,27 @@ public class HideoutTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void reachingOutThroughAHole(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		helper.setBlock(BLOCK.north(), Blocks.BARREL);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 1, 8.5), Items.IRON_AXE);
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 7), 1));
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK.below()), PixelGrid.index(8, 15, 7), 1));
+		helper.assertValueEqual(Testing.tinyCount(player, Items.COBBLESTONE), 1, "tiny cobblestone from under the barrel");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		player.setShiftKeyDown(true);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK.north(), Direction.SOUTH, 8, 4, 16));
+		helper.assertTrue(helper.absolutePos(BLOCK).equals(Hideouts.around(player)), "clicking never takes you anywhere");
+		player.setShiftKeyDown(false);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK.north(), Direction.SOUTH, 8, 4, 16));
+		helper.assertTrue(helper.getBlockState(BLOCK.north()).getValue(BarrelBlock.OPEN), "but you can use what you reach");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void barrelWallsGiveWood(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);

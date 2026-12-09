@@ -348,14 +348,11 @@ public final class PixelActions {
 
 	private static boolean canWorkOn(Player player, PixelRegion region) {
 		Level level = player.level();
-		// From inside a chest or the like, its walls are all there is to work on.
-		BlockPos in = Hideouts.around(player);
 		return TinySize.isTiny(player)
 			&& !TinySize.isSpeck(player)
 			&& player.isAlive()
 			&& player.mayBuild()
 			&& !player.isSpectator()
-			&& (in == null || Hideouts.isSame(level, in, region.pos()))
 			&& !level.isOutsideBuildHeight(region.pos())
 			&& level.mayInteract(player, region.pos())
 			&& canReach(player, region);

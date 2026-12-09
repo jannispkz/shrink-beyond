@@ -143,8 +143,10 @@ public final class Hideouts {
 		Player player = event.getEntity();
 		Level level = event.getLevel();
 		boolean knock = player.isSecondaryUseActive() && event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty();
-		if (around(player) != null) {
-			// Nothing opens from this side, but you can still have a snack.
+		BlockPos in = around(player);
+		// Through a hole you can use what you reach. But nothing opens from this side, and no click takes you anywhere.
+		if (in != null && (isSame(level, in, event.getPos()) || knock && isHidingPlace(level.getBlockState(event.getPos())))) {
+			// You can still have a snack.
 			event.setCanceled(true);
 			event.setCancellationResult(InteractionResult.PASS);
 			return;
