@@ -4,6 +4,18 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- Tiny players can climb inside blocks with holes in them: carved pumpkins, bookshelves, sponges, looms, furnaces, bee hives, lanterns, flower pots, mob heads and more.
+- Some of them do something while you are inside. A lit furnace burns, and a dispenser shoots you out.
+- Fit through fences, iron bars, leaves and doors with windows, climb chains, and walk along string.
+- Empty slots in a chiseled bookshelf are bunks you can sleep in.
+- Hide in chests, barrels, shulker boxes, decorated pots and crafters: sneak and right click with an empty hand.
+- Hoppers carry tiny players where they point.
+- Put ladders inside cauldrons, composters and hoppers to climb in and out.
+- Dig tunnels into a cake and eat your way through.
+- Big players can carry tiny friends on their shoulder: right click them with an empty hand.
+- Cobwebs trap tiny players until a friend frees them or they wriggle out.
+- Slime blocks bounce you, honey blocks can be climbed, and pistons fling you.
+- Work levers, buttons, note blocks and bells with your whole body.
 - The view of the world you came from is no longer frozen. Animals and friends keep moving, huge and slow.
 - That view is now softly out of focus.
 - Fixed rain and particles hanging in mid air there.
