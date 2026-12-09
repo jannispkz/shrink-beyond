@@ -20,16 +20,20 @@
     "ResultSlotMixin",
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
+    "SynchedEntityDataAccessor",
     "TransientCraftingContainerMixin"
   ],
   "client": [
     "client.CameraMixin",
     "client.ClientLevelMixin",
     "client.ClientPacketListenerMixin",
+    "client.EntityAccessor",
+    "client.EntityRenderDispatcherMixin",
     "client.GameRendererMixin",
     "client.GuiMixin",
     "client.HumanoidArmorLayerMixin",
     "client.ItemRendererMixin",
+    "client.ItemEntityAccessor",
     "client.LevelRendererMixin",
     "client.LivingEntityAccessor",
     "client.LocalPlayerMixin",
@@ -38,6 +42,7 @@
     "client.ParticleEngineMixin",
     "client.ParticleMixin",
     "client.ProgramMixin",
+    "client.WalkAnimationAccessor",
     "client.WorldOpenFlowsMixin"
   ],
   "injectors": {

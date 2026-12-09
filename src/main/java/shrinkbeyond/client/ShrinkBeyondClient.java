@@ -47,6 +47,7 @@ public final class ShrinkBeyondClient {
 	public static void register(IEventBus modBus) {
 		DepthEffects.register(modBus);
 		TravelView.register();
+		LivingView.register(modBus);
 		MicrobeModels.register(modBus);
 		ToyCarRenderer.register(modBus);
 		modBus.addListener((RegisterKeyMappingsEvent event) -> {
