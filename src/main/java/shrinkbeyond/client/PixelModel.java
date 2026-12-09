@@ -11,13 +11,17 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -28,15 +32,16 @@ import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.Pebbles;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
 
 /**
- * Draws the pixels of a block. Every pixel keeps the piece of texture it had in the original block, so a block with
- * one pixel missing looks exactly like the real block with a hole in it. What tiny players build is drawn as whole
- * little blocks.
+ * Draws the pixels of a block. The outside keeps the texture of the original block, so a block with one pixel missing
+ * looks exactly like the real block with a hole in it. A pixel of a solid block that can be seen from more than there
+ * has one colour on every side, the one it had outside. What tiny players build is drawn as whole little blocks.
  */
 public class PixelModel extends BakedModelWrapper<BakedModel> {
 	private static final int SIZE = PixelGrid.SIZE;
@@ -52,6 +57,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	private static final int NO_SHADE = 255;
 	private static final int INSIDE = Direction.values().length;
 	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
+	/** How far each slice of the inside of a block is shifted along the texture, so that it does not repeat in stripes. */
+	private static final int[] SHIFT = {0, 7, 11, 2, 13, 5, 9, 3, 14, 6, 1, 12, 8, 15, 4, 10};
+	/** Which texels to try, one after the other, in place of a stone. */
+	private static final int[][] NEIGHBOURS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
 
 	private final BakedModel outside = new Part(this, true);
 	private final BakedModel inside = new Part(this, false);
@@ -192,6 +201,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private final int[] shade = new int[SIZE * SIZE];
 		/** Which of the visible pixels show the sponge of a cake. */
 		private final boolean[] dugCake = new boolean[SIZE * SIZE];
+		/** Textures for the visible pixels that do not just show the bit of the block's texture lying over them. */
+		@SuppressWarnings("unchecked")
+		private final List<Layer>[] own = new List[SIZE * SIZE];
 
 		private Direction side;
 		private int depth;
@@ -245,6 +257,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					int cell = up * SIZE + right;
 					Pixel pixel = this.pixelAt(right, up, this.depth);
 					this.visible[cell] = null;
+					this.own[cell] = null;
 					if (pixel.isAir() || this.original != null && this.depth > 0 && !this.wasThere(right, up, this.depth - 1)) {
 						continue;
 					}
@@ -253,6 +266,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 						this.visible[cell] = this.look(right, up, pixel);
 						this.shade[cell] = pixel.isWhole() ? this.shadeAt(right, up) : NO_SHADE;
 						this.dugCake[cell] = this.isDugCake(right, up, pixel);
+						this.own[cell] = this.dugCake[cell] ? null : this.ownLayers(right, up, pixel, this.visible[cell]);
 						this.findLight(right, up);
 						any = true;
 					}
@@ -329,8 +343,12 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			if (this.depth > 0 || this.side.getAxis().isVertical() || pixel.isBuilt()) {
 				return pixel;
 			}
+			return this.fringe(this.x(right, 0), this.z(right, up, 0), pixel);
+		}
+
+		private Pixel fringe(int x, int z, Pixel pixel) {
 			for (int y = SIZE - 1; y >= SIZE - 2; y--) {
-				Pixel top = this.grid.pixel(this.x(right, 0), y, this.z(right, up, 0));
+				Pixel top = this.grid.pixel(x, y, z);
 				if (!top.isAir()) {
 					return !top.isBuilt() && Pixels.below(top.state()) == pixel.state() ? top : pixel;
 				}
@@ -457,7 +475,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					}
 					int width = 1;
 					int height = 1;
-					if (shade == (shade & 3) * 0b01010101 && this.isEvenlyLit(cell, cell)) {
+					if (this.own[cell] == null && shade == (shade & 3) * 0b01010101 && this.isEvenlyLit(cell, cell)) {
 						while (right + width < SIZE && this.matches(cell + width, cell, pixel, shade, dug)) {
 							width++;
 						}
@@ -476,14 +494,154 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 						this.brightness = material.getLightEmission() > 0 ? 1.0F : HOLLOW_SHADE;
 						material = TinyShapes.lining(material);
 					}
-					List<Layer> layers = dug ? List.of(this.sponge()) : this.layersOf(material);
+					List<Layer> layers = dug ? List.of(this.sponge()) : this.own[cell] != null ? this.own[cell] : this.layersOf(material);
 					this.emit(layers, shade, cell, right * PIXEL, up * PIXEL, (right + width) * PIXEL, (up + height) * PIXEL);
 				}
 			}
 		}
 
 		private boolean matches(int cell, int first, Pixel pixel, int shade, boolean dug) {
-			return this.visible[cell] == pixel && this.shade[cell] == shade && this.dugCake[cell] == dug && this.isEvenlyLit(cell, first);
+			return this.visible[cell] == pixel && this.own[cell] == null && this.shade[cell] == shade && this.dugCake[cell] == dug && this.isEvenlyLit(cell, first);
+		}
+
+		/**
+		 * What a pixel shows when that is not just the texture lying over it. A pixel next to a hole is a little cube of
+		 * its own, with the same colour on every side: the one it has on the outside of the block, or for one from deeper
+		 * inside, one picked from the texture of the block.
+		 */
+		@Nullable
+		private List<Layer> ownLayers(int right, int up, Pixel pixel, Pixel look) {
+			if (pixel.isBuilt() || TinyShapes.isRoom(pixel.state())) {
+				return null;
+			}
+			int x = this.x(right, this.depth);
+			int y = this.y(up, this.depth);
+			int z = this.z(right, up, this.depth);
+			if (!isSolidCube(pixel.state()) || this.depth == 0 && !this.bordersHole(x, y, z)) {
+				return this.showsStone(look.state(), right, up) ? flat(this.layersOf(look.state()), right, up, right, up) : null;
+			}
+
+			Direction seen = this.side;
+			Direction face = outsideOf(x, y, z);
+			BlockState material = pixel.state();
+			boolean inner = face == null;
+			if (inner) {
+				face = material.hasProperty(BlockStateProperties.AXIS)
+					? Direction.fromAxisAndDirection(material.getValue(BlockStateProperties.AXIS), Direction.AxisDirection.POSITIVE)
+					: material.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
+						? material.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite() : Direction.NORTH;
+			} else if (face.getAxis().isHorizontal()) {
+				material = this.fringe(x, z, pixel).state();
+			}
+
+			this.side = face;
+			int across = Math.min(SIZE - 1, (int) (this.right((x + 0.5F) * PIXEL, (z + 0.5F) * PIXEL) * SIZE));
+			int high = Math.min(SIZE - 1, (int) (this.up((y + 0.5F) * PIXEL, (z + 0.5F) * PIXEL) * SIZE));
+			// A log is the same all the way along. Everything else has rows, which stay rows.
+			if (inner && !material.hasProperty(BlockStateProperties.AXIS)) {
+				across = (across + SHIFT[face.getAxis() == Direction.Axis.X ? x : z]) % SIZE;
+			}
+			List<Layer> layers = this.layersOf(material);
+			// Where that is just what lies over it anyway, it can be joined with the pixels around it.
+			boolean lying = face == seen && across == right && high == up && material == look.state() && !this.showsStone(material, across, high);
+			this.side = seen;
+			return lying ? null : flat(layers, across, high, right, up);
+		}
+
+		private static boolean isSolidCube(BlockState state) {
+			return state.canOcclude() && TinyShapes.pixels(state) == null
+				&& Block.isShapeFullBlock(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
+		}
+
+		/** The side of the block a pixel is part of, the top before the others, or null for one inside. */
+		@Nullable
+		private static Direction outsideOf(int x, int y, int z) {
+			if (y == SIZE - 1) {
+				return Direction.UP;
+			}
+			if (z == 0 || z == SIZE - 1) {
+				return z == 0 ? Direction.NORTH : Direction.SOUTH;
+			}
+			if (x == 0 || x == SIZE - 1) {
+				return x == 0 ? Direction.WEST : Direction.EAST;
+			}
+			return y == 0 ? Direction.DOWN : null;
+		}
+
+		/** Whether a pixel next to this one has been taken out. */
+		private boolean bordersHole(int x, int y, int z) {
+			for (Direction direction : Direction.values()) {
+				int nextX = x + direction.getStepX();
+				int nextY = y + direction.getStepY();
+				int nextZ = z + direction.getStepZ();
+				PixelGrid grid = ((nextX | nextY | nextZ) & ~15) == 0 ? this.grid : this.neighbourGrids[this.neighbour(nextX, nextY, nextZ)];
+				if (grid != null && !grid.isFilled(nextX & 15, nextY & 15, nextZ & 15)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Earth has stones in its texture, and a stone is a pixel of stone of its own. A pixel of earth that comes out on
+		 * a stone of the texture would look like one and not be.
+		 */
+		private boolean showsStone(BlockState material, int right, int up) {
+			for (Layer layer : this.layersOf(material)) {
+				if (isStone(layer.sprite, texel(layer, right, up))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private static boolean isStone(TextureAtlasSprite sprite, int texel) {
+			ResourceLocation name = sprite.contents().name();
+			return Pebbles.isPebbly(name) && Pebbles.isPebble(name, texel & 15, texel >> 4);
+		}
+
+		/**
+		 * One texel of each layer spread over the face of a pixel, so the fine grain that tiny players see in every texel
+		 * is there too. Where the texel is a stone, the plain earth next to it is taken instead.
+		 *
+		 * @param across the column of the texel to take, counted like the pixels of a side
+		 * @param right the column of the pixel it goes on
+		 */
+		private static List<Layer> flat(List<Layer> layers, int across, int high, int right, int up) {
+			List<Layer> flat = new ArrayList<>(layers.size());
+			for (Layer layer : layers) {
+				TextureAtlasSprite sprite = layer.sprite;
+				int texel = texel(layer, across, high);
+				if (isStone(sprite, texel)) {
+					for (int i = 0; i < NEIGHBOURS.length; i++) {
+						int[] step = NEIGHBOURS[(i + across + high) % NEIGHBOURS.length];
+						int next = Math.floorMod((texel >> 4) + step[1], SIZE) << 4 | Math.floorMod((texel & 15) + step[0], SIZE);
+						if (!isStone(sprite, next)) {
+							texel = next;
+							break;
+						}
+					}
+				}
+				float width = (sprite.getU1() - sprite.getU0()) / SIZE;
+				float height = (sprite.getV1() - sprite.getV0()) / SIZE;
+				// A layer says where its texture would be at the corner of the whole side, so this one starts further off.
+				float u = sprite.getU0() + ((texel & 15) - right) * width;
+				float v = sprite.getV0() + ((texel >> 4) + 1 + up) * height;
+				flat.add(new Layer(layer.type, sprite, layer.color, u, v, width * SIZE, 0.0F, 0.0F, -height * SIZE));
+			}
+			return flat;
+		}
+
+		/** Which sixteenth of its texture a layer shows in the middle of a pixel: the column, and the row times sixteen. */
+		private static int texel(Layer layer, int right, int up) {
+			TextureAtlasSprite sprite = layer.sprite;
+			float across = (right + 0.5F) * PIXEL;
+			float high = (up + 0.5F) * PIXEL;
+			float u = layer.u + across * layer.uRight + high * layer.uUp;
+			float v = layer.v + across * layer.vRight + high * layer.vUp;
+			int column = Mth.clamp((int) Math.floor((u - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * SIZE), 0, SIZE - 1);
+			int row = Mth.clamp((int) Math.floor((v - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * SIZE), 0, SIZE - 1);
+			return row << 4 | column;
 		}
 
 		/** Whether all corners of a pixel have the light the first corner of another has. */

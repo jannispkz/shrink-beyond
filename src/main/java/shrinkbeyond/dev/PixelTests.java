@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -88,6 +89,60 @@ public class PixelTests {
 		rightClick(player, top(helper, 4, 14, 4));
 		helper.assertBlockPresent(Blocks.STONE, BLOCK);
 		helper.assertValueEqual(tinyCount(player, Items.STONE), 2, "tiny stone after putting it back");
+		helper.succeed();
+	}
+
+	/** The grey specks of dirt are real stone, on the outside where the texture has them and inside as well. */
+	@GameTest(template = EMPTY)
+	public static void dirtHasStonesInIt(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.DIRT);
+		PixelGrid grid = grid(helper);
+		// The dirt texture has stones at 6,1 and 1,3, which seen from the north are this far from the left and the top.
+		helper.assertTrue(grid.get(15 - 6, 14, 0).is(Blocks.STONE), "the stone at 6,1 on the north side");
+		helper.assertTrue(grid.get(15 - 1, 12, 0).is(Blocks.STONE), "the stone at 1,3 on the north side");
+		helper.assertTrue(grid.get(6, 14, 15).is(Blocks.STONE), "the same stone on the south side");
+		helper.assertTrue(grid.get(15 - 2, 14, 0).is(Blocks.DIRT), "plain dirt next to it");
+
+		int inside = 0;
+		for (int y = 1; y < 15; y++) {
+			for (int z = 1; z < 15; z++) {
+				for (int x = 1; x < 15; x++) {
+					inside += grid.get(x, y, z).is(Blocks.STONE) ? 1 : 0;
+				}
+			}
+		}
+		helper.assertTrue(inside > 40 && inside < 200, "stones inside the block: " + inside);
+		helper.assertValueEqual(grid.count(), 4096, "pixels");
+
+		// All of it together is still just a block of dirt.
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), grid);
+		helper.assertBlockPresent(Blocks.DIRT, BLOCK);
+
+		// The grass on top is not dirt, so it has no stones.
+		helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
+		PixelGrid grass = grid(helper);
+		for (int i = PixelGrid.index(0, 15, 0); i < PixelGrid.VOLUME; i++) {
+			helper.assertTrue(grass.get(i).is(Blocks.GRASS_BLOCK), "grass on top");
+		}
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), grass);
+		helper.assertBlockPresent(Blocks.GRASS_BLOCK, BLOCK);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void stonesInDirtNeedAPickaxe(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.DIRT);
+		ServerPlayer player = tiny(helper, Items.IRON_SHOVEL);
+		player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE).setBaseValue(100.0);
+		// A stone on the north side, and the dirt next to it.
+		PixelActions.dig(player, region(helper, 15 - 6, 14, 0, 1));
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "cobblestone dug with a shovel");
+		PixelActions.dig(player, region(helper, 15 - 2, 14, 0, 1));
+		helper.assertValueEqual(tinyCount(player, Items.DIRT), 1, "dirt");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.IRON_PICKAXE)));
+		PixelActions.dig(player, region(helper, 15 - 1, 12, 0, 1));
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 1, "cobblestone dug with a pickaxe");
 		helper.succeed();
 	}
 

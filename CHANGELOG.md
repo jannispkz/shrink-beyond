@@ -11,6 +11,8 @@ Changes that players notice, newest first.
 - Go inside chests, barrels, shulker boxes, decorated pots and crafters, and see what is stored in them lying around: sneak and right click with an empty hand to get in. To get out, dig a hole through the wall, which leaves everything stored in there where it is. Growing in there bursts them. Open the lid and it is really open.
 - It is dark inside a chest or barrel. Light only gets in where it is open or has holes.
 - Signs are now built out of whole pixels.
+- A pixel you dig around is a little cube of its own, with the same colour on every side.
+- The grey pebbles in dirt are real stone, inside the block too. Bring a pickaxe if you want to collect them.
 - Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.
 - Hoppers carry tiny players where they point.
 - Put ladders inside cauldrons, composters and hoppers to climb in and out.

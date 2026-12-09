@@ -99,7 +99,7 @@ public final class Pixels {
 		}
 		if (isMaterial(state)) {
 			PixelGrid holes = TinyShapes.pixels(state);
-			return holes != null ? holes : PixelGrid.of(state, state.getShape(level, pos));
+			return holes != null ? holes : PixelGrid.of(state, state.getShape(level, pos), pos);
 		}
 		return state.canBeReplaced() && state.getFluidState().isEmpty() ? PixelGrid.EMPTY : null;
 	}

@@ -1,0 +1,18 @@
+{
+	"textures": {
+		"minecraft:block/coarse_dirt": [22, 49, 75, 100, 174, 184, 246],
+		"minecraft:block/dirt": [22, 49, 75, 100, 174, 184, 246],
+		"minecraft:block/grass_block_side": [49, 75, 100, 174, 184, 246],
+		"minecraft:block/mycelium_side": [184, 246],
+		"minecraft:block/podzol_side": [75, 100, 174, 184, 246],
+		"minecraft:block/rooted_dirt": [49, 75, 246]
+	},
+	"blocks": {
+		"minecraft:coarse_dirt": {"up": [22, 49, 75, 100, 174, 184, 246], "down": [22, 49, 75, 100, 174, 184, 246], "side": [22, 49, 75, 100, 174, 184, 246]},
+		"minecraft:dirt": {"up": [22, 49, 75, 100, 174, 184, 246], "down": [22, 49, 75, 100, 174, 184, 246], "side": [22, 49, 75, 100, 174, 184, 246], "turns": true},
+		"minecraft:grass_block": {"down": [22, 49, 75, 100, 174, 184, 246], "side": [49, 75, 100, 174, 184, 246], "turns": true},
+		"minecraft:mycelium": {"down": [22, 49, 75, 100, 174, 184, 246], "side": [184, 246], "turns": true},
+		"minecraft:podzol": {"down": [22, 49, 75, 100, 174, 184, 246], "side": [75, 100, 174, 184, 246], "turns": true},
+		"minecraft:rooted_dirt": {"up": [49, 75, 246], "down": [49, 75, 246], "side": [49, 75, 246], "turns": true}
+	}
+}

@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.TinyShapes;
 
 /**
@@ -59,6 +60,11 @@ public final class PixelGrid {
 
 	/** Fills every pixel whose middle is inside the shape. Grass only grows on the topmost ones. */
 	public static PixelGrid of(BlockState material, VoxelShape shape) {
+		return of(material, shape, null);
+	}
+
+	/** The same for a block that stands somewhere, where the stones in earth are where the block has them. */
+	public static PixelGrid of(BlockState material, VoxelShape shape, @Nullable BlockPos pos) {
 		Editor editor = EMPTY.edit();
 		BlockState below = Pixels.below(material);
 		int top = first(shape.max(Direction.Axis.Y)) - 1;
@@ -71,6 +77,9 @@ public final class PixelGrid {
 				}
 			}
 		});
+		if (pos != null && Pebbles.has(material) && Block.isShapeFullBlock(shape)) {
+			Pebbles.scatter(material, pos).stream().forEach(index -> editor.set(index, Pebbles.STONE));
+		}
 		return editor.build();
 	}
 
@@ -225,17 +234,32 @@ public final class PixelGrid {
 		if (this.count != VOLUME) {
 			return null;
 		}
-		BlockState below = this.get(0);
-		BlockState top = this.get(VOLUME - 1);
+		BlockState below = this.otherThanStone(0, index(0, SIZE - 1, 0) - 1);
+		BlockState top = this.otherThanStone(VOLUME - 1, index(0, SIZE - 1, 0));
 		if (below != top && below != Pixels.below(top)) {
 			return null;
 		}
+		// The stones in earth are part of the block, so a block of earth with some of them taken out and put back is whole.
+		boolean stony = Pebbles.has(top);
 		for (int i = 0; i < VOLUME; i++) {
-			if (this.get(i) != (i >> 8 == SIZE - 1 ? top : below)) {
+			BlockState expected = i >> 8 == SIZE - 1 ? top : below;
+			BlockState state = this.get(i);
+			if (state != expected && !(stony && state == Pebbles.STONE && expected == below)) {
 				return null;
 			}
 		}
 		return Block.isShapeFullBlock(top.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) ? top : null;
+	}
+
+	/** The first pixel from one spot towards another that is not a stone in earth. */
+	private BlockState otherThanStone(int first, int last) {
+		int step = last >= first ? 1 : -1;
+		for (int i = first; i != last + step; i += step) {
+			if (this.get(i) != Pebbles.STONE) {
+				return this.get(i);
+			}
+		}
+		return this.get(first);
 	}
 
 	private boolean isSameAs(PixelGrid other) {

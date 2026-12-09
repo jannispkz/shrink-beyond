@@ -1,0 +1,198 @@
+package shrinkbeyond.pixel;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.logging.LogUtils;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import org.slf4j.Logger;
+
+/**
+ * The stones in earth. Every grey speck on the dirt of a block is a real stone, and so are the ones inside it. Which
+ * texels of which texture are stones was found in the game's own textures (see tools/Pebbles.java), so no block is
+ * listed by hand.
+ */
+public final class Pebbles {
+	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final String FILE = "/data/shrinkbeyond/pebbles.json";
+	private static final int SIZE = PixelGrid.SIZE;
+	private static final int TEXELS = SIZE * SIZE;
+	private static final int CACHED = 32;
+	public static final BlockState STONE = Blocks.STONE.defaultBlockState();
+
+	private static final Map<Spot, BitSet> RECENT = new LinkedHashMap<>(CACHED, 0.75F, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<Spot, BitSet> eldest) {
+			return this.size() > CACHED;
+		}
+	};
+
+	/** Where the pebbles are on each side of a block, as the texels of its textures. Null where there are none. */
+	private record Sides(boolean[] up, boolean[] down, boolean[] side, boolean turns, int density) {
+	}
+
+	private record Spot(BlockState state, long pos) {
+	}
+
+	/** Read the first time it is needed, which is when all blocks exist. */
+	private static final class Data {
+		static final Map<ResourceLocation, boolean[]> TEXTURES = new HashMap<>();
+		static final Map<Block, Sides> BLOCKS = new HashMap<>();
+
+		static {
+			try (InputStream in = Pebbles.class.getResourceAsStream(FILE)) {
+				JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+				json.getAsJsonObject("textures").entrySet().forEach(entry -> TEXTURES.put(ResourceLocation.parse(entry.getKey()), mask(entry.getValue())));
+				json.getAsJsonObject("blocks").entrySet().forEach(entry -> {
+					Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(entry.getKey()));
+					if (block != Blocks.AIR) {
+						JsonObject faces = entry.getValue().getAsJsonObject();
+						boolean[] up = faces.has("up") ? mask(faces.get("up")) : null;
+						boolean[] down = faces.has("down") ? mask(faces.get("down")) : null;
+						boolean[] side = faces.has("side") ? mask(faces.get("side")) : null;
+						int most = Math.max(count(up), Math.max(count(down), count(side)));
+						BLOCKS.put(block, new Sides(up, down, side, faces.has("turns"), most));
+					}
+				});
+			} catch (IOException | RuntimeException exception) {
+				LOGGER.error("Could not read the pebbles, so there will be none", exception);
+			}
+		}
+	}
+
+	private Pebbles() {
+	}
+
+	private static boolean[] mask(JsonElement list) {
+		boolean[] mask = new boolean[TEXELS];
+		list.getAsJsonArray().forEach(texel -> mask[texel.getAsInt()] = true);
+		return mask;
+	}
+
+	private static int count(boolean[] mask) {
+		int count = 0;
+		if (mask != null) {
+			for (boolean texel : mask) {
+				count += texel ? 1 : 0;
+			}
+		}
+		return count;
+	}
+
+	/** Whether the earth of this block has stones in it. */
+	public static boolean has(BlockState state) {
+		return Data.BLOCKS.containsKey(state.getBlock());
+	}
+
+	/** Whether this texel of a texture is a stone in earth. The coordinates count in sixteenths of the texture. */
+	public static boolean isPebble(ResourceLocation texture, int u, int v) {
+		boolean[] mask = Data.TEXTURES.get(texture);
+		return mask != null && mask[v * SIZE + u];
+	}
+
+	/** Whether any texture has pebbles in it. */
+	public static boolean isPebbly(ResourceLocation texture) {
+		return Data.TEXTURES.containsKey(texture);
+	}
+
+	/**
+	 * The pixels of a whole block of earth that are stone. Those on the outside are where the texture has them, so the
+	 * block looks the way it did before. Inside there are as many as the texture has, in places no one can see.
+	 */
+	public static BitSet scatter(BlockState state, BlockPos pos) {
+		Sides sides = Data.BLOCKS.get(state.getBlock());
+		if (sides == null) {
+			return new BitSet();
+		}
+		Spot spot = new Spot(state, pos.asLong());
+		synchronized (RECENT) {
+			BitSet known = RECENT.get(spot);
+			if (known != null) {
+				return known;
+			}
+		}
+
+		BitSet stones = new BitSet(PixelGrid.VOLUME);
+		// The grass on top is not earth, and snow covers the pebbles on the sides.
+		boolean snowy = state.hasProperty(BlockStateProperties.SNOWY) && state.getValue(BlockStateProperties.SNOWY);
+		int top = Pixels.below(state) != state ? SIZE - 2 : SIZE - 1;
+		if (!snowy) {
+			surface(stones, sides, sides.turns() ? turns(state, pos) : 0, top);
+		}
+		int threshold = sides.density() * (65536 / TEXELS);
+		for (int y = 1; y < SIZE - 1; y++) {
+			for (int z = 1; z < SIZE - 1; z++) {
+				for (int x = 1; x < SIZE - 1; x++) {
+					if (hash(pos.asLong(), PixelGrid.index(x, y, z)) < threshold) {
+						stones.set(PixelGrid.index(x, y, z));
+					}
+				}
+			}
+		}
+		synchronized (RECENT) {
+			RECENT.put(spot, stones);
+		}
+		return stones;
+	}
+
+	/** How many quarter turns the game gives the texture of the top and bottom of a block of earth at this spot. */
+	static int turns(BlockState state, BlockPos pos) {
+		return Math.abs((int) RandomSource.create(state.getSeed(pos)).nextLong()) % 4;
+	}
+
+	private static void surface(BitSet stones, Sides sides, int turns, int top) {
+		if (sides.side() != null) {
+			for (int y = 0; y <= top; y++) {
+				for (int along = 0; along < SIZE; along++) {
+					if (sides.side()[(SIZE - 1 - y) * SIZE + along]) {
+						stones.set(PixelGrid.index(SIZE - 1 - along, y, 0));
+						stones.set(PixelGrid.index(along, y, SIZE - 1));
+						stones.set(PixelGrid.index(SIZE - 1, y, SIZE - 1 - along));
+						stones.set(PixelGrid.index(0, y, along));
+					}
+				}
+			}
+		}
+		for (int z = 0; z < SIZE; z++) {
+			for (int x = 0; x < SIZE; x++) {
+				// The texture is turned with the block, so what shows here was at another spot before.
+				int fromX = x;
+				int fromZ = z;
+				for (int i = 0; i < turns; i++) {
+					int next = fromZ;
+					fromZ = SIZE - 1 - fromX;
+					fromX = next;
+				}
+				if (top == SIZE - 1 && sides.up() != null && sides.up()[fromZ * SIZE + fromX]) {
+					stones.set(PixelGrid.index(x, SIZE - 1, z));
+				}
+				if (sides.down() != null && sides.down()[(SIZE - 1 - fromZ) * SIZE + fromX]) {
+					stones.set(PixelGrid.index(x, 0, z));
+				}
+			}
+		}
+	}
+
+	private static int hash(long pos, int index) {
+		long mixed = (pos + index * 0x9E3779B97F4A7C15L) * 0xBF58476D1CE4E5B9L;
+		mixed ^= mixed >>> 31;
+		mixed *= 0x94D049BB133111EBL;
+		mixed ^= mixed >>> 29;
+		return (int) (mixed & 0xFFFF);
+	}
+}
