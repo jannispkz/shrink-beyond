@@ -10,6 +10,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -617,6 +619,44 @@ public class PixelTests {
 		for (int slot = 1; slot <= 4; slot++) {
 			grid.getSlot(slot).set(ItemStack.EMPTY);
 		}
+		helper.succeed();
+	}
+
+	/** From an anvil and a log to a tiny iron pickaxe that digs ore, all at tiny size. */
+	@GameTest(template = EMPTY)
+	public static void toolsFromTinyIron(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.ANVIL);
+		ServerPlayer player = tiny(helper, Items.STONE_PICKAXE);
+		digEverything(player, helper);
+		helper.setBlock(BLOCK, Blocks.OAK_LOG);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+		digEverything(player, helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		helper.assertValueEqual(tinyCount(player, Items.IRON_INGOT), 31, "tiny iron from the anvil");
+
+		var grid = player.inventoryMenu;
+		grid.getSlot(1).set(TinyItem.shrink(new ItemStack(Items.OAK_PLANKS)));
+		grid.getSlot(3).set(TinyItem.shrink(new ItemStack(Items.OAK_PLANKS)));
+		helper.assertTrue(ItemStack.matches(grid.getSlot(0).getItem(), TinyItem.shrink(new ItemStack(Items.STICK, 4))), "tiny sticks, not " + grid.getSlot(0).getItem());
+		grid.quickMoveStack(player, 0);
+
+		CraftingMenu table = new CraftingMenu(1, player.getInventory(), ContainerLevelAccess.create(helper.getLevel(), helper.absolutePos(BLOCK)));
+		for (int slot = 1; slot <= 3; slot++) {
+			table.getSlot(slot).set(TinyItem.shrink(new ItemStack(Items.IRON_INGOT)));
+		}
+		table.getSlot(5).set(TinyItem.shrink(new ItemStack(Items.STICK)));
+		table.getSlot(8).set(TinyItem.shrink(new ItemStack(Items.STICK)));
+		ItemStack pickaxe = table.getSlot(0).getItem();
+		helper.assertTrue(TinyItem.isTiny(pickaxe) && TinyItem.grow(pickaxe).is(Items.IRON_PICKAXE), "a tiny iron pickaxe, not " + pickaxe);
+		table.quickMoveStack(player, 0);
+		helper.assertTrue(table.getSlot(1).getItem().isEmpty() && table.getSlot(5).getItem().isEmpty(), "the iron and sticks are used up");
+
+		int slot = player.getInventory().findSlotMatchingItem(TinyItem.shrink(new ItemStack(Items.IRON_PICKAXE)));
+		helper.assertTrue(slot >= 0, "the pickaxe is in the inventory");
+		player.getInventory().selected = slot;
+		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
+		digEverything(player, helper);
+		helper.assertValueEqual(tinyCount(player, Items.DIAMOND), 1, "a diamond dug with the tiny iron pickaxe");
 		helper.succeed();
 	}
 
