@@ -2,8 +2,6 @@ package shrinkbeyond.interact;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.damagesource.DamageTypes;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
@@ -14,11 +12,8 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
-import shrinkbeyond.size.TinySize;
 
 /** Blocks you can already see through, like leaves and fences, where tiny players fit through the gaps. */
 public final class Openings {
@@ -59,21 +54,6 @@ public final class Openings {
 		TinyShapes.gaps(state -> state.is(Blocks.IRON_BARS), Openings::bars);
 		TinyShapes.gaps(Windows::isHoledDoor, Windows::door);
 		TinyShapes.gaps(Windows::isHoledTrapdoor, Windows::trapdoor);
-		// None of these ever choke anyone, also not when a door swings into someone tiny.
-		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
-			Entity entity = event.getEntity();
-			if (event.getSource().is(DamageTypes.IN_WALL) && TinySize.isTiny(entity) && isGap(entity.level().getBlockState(BlockPos.containing(entity.getEyePosition())))) {
-				event.setCanceled(true);
-			}
-		});
-	}
-
-	private static boolean isGap(BlockState state) {
-		return state.getBlock() instanceof FenceBlock
-			|| state.getBlock() instanceof FenceGateBlock
-			|| state.is(Blocks.IRON_BARS)
-			|| Windows.isHoledDoor(state)
-			|| Windows.isHoledTrapdoor(state);
 	}
 
 	/**

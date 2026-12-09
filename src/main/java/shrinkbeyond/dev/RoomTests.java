@@ -51,6 +51,8 @@ public class RoomTests {
 
 		Testing.move(helper, player, pixel(BLOCK, 8, 4, 8));
 		helper.assertFalse(player.isInWall(), "there is air inside");
+		Testing.move(helper, player, pixel(BLOCK, 8, 4, -0.1));
+		helper.assertFalse(player.isInWall(), "nor half way through the mouth");
 		Testing.move(helper, player, pixel(BLOCK, 8, 4, 15));
 		helper.assertTrue(player.isInWall(), "the wall is not air");
 

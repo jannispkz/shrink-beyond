@@ -3,6 +3,7 @@ package shrinkbeyond.mixin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -56,20 +57,27 @@ abstract class EntityMixin {
 		return height * TinySize.scaleOf((Entity) (Object) this);
 	}
 
-	/** Inside a block with room in it, a tiny player only suffocates where that room ends. */
+	/**
+	 * The game's own check, but with the tiny shape of blocks that have one. A tiny player chokes only where a block
+	 * would choke anyone and there really is something around their head, also at the edge of an opening.
+	 */
 	@Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$breatheInside(CallbackInfoReturnable<Boolean> info) {
 		Entity self = (Entity) (Object) this;
 		if (!TinySize.isTiny(self) || self.noPhysics) {
 			return;
 		}
-		Vec3 eye = self.getEyePosition();
-		BlockPos pos = BlockPos.containing(eye);
-		VoxelShape room = TinyShapes.of(self.level().getBlockState(pos));
-		if (room != null) {
-			AABB head = AABB.ofSize(eye, self.getBbWidth() * 0.8F, 1.0E-6, self.getBbWidth() * 0.8F).move(-pos.getX(), -pos.getY(), -pos.getZ());
-			info.setReturnValue(Shapes.joinIsNotEmpty(room, Shapes.create(head), BooleanOp.AND));
-		}
+		float width = self.getBbWidth() * 0.8F;
+		AABB head = AABB.ofSize(self.getEyePosition(), width, 1.0E-6, width);
+		info.setReturnValue(BlockPos.betweenClosedStream(head).anyMatch(pos -> {
+			BlockState state = self.level().getBlockState(pos);
+			if (state.isAir() || !state.isSuffocating(self.level(), pos)) {
+				return false;
+			}
+			VoxelShape tiny = TinyShapes.of(state);
+			VoxelShape shape = tiny != null ? tiny : state.getCollisionShape(self.level(), pos);
+			return Shapes.joinIsNotEmpty(shape.move(pos.getX(), pos.getY(), pos.getZ()), Shapes.create(head), BooleanOp.AND);
+		}));
 	}
 
 	@Redirect(method = "pick", at = @At(value = "NEW", target = "net/minecraft/world/level/ClipContext"))

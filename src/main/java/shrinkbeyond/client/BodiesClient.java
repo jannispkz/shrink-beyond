@@ -43,9 +43,7 @@ public final class BodiesClient {
 		if (struggling && ++effort % 20 == 0) {
 			player.playSound(SoundEvents.COBWEB_HIT, 0.6F, 1.5F);
 		}
-		player.displayClientMessage(
-			Component.translatableWithFallback("message.shrinkbeyond.web", "Stuck in the web. Keep moving to wriggle out (%s%%)", effort * 100 / WRIGGLE_TICKS), true
-		);
+		player.displayClientMessage(Component.translatable("message.shrinkbeyond.web", effort * 100 / WRIGGLE_TICKS), true);
 		if (effort >= WRIGGLE_TICKS) {
 			effort = 0;
 			Webs.loosen(player, Webs.FREE_TICKS);

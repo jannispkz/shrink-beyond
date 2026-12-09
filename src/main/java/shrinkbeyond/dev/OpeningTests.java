@@ -28,7 +28,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
@@ -395,9 +394,9 @@ public class OpeningTests {
 	public static void doorsDoNotChoke(GameTestHelper helper) {
 		set(helper, BLOCK, Blocks.OAK_TRAPDOOR.defaultBlockState());
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 0, 8), Items.AIR);
-		helper.assertFalse(ForgeHooks.onPlayerAttack(player, player.damageSources().inWall(), 1.0F), "a trapdoor around your head is harmless");
+		helper.assertFalse(player.isInWall(), "a trapdoor around your head is harmless");
 		helper.setBlock(BLOCK, Blocks.STONE);
-		helper.assertTrue(ForgeHooks.onPlayerAttack(player, player.damageSources().inWall(), 1.0F), "stone is not");
+		helper.assertTrue(player.isInWall(), "stone is not");
 		helper.succeed();
 	}
 }

@@ -65,5 +65,6 @@
   "message.shrinkbeyond.size_limited": "You build %s pixels wide, but this tool only digs %s",
   "message.shrinkbeyond.not_enough": "Not enough tiny blocks",
   "message.shrinkbeyond.not_yet": "This cannot be placed tiny yet",
-  "message.shrinkbeyond.too_small_to_place": "Too small to place. Eat a red mushroom first"
+  "message.shrinkbeyond.too_small_to_place": "Too small to place. Eat a red mushroom first",
+  "message.shrinkbeyond.web": "Stuck in the web. Keep moving to wriggle out (%s%%)"
 }
