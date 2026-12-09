@@ -19,6 +19,9 @@ minecraft {
 			args '--mixin.config', 'shrinkbeyond.mixins.json'
 		}
 
+		// All tests without a window: ./gradlew runGameTestServer
+		register('gameTestServer')
+
 		register('client') {
 			systemProperty 'forge.enableGameTest', 'true'
 			// macOS only lets the window open on the first thread

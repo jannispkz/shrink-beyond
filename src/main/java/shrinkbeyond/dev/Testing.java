@@ -1,0 +1,82 @@
+package shrinkbeyond.dev;
+
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinySize;
+
+/**
+ * What the game tests share. The players are not added to the world and nothing ticks them: call doTick() to let
+ * them move. The empty test area is 5 wide, 6 high and 5 deep.
+ */
+final class Testing {
+	static final String EMPTY = "shrinkbeyond:empty";
+
+	private Testing() {
+	}
+
+	/** A survival player standing at a spot given in blocks from the corner of the test area. */
+	static ServerPlayer survivor(GameTestHelper helper, Vec3 at, Item tool) {
+		CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "tester"), false);
+		ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		new EmbeddedChannel(connection);
+		player.connection = new ServerGamePacketListenerImpl(helper.getLevel().getServer(), connection, player, cookie);
+		player.setGameMode(GameType.SURVIVAL);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(tool));
+		player.setOnGround(true);
+		player.setPos(helper.absoluteVec(at));
+		return player;
+	}
+
+	static ServerPlayer tiny(GameTestHelper helper, Vec3 at, Item tool) {
+		ServerPlayer player = survivor(helper, at, tool);
+		TinySize.setScale(player, TinySize.TINY_SCALE);
+		player.refreshDimensions();
+		return player;
+	}
+
+	/** A spot given in pixels from the corner of a block of the test area. */
+	static Vec3 pixel(BlockPos block, double x, double y, double z) {
+		return Vec3.atLowerCornerOf(block).add(x / 16, y / 16, z / 16);
+	}
+
+	/** A click on a face, at a spot in pixels from the corner of a block. */
+	static BlockHitResult hit(GameTestHelper helper, BlockPos block, Direction face, double x, double y, double z) {
+		return new BlockHitResult(helper.absoluteVec(pixel(block, x, y, z)), face, helper.absolutePos(block), false);
+	}
+
+	/** Moves a player without letting the game check for walls. */
+	static void move(GameTestHelper helper, ServerPlayer player, Vec3 at) {
+		player.setPos(helper.absoluteVec(at));
+	}
+
+	/** Uses what is in the main hand on a block, with everything the game checks first. */
+	static void rightClick(ServerPlayer player, BlockHitResult hit) {
+		player.gameMode.useItemOn(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+	}
+
+	static void hold(ServerPlayer player, Item item, int count) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(item, count)));
+	}
+
+	static int tinyCount(ServerPlayer player, Item item) {
+		ItemStack wanted = TinyItem.shrink(new ItemStack(item));
+		return player.getInventory().items.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+	}
+}

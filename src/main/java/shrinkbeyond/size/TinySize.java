@@ -152,8 +152,9 @@ public final class TinySize {
 					Vec3 offset = new Vec3(x / 10.0, up / 16.0, z / 10.0).scale(scale);
 					double distance = offset.lengthSqr();
 					Vec3 spot = player.position().add(offset);
+					// Full size again, the holes only tiny players fit through are no room to grow in.
 					if (distance < bestDistance
-						&& player.level().noCollision(player, size.makeBoundingBox(spot).deflate(1.0E-5 * scale))
+						&& player.level().noCollision(scale == 1.0 ? null : player, size.makeBoundingBox(spot).deflate(1.0E-5 * scale))
 						&& canSee(player, eye, spot)) {
 						best = spot;
 						bestDistance = distance;

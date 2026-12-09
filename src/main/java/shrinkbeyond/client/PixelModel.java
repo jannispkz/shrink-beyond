@@ -23,6 +23,7 @@ import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -42,6 +43,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	private static final float OVERLAP = 0.0001F;
 	/** Brightness of a corner by how many of its three neighbours are missing. */
 	private static final float[] CORNER_SHADE = {0.5F, 0.7F, 0.85F, 1.0F};
+	/** How dark it is inside a hollow block that does not glow, so its openings still look like holes. */
+	private static final float HOLLOW_SHADE = 0.45F;
 	private static final int NO_SHADE = 255;
 	private static final int INSIDE = Direction.values().length;
 	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
@@ -53,9 +56,25 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		super(original);
 	}
 
+	/** The pixels of a block that has them: changed by tiny players, or hollow from the start. */
 	@Nullable
 	private static PixelGrid gridAt(BlockGetter level, BlockPos pos) {
-		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid() : null;
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			return pixels.grid();
+		}
+		BlockState state = level.getBlockState(pos);
+		return TinyShapes.isRoom(state) ? TinyShapes.pixels(state) : null;
+	}
+
+	/** Only the faces deeper inside, by render type, lit at least this bright. */
+	static Map<RenderType, List<BakedQuad>> insideOf(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, int light) {
+		Map<RenderType, List<BakedQuad>> inside = new IdentityHashMap<>();
+		new Faces(level, pos, grid, light).quads().forEach((type, sides) -> {
+			if (!sides[INSIDE].isEmpty()) {
+				inside.put(type, sides[INSIDE]);
+			}
+		});
+		return inside;
 	}
 
 	/** Only the faces on the outside of the block. */
@@ -71,7 +90,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	@Override
 	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
 		PixelGrid grid = data.has(FACES) ? null : gridAt(level, pos);
-		return grid == null || grid.count() == 0 ? data : data.derive().with(FACES, new Faces(level, pos.immutable(), grid)).build();
+		return grid == null || grid.count() == 0 ? data : data.derive().with(FACES, new Faces(level, pos.immutable(), grid, 0)).build();
 	}
 
 	@Override
@@ -133,6 +152,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private final BlockAndTintGetter level;
 		private final BlockPos pos;
 		private final PixelGrid grid;
+		/** Light the faces inside have at least, packed like all light of the game. */
+		private final int light;
 		private final Map<BlockState, List<Layer>[]> layers = new IdentityHashMap<>();
 		private final BlockState[] neighbours = new BlockState[27];
 		private final PixelGrid[] neighbourGrids = new PixelGrid[27];
@@ -145,15 +166,18 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		private Direction side;
 		private int depth;
+		/** Brightness of the face being drawn. */
+		private float brightness = 1.0F;
 
 		/** For every render type, the quads on each side of the block and then the ones inside. */
 		@Nullable
 		private Map<RenderType, List<BakedQuad>[]> quads;
 
-		Faces(BlockAndTintGetter level, BlockPos pos, PixelGrid grid) {
+		Faces(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, int light) {
 			this.level = level;
 			this.pos = pos;
 			this.grid = grid;
+			this.light = light;
 		}
 
 		Map<RenderType, List<BakedQuad>[]> quads() {
@@ -365,7 +389,13 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 							this.visible[cell + y * SIZE + x] = null;
 						}
 					}
-					this.emit(pixel.state(), shade, right * PIXEL, up * PIXEL, (right + width) * PIXEL, (up + height) * PIXEL);
+					BlockState material = pixel.state();
+					this.brightness = 1.0F;
+					if (this.depth > 0 && TinyShapes.isRoom(material)) {
+						this.brightness = material.getLightEmission() > 0 ? 1.0F : HOLLOW_SHADE;
+						material = TinyShapes.lining(material);
+					}
+					this.emit(material, shade, right * PIXEL, up * PIXEL, (right + width) * PIXEL, (up + height) * PIXEL);
 				}
 			}
 		}
@@ -404,7 +434,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 						vertices[at] = Float.floatToRawIntBits((x + cornerX) * PIXEL);
 						vertices[at + 1] = Float.floatToRawIntBits((y + cornerY) * PIXEL);
 						vertices[at + 2] = Float.floatToRawIntBits((z + cornerZ) * PIXEL);
-						vertices[at + 3] = shaded(color, shade >> corner * 2);
+						vertices[at + 3] = shaded(color, shade >> corner * 2, 1.0F);
 					}
 					boolean outside = side != null && this.depth == 0;
 					this.quadsOf(type)[outside ? side.ordinal() : INSIDE].add(
@@ -419,8 +449,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			return right < 0.5F ? (up < 0.5F ? 1 : 0) : (up < 0.5F ? 2 : 3);
 		}
 
-		private static int shaded(int color, int shade) {
-			float light = CORNER_SHADE[shade & 3];
+		private static int shaded(int color, int shade, float brightness) {
+			float light = CORNER_SHADE[shade & 3] * brightness;
 			int red = (int) ((color >> 16 & 255) * light);
 			int green = (int) ((color >> 8 & 255) * light);
 			int blue = (int) ((color & 255) * light);
@@ -479,9 +509,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			vertices[at] = Float.floatToRawIntBits(x);
 			vertices[at + 1] = Float.floatToRawIntBits(y);
 			vertices[at + 2] = Float.floatToRawIntBits(z);
-			vertices[at + 3] = shaded(layer.color, shade);
+			vertices[at + 3] = shaded(layer.color, shade, this.brightness);
 			vertices[at + 4] = Float.floatToRawIntBits(layer.u + textureRight * layer.uRight + textureUp * layer.uUp);
 			vertices[at + 5] = Float.floatToRawIntBits(layer.v + textureRight * layer.vRight + textureUp * layer.vUp);
+			vertices[at + 6] = this.depth > 0 ? this.light : 0;
 			vertices[at + 7] = (this.side.getStepX() * 127 & 255) | (this.side.getStepY() * 127 & 255) << 8 | (this.side.getStepZ() * 127 & 255) << 16;
 		}
 

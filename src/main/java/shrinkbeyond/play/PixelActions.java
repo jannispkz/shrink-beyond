@@ -38,6 +38,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -404,8 +405,11 @@ public final class PixelActions {
 	/** A normal sized player broke a block of pixels. They get a normal block when it was mostly one, and crumbs otherwise. */
 	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, ItemStack tool) {
 		BlockState main = grid.mainMaterial();
+		// A hollow block never had all pixels to begin with.
+		PixelGrid holes = TinyShapes.pixels(main);
+		int whole = holes != null ? holes.count() : PixelGrid.VOLUME;
 		// Most of a block of grass is dirt.
-		if (grid.count(Pixels.below(main)) >= PixelGrid.VOLUME / 2) {
+		if (grid.count(Pixels.below(main)) * 2 >= whole) {
 			Block.dropResources(main, player.level(), pos, null, player, tool);
 			return;
 		}

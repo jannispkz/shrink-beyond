@@ -49,6 +49,7 @@ public final class ShrinkBeyondClient {
 		TravelView.register();
 		MicrobeModels.register(modBus);
 		ToyCarRenderer.register(modBus);
+		RoomView.register(modBus);
 		modBus.addListener((RegisterKeyMappingsEvent event) -> {
 			event.register(SIZE_KEY);
 			event.register(UNDO_KEY);

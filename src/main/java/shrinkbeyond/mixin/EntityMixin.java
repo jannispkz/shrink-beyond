@@ -1,15 +1,23 @@
 package shrinkbeyond.mixin;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
@@ -46,6 +54,22 @@ abstract class EntityMixin {
 	@ModifyConstant(method = "spawnSprintParticle", constant = @Constant(doubleValue = 0.1))
 	private double shrinkbeyond$kickUpDustAtTheFeet(double height) {
 		return height * TinySize.scaleOf((Entity) (Object) this);
+	}
+
+	/** Inside a block with room in it, a tiny player only suffocates where that room ends. */
+	@Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$breatheInside(CallbackInfoReturnable<Boolean> info) {
+		Entity self = (Entity) (Object) this;
+		if (!TinySize.isTiny(self) || self.noPhysics) {
+			return;
+		}
+		Vec3 eye = self.getEyePosition();
+		BlockPos pos = BlockPos.containing(eye);
+		VoxelShape room = TinyShapes.of(self.level().getBlockState(pos));
+		if (room != null) {
+			AABB head = AABB.ofSize(eye, self.getBbWidth() * 0.8F, 1.0E-6, self.getBbWidth() * 0.8F).move(-pos.getX(), -pos.getY(), -pos.getZ());
+			info.setReturnValue(Shapes.joinIsNotEmpty(room, Shapes.create(head), BooleanOp.AND));
+		}
 	}
 
 	@Redirect(method = "pick", at = @At(value = "NEW", target = "net/minecraft/world/level/ClipContext"))

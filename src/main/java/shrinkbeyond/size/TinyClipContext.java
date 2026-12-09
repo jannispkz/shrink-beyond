@@ -9,10 +9,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import shrinkbeyond.interact.TinyShapes;
 
 /**
  * Lets tiny players look through grass and flowers. They stand inside those plants, so otherwise the plant would be
- * the only thing they could ever point at.
+ * the only thing they could ever point at. Holes only tiny players fit through can be looked through as well.
  */
 public class TinyClipContext extends ClipContext {
 	public TinyClipContext(Vec3 from, Vec3 to, ClipContext.Block block, ClipContext.Fluid fluid, Entity entity) {
@@ -21,6 +22,10 @@ public class TinyClipContext extends ClipContext {
 
 	@Override
 	public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+		VoxelShape holes = TinyShapes.of(state);
+		if (holes != null) {
+			return holes;
+		}
 		return state.getCollisionShape(level, pos).isEmpty() && !state.is(Blocks.BROWN_MUSHROOM)
 			? Shapes.empty()
 			: super.getBlockShape(state, level, pos);

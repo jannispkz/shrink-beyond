@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import shrinkbeyond.interact.TinyShapes;
 
 /**
  * The 16x16x16 pixels inside one block. Never changes after it is made, so the renderer can read it from other
@@ -211,7 +212,17 @@ public final class PixelGrid {
 
 	/** The normal block this grid is identical to, or null when it has been changed. */
 	public BlockState wholeBlock() {
-		if (this.count != VOLUME || this.hasBuildings()) {
+		if (this.hasBuildings()) {
+			return null;
+		}
+		// A block with holes in it is whole again when exactly those holes are left.
+		for (BlockState material : this.counts().keySet()) {
+			PixelGrid holes = TinyShapes.pixels(material);
+			if (holes != null) {
+				return this.isSameAs(holes) && Block.isShapeFullBlock(TinyShapes.normal(material)) ? material : null;
+			}
+		}
+		if (this.count != VOLUME) {
 			return null;
 		}
 		BlockState below = this.get(0);
@@ -225,6 +236,15 @@ public final class PixelGrid {
 			}
 		}
 		return Block.isShapeFullBlock(top.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) ? top : null;
+	}
+
+	private boolean isSameAs(PixelGrid other) {
+		for (int i = 0; i < VOLUME; i++) {
+			if (this.pixel(i) != other.pixel(i)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public Editor edit() {

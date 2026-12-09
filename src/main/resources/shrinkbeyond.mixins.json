@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BlockItemMixin",
+    "BlockStateBaseMixin",
     "BushBlockMixin",
     "ChunkMapAccessor",
     "CraftingMenuMixin",
@@ -26,6 +27,7 @@
     "client.CameraMixin",
     "client.ClientLevelMixin",
     "client.ClientPacketListenerMixin",
+    "client.EntityRendererMixin",
     "client.GameRendererMixin",
     "client.GuiMixin",
     "client.HumanoidArmorLayerMixin",
@@ -38,6 +40,7 @@
     "client.ParticleEngineMixin",
     "client.ParticleMixin",
     "client.ProgramMixin",
+    "client.RenderFaceMixin",
     "client.WorldOpenFlowsMixin"
   ],
   "injectors": {

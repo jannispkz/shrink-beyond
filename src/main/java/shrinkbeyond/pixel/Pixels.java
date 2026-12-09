@@ -21,6 +21,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.interact.TinyShapes;
 
 /** Reads and writes the pixels of any block in the world, whether or not it has been changed before. */
 public final class Pixels {
@@ -97,7 +98,8 @@ public final class Pixels {
 			return pixels.grid();
 		}
 		if (isMaterial(state)) {
-			return PixelGrid.of(state, state.getShape(level, pos));
+			PixelGrid holes = TinyShapes.pixels(state);
+			return holes != null ? holes : PixelGrid.of(state, state.getShape(level, pos));
 		}
 		return state.canBeReplaced() && state.getFluidState().isEmpty() ? PixelGrid.EMPTY : null;
 	}

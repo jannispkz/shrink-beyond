@@ -48,6 +48,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.ticks.BlackholeTickAccess;
 import net.minecraft.world.ticks.LevelTickAccess;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.TinyShapes;
 
 /**
  * The world the way tiny players see it: every pixel is a block, and positions count pixels. That way little fences
@@ -165,7 +166,8 @@ public final class PixelLevel implements LevelAccessor {
 		BlockPos block = blockOf(at);
 		BlockState state = this.level.getBlockState(block);
 		Vec3 inside = Vec3.atCenterOf(at).scale(1.0 / PixelGrid.SIZE).subtract(Vec3.atLowerCornerOf(block));
-		VoxelShape shape = state.getCollisionShape(this.level, block);
+		VoxelShape holes = TinyShapes.of(state);
+		VoxelShape shape = holes != null ? holes : state.getCollisionShape(this.level, block);
 		return shape.toAabbs().stream().anyMatch(box -> box.contains(inside)) ? Blocks.BARRIER.defaultBlockState() : Blocks.AIR.defaultBlockState();
 	}
 

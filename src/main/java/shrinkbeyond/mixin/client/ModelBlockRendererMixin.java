@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.client.PixelModel;
+import shrinkbeyond.client.RoomModel;
 
 /**
  * Smooth lighting expects faces on the outside of a block. Faces deeper inside would turn almost black, so those are
@@ -44,6 +45,11 @@ abstract class ModelBlockRendererMixin {
 			// The game only knows whether a whole side is hidden. The model already left out every pixel that is.
 			this.tesselateBlock(level, pixels.outside(), state, pos, pose, vertices, false, random, seed, overlay, data, type);
 			this.tesselateBlock(level, pixels.inside(), state, pos, pose, vertices, checkSides, random, seed, overlay, data, type);
+			info.cancel();
+		} else if (model instanceof RoomModel room) {
+			data = room.getModelData(level, pos, state, data);
+			this.tesselateBlock(level, room.outer(), state, pos, pose, vertices, checkSides, random, seed, overlay, data, type);
+			this.tesselateBlock(level, room.inner(), state, pos, pose, vertices, false, random, seed, overlay, data, type);
 			info.cancel();
 		}
 	}
