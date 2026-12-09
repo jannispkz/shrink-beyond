@@ -3,6 +3,7 @@ package shrinkbeyond.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
@@ -21,17 +22,24 @@ import shrinkbeyond.pixel.PixelGrid;
 
 /**
  * A hollow block: its normal model with real holes where the openings are, and walls on the inside. Without a place
- * in the world, like in an enderman's hands, it is just the normal model.
+ * in the world, like in an enderman's hands, it is just the normal model. Works best when the model's faces line up
+ * with whole pixels.
  */
 public class RoomModel extends BakedModelWrapper<BakedModel> {
 	/** Position, colour, texture, light and normal of one corner. */
 	private static final int CORNER = 8;
 	private static final ModelProperty<Room> ROOM = new ModelProperty<>();
+	/** What each block was before it got hollowed out. */
+	private static final Map<BlockState, PixelGrid> ORIGINALS = new ConcurrentHashMap<>();
 
 	private final BakedModel outer = new Outer(this);
 	private final BakedModel inner = new Inner(this);
 
-	private record Room(PixelGrid holes, Map<RenderType, List<BakedQuad>> walls) {
+	private record Room(PixelGrid holes, PixelGrid original, Map<RenderType, List<BakedQuad>> walls) {
+		/** Whether this pixel was taken out of the block. */
+		boolean isOpen(int x, int y, int z) {
+			return this.original.isFilled(x, y, z) && !this.holes.isFilled(x, y, z);
+		}
 	}
 
 	public RoomModel(BakedModel original) {
@@ -55,7 +63,9 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		if (holes == null) {
 			return own;
 		}
-		return own.derive().with(ROOM, new Room(holes, PixelModel.insideOf(level, pos.immutable(), holes, RoomLight.at(level, pos)))).build();
+		PixelGrid original = ORIGINALS.computeIfAbsent(state, key -> PixelGrid.of(key, TinyShapes.normal(key)));
+		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(level, pos.immutable(), holes, original, RoomLight.at(level, pos));
+		return own.derive().with(ROOM, new Room(holes, original, walls)).build();
 	}
 
 	@Override
@@ -87,7 +97,7 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		}
 		List<BakedQuad> quads = new ArrayList<>();
 		for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
-			cut(quad, room.holes(), quads);
+			cut(quad, room, quads);
 		}
 		return quads;
 	}
@@ -103,8 +113,8 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		return room.walls().values().stream().flatMap(List::stream).toList();
 	}
 
-	/** Takes the openings out of a face on the outside of the block. Everything else stays as it is. */
-	private static void cut(BakedQuad quad, PixelGrid holes, List<BakedQuad> result) {
+	/** Takes the openings out of a face of the model. Faces that touch no opening stay as they are. */
+	private static void cut(BakedQuad quad, Room room, List<BakedQuad> result) {
 		Direction side = quad.getDirection();
 		int normal = side.getAxis().ordinal();
 		int a = normal == 0 ? 2 : 0;
@@ -112,12 +122,20 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		boolean positive = side.getAxisDirection() == Direction.AxisDirection.POSITIVE;
 		int[] vertices = quad.getVertices();
 
+		// The layer of pixels right behind the face.
+		float plane = at(vertices, 0, normal);
+		int behind = Math.round(plane * 16) - (positive ? 1 : 0);
+		if (Math.abs(plane * 16 - Math.round(plane * 16)) > 0.01F || behind < 0 || behind > 15) {
+			result.add(quad);
+			return;
+		}
+
 		float minA = 1.0F;
 		float maxA = 0.0F;
 		float minB = 1.0F;
 		float maxB = 0.0F;
 		for (int corner = 0; corner < 4; corner++) {
-			if (!isNear(at(vertices, corner, normal), positive ? 1.0F : 0.0F)) {
+			if (!isNear(at(vertices, corner, normal), plane)) {
 				result.add(quad);
 				return;
 			}
@@ -148,13 +166,13 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		int toB = Math.min(16, (int) Math.ceil(maxB * 16 - 0.01F));
 		boolean[] solid = new boolean[256];
 		int[] pixel = new int[3];
-		pixel[normal] = positive ? 15 : 0;
+		pixel[normal] = behind;
 		boolean whole = true;
 		for (int pb = fromB; pb < toB; pb++) {
 			for (int pa = fromA; pa < toA; pa++) {
 				pixel[a] = pa;
 				pixel[b] = pb;
-				solid[pb * 16 + pa] = holes.isFilled(pixel[0], pixel[1], pixel[2]);
+				solid[pb * 16 + pa] = !room.isOpen(pixel[0], pixel[1], pixel[2]);
 				whole &= solid[pb * 16 + pa];
 			}
 		}

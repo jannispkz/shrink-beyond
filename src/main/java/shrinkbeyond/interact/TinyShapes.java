@@ -23,8 +23,10 @@ import shrinkbeyond.pixel.PixelGrid;
  * Some blocks have holes that only someone tiny fits through. This is where such a block says what its shape is for
  * tiny players: what they bump into, look at and take apart. Everyone else keeps the normal shape.
  *
- * <p>A room is a block that is hollowed out. Its openings are really visible and it gets walls on the inside. Gaps are
- * for blocks that already look the part, like fences and leaves, where only the shape changes.
+ * <p>A room is a block that is hollowed out. Its openings are really visible and it gets walls on the inside, drawn
+ * wherever pixels of its normal outline were taken out. Gaps are for blocks that already look the part, like fences and
+ * leaves, where only the shape changes. Blocks drawn by a block entity renderer, like chests and heads, are never
+ * rooms: their models are not used.
  */
 public final class TinyShapes {
 	private record Rule(Predicate<BlockState> blocks, Function<BlockState, VoxelShape> shape, @Nullable Function<BlockState, BlockState> lining) {

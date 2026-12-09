@@ -66,10 +66,13 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		return TinyShapes.isRoom(state) ? TinyShapes.pixels(state) : null;
 	}
 
-	/** Only the faces deeper inside, by render type, lit at least this bright. */
-	static Map<RenderType, List<BakedQuad>> insideOf(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, int light) {
+	/**
+	 * The walls of the holes cut into a block, by render type, lit at least this bright. Faces the block had before
+	 * are left to its own model.
+	 */
+	static Map<RenderType, List<BakedQuad>> insideOf(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, PixelGrid original, int light) {
 		Map<RenderType, List<BakedQuad>> inside = new IdentityHashMap<>();
-		new Faces(level, pos, grid, light).quads().forEach((type, sides) -> {
+		new Faces(level, pos, grid, original, light).quads().forEach((type, sides) -> {
 			if (!sides[INSIDE].isEmpty()) {
 				inside.put(type, sides[INSIDE]);
 			}
@@ -90,7 +93,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	@Override
 	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
 		PixelGrid grid = data.has(FACES) ? null : gridAt(level, pos);
-		return grid == null || grid.count() == 0 ? data : data.derive().with(FACES, new Faces(level, pos.immutable(), grid, 0)).build();
+		return grid == null || grid.count() == 0 ? data : data.derive().with(FACES, new Faces(level, pos.immutable(), grid, null, 0)).build();
 	}
 
 	@Override
@@ -152,6 +155,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private final BlockAndTintGetter level;
 		private final BlockPos pos;
 		private final PixelGrid grid;
+		/** When set, only faces towards pixels that were taken out of this are drawn inside. */
+		@Nullable
+		private final PixelGrid original;
 		/** Light the faces inside have at least, packed like all light of the game. */
 		private final int light;
 		private final Map<BlockState, List<Layer>[]> layers = new IdentityHashMap<>();
@@ -173,10 +179,11 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		@Nullable
 		private Map<RenderType, List<BakedQuad>[]> quads;
 
-		Faces(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, int light) {
+		Faces(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, @Nullable PixelGrid original, int light) {
 			this.level = level;
 			this.pos = pos;
 			this.grid = grid;
+			this.original = original;
 			this.light = light;
 		}
 
@@ -215,7 +222,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					int cell = up * SIZE + right;
 					Pixel pixel = this.pixelAt(right, up, this.depth);
 					this.visible[cell] = null;
-					if (pixel.isAir()) {
+					if (pixel.isAir() || this.original != null && this.depth > 0 && !this.wasThere(right, up, this.depth - 1)) {
 						continue;
 					}
 					Pixel front = this.pixelAt(right, up, this.depth - 1);
@@ -227,6 +234,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				}
 			}
 			return any;
+		}
+
+		private boolean wasThere(int right, int up, int depth) {
+			return this.original.isFilled(this.x(right, depth), this.y(up, depth), this.z(right, up, depth));
 		}
 
 		private boolean isHidden(Pixel pixel, Pixel front) {
