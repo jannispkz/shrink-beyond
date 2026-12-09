@@ -16,6 +16,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -106,6 +107,11 @@ public final class TinySize {
 
 	public static boolean isTiny(Entity entity) {
 		return entity instanceof Player player && player.getAttributes() != null && player.getAttribute(Attributes.SCALE).hasModifier(MODIFIER);
+	}
+
+	/** A tiny player or a tiny item, which fit into the same places. */
+	public static boolean fitsInTinyPlaces(Entity entity) {
+		return isTiny(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem());
 	}
 
 	/** Even smaller than tiny, or getting there right now. */

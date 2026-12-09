@@ -57,7 +57,9 @@ abstract class ItemRendererMixin {
 		info.cancel();
 		float size = switch (context) {
 			case GUI -> 0.7F;
-			case GROUND, FIXED -> 0.25F;
+			// What lies on the floor is made small as a whole, see ItemEntityRendererMixin.
+			case GROUND -> 1.0F;
+			case FIXED -> 0.25F;
 			// It has the right size in the hands of someone tiny.
 			default -> this.shrinkbeyond$holder != null && TinySize.isTiny(this.shrinkbeyond$holder) ? 1.0F : 0.25F;
 		};

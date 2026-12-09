@@ -3,6 +3,7 @@ package shrinkbeyond.mixin.client;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,10 +16,18 @@ import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(EntityRenderer.class)
 abstract class EntityRendererMixin<T extends Entity> {
+	@Inject(method = "getShadowRadius", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$tinyShadow(T entity, CallbackInfoReturnable<Float> info) {
+		if (entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem())) {
+			info.setReturnValue((float) (info.getReturnValue() * TinySize.TINY_SCALE));
+		}
+	}
+
 	/** Whatever is inside a hollow block, and a tiny player's hand, would be pitch black or lit like it is outside. */
 	@Inject(method = "getPackedLightCoords", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$lightInside(T entity, float partialTick, CallbackInfoReturnable<Integer> info) {
@@ -31,7 +40,7 @@ abstract class EntityRendererMixin<T extends Entity> {
 			if (!pixels.isFilled(pixel)) {
 				info.setReturnValue(ShellLight.of(entity.level(), pos, pixels).at(pixel));
 			}
-		} else if (TinySize.isTiny(entity) && TinyShapes.isRoom(state)) {
+		} else if (TinySize.fitsInTinyPlaces(entity) && TinyShapes.isRoom(state)) {
 			info.setReturnValue(RoomLight.at(entity.level(), pos));
 		}
 	}

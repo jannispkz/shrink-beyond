@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -75,7 +76,19 @@ final class Testing {
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(item, count)));
 	}
 
+	/** Lets a player pick up what lies around, as if they walked over every bit of it. */
+	static void pickUp(ServerPlayer player) {
+		for (ItemEntity item : player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(2.0))) {
+			if (TinyItem.isTiny(item.getItem())) {
+				item.setNoPickUpDelay();
+				item.setPos(player.position());
+				item.playerTouch(player);
+			}
+		}
+	}
+
 	static int tinyCount(ServerPlayer player, Item item) {
+		pickUp(player);
 		ItemStack wanted = TinyItem.shrink(new ItemStack(item));
 		return player.getInventory().items.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
 	}

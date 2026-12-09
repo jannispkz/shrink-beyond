@@ -77,6 +77,7 @@ public final class PixelActions {
 			}
 		});
 		TinyInventory.register();
+		TinyDrops.register();
 		Materials.register();
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Brush.forget(event.getEntity());
@@ -141,7 +142,7 @@ public final class PixelActions {
 		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			gone.forEach(material -> gather(player, region.pos(), Pixel.natural(material), parts, new ArrayList<>()));
-			TinyInventory.give(player, Materials.collect(player, parts, new HashMap<>()));
+			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()));
 		}
 		wearDown(player, gone.size());
 		return true;
@@ -384,7 +385,7 @@ public final class PixelActions {
 			});
 			Map<Item, Long> change = new HashMap<>();
 			Materials.collect(serverPlayer, parts, change).forEach(stack -> add(gained, stack));
-			TinyInventory.give(serverPlayer, gained);
+			TinyDrops.drop(player.level(), region, gained);
 			// Eaten cake does not come back, or the same piece could be eaten over and over.
 			if (Cakes.eat(serverPlayer, gone)) {
 				return true;
@@ -476,12 +477,15 @@ public final class PixelActions {
 			player.displayClientMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"), true);
 			return;
 		}
-		if (!player.hasInfiniteMaterials() && edit.gained().stream().anyMatch(stack -> TinyInventory.count(player, stack) < stack.getCount())) {
+		// What the dig dropped may still lie there, or be picked up by now.
+		AABB around = new AABB(PixelLevel.blockOf(edit.before().keySet().iterator().next())).inflate(4.0);
+		if (!player.hasInfiniteMaterials()
+			&& edit.gained().stream().anyMatch(stack -> TinyDrops.count(level, around, stack) + TinyInventory.count(player, stack) < stack.getCount())) {
 			player.displayClientMessage(Component.translatable("message.shrinkbeyond.not_enough"), true);
 			return;
 		}
 		if (pixels.write() && !player.hasInfiniteMaterials()) {
-			edit.gained().forEach(stack -> TinyInventory.take(player, stack, stack.getCount()));
+			edit.gained().forEach(stack -> TinyInventory.take(player, stack, stack.getCount() - TinyDrops.take(level, around, stack, stack.getCount())));
 			Materials.takeBack(player, edit.parts());
 			TinyInventory.give(player, edit.spent());
 		}

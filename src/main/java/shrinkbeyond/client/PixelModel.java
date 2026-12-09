@@ -48,7 +48,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	private static final int SIZE = PixelGrid.SIZE;
 	private static final float PIXEL = 1.0F / SIZE;
 	/** Stays this far away from the next pixel of the texture, so its colour never shows as a thin line at the edge. */
-	private static final float INSET = PIXEL * 0.02F;
+	private static final float INSET = PIXEL / 256.0F;
 	/** Faces reach over each other by this much, so no gaps show between small faces next to a big one. */
 	private static final float OVERLAP = 0.0001F;
 	/** Brightness of a corner by how many of its three neighbours are missing. */

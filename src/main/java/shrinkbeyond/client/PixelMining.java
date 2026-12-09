@@ -5,8 +5,10 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.TerrainParticle;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -128,8 +130,14 @@ public final class PixelMining {
 		}
 		needed = PixelActions.digTicks(player, grid, region);
 		player.swing(InteractionHand.MAIN_HAND);
-		if (progress % 4 == 0) {
-			knock(player, grid, region);
+		BlockState material = materialOf(grid, region);
+		if (material != null) {
+			if (progress % 4 == 0) {
+				knock(player, material, region);
+			}
+			if (needed != 1) {
+				chip((ClientLevel) player.level(), material, region, hit.getDirection());
+			}
 		}
 		if (needed >= 0 && ++progress >= needed) {
 			finish(player, grid, region);
@@ -138,7 +146,7 @@ public final class PixelMining {
 	}
 
 	private static void finish(LocalPlayer player, PixelGrid grid, PixelRegion region) {
-		spawnCrumbs((ClientLevel) player.level(), grid, region);
+		burst((ClientLevel) player.level(), grid, region);
 		Network.sendToServer(new Network.Dig(region));
 		// A chest or sign only changes once the server says so.
 		if (!Shells.isCarvable(player.level().getBlockState(region.pos()))) {
@@ -150,38 +158,52 @@ public final class PixelMining {
 		pause = needed > 1 || player.hasInfiniteMaterials() ? PAUSE_TICKS : 0;
 	}
 
-	/** The sound of hitting it, as often as for a normal block. */
-	private static void knock(LocalPlayer player, PixelGrid grid, PixelRegion region) {
-		BlockState[] hit = {null};
+	@Nullable
+	private static BlockState materialOf(PixelGrid grid, PixelRegion region) {
+		BlockState[] first = {null};
 		region.forEach(index -> {
-			if (hit[0] == null && !grid.get(index).isAir()) {
-				hit[0] = grid.get(index);
+			if (first[0] == null && !grid.get(index).isAir()) {
+				first[0] = grid.get(index);
 			}
 		});
-		if (hit[0] != null) {
-			SoundType sound = hit[0].getSoundType();
-			Vec3 at = region.box().getCenter();
-			player.level().playSound(player, at.x, at.y, at.z, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 16.0F, sound.getPitch());
-		}
+		return first[0];
 	}
 
-	private static void spawnCrumbs(ClientLevel level, PixelGrid grid, PixelRegion region) {
+	/** The sound of hitting it, as often as for a normal block. */
+	private static void knock(LocalPlayer player, BlockState material, PixelRegion region) {
+		SoundType sound = material.getSoundType();
+		Vec3 at = region.box().getCenter();
+		player.level().playSound(player, at.x, at.y, at.z, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 16.0F, sound.getPitch());
+	}
+
+	/** A bit flying off the side being hit, like off a normal block. */
+	private static void chip(ClientLevel level, BlockState material, PixelRegion region, Direction side) {
 		RandomSource random = level.random;
 		AABB box = region.box();
-		int[] left = {12};
-		region.forEach(index -> {
-			BlockState material = grid.get(index);
-			if (material.isAir() || left[0] <= 0) {
-				return;
+		// A tenth in from the edges of the side, and a tenth out in front of it.
+		double edge = box.getXsize() * 0.1;
+		AABB within = box.deflate(edge);
+		double x = side.getAxis() == Direction.Axis.X ? box.getCenter().x + side.getStepX() * (box.getXsize() / 2.0 + edge) : Mth.nextDouble(random, within.minX, within.maxX);
+		double y = side.getAxis() == Direction.Axis.Y ? box.getCenter().y + side.getStepY() * (box.getYsize() / 2.0 + edge) : Mth.nextDouble(random, within.minY, within.maxY);
+		double z = side.getAxis() == Direction.Axis.Z ? box.getCenter().z + side.getStepZ() * (box.getZsize() / 2.0 + edge) : Mth.nextDouble(random, within.minZ, within.maxZ);
+		Minecraft.getInstance().particleEngine.add(new TerrainParticle(level, x, y, z, 0.0, 0.0, 0.0, material, region.pos()).setPower(0.2F).scale(0.6F));
+	}
+
+	/** The burst a normal block gives when it breaks, in the space of what was dug. */
+	private static void burst(ClientLevel level, PixelGrid grid, PixelRegion region) {
+		AABB box = region.box();
+		int size = region.size();
+		for (int i = 0; i < 64; i++) {
+			double x = ((i & 3) + 0.5) / 4.0;
+			double y = ((i >> 4) + 0.5) / 4.0;
+			double z = ((i >> 2 & 3) + 0.5) / 4.0;
+			BlockState material = grid.get(PixelGrid.index(region.x() + (int) (x * size), region.y() + (int) (y * size), region.z() + (int) (z * size)));
+			if (!material.isAir()) {
+				Minecraft.getInstance().particleEngine.add(new TerrainParticle(
+					level, box.minX + x * box.getXsize(), box.minY + y * box.getYsize(), box.minZ + z * box.getZsize(),
+					x - 0.5, y - 0.5, z - 0.5, material, region.pos()
+				));
 			}
-			int amount = region.size() == 1 ? 8 : 1;
-			for (int i = 0; i < amount; i++) {
-				left[0]--;
-				double x = box.minX + random.nextDouble() * box.getXsize();
-				double y = box.minY + random.nextDouble() * box.getYsize();
-				double z = box.minZ + random.nextDouble() * box.getZsize();
-				Minecraft.getInstance().particleEngine.add(new TerrainParticle(level, x, y, z, 0.0, 0.0, 0.0, material, region.pos()).scale(1.5F));
-			}
-		});
+		}
 	}
 }

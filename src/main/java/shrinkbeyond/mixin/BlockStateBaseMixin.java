@@ -17,7 +17,7 @@ import shrinkbeyond.size.TinySize;
 
 @Mixin(BlockBehaviour.BlockStateBase.class)
 abstract class BlockStateBaseMixin {
-	/** What a tiny player bumps into. The second one keeps the camera behind them inside a room as well. */
+	/** What a tiny player or item bumps into. The second one keeps the camera behind them inside a room as well. */
 	@Inject(
 		method = {
 			"getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
@@ -27,7 +27,7 @@ abstract class BlockStateBaseMixin {
 		cancellable = true
 	)
 	private void shrinkbeyond$fitThroughHoles(BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> info) {
-		if (context instanceof EntityCollisionContext entity && TinySize.isTiny(entity.getEntity())) {
+		if (context instanceof EntityCollisionContext entity && TinySize.fitsInTinyPlaces(entity.getEntity())) {
 			VoxelShape shape = TinyShapes.of((BlockState) (Object) this, level, pos);
 			if (shape != null) {
 				BlockState state = (BlockState) (Object) this;

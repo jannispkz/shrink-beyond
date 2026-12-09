@@ -72,8 +72,7 @@ public class PixelTests {
 	}
 
 	private static int tinyCount(ServerPlayer player, Item item) {
-		ItemStack wanted = TinyItem.shrink(new ItemStack(item));
-		return player.getInventory().items.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+		return Testing.tinyCount(player, item);
 	}
 
 	private static PixelGrid grid(GameTestHelper helper) {
@@ -180,6 +179,7 @@ public class PixelTests {
 		}
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		helper.assertTrue(tinyCount(player, Items.COBBLESTONE) >= 35 * 64, "the inventory should be full of cobblestone");
+		helper.assertValueEqual(total(helper, player, Items.COBBLESTONE), 4096, "one piece for every pixel");
 		helper.succeed();
 	}
 
@@ -446,7 +446,7 @@ public class PixelTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void bigPlayersCollectTheRest(GameTestHelper helper) {
+	public static void bigPlayersCannotCollectTheRest(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		PixelActions.dig(tiny(helper, Items.IRON_PICKAXE), region(helper, 4, 15, 4, 1));
 		ServerPlayer big = survivor(helper, Items.IRON_PICKAXE);
@@ -454,7 +454,45 @@ public class PixelTests {
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		// A block that was dug into is not a block any more, only what is left of it.
 		helper.assertItemEntityCountIs(Items.COBBLESTONE, BLOCK, 2.0, 0);
-		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 4095, "tiny cobblestone from the rest");
+		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 4096, "tiny cobblestone from the dug pixel and the rest");
+		Testing.pickUp(big);
+		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 4096, "tiny cobblestone left after a big player walked over it");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void piecesLieThereForTinyPlayersOnly(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
+		PixelActions.dig(player, region(helper, 4, 15, 4, 1));
+		helper.assertValueEqual(player.getInventory().countItem(Items.IRON_PICKAXE), 1, "pickaxes");
+		helper.assertTrue(player.getInventory().items.stream().noneMatch(TinyItem::isTiny), "nothing goes into the inventory by itself");
+		ItemEntity piece = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).getFirst();
+		helper.assertTrue(piece.getBbWidth() < 1.0F / 16.0F, "a piece smaller than a pixel, not " + piece.getBbWidth() + " wide");
+		piece.setNoPickUpDelay();
+
+		ServerPlayer big = survivor(helper, Items.AIR);
+		piece.setPos(big.position());
+		piece.playerTouch(big);
+		helper.assertTrue(piece.isAlive(), "a big player picked it up");
+		piece.setPos(player.position().add(0.25, 0.0, 0.0));
+		piece.playerTouch(player);
+		helper.assertTrue(piece.isAlive(), "picked up from four pixels away");
+		piece.setPos(player.position());
+		piece.playerTouch(player);
+		helper.assertTrue(!piece.isAlive(), "a tiny player should pick it up");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void undoTakesBackWhatStillLiesThere(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
+		PixelActions.dig(player, region(helper, 4, 12, 4, 4));
+		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 64, "pieces on the floor");
+		PixelActions.undo(player);
+		helper.assertBlockPresent(Blocks.STONE, BLOCK);
+		helper.assertValueEqual(total(helper, player, Items.COBBLESTONE), 0, "pieces after undoing");
 		helper.succeed();
 	}
 

@@ -14,7 +14,7 @@ import shrinkbeyond.pixel.Pixel;
  *
  * @param before what each changed pixel was
  * @param after what it became
- * @param gained the items the player got for it
+ * @param gained the items that came out of it
  * @param parts how much it changed what they have coming of items that are not whole yet
  * @param spent the items it took
  */

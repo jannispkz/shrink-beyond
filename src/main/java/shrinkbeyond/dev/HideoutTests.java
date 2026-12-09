@@ -168,6 +168,25 @@ public class HideoutTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void piecesDugInsideStayInside(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		ServerPlayer player = visitor(helper);
+		sneakClick(helper, player);
+		player.setShiftKeyDown(false);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+		AABB room = Hideouts.inside(Blocks.BARREL.defaultBlockState());
+		Testing.move(helper, player, pixel(BLOCK, 8.5, room.minY, 8.5));
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, (int) room.minY - 1, 9), 1));
+		helper.runAfterDelay(40, () -> {
+			ItemEntity piece = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(3.0)).getFirst();
+			Vec3 at = piece.position().subtract(Vec3.atLowerCornerOf(helper.absolutePos(BLOCK))).scale(16);
+			helper.assertTrue(new AABB(0.0, 0.0, 0.0, 16.0, 16.0, 16.0).contains(at), "the piece should still be in the barrel, not at " + at);
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY)
 	public static void holesAreSavedWithTheBlock(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);

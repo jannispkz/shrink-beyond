@@ -16,9 +16,12 @@ Changes that players notice, newest first.
 - Digging gives you what a block is made of, not the block. Logs, barrels and signs give planks, and an anvil gives iron.
 - Every pixel you dig is a tiny piece.
 - Digging a pixel now takes as long as breaking a block does at normal size, so tools matter again.
+- Digging a pixel shows the same cracks and flying bits as breaking a block.
+- What you dig falls on the floor like any item. Only tiny players can pick tiny things up.
+- The pixels you see on a block now line up exactly with the pixels you dig.
 - Every fleck of ore you dig is a tiny diamond, emerald, coal and so on. Iron and gold come out as ingots, so there is nothing to smelt.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
-- A block you dug into no longer drops as a whole block. Big players get tiny pieces of what is left.
+- A block you dug into no longer drops as a whole block, only tiny pieces of what is left.
 - Little blocks you built come back as what you put there.
 - Anvils can be taken apart.
 - Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.
