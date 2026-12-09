@@ -192,7 +192,6 @@ public final class Hideouts {
 		move(player, floor);
 		player.clearFire();
 		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.25F, 1.8F);
-		player.displayClientMessage(Component.translatable("message.shrinkbeyond.inside"), true);
 		welcome(player, pos);
 		return true;
 	}
@@ -267,6 +266,9 @@ public final class Hideouts {
 			view.setPos(Vec3.atCenterOf(pos));
 			level.addFreshEntity(view);
 		}
-		view.welcome(player);
+		// However they got in, and also after joining the game in here, tell them the way out.
+		if (view.welcome(player)) {
+			player.displayClientMessage(Component.translatable("message.shrinkbeyond.inside"), true);
+		}
 	}
 }

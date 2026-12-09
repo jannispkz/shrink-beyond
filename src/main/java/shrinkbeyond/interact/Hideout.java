@@ -51,10 +51,13 @@ public class Hideout extends Entity {
 		}
 	}
 
-	void welcome(Player player) {
-		if (this.guests.add(player)) {
-			this.entityData.set(ITEMS, this.contents(this.blockPosition()));
+	/** Returns true when they were not in here yet. */
+	boolean welcome(Player player) {
+		if (!this.guests.add(player)) {
+			return false;
 		}
+		this.entityData.set(ITEMS, this.contents(this.blockPosition()));
+		return true;
 	}
 
 	List<Player> guests() {
