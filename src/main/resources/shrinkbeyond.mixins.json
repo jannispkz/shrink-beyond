@@ -16,6 +16,7 @@
     "LeavesBlockMixin",
     "LevelStorageSourceMixin",
     "LivingEntityMixin",
+    "MachinesDispenserMixin",
     "PlayerMixin",
     "RangedAttributeMixin",
     "ResultSlotMixin",
