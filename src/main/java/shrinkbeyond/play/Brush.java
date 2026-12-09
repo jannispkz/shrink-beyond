@@ -57,13 +57,16 @@ public final class Brush {
 		return Math.min(of(player), digLimit(player));
 	}
 
-	/** Bigger pieces take longer, but always less time than digging the same pixels one by one. */
+	/**
+	 * One pixel takes as long as a whole block does at normal size. Bigger pieces take longer, but always less time than
+	 * digging the same pixels one by one.
+	 */
 	static float speed(int size) {
 		return switch (size) {
-			case 1 -> 8.0F;
-			case 2 -> 5.0F;
-			case 4 -> 3.0F;
-			default -> 1.5F;
+			case 1 -> 1.0F;
+			case 2 -> 0.625F;
+			case 4 -> 0.375F;
+			default -> 0.1875F;
 		};
 	}
 }

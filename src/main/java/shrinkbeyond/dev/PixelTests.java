@@ -170,6 +170,8 @@ public class PixelTests {
 	public static void wholeBlockFillsTheInventory(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.DIAMOND_PICKAXE);
+		// Quick enough that the server believes eight big pieces at once.
+		player.getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(100.0);
 		for (int y = 8; y >= 0; y -= 8) {
 			for (int corner = 0; corner < 4; corner++) {
 				player.setPos(Vec3.atLowerCornerOf(helper.absolutePos(BLOCK)).add((corner & 1) * 0.5 + 0.25, (y + 8) / 16.0, (corner >> 1) * 0.5 + 0.25));
@@ -387,6 +389,33 @@ public class PixelTests {
 			helper.assertBlockPresent(block, BLOCK);
 		}
 		helper.succeed();
+	}
+
+	/** One pixel takes as many ticks as the game takes for a whole block with the same tool. */
+	@GameTest(template = EMPTY)
+	public static void aPixelTakesAsLongAsABlock(GameTestHelper helper) {
+		Object[][] cases = {{Blocks.STONE, Items.DIAMOND_PICKAXE, 6}, {Blocks.STONE, Items.AIR, 150}, {Blocks.DIRT, Items.AIR, 15}, {Blocks.OAK_PLANKS, Items.IRON_AXE, 10}};
+		for (Object[] entry : cases) {
+			helper.setBlock(BLOCK, (Block) entry[0]);
+			ServerPlayer player = tiny(helper, (Item) entry[1]);
+			helper.assertValueEqual(PixelActions.digTicks(player, grid(helper), region(helper, 8, 15, 8, 1)), (int) entry[2], "ticks for " + entry[0] + " with " + entry[1]);
+		}
+		helper.succeed();
+	}
+
+	/** Something slow does not hold up what you dig after it. */
+	@GameTest(template = EMPTY)
+	public static void quickDigsAfterASlowOne(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.OBSIDIAN);
+		ServerPlayer player = tiny(helper, Items.DIAMOND_PICKAXE);
+		PixelActions.dig(player, region(helper, 4, 15, 8, 1));
+		helper.assertValueEqual(grid(helper).count(), 4095, "pixels after the obsidian");
+		helper.runAfterDelay(10, () -> {
+			helper.setBlock(BLOCK, Blocks.STONE);
+			PixelActions.dig(player, region(helper, 4, 15, 8, 1));
+			helper.assertValueEqual(grid(helper).count(), 4095, "pixels after the stone");
+			helper.succeed();
+		});
 	}
 
 	@GameTest(template = EMPTY)

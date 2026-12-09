@@ -15,6 +15,7 @@ Changes that players notice, newest first.
 - The grey pebbles in dirt are real stone, inside the block too. Bring a pickaxe if you want to collect them.
 - Digging gives you what a block is made of, not the block. Logs, barrels and signs give planks, and an anvil gives iron.
 - Every pixel you dig is a tiny piece.
+- Digging a pixel now takes as long as breaking a block does at normal size, so tools matter again.
 - Every fleck of ore you dig is a tiny diamond, emerald, coal and so on. Iron and gold come out as ingots, so there is nothing to smelt.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
 - A block you dug into no longer drops as a whole block. Big players get tiny pieces of what is left.

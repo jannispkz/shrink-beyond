@@ -166,17 +166,18 @@ public final class PixelActions {
 		return true;
 	}
 
+	/** Whether there was time to dig this since the last one. The client only tells the server once it is done. */
 	private static boolean isFastEnough(ServerPlayer player, int ticks) {
 		if (ticks < 0) {
 			return false;
 		}
 		long now = player.level().getGameTime();
-		long until = Math.max(now, DIGGING_UNTIL.getOrDefault(player.getUUID(), 0L));
+		long done = DIGGING_UNTIL.getOrDefault(player.getUUID(), now - ticks) + ticks;
 		// Lag can deliver several digs at once, so only a long streak of impossible digs is refused.
-		if (until - now > ALLOWED_BURST_TICKS) {
+		if (done - now > ALLOWED_BURST_TICKS) {
 			return false;
 		}
-		DIGGING_UNTIL.put(player.getUUID(), until + ticks);
+		DIGGING_UNTIL.put(player.getUUID(), Math.max(now, done));
 		return true;
 	}
 

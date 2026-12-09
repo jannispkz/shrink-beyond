@@ -6,14 +6,17 @@ import net.minecraft.client.particle.TerrainParticle;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.net.Network;
@@ -27,7 +30,8 @@ import shrinkbeyond.size.TinySize;
 
 /** Holding the attack button while tiny digs pixels instead of breaking the block. */
 public final class PixelMining {
-	private static final int PAUSE_TICKS = 3;
+	/** The same wait the game has between two blocks. */
+	private static final int PAUSE_TICKS = 5;
 
 	@Nullable
 	private static PixelRegion digging;
@@ -124,6 +128,9 @@ public final class PixelMining {
 		}
 		needed = PixelActions.digTicks(player, grid, region);
 		player.swing(InteractionHand.MAIN_HAND);
+		if (progress % 4 == 0) {
+			knock(player, grid, region);
+		}
 		if (needed >= 0 && ++progress >= needed) {
 			finish(player, grid, region);
 		}
@@ -139,7 +146,23 @@ public final class PixelMining {
 		}
 		digging = null;
 		progress = 0;
-		pause = PAUSE_TICKS;
+		// What breaks at the first hit has no wait after it, except in creative.
+		pause = needed > 1 || player.hasInfiniteMaterials() ? PAUSE_TICKS : 0;
+	}
+
+	/** The sound of hitting it, as often as for a normal block. */
+	private static void knock(LocalPlayer player, PixelGrid grid, PixelRegion region) {
+		BlockState[] hit = {null};
+		region.forEach(index -> {
+			if (hit[0] == null && !grid.get(index).isAir()) {
+				hit[0] = grid.get(index);
+			}
+		});
+		if (hit[0] != null) {
+			SoundType sound = hit[0].getSoundType();
+			Vec3 at = region.box().getCenter();
+			player.level().playSound(player, at.x, at.y, at.z, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 16.0F, sound.getPitch());
+		}
 	}
 
 	private static void spawnCrumbs(ClientLevel level, PixelGrid grid, PixelRegion region) {

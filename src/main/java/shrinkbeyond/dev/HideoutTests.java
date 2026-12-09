@@ -19,6 +19,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -149,6 +150,8 @@ public class HideoutTests {
 			sneakClick(helper, player);
 			player.setShiftKeyDown(false);
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+			// Quick enough that the server believes a whole doorway at once.
+			player.getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(100.0);
 			Testing.move(helper, player, pixel(BLOCK, 8.5, 1, wall + 2));
 			walkNorth(player);
 			helper.assertTrue(Hideouts.isHidden(player), "the wall of " + block + " is solid");
