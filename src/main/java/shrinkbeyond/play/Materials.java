@@ -33,28 +33,19 @@ import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
-import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.PixelGrid;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
- * of a barrel give planks, an anvil gives iron. Most things give a tiny piece for every pixel. What is precious gives as
- * much as went into the whole block, a share for every pixel, so nobody gets rich by being small.
+ * of a barrel give planks, an anvil gives iron, a fleck of diamond ore a diamond. Every pixel gives one tiny piece.
  */
 public final class Materials {
-	/** A whole tiny item, counted in parts, so shares of one can add up. */
+	/** A whole tiny item, counted in parts. */
 	private static final long PIECE = 1_000_000_000L;
 	private static final String SAVED = "shrinkbeyond:pieces";
 
-	/** What a whole block holds: this many of the item for every so many blocks. */
-	private record Worth(Item item, int amount, int blocks) {
-		Worth(Item item, int amount) {
-			this(item, amount, 1);
-		}
-	}
-
-	/** Blocks that can be crafted back into the nine things they are made of. */
-	private static final Map<Block, Item> STORAGE = Map.ofEntries(
+	/** Blocks that are made of an item: storage blocks, ores with iron, gold and copper smelted, and things made of iron. */
+	private static final Map<Block, Item> ITEMS = Map.ofEntries(
 		Map.entry(Blocks.IRON_BLOCK, Items.IRON_INGOT),
 		Map.entry(Blocks.RAW_IRON_BLOCK, Items.IRON_INGOT),
 		Map.entry(Blocks.GOLD_BLOCK, Items.GOLD_INGOT),
@@ -71,35 +62,30 @@ public final class Materials {
 		Map.entry(Blocks.HAY_BLOCK, Items.WHEAT),
 		Map.entry(Blocks.BONE_BLOCK, Items.BONE_MEAL),
 		Map.entry(Blocks.SLIME_BLOCK, Items.SLIME_BALL),
-		Map.entry(Blocks.DRIED_KELP_BLOCK, Items.DRIED_KELP)
-	);
-
-	/** Everything else that is precious. Ores give what they give at the least, with iron, gold and copper smelted. */
-	private static final Map<Block, Worth> PRECIOUS = Map.ofEntries(
-		Map.entry(Blocks.COAL_ORE, new Worth(Items.COAL, 1)),
-		Map.entry(Blocks.DEEPSLATE_COAL_ORE, new Worth(Items.COAL, 1)),
-		Map.entry(Blocks.IRON_ORE, new Worth(Items.IRON_INGOT, 1)),
-		Map.entry(Blocks.DEEPSLATE_IRON_ORE, new Worth(Items.IRON_INGOT, 1)),
-		Map.entry(Blocks.GOLD_ORE, new Worth(Items.GOLD_INGOT, 1)),
-		Map.entry(Blocks.DEEPSLATE_GOLD_ORE, new Worth(Items.GOLD_INGOT, 1)),
-		Map.entry(Blocks.COPPER_ORE, new Worth(Items.COPPER_INGOT, 2)),
-		Map.entry(Blocks.DEEPSLATE_COPPER_ORE, new Worth(Items.COPPER_INGOT, 2)),
-		Map.entry(Blocks.DIAMOND_ORE, new Worth(Items.DIAMOND, 1)),
-		Map.entry(Blocks.DEEPSLATE_DIAMOND_ORE, new Worth(Items.DIAMOND, 1)),
-		Map.entry(Blocks.EMERALD_ORE, new Worth(Items.EMERALD, 1)),
-		Map.entry(Blocks.DEEPSLATE_EMERALD_ORE, new Worth(Items.EMERALD, 1)),
-		Map.entry(Blocks.LAPIS_ORE, new Worth(Items.LAPIS_LAZULI, 4)),
-		Map.entry(Blocks.DEEPSLATE_LAPIS_ORE, new Worth(Items.LAPIS_LAZULI, 4)),
-		Map.entry(Blocks.REDSTONE_ORE, new Worth(Items.REDSTONE, 4)),
-		Map.entry(Blocks.DEEPSLATE_REDSTONE_ORE, new Worth(Items.REDSTONE, 4)),
-		Map.entry(Blocks.NETHER_GOLD_ORE, new Worth(Items.GOLD_NUGGET, 2)),
-		Map.entry(Blocks.NETHER_QUARTZ_ORE, new Worth(Items.QUARTZ, 1)),
-		Map.entry(Blocks.ANCIENT_DEBRIS, new Worth(Items.NETHERITE_SCRAP, 1)),
-		Map.entry(Blocks.ANVIL, new Worth(Items.IRON_INGOT, 31)),
-		Map.entry(Blocks.CHIPPED_ANVIL, new Worth(Items.IRON_INGOT, 31)),
-		Map.entry(Blocks.DAMAGED_ANVIL, new Worth(Items.IRON_INGOT, 31)),
-		// 6 ingots make 16 of these.
-		Map.entry(Blocks.IRON_BARS, new Worth(Items.IRON_INGOT, 6, 16))
+		Map.entry(Blocks.DRIED_KELP_BLOCK, Items.DRIED_KELP),
+		Map.entry(Blocks.COAL_ORE, Items.COAL),
+		Map.entry(Blocks.DEEPSLATE_COAL_ORE, Items.COAL),
+		Map.entry(Blocks.IRON_ORE, Items.IRON_INGOT),
+		Map.entry(Blocks.DEEPSLATE_IRON_ORE, Items.IRON_INGOT),
+		Map.entry(Blocks.GOLD_ORE, Items.GOLD_INGOT),
+		Map.entry(Blocks.DEEPSLATE_GOLD_ORE, Items.GOLD_INGOT),
+		Map.entry(Blocks.COPPER_ORE, Items.COPPER_INGOT),
+		Map.entry(Blocks.DEEPSLATE_COPPER_ORE, Items.COPPER_INGOT),
+		Map.entry(Blocks.DIAMOND_ORE, Items.DIAMOND),
+		Map.entry(Blocks.DEEPSLATE_DIAMOND_ORE, Items.DIAMOND),
+		Map.entry(Blocks.EMERALD_ORE, Items.EMERALD),
+		Map.entry(Blocks.DEEPSLATE_EMERALD_ORE, Items.EMERALD),
+		Map.entry(Blocks.LAPIS_ORE, Items.LAPIS_LAZULI),
+		Map.entry(Blocks.DEEPSLATE_LAPIS_ORE, Items.LAPIS_LAZULI),
+		Map.entry(Blocks.REDSTONE_ORE, Items.REDSTONE),
+		Map.entry(Blocks.DEEPSLATE_REDSTONE_ORE, Items.REDSTONE),
+		Map.entry(Blocks.NETHER_GOLD_ORE, Items.GOLD_NUGGET),
+		Map.entry(Blocks.NETHER_QUARTZ_ORE, Items.QUARTZ),
+		Map.entry(Blocks.ANCIENT_DEBRIS, Items.NETHERITE_SCRAP),
+		Map.entry(Blocks.ANVIL, Items.IRON_INGOT),
+		Map.entry(Blocks.CHIPPED_ANVIL, Items.IRON_INGOT),
+		Map.entry(Blocks.DAMAGED_ANVIL, Items.IRON_INGOT),
+		Map.entry(Blocks.IRON_BARS, Items.IRON_INGOT)
 	);
 
 	/** Which block stairs, slabs and the like are cut from. */
@@ -117,7 +103,6 @@ public final class Materials {
 	}
 
 	private static final Map<Block, Block> MADE_OF = new ConcurrentHashMap<>();
-	private static final Map<BlockState, Integer> PIXELS = new ConcurrentHashMap<>();
 
 	private Materials() {
 	}
@@ -127,35 +112,17 @@ public final class Materials {
 		MinecraftForge.EVENT_BUS.addListener((TagsUpdatedEvent event) -> MADE_OF.clear());
 	}
 
-	/** Whether this is one of the blocks that is exactly as good as what it holds. */
-	static boolean isStorage(ItemStack stack) {
-		return stack.getItem() instanceof BlockItem item && STORAGE.containsKey(item.getBlock());
-	}
-
-	/** Adds what one natural pixel of this material is worth to the parts of items a player is about to get. */
+	/** Adds the tiny piece one natural pixel of this material gives to what a player is about to get. */
 	static void gather(ServerPlayer player, BlockPos pos, BlockState material, Map<Item, Long> parts) {
-		Item stored = STORAGE.get(material.getBlock());
-		Worth worth = stored != null ? new Worth(stored, 9) : PRECIOUS.get(material.getBlock());
-		if (worth != null) {
-			long whole = (long) worth.blocks() * pixelsIn(material, pos);
-			// Rounded up, so that all of a block together really is all of what it holds.
-			parts.merge(worth.item(), (PIECE * worth.amount() + whole - 1) / whole, Long::sum);
-			return;
+		Item item = ITEMS.get(material.getBlock());
+		if (item == null) {
+			ServerLevel level = player.serverLevel();
+			List<ItemStack> drops = Block.getDrops(madeOf(level, material), level, pos, null, player, TinyItem.grow(player.getMainHandItem()));
+			item = drops.isEmpty() ? null : drops.getFirst().getItem();
 		}
-		ServerLevel level = player.serverLevel();
-		BlockState made = madeOf(level, material);
-		List<ItemStack> drops = Block.getDrops(made, level, pos, null, player, TinyItem.grow(player.getMainHandItem()));
-		if (!drops.isEmpty()) {
-			parts.merge(drops.getFirst().getItem(), PIECE, Long::sum);
+		if (item != null) {
+			parts.merge(item, PIECE, Long::sum);
 		}
-	}
-
-	/** How many pixels of its own a whole block of this has at this spot. */
-	private static int pixelsIn(BlockState material, BlockPos pos) {
-		int pixels = Ores.has(material)
-			? Ores.scatter(material, pos).cardinality()
-			: PIXELS.computeIfAbsent(material, state -> PixelGrid.of(state, TinyShapes.normal(state)).count());
-		return Math.max(1, pixels);
 	}
 
 	/** The block this one is nothing but a shape or a rough form of. */

@@ -14,11 +14,11 @@ Changes that players notice, newest first.
 - A pixel you dig around is a little cube of its own, with the same colour on every side.
 - The grey pebbles in dirt are real stone, inside the block too. Bring a pickaxe if you want to collect them.
 - Digging gives you what a block is made of, not the block. Logs, barrels and signs give planks, and an anvil gives iron.
-- Every pixel of stone, dirt, wood and the like you dig is a tiny piece.
-- Valuable things never give more than they are made of: 9 tiny diamonds from a diamond block, 1 from diamond ore. Iron and gold come out as ingots, so there is nothing to smelt.
+- Every pixel you dig is a tiny piece.
+- Every fleck of ore you dig is a tiny diamond, emerald, coal and so on. Iron and gold come out as ingots, so there is nothing to smelt.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
 - A block you dug into no longer drops as a whole block. Big players get tiny pieces of what is left.
-- Little blocks you built come back as what you put there. A block of diamonds or the like only gives one little block.
+- Little blocks you built come back as what you put there.
 - Anvils can be taken apart.
 - Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.
 - Hoppers carry tiny players where they point.

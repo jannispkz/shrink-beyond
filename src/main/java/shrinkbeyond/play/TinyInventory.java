@@ -61,12 +61,7 @@ final class TinyInventory {
 	/** Whether this player has enough to place this many tiny blocks of what they hold. */
 	static boolean canPay(Player player, ItemStack held, int amount) {
 		int whole = TinyItem.isTiny(held) ? 0 : held.getCount();
-		return count(player, TinyItem.shrink(held)) + whole * perBlock(held) >= amount;
-	}
-
-	/** A block of diamonds or the like only gives one tiny one, which holds as many diamonds as the big one did. */
-	private static int perBlock(ItemStack held) {
-		return Materials.isStorage(held) ? 1 : PER_BLOCK;
+		return count(player, TinyItem.shrink(held)) + whole * PER_BLOCK >= amount;
 	}
 
 	/** Takes tiny blocks out of the hand first and then out of the inventory. When there are not enough, a normal one is taken apart. */
@@ -79,10 +74,9 @@ final class TinyInventory {
 		}
 		amount -= take(player, tiny, amount);
 		if (amount > 0 && player instanceof ServerPlayer serverPlayer) {
-			int per = perBlock(held);
-			int whole = (amount + per - 1) / per;
+			int whole = (amount + PER_BLOCK - 1) / PER_BLOCK;
 			held.shrink(whole);
-			int left = whole * per - amount;
+			int left = whole * PER_BLOCK - amount;
 			if (left > 0) {
 				give(serverPlayer, List.of(tiny.copyWithCount(left)));
 			}
