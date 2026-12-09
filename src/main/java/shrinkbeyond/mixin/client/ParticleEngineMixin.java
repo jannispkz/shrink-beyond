@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import shrinkbeyond.client.Giants;
 import shrinkbeyond.client.TinyParticles;
 import shrinkbeyond.client.TravelView;
 
@@ -26,13 +27,13 @@ abstract class ParticleEngineMixin implements TinyParticles.AllParticles {
 		TinyParticles.onAdd(particle);
 	}
 
-	/** Dust of the new world would float in front of the old one. */
+	/** Dust of the new world would float in front of the old one, and dust in a photo would never move. */
 	@Inject(
 		method = "render(Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;FLnet/minecraft/client/renderer/culling/Frustum;)V",
 		at = @At("HEAD"), cancellable = true
 	)
 	private void shrinkbeyond$hideDust(CallbackInfo info) {
-		if (TravelView.isSkyHidden()) {
+		if (TravelView.isSkyHidden() || Giants.isPhotographing()) {
 			info.cancel();
 		}
 	}

@@ -18,6 +18,9 @@ public final class OldPlace {
 
 	@Nullable
 	private static Panorama pictures;
+	/** Keeps what lives there moving in those pictures. */
+	@Nullable
+	private static LivingView living;
 	private static Vec3 horizon = Vec3.ZERO;
 	/** How bright the ground was, for red, green and blue. */
 	private static Vec3 light = new Vec3(1.0, 1.0, 1.0);
@@ -34,6 +37,11 @@ public final class OldPlace {
 	@Nullable
 	static Panorama pictures() {
 		return pictures;
+	}
+
+	@Nullable
+	static LivingView living() {
+		return living;
 	}
 
 	/** What the land looks like where it meets the sky. */
@@ -54,7 +62,11 @@ public final class OldPlace {
 		if (pictures != null) {
 			pictures.close();
 		}
+		if (living != null) {
+			living.close();
+		}
 		pictures = null;
+		living = null;
 		pictures = Panorama.take(client);
 		horizon = pictures.horizon();
 		PixelShades.remember(client);
@@ -72,6 +84,7 @@ public final class OldPlace {
 			double gamma = client.options.gamma().get();
 			light = new Vec3(light(colour.x / daylight.x, gamma), light(colour.y / daylight.y, gamma), light(colour.z / daylight.z, gamma));
 		}
+		living = LivingView.of(client, pictures);
 	}
 
 	/** The game makes all light a bit brighter before it uses it. This finds out what it was before that. */

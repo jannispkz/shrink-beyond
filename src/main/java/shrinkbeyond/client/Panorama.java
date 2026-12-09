@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.nio.ByteBuffer;
+import java.util.function.IntConsumer;
 import java.util.function.ObjIntConsumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
@@ -25,29 +26,59 @@ import org.lwjgl.opengl.GL30;
 
 /** Pictures of everything around the player in all six directions, next to each other in one texture. */
 final class Panorama {
+	static final int FACES = 6;
 	/** Yaw and pitch. The shader for blocks expects the same order. */
 	private static final float[][] DIRECTIONS = {{0, 0}, {90, 0}, {180, 0}, {270, 0}, {0, -90}, {0, 90}};
 	private static final int SIDES = 4;
-	private static final int COLUMNS = 3;
-	private static final int ROWS = 2;
+	static final int COLUMNS = 3;
+	static final int ROWS = 2;
 	private static final float RADIUS = 60.0F;
 	private static final int GROUND = 32;
 
-	private final RenderTarget pictures;
-	private final int size;
+	private RenderTarget pictures;
+	/** How wide one picture is. */
+	private int size;
+	/** Whether it is also known how far away everything is. */
+	private final boolean distances;
 
-	private Panorama(int size) {
+	private Panorama(int size, boolean distances) {
+		this.distances = distances;
+		this.create(size);
+	}
+
+	private void create(int size) {
 		this.size = size;
-		this.pictures = new TextureTarget(size * COLUMNS, size * ROWS, false, Minecraft.ON_OSX);
+		this.pictures = new TextureTarget(size * COLUMNS, size * ROWS, this.distances, Minecraft.ON_OSX);
 		this.pictures.setFilterMode(GL30.GL_LINEAR);
 	}
 
+	/** As sharp as what is on the screen right now. */
 	static Panorama take(Minecraft client) {
-		// As sharp as what is on the screen right now.
-		Panorama panorama = new Panorama(Mth.clamp(client.getWindow().getHeight() * 3 / 2, 512, 2048));
-		photograph(client, panorama.size, DIRECTIONS, panorama::add);
+		return take(client, Mth.clamp(client.getWindow().getHeight() * 3 / 2, 512, 2048), false, face -> {
+		});
+	}
+
+	/**
+	 * @param distances whether to remember how far away everything is
+	 * @param taken called after each picture, while the game still knows how it looked at it
+	 */
+	static Panorama take(Minecraft client, int size, boolean distances, IntConsumer taken) {
+		Panorama panorama = new Panorama(size, distances);
+		photograph(client, size, DIRECTIONS, (room, face) -> {
+			panorama.add(room, face);
+			taken.accept(face);
+		});
 		panorama.makeSolid();
+		client.getMainRenderTarget().bindWrite(true);
 		return panorama;
+	}
+
+	static Panorama blank(int size, boolean distances) {
+		return new Panorama(size, distances);
+	}
+
+	int size() {
+		return this.size;
 	}
 
 	/** The colour of the ground right below the player, without all the details that only players this small can see. */
@@ -83,6 +114,8 @@ final class Panorama {
 		try {
 			client.gameRenderer.setPanoramicMode(true);
 			client.gameRenderer.setRenderBlockOutline(false);
+			// Drawing the hand forgets how far away everything is, even when there is no hand to draw.
+			client.gameRenderer.setRenderHand(false);
 			client.options.setCameraType(CameraType.FIRST_PERSON);
 			window.setWidth(size);
 			window.setHeight(size);
@@ -110,6 +143,7 @@ final class Panorama {
 			window.setHeight(height);
 			client.options.setCameraType(camera);
 			client.gameRenderer.setRenderBlockOutline(true);
+			client.gameRenderer.setRenderHand(true);
 			client.gameRenderer.setPanoramicMode(false);
 			if (fabulous) {
 				client.levelRenderer.graphicsChanged();
@@ -120,11 +154,71 @@ final class Panorama {
 	}
 
 	private void add(RenderTarget room, int index) {
-		int left = index % COLUMNS * this.size;
-		int bottom = index / COLUMNS * this.size;
-		GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, room.frameBufferId);
+		int what = this.distances ? GL30.GL_COLOR_BUFFER_BIT | GL30.GL_DEPTH_BUFFER_BIT : GL30.GL_COLOR_BUFFER_BIT;
+		this.blit(room, 0, 0, this.left(index), this.bottom(index), this.size, this.size, what);
+	}
+
+	/** Takes over all pictures of another one that is just as sharp. */
+	void copy(Panorama from) {
+		this.blit(from.pictures, 0, 0, 0, 0, this.size * COLUMNS, this.size * ROWS, GL30.GL_COLOR_BUFFER_BIT);
+	}
+
+	/** Only one of them, with the distances if both know those. */
+	void copy(Panorama from, int face) {
+		int what = this.distances && from.distances ? GL30.GL_COLOR_BUFFER_BIT | GL30.GL_DEPTH_BUFFER_BIT : GL30.GL_COLOR_BUFFER_BIT;
+		this.blit(from.pictures, this.left(face), this.bottom(face), this.left(face), this.bottom(face), this.size, this.size, what);
+	}
+
+	private void blit(RenderTarget from, int fromLeft, int fromBottom, int left, int bottom, int width, int height, int what) {
+		GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, from.frameBufferId);
 		GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, this.pictures.frameBufferId);
-		GlStateManager._glBlitFrameBuffer(0, 0, this.size, this.size, left, bottom, left + this.size, bottom + this.size, GL30.GL_COLOR_BUFFER_BIT, GL30.GL_NEAREST);
+		GlStateManager._depthMask(true);
+		GlStateManager._glBlitFrameBuffer(fromLeft, fromBottom, fromLeft + width, fromBottom + height, left, bottom, left + width, bottom + height, what, GL30.GL_NEAREST);
+	}
+
+	private int left(int face) {
+		return face % COLUMNS * this.size;
+	}
+
+	private int bottom(int face) {
+		return face / COLUMNS * this.size;
+	}
+
+	/** Whatever is drawn from now on goes into one of the pictures. */
+	void paint(int face) {
+		this.pictures.bindWrite(false);
+		RenderSystem.viewport(this.left(face), this.bottom(face), this.size, this.size);
+	}
+
+	/** The same for all of them together. */
+	void paint() {
+		this.pictures.bindWrite(true);
+	}
+
+	/** Draws one of the pictures flat over all that is being painted, with whatever shader is set. */
+	void spread(int face) {
+		this.spread(face % COLUMNS / (float) COLUMNS, face / COLUMNS / (float) ROWS, 1.0F / COLUMNS, 1.0F / ROWS);
+	}
+
+	/** The same for all of them together. */
+	void spread() {
+		this.spread(0.0F, 0.0F, 1.0F, 1.0F);
+	}
+
+	private void spread(float u, float v, float width, float height) {
+		RenderSystem.setShaderTexture(0, this.texture());
+		BufferBuilder corners = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+		corners.addVertex(-1.0F, -1.0F, 0.0F).setUv(u, v);
+		corners.addVertex(1.0F, -1.0F, 0.0F).setUv(u + width, v);
+		corners.addVertex(1.0F, 1.0F, 0.0F).setUv(u + width, v + height);
+		corners.addVertex(-1.0F, 1.0F, 0.0F).setUv(u, v + height);
+		BufferUploader.drawWithShader(corners.buildOrThrow());
+	}
+
+	/** Starts over, empty, with pictures this wide. */
+	void resize(int size) {
+		this.pictures.destroyBuffers();
+		this.create(size);
 	}
 
 	/** Parts of what the game draws can be see-through, but a picture may not be. */

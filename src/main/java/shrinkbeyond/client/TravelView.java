@@ -78,7 +78,8 @@ public final class TravelView {
 		MinecraftForge.EVENT_BUS.addListener((RenderLivingEvent.Pre<?, ?> event) -> {
 			Entity entity = event.getEntity();
 			Minecraft client = Minecraft.getInstance();
-			if (before != null && entity != client.player && entity.position().distanceTo(client.gameRenderer.getMainCamera().getPosition()) > reach() * 0.6F) {
+			// The giants in the old pictures are not part of the new world.
+			if (before != null && !Giants.isDrawing() && entity != client.player && entity.position().distanceTo(client.gameRenderer.getMainCamera().getPosition()) > reach() * 0.6F) {
 				event.setCanceled(true);
 			}
 		});

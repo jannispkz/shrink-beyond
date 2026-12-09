@@ -33,5 +33,6 @@ public final class Depths {
 		Microbes.register(bus);
 		Journey.register();
 		Homecoming.register();
+		Watching.register();
 	}
 }

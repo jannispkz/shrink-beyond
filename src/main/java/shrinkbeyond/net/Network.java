@@ -1,5 +1,6 @@
 package shrinkbeyond.net;
 
+import java.util.List;
 import java.util.function.BiConsumer;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -12,8 +13,10 @@ import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.client.Giants;
 import shrinkbeyond.client.TravelView;
 import shrinkbeyond.client.TrophyShelf;
+import shrinkbeyond.depth.Creature;
 import shrinkbeyond.depth.Hips;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.depth.Trip;
@@ -25,7 +28,7 @@ import shrinkbeyond.play.PixelActions;
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(6)
+		.networkProtocolVersion(7)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -45,6 +48,11 @@ public final class Network {
 		.addMain(Trophy.class, ByteBufCodecs.VAR_INT.<RegistryFriendlyByteBuf>cast().map(Trophy::new, Trophy::count), (trophy, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				TrophyShelf.show(trophy.count());
+			}
+		})
+		.addMain(Creatures.class, Creature.STREAM_CODEC.apply(ByteBufCodecs.list()).map(Creatures::new, Creatures::creatures), (message, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				Giants.follow(message.creatures());
 			}
 		})
 		.build();
@@ -84,6 +92,10 @@ public final class Network {
 
 	/** The answer, with how many trophies the player has now. */
 	public record Trophy(int count) {
+	}
+
+	/** What lives right now in the place a player got too small for. */
+	public record Creatures(List<Creature> creatures) {
 	}
 
 	public static void register() {
