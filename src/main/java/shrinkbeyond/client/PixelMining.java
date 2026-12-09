@@ -15,7 +15,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
-import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.PixelGrid;
@@ -64,7 +63,7 @@ public final class PixelMining {
 	/** Middle click takes the block you look at in your hand, like it does for normal blocks. */
 	public static boolean onPick(Minecraft client) {
 		PixelRegion region = lookedAt(client, 1);
-		if (region == null || Hideouts.isHidingPlace(client.level.getBlockState(region.pos()))) {
+		if (region == null || Shells.isCarvable(client.level.getBlockState(region.pos()))) {
 			return false;
 		}
 		ItemStack block = new ItemStack(Pixels.read(client.level, region.pos()).get(region.corner()).getBlock());
@@ -134,8 +133,8 @@ public final class PixelMining {
 	private static void finish(LocalPlayer player, PixelGrid grid, PixelRegion region) {
 		spawnCrumbs((ClientLevel) player.level(), grid, region);
 		Network.sendToServer(new Network.Dig(region));
-		// The walls of a chest only change once the server says so.
-		if (!Hideouts.isHidingPlace(player.level().getBlockState(region.pos()))) {
+		// A chest or sign only changes once the server says so.
+		if (!Shells.isCarvable(player.level().getBlockState(region.pos()))) {
 			PixelActions.remove(player, region);
 		}
 		digging = null;

@@ -1,6 +1,9 @@
 package shrinkbeyond.interact;
 
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.List;
+import java.util.function.IntConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -11,12 +14,14 @@ import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.entity.LidBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -27,8 +32,8 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
 /**
- * The walls of a chest, barrel or the like, as pixels. Tiny players can dig holes in them, and an open lid is really
- * open. The block stays what it is the whole time, with everything stored in it.
+ * The walls of a chest, barrel or the like, and the boards of signs, as pixels. Tiny players can dig holes in them,
+ * and an open lid is really open. The block stays what it is the whole time, with everything stored or written in it.
  */
 public final class Shells {
 	/** Where the holes are saved with the block. */
@@ -53,6 +58,25 @@ public final class Shells {
 	}
 
 	private Shells() {
+	}
+
+	/** Whether this is a block that keeps being itself with holes in it. */
+	public static boolean isCarvable(BlockState state) {
+		return Hideouts.isHidingPlace(state) || isSign(state);
+	}
+
+	public static boolean isSign(BlockState state) {
+		return state.getBlock() instanceof SignBlock;
+	}
+
+	/** How far along a sign's board a spot is, from its middle, seen from above. All in pixels. */
+	public static double along(BlockState sign, double x, double z) {
+		if (sign.hasProperty(BlockStateProperties.ROTATION_16)) {
+			double angle = sign.getValue(BlockStateProperties.ROTATION_16) * Math.PI / 8.0;
+			return (x - 8.0) * Math.cos(angle) + (z - 8.0) * Math.sin(angle);
+		}
+		Direction right = sign.getValue(BlockStateProperties.HORIZONTAL_FACING).getClockWise();
+		return (x - 8.0) * right.getStepX() + (z - 8.0) * right.getStepZ();
 	}
 
 	/** The pixels dug out of this one, by index. Do not change them. */
@@ -102,7 +126,7 @@ public final class Shells {
 
 	/** Whether it looks any different from a normal closed one. */
 	public static boolean isChanged(BlockGetter level, BlockPos pos, BlockState state) {
-		return Hideouts.isHidingPlace(state) && (isOpen(level, pos, state) || !dug(level.getBlockEntity(pos)).isEmpty());
+		return isCarvable(state) && (isOpen(level, pos, state) || !dug(level.getBlockEntity(pos)).isEmpty());
 	}
 
 	/** What is left of the walls. */
@@ -136,29 +160,45 @@ public final class Shells {
 	@Nullable
 	public static PixelGrid diggable(BlockGetter level, BlockPos pos) {
 		BlockState state = level.getBlockState(pos);
-		return Hideouts.isHidingPlace(state) ? pixels(level, pos, state) : Pixels.read(level, pos);
+		return isCarvable(state) ? pixels(level, pos, state) : Pixels.read(level, pos);
 	}
 
-	/** Takes these pixels out of the wall. Returns how many there were. */
-	public static int dig(BlockEntity entity, PixelRegion region) {
-		PixelGrid pixels = pixels(entity.getLevel(), entity.getBlockPos(), entity.getBlockState());
+	/** Takes these pixels out. Returns what each of the ones that were there is made of. */
+	public static List<BlockState> dig(BlockEntity entity, PixelRegion region) {
+		BlockState state = entity.getBlockState();
+		PixelGrid pixels = pixels(entity.getLevel(), entity.getBlockPos(), state);
 		BitSet dug = (BitSet) dug(entity).clone();
-		int before = dug.cardinality();
-		region.forEach(index -> {
-			if (pixels.isFilled(index)) {
+		List<BlockState> gone = new ArrayList<>();
+		IntConsumer take = index -> {
+			if (pixels.isFilled(index) && !dug.get(index)) {
 				dug.set(index);
+				gone.add(pixels.get(index));
+			}
+		};
+		region.forEach(index -> {
+			if (!isSign(state)) {
+				take.accept(index);
+			} else if (pixels.isFilled(index)) {
+				// A board is thin: a hole goes right through it.
+				double at = along(state, (index & 15) + 0.5, (index >> 4 & 15) + 0.5);
+				for (int z = 0; z < PixelGrid.SIZE; z++) {
+					for (int x = 0; x < PixelGrid.SIZE; x++) {
+						if (Math.abs(along(state, x + 0.5, z + 0.5) - at) < 0.5) {
+							take.accept(PixelGrid.index(x, index >> 8, z));
+						}
+					}
+				}
 			}
 		});
-		int count = dug.cardinality() - before;
-		if (count > 0) {
+		if (!gone.isEmpty()) {
 			((Holder) entity).shrinkbeyond$setDug(dug);
 			entity.setChanged();
 		}
-		return count;
+		return gone;
 	}
 
 	/** The pixels in the way of the lid: everything between the room and the side the lid is on. */
-	private static void forLid(BlockState state, java.util.function.IntConsumer action) {
+	private static void forLid(BlockState state, IntConsumer action) {
 		Direction side = state.getBlock() instanceof BarrelBlock ? state.getValue(BarrelBlock.FACING)
 			: state.getBlock() instanceof ShulkerBoxBlock ? state.getValue(ShulkerBoxBlock.FACING)
 			: Direction.UP;
@@ -184,6 +224,10 @@ public final class Shells {
 
 	/** What the walls are made of, seen from inside. */
 	public static BlockState material(BlockState state) {
+		if (state.getBlock() instanceof SignBlock sign) {
+			ResourceLocation planks = ResourceLocation.parse(sign.type().name() + "_planks");
+			return BuiltInRegistries.BLOCK.getOptional(planks).orElse(Blocks.OAK_PLANKS).defaultBlockState();
+		}
 		if (state.getBlock() instanceof ShulkerBoxBlock box) {
 			DyeColor color = box.getColor();
 			return color == null ? Blocks.PURPUR_BLOCK.defaultBlockState()

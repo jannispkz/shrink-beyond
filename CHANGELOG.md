@@ -9,6 +9,7 @@ Changes that players notice, newest first.
 - Fit through fences, iron bars, leaves and doors with windows, climb chains, and walk along string.
 - Empty slots in a chiseled bookshelf are bunks you can sleep in.
 - Go inside chests, barrels, shulker boxes, decorated pots and crafters, and see what is stored in them lying around: sneak and right click with an empty hand to get in. To get out, dig a hole through the wall, which leaves everything stored in there where it is. Growing in there bursts them. Open the lid and it is really open.
+- Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.
 - Hoppers carry tiny players where they point.
 - Put ladders inside cauldrons, composters and hoppers to climb in and out.
 - Dig tunnels into a cake and eat your way through.

@@ -9,6 +9,8 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -186,6 +188,32 @@ public class HideoutTests {
 		helper.assertTrue(Journey.bigger(player), "there should be room to grow");
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		helper.assertItemEntityPresent(Items.DIAMOND, BLOCK, 2.0);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void diggingASign(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.SPRUCE_SIGN);
+		SignBlockEntity sign = (SignBlockEntity) helper.getBlockEntity(BLOCK);
+		sign.updateText(text -> text.setMessage(1, Component.literal("hello")), true);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, 5), Items.IRON_AXE);
+		// The post is two pixels thick, and one dig goes through it.
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(7, 1, 7), 1));
+		helper.assertValueEqual(Shells.dug(sign).cardinality(), 2, "pixels gone");
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 2, "tiny planks gained");
+		helper.assertBlockPresent(Blocks.SPRUCE_SIGN, BLOCK);
+		helper.assertTrue(sign.getFrontText().getMessage(1, false).getString().equals("hello"), "the text is kept");
+		helper.assertTrue(sign.getUpdateTag(helper.getLevel().registryAccess()).getIntArray(Shells.SAVED).length == 2, "and clients are told");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void barrelWallsGiveWood(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 1, 0), 1));
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 1, "tiny planks");
 		helper.succeed();
 	}
 

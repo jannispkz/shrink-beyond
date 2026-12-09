@@ -30,6 +30,7 @@
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
     "ShellsBlockEntityMixin",
+    "ShellsSignMixin",
     "SynchedEntityDataAccessor",
     "TinyBodyEntityMixin",
     "TinyBodyLivingMixin",
@@ -63,6 +64,7 @@
     "client.ShellsChestRendererMixin",
     "client.ShellsPotRendererMixin",
     "client.ShellsShulkerRendererMixin",
+    "client.ShellsSignRendererMixin",
     "client.TinyBodyPickMixin",
     "client.WalkAnimationAccessor",
     "client.WorldOpenFlowsMixin"

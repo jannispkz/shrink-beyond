@@ -24,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -117,10 +118,11 @@ public final class PixelActions {
 		}
 	}
 
-	/** Chests and the like keep being what they are, with a hole in the wall. Nothing drops from that. */
+	/** Chests, signs and the like keep being what they are, with a hole in them. */
 	private static boolean takeOut(ServerPlayer player, PixelGrid grid, PixelRegion region) {
 		Level level = player.level();
-		if (!Hideouts.isHidingPlace(level.getBlockState(region.pos()))) {
+		BlockState state = level.getBlockState(region.pos());
+		if (!Shells.isCarvable(state)) {
 			return remove(player, region);
 		}
 		BlockEntity entity = level.getBlockEntity(region.pos());
@@ -128,20 +130,18 @@ public final class PixelActions {
 		if (entity == null || entity instanceof BaseContainerBlockEntity container && !container.canOpen(player)) {
 			return false;
 		}
-		int[] filled = {-1};
-		region.forEach(index -> {
-			if (grid.isFilled(index)) {
-				filled[0] = index;
-			}
-		});
-		int count = Hideouts.dig(level, entity, region);
-		if (count == 0) {
+		List<BlockState> gone = Hideouts.dig(level, entity, region);
+		if (gone.isEmpty()) {
 			return false;
 		}
-		SoundType sound = grid.get(filled[0]).getSoundType();
+		SoundType sound = gone.getFirst().getSoundType();
 		Vec3 at = region.box().getCenter();
 		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
-		wearDown(player, count);
+		// A shulker box is not made of any block you could take home.
+		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
+			TinyInventory.give(player, drops(player, region.pos(), gone));
+		}
+		wearDown(player, gone.size());
 		return true;
 	}
 

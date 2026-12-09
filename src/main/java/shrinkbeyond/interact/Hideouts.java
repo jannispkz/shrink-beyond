@@ -1,5 +1,6 @@
 package shrinkbeyond.interact;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -228,16 +229,28 @@ public final class Hideouts {
 		return view;
 	}
 
-	/** Takes pixels out of the wall of one. Returns how many there were. */
-	public static int dig(Level level, BlockEntity entity, PixelRegion region) {
-		int count = Shells.dig(entity, region);
-		if (count > 0) {
-			Hideout view = view(level, entity.getBlockPos());
+	/**
+	 * Takes pixels out of one of these, or out of a sign, and tells everyone. Returns what each of the pixels was made
+	 * of.
+	 */
+	public static List<BlockState> dig(Level level, BlockEntity entity, PixelRegion region) {
+		List<BlockState> gone = Shells.dig(entity, region);
+		if (gone.isEmpty()) {
+			return gone;
+		}
+		BlockPos pos = entity.getBlockPos();
+		BlockState state = entity.getBlockState();
+		if (!Shells.isSign(state)) {
+			Hideout view = view(level, pos);
 			if (view != null) {
 				view.publish();
 			}
+		} else if (Shells.pixels(level, pos, state).count() == 0) {
+			level.removeBlock(pos, false);
+		} else {
+			level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
 		}
-		return count;
+		return gone;
 	}
 
 	/** Makes sure there is something to see in there, and that it knows who is looking. */
