@@ -38,13 +38,12 @@ import shrinkbeyond.pixel.PixelGrid;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
- * of a barrel give planks, an anvil gives iron. Pixels add up to tiny pieces. Most things give one for every 16 pixels,
- * and what is precious gives as much as went into the whole block, so nobody gets rich by being small.
+ * of a barrel give planks, an anvil gives iron. Most things give a tiny piece for every pixel. What is precious gives as
+ * much as went into the whole block, a share for every pixel, so nobody gets rich by being small.
  */
 public final class Materials {
 	/** A whole tiny item, counted in parts, so shares of one can add up. */
 	private static final long PIECE = 1_000_000_000L;
-	private static final int PIXELS_PER_PIECE = 16;
 	private static final String SAVED = "shrinkbeyond:pieces";
 
 	/** What a whole block holds: this many of the item for every so many blocks. */
@@ -147,7 +146,7 @@ public final class Materials {
 		BlockState made = madeOf(level, material);
 		List<ItemStack> drops = Block.getDrops(made, level, pos, null, player, TinyItem.grow(player.getMainHandItem()));
 		if (!drops.isEmpty()) {
-			parts.merge(drops.getFirst().getItem(), PIECE / PIXELS_PER_PIECE, Long::sum);
+			parts.merge(drops.getFirst().getItem(), PIECE, Long::sum);
 		}
 	}
 
@@ -250,7 +249,7 @@ public final class Materials {
 		long left = walls.count() - Shells.dug(entity).stream().filter(walls::isFilled).count();
 		ItemStack pieces = TinyItem.shrink(new ItemStack(Shells.material(state).getBlock()));
 		List<ItemStack> remains = new ArrayList<>();
-		for (int count = (int) (left / PIXELS_PER_PIECE); count > 0; count -= pieces.getMaxStackSize()) {
+		for (int count = (int) left; count > 0; count -= pieces.getMaxStackSize()) {
 			remains.add(pieces.copyWithCount(Math.min(count, pieces.getMaxStackSize())));
 		}
 		return remains;

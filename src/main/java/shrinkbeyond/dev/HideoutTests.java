@@ -202,7 +202,7 @@ public class HideoutTests {
 		// The post is two pixels thick, and one dig goes through it.
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(7, 1, 7), 1));
 		helper.assertValueEqual(Shells.dug(sign).cardinality(), 2, "pixels gone");
-		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 0, "tiny planks for two pixels");
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 2, "tiny planks for two pixels");
 		helper.assertBlockPresent(Blocks.SPRUCE_SIGN, BLOCK);
 		helper.assertTrue(sign.getFrontText().getMessage(1, false).getString().equals("hello"), "the text is kept");
 		helper.assertTrue(sign.getUpdateTag(helper.getLevel().registryAccess()).getIntArray(Shells.SAVED).length == 2, "and clients are told");
@@ -236,8 +236,8 @@ public class HideoutTests {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 0), 4));
 		int dug = Shells.dug(helper.getBlockEntity(BLOCK)).cardinality();
-		helper.assertTrue(dug >= 16, "pixels dug: " + dug);
-		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), dug / 16, "tiny planks, one for every 16 pixels");
+		helper.assertTrue(dug > 1, "pixels dug: " + dug);
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), dug, "tiny planks, one for every pixel");
 		helper.succeed();
 	}
 
@@ -253,7 +253,7 @@ public class HideoutTests {
 		helper.assertItemEntityCountIs(Items.BARREL, BLOCK, 3.0, 0);
 		int planks = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(3.0)).stream()
 			.filter(entity -> TinyItem.isTiny(entity.getItem()) && TinyItem.grow(entity.getItem()).is(Items.SPRUCE_PLANKS)).mapToInt(entity -> entity.getItem().getCount()).sum();
-		helper.assertTrue(planks > 50 && planks < 100, "tiny planks from the walls that are left: " + planks);
+		helper.assertTrue(planks > 1000 && planks < 1400, "tiny planks from the walls that are left: " + planks);
 
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));

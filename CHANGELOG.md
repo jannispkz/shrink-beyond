@@ -14,7 +14,7 @@ Changes that players notice, newest first.
 - A pixel you dig around is a little cube of its own, with the same colour on every side.
 - The grey pebbles in dirt are real stone, inside the block too. Bring a pickaxe if you want to collect them.
 - Digging gives you what a block is made of, not the block. Logs, barrels and signs give planks, and an anvil gives iron.
-- You get one tiny piece for every 16 pixels you dig, so a whole block of stone, dirt or wood is four stacks.
+- Every pixel of stone, dirt, wood and the like you dig is a tiny piece.
 - Valuable things never give more than they are made of: 9 tiny diamonds from a diamond block, 1 from diamond ore. Iron and gold come out as ingots, so there is nothing to smelt.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
 - A block you dug into no longer drops as a whole block. Big players get tiny pieces of what is left.
