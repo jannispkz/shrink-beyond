@@ -11,6 +11,8 @@
     "CraftingMenuMixin",
     "CraftingMenusMixin",
     "EntityMixin",
+    "GapBlockStateMixin",
+    "GapClimbingMixin",
     "InventoryChangeTriggerMixin",
     "InventoryMixin",
     "LeavesBlockMixin",
