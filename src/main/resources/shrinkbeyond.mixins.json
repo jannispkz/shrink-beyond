@@ -23,6 +23,11 @@
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
     "SynchedEntityDataAccessor",
+    "TinyBodyEntityMixin",
+    "TinyBodyLivingMixin",
+    "TinyBodyPistonMixin",
+    "TinyBodySlimeMixin",
+    "TinyBodyWebMixin",
     "TransientCraftingContainerMixin"
   ],
   "client": [
@@ -46,6 +51,7 @@
     "client.ParticleMixin",
     "client.ProgramMixin",
     "client.RenderFaceMixin",
+    "client.TinyBodyPickMixin",
     "client.WalkAnimationAccessor",
     "client.WorldOpenFlowsMixin"
   ],
