@@ -11,6 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
@@ -25,6 +26,16 @@ final class TinyDrops {
 		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
 			if (!event.getLevel().isClientSide && !event.loadedFromDisk() && event.getEntity() instanceof ItemEntity item && TinyItem.isTiny(item.getItem())) {
 				item.setDeltaMovement(item.getDeltaMovement().scale(TinySize.TINY_SCALE));
+			}
+		});
+		// Whoever dies comes back normal sized and has to shrink again to find these, which can take a while.
+		MinecraftForge.EVENT_BUS.addListener((LivingDropsEvent event) -> {
+			if (event.getEntity() instanceof Player) {
+				for (ItemEntity item : event.getDrops()) {
+					if (TinyItem.isTiny(item.getItem())) {
+						item.setUnlimitedLifetime();
+					}
+				}
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((EntityItemPickupEvent event) -> {

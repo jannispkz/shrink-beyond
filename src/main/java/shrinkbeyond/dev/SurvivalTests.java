@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.GrindstoneMenu;
@@ -33,6 +34,8 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyClipContext;
+import shrinkbeyond.size.TinyMovement;
+import shrinkbeyond.size.TinySize;
 
 /** Tiny things that should work the way the normal ones do. */
 @GameTestHolder(ShrinkBeyond.ID)
@@ -63,6 +66,28 @@ public class SurvivalTests {
 
 	private static ItemStack tiny(net.minecraft.world.item.Item item, int count) {
 		return TinyItem.shrink(new ItemStack(item, count));
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinySprintIsNotExtraFast(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.setSprinting(true);
+		helper.assertTrue(Math.abs(TinyMovement.speed(player) - TinySize.TINY_SCALE) < 1.0E-6, "sprinting speed " + TinyMovement.speed(player));
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyThingsWaitForWhoeverDied(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.getInventory().setItem(0, tiny(Items.IRON_INGOT, 3));
+		player.getInventory().setItem(1, new ItemStack(Items.GOLD_INGOT));
+		player.die(player.damageSources().generic());
+		var drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(2.0));
+		var small = drops.stream().filter(item -> TinyItem.isTiny(item.getItem())).toList();
+		var normal = drops.stream().filter(item -> item.getItem().is(Items.GOLD_INGOT) && !TinyItem.isTiny(item.getItem())).toList();
+		helper.assertTrue(!small.isEmpty() && small.stream().allMatch(item -> item.getAge() == -32768), "tiny things never despawn");
+		helper.assertTrue(!normal.isEmpty() && normal.stream().allMatch(item -> item.getAge() >= 0), "normal things still do");
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = 400)

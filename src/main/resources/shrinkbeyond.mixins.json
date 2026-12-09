@@ -54,6 +54,7 @@
     "client.EntityRendererMixin",
     "client.FaceBakeryMixin",
     "client.GameRendererMixin",
+    "client.GuiGraphicsMixin",
     "client.GuiMixin",
     "client.HumanoidArmorLayerMixin",
     "client.ItemRendererMixin",

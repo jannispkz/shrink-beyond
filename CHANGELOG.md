@@ -27,6 +27,9 @@ Changes that players notice, newest first.
 - Tiny shields block, tiny armour wears out, and tiny food does everything normal food does.
 - Mend tiny tools in an anvil with tiny materials. Two different tiny tools can no longer be merged.
 - Tiny toy cars can be put down.
+- Sprinting while tiny is no longer extra fast for your size.
+- While you are tiny, normal sized items have a small mark in their corner.
+- Tiny things you drop by dying stay where they fell until you pick them up.
 - Little torches and flowers on their own can be broken, and candles and snow layers pile up.
 - Little blocks sound like what they are made of.
 - Digging makes you hungry, and only tools wear out from it.
