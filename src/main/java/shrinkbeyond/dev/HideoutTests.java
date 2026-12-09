@@ -8,6 +8,10 @@ import static shrinkbeyond.dev.Testing.pixel;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,6 +33,8 @@ import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
+import shrinkbeyond.interact.Shells;
+import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
@@ -92,17 +98,79 @@ public class HideoutTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void inUntilYouKnockAgain(GameTestHelper helper) {
+	public static void clickingNeverGetsYouOut(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CHEST);
 		ServerPlayer player = visitor(helper);
 		sneakClick(helper, player);
+		sneakClick(helper, player);
+		helper.assertTrue(Hideouts.isHidden(player), "knocking from inside does nothing");
 		player.setShiftKeyDown(false);
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 4, 2));
 		helper.assertTrue(Hideouts.isHidden(player), "a plain click keeps you in");
 		helper.assertTrue(player.containerMenu == player.inventoryMenu, "and opens nothing from inside");
-		sneakClick(helper, player);
-		helper.assertFalse(Hideouts.isHidden(player), "sneaking and clicking gets you out");
-		helper.assertTrue(Math.abs(inBlock(helper, player).y - 14) < 0.5, "on top of the chest, not at " + inBlock(helper, player));
+		helper.succeed();
+	}
+
+	/** Walks north for a while. */
+	private static void walkNorth(ServerPlayer player) {
+		player.setYRot(180.0F);
+		player.setYHeadRot(180.0F);
+		for (int i = 0; i < 60; i++) {
+			player.zza = 1.0F;
+			player.doTick();
+		}
+	}
+
+	/** Digs the two pixels of wall in front of someone standing on the floor. */
+	private static void digDoor(GameTestHelper helper, ServerPlayer player, double wall) {
+		Testing.move(helper, player, pixel(BLOCK, 8.5, 1, wall + 2));
+		for (int y = 1; y <= 2; y++) {
+			PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, y, (int) wall), 1));
+		}
+	}
+
+	@GameTest(template = EMPTY)
+	public static void diggingYourWayOut(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(BLOCK.below().offset(-2, 0, -2), BLOCK.below().offset(2, 0, 2))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		for (var block : List.of(Blocks.BARREL, Blocks.CHEST, Blocks.SHULKER_BOX, Blocks.DECORATED_POT, Blocks.CRAFTER)) {
+			helper.setBlock(BLOCK, Blocks.AIR);
+			helper.setBlock(BLOCK, block);
+			if (helper.getBlockEntity(BLOCK) instanceof Container container) {
+				container.setItem(0, new ItemStack(Items.DIAMOND, 3));
+			}
+			// The wall is at the first pixel that is not part of the room.
+			double wall = Hideouts.inside(block.defaultBlockState()).minZ - 1;
+			ServerPlayer player = visitor(helper);
+			sneakClick(helper, player);
+			player.setShiftKeyDown(false);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+			Testing.move(helper, player, pixel(BLOCK, 8.5, 1, wall + 2));
+			walkNorth(player);
+			helper.assertTrue(Hideouts.isHidden(player), "the wall of " + block + " is solid");
+			digDoor(helper, player, wall);
+			walkNorth(player);
+			helper.assertFalse(Hideouts.isHidden(player), "should walk out of " + block + ", at " + inBlock(helper, player));
+			helper.assertTrue(inBlock(helper, player).z < wall, "out through the hole of " + block + ", at " + inBlock(helper, player));
+			helper.assertBlockPresent(block, BLOCK);
+			if (helper.getBlockEntity(BLOCK) instanceof Container container) {
+				helper.assertValueEqual(container.getItem(0).getCount(), 3, "diamonds still in " + block);
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void holesAreSavedWithTheBlock(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 1, 0), 1));
+		BlockEntity barrel = helper.getBlockEntity(BLOCK);
+		helper.assertValueEqual(Shells.dug(barrel).cardinality(), 1, "dug from outside");
+		CompoundTag saved = barrel.saveWithFullMetadata(helper.getLevel().registryAccess());
+		BlockEntity loaded = BlockEntity.loadStatic(barrel.getBlockPos(), barrel.getBlockState(), saved, helper.getLevel().registryAccess());
+		helper.assertTrue(Shells.dug(loaded).equals(Shells.dug(barrel)), "the hole is still there after loading");
 		helper.succeed();
 	}
 
@@ -122,37 +190,26 @@ public class HideoutTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void breakingYourWayOut(GameTestHelper helper) {
-		helper.setBlock(BLOCK, Blocks.BARREL);
+	public static void anOpenBarrelIsReallyOpen(GameTestHelper helper) {
+		BlockState barrel = Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP);
+		helper.setBlock(BLOCK, barrel);
 		ServerPlayer player = visitor(helper);
-		helper.assertFalse(player.gameMode.destroyBlock(helper.absolutePos(BLOCK)), "from outside a tiny player cannot break a barrel");
 		sneakClick(helper, player);
-		player.setShiftKeyDown(false);
-		helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(BLOCK)), "from inside they can");
-		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+		helper.assertFalse(sees(helper, player), "closed on top");
+
+		ServerPlayer builder = Testing.survivor(helper, pixel(BLOCK, 8, 0, -8), Items.AIR);
+		Testing.rightClick(builder, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 8, 0));
+		helper.assertTrue(helper.getBlockState(BLOCK).getValue(BarrelBlock.OPEN), "the big player opened it");
+		helper.assertTrue(Hideouts.isHidden(player), "and you stay in there");
+		helper.assertTrue(sees(helper, player), "looking up out of it");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
-	public static void openingPopsYouOut(GameTestHelper helper) {
-		helper.setBlock(BLOCK, Blocks.BARREL);
-		ServerPlayer player = visitor(helper);
-		sneakClick(helper, player);
-
-		ServerPlayer friend = visitor(helper);
-		sneakClick(helper, friend);
-		helper.assertTrue(Hideouts.isHidden(player) && Hideouts.isHidden(friend), "friends fit in the same barrel");
-
-		ServerPlayer builder = Testing.survivor(helper, pixel(BLOCK, 8, 0, -8), Items.STICK);
-		builder.setShiftKeyDown(true);
-		Testing.rightClick(builder, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 8, 0));
-		helper.assertTrue(Hideouts.isHidden(player), "sneaking with something in your hand does not open it");
-
-		builder.setShiftKeyDown(false);
-		Testing.rightClick(builder, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 8, 0));
-		helper.assertFalse(Hideouts.isHidden(player) || Hideouts.isHidden(friend), "opening it gets everyone out");
-		helper.assertTrue(helper.getLevel().noCollision(player), "and not into a wall");
-		helper.succeed();
+	/** Whether there is nothing straight above someone, as far as the barrel goes. */
+	private static boolean sees(GameTestHelper helper, ServerPlayer player) {
+		Vec3 eyes = player.getEyePosition();
+		return player.level().clip(new TinyClipContext(eyes, eyes.add(0, 1.2, 0), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player))
+			.getType() == HitResult.Type.MISS;
 	}
 
 	@GameTest(template = EMPTY)

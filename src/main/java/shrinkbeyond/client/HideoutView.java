@@ -3,19 +3,21 @@ package shrinkbeyond.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -23,7 +25,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
-import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -35,6 +37,9 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import shrinkbeyond.interact.Hideout;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
+import shrinkbeyond.interact.Shells;
+import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.size.TinySize;
 
 /** What it looks like inside a chest or the like, and the little ladders inside cauldrons and such. */
@@ -64,6 +69,8 @@ public final class HideoutView {
 
 	private static final class Inside extends EntityRenderer<Hideout> {
 		private final ItemRenderer items;
+		/** Worked out once for each shape the walls have had. */
+		private final Map<PixelGrid, List<BakedQuad>> walls = new WeakHashMap<>();
 
 		Inside(EntityRendererProvider.Context context) {
 			super(context);
@@ -72,7 +79,8 @@ public final class HideoutView {
 
 		@Override
 		public boolean shouldRender(Hideout view, Frustum frustum, double x, double y, double z) {
-			return view.distanceToSqr(x, y, z) < 64.0;
+			// Further than it matters to see in, or a hole would open into nothing.
+			return view.distanceToSqr(x, y, z) < 32.0 * 32.0;
 		}
 
 		@Override
@@ -88,7 +96,10 @@ public final class HideoutView {
 			pose.pushPose();
 			// From the middle of the block to its corner.
 			pose.translate(-0.5F, -0.5F, -0.5F);
-			this.walls(room, lining(state), pose, buffers, light);
+			// A barrel with holes or an open lid is drawn with its walls as part of the chunk.
+			if (state.getRenderShape() != RenderShape.MODEL || !Shells.isChanged(level, pos, state)) {
+				this.walls(level, pos, state, pose, buffers, light);
+			}
 			view.items().forEach((slot, stack) -> {
 				if (slot < COLUMNS * ROWS) {
 					this.item(level, room, slot, stack, pose, buffers, light);
@@ -97,55 +108,17 @@ public final class HideoutView {
 			pose.popPose();
 		}
 
-		private static BlockState lining(BlockState state) {
-			if (state.getBlock() instanceof ShulkerBoxBlock) {
-				return state;
-			}
-			if (state.is(Blocks.ENDER_CHEST)) {
-				return Blocks.OBSIDIAN.defaultBlockState();
-			}
-			if (state.is(Blocks.BARREL)) {
-				return Blocks.SPRUCE_PLANKS.defaultBlockState();
-			}
-			if (state.is(Blocks.DECORATED_POT)) {
-				return Blocks.TERRACOTTA.defaultBlockState();
-			}
-			if (state.is(Blocks.CRAFTER)) {
-				return Blocks.COBBLESTONE.defaultBlockState();
-			}
-			return Blocks.OAK_PLANKS.defaultBlockState();
-		}
-
-		/** The six faces of the room, with texture pixels as big as block pixels. */
-		private void walls(AABB room, BlockState lining, PoseStack pose, MultiBufferSource buffers, int light) {
-			TextureAtlasSprite sprite = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getParticleIcon(lining);
-			VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
-			for (Direction side : Direction.values()) {
-				Direction.Axis axis = side.getAxis();
-				double at = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? room.max(axis) : room.min(axis);
-				// No wall where a double chest goes on.
-				if (axis.isHorizontal() && (at <= 0.0 || at >= 16.0)) {
-					continue;
-				}
-				Direction.Axis across = axis == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X;
-				Direction.Axis along = axis == Direction.Axis.Y ? Direction.Axis.Z : Direction.Axis.Y;
-				double[][] corners = {
-					{room.min(across), room.min(along)}, {room.max(across), room.min(along)},
-					{room.max(across), room.max(along)}, {room.min(across), room.max(along)},
-				};
-				for (double[] corner : corners) {
-					double[] point = new double[3];
-					point[axis.ordinal()] = at;
-					point[across.ordinal()] = corner[0];
-					point[along.ordinal()] = corner[1];
-					out.addVertex(pose.last(), (float) point[0] / 16.0F, (float) point[1] / 16.0F, (float) point[2] / 16.0F)
-						.setColor(-1)
-						.setUv(sprite.getU((float) corner[0] / 16.0F), sprite.getV(1.0F - (float) corner[1] / 16.0F))
-						.setOverlay(OverlayTexture.NO_OVERLAY)
-						.setLight(light)
-						// Walls are looked at from inside.
-						.setNormal(pose.last(), -side.getStepX(), side == Direction.DOWN ? 1.0F : -side.getStepY(), -side.getStepZ());
-				}
+		/** The inside of what is left of the walls, holes and all. */
+		private void walls(Level level, BlockPos pos, BlockState state, PoseStack pose, MultiBufferSource buffers, int light) {
+			PixelGrid left = Shells.pixels(level, pos, state);
+			List<BakedQuad> walls = this.walls.computeIfAbsent(left, grid -> PixelModel.insideOf(
+				level, pos, grid, PixelGrid.of(Shells.material(state), TinyShapes.normal(state)), light
+			).values().stream().flatMap(List::stream).toList());
+			VertexConsumer out = buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
+			float[] shade = {1.0F, 1.0F, 1.0F, 1.0F};
+			int[] lights = {light, light, light, light};
+			for (BakedQuad quad : walls) {
+				out.putBulkData(pose.last(), quad, shade, 1.0F, 1.0F, 1.0F, 1.0F, lights, OverlayTexture.NO_OVERLAY, true);
 			}
 		}
 

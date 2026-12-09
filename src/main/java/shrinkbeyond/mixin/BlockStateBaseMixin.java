@@ -28,7 +28,7 @@ abstract class BlockStateBaseMixin {
 	)
 	private void shrinkbeyond$fitThroughHoles(BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> info) {
 		if (context instanceof EntityCollisionContext entity && TinySize.isTiny(entity.getEntity())) {
-			VoxelShape shape = TinyShapes.of((BlockState) (Object) this);
+			VoxelShape shape = TinyShapes.of((BlockState) (Object) this, level, pos);
 			if (shape != null) {
 				BlockState state = (BlockState) (Object) this;
 				// Plants are drawn a bit off the middle, differently from place to place.

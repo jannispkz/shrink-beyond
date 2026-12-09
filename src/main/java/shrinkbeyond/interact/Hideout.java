@@ -1,8 +1,8 @@
 package shrinkbeyond.interact;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -17,14 +17,20 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * What there is to see inside a chest or the like while someone tiny is in it: the walls, and what is stored there.
- * It is only there that long, and it tells everyone's game what to draw.
+ * What there is to see inside a chest or the like: the walls, and what is stored there. It is there while someone
+ * tiny is in it, while it is open, and for as long as it has holes, and it tells everyone's game what to draw.
  */
 public class Hideout extends Entity {
 	private static final EntityDataAccessor<CompoundTag> ITEMS = SynchedEntityData.defineId(Hideout.class, EntityDataSerializers.COMPOUND_TAG);
+
+	private static final EntityDataAccessor<CompoundTag> HOLES = SynchedEntityData.defineId(Hideout.class, EntityDataSerializers.COMPOUND_TAG);
+	/** Long enough for a lid that was just clicked to start opening. */
+	private static final int SETTLE_TICKS = 10;
 
 	/** Who is in here, as far as the server knows. */
 	private final Set<Player> guests = new HashSet<>();
@@ -37,18 +43,49 @@ public class Hideout extends Entity {
 	@Override
 	public void tick() {
 		super.tick();
+		BlockPos pos = this.blockPosition();
 		if (this.level().isClientSide) {
+			this.showHoles(pos);
 			return;
 		}
 		// Hiding used to be sitting on this.
 		this.ejectPassengers();
-		BlockPos pos = this.blockPosition();
 		this.guests.removeIf(player -> player.isRemoved() || player.level() != this.level() || !pos.equals(Hideouts.around(player)));
-		if (this.guests.isEmpty()) {
+		BlockState state = this.level().getBlockState(pos);
+		if (!Hideouts.isHidingPlace(state)
+			|| this.guests.isEmpty() && this.tickCount > SETTLE_TICKS && !Shells.isChanged(this.level(), pos, state)) {
 			this.discard();
 		} else if (this.tickCount % 5 == 1) {
-			this.entityData.set(ITEMS, this.contents(pos));
+			this.publish();
 		}
+	}
+
+	/** Tells everyone's game what is in here now and where the holes are. */
+	void publish() {
+		BlockPos pos = this.blockPosition();
+		this.entityData.set(ITEMS, this.contents(pos));
+		CompoundTag holes = new CompoundTag();
+		holes.putIntArray("Pixels", Shells.dug(this.level().getBlockEntity(pos)).stream().toArray());
+		this.entityData.set(HOLES, holes);
+	}
+
+	/** On the client, hands the holes to the block, which is drawn again when they changed. */
+	private void showHoles(BlockPos pos) {
+		BlockEntity entity = this.level().getBlockEntity(pos);
+		if (entity == null) {
+			return;
+		}
+		BitSet dug = Shells.unpack(this.entityData.get(HOLES).getIntArray("Pixels"));
+		if (!dug.equals(Shells.dug(entity))) {
+			((Shells.Holder) entity).shrinkbeyond$setDug(dug);
+			BlockState state = entity.getBlockState();
+			this.level().sendBlockUpdated(pos, state, state, Block.UPDATE_IMMEDIATE);
+		}
+	}
+
+	/** It is part of the block, not something that can be got rid of on its own. */
+	@Override
+	public void kill() {
 	}
 
 	/** Returns true when they were not in here yet. */
@@ -56,12 +93,8 @@ public class Hideout extends Entity {
 		if (!this.guests.add(player)) {
 			return false;
 		}
-		this.entityData.set(ITEMS, this.contents(this.blockPosition()));
+		this.publish();
 		return true;
-	}
-
-	List<Player> guests() {
-		return List.copyOf(this.guests);
 	}
 
 	private CompoundTag contents(BlockPos pos) {
@@ -92,6 +125,7 @@ public class Hideout extends Entity {
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		builder.define(ITEMS, new CompoundTag());
+		builder.define(HOLES, new CompoundTag());
 	}
 
 	@Override

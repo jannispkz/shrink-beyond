@@ -8,6 +8,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -69,6 +70,12 @@ public final class TinyShapes {
 	@Nullable
 	public static VoxelShape of(BlockState state) {
 		return find(state).shape;
+	}
+
+	/** Like {@link #of(BlockState)}, with the holes dug into this very block and its lid taken into account. */
+	@Nullable
+	public static VoxelShape of(BlockState state, BlockGetter level, BlockPos pos) {
+		return Shells.isChanged(level, pos, state) ? Shells.shape(level, pos, state) : of(state);
 	}
 
 	/** The pixels of the tiny shape, or null when there is no tiny shape or nothing in it. */

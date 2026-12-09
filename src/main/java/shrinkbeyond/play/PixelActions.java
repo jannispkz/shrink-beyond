@@ -25,6 +25,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -42,6 +43,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Cakes;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
+import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
@@ -70,9 +72,7 @@ public final class PixelActions {
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
-			// From inside a chest or the like, you break your way out.
-			if (TinySize.isTiny(event.getPlayer()) && !event.getPos().equals(Hideouts.around(event.getPlayer()))
-				&& !canKnockOver(event.getPlayer(), event.getPos(), event.getState())) {
+			if (TinySize.isTiny(event.getPlayer()) && !canKnockOver(event.getPlayer(), event.getPos(), event.getState())) {
 				event.setCanceled(true);
 			}
 		});
@@ -111,10 +111,38 @@ public final class PixelActions {
 		if (!region.isValid() || !player.serverLevel().isLoaded(region.pos())) {
 			return;
 		}
-		PixelGrid grid = canWorkOn(player, region) && region.size() <= Brush.digLimit(player) ? Pixels.read(player.level(), region.pos()) : null;
-		if (grid == null || !isFastEnough(player, digTicks(player, grid, region)) || !remove(player, region)) {
+		PixelGrid grid = canWorkOn(player, region) && region.size() <= Brush.digLimit(player) ? Shells.diggable(player.level(), region.pos()) : null;
+		if (grid == null || !isFastEnough(player, digTicks(player, grid, region)) || !takeOut(player, grid, region)) {
 			resend(player, region.pos());
 		}
+	}
+
+	/** Chests and the like keep being what they are, with a hole in the wall. Nothing drops from that. */
+	private static boolean takeOut(ServerPlayer player, PixelGrid grid, PixelRegion region) {
+		Level level = player.level();
+		if (!Hideouts.isHidingPlace(level.getBlockState(region.pos()))) {
+			return remove(player, region);
+		}
+		BlockEntity entity = level.getBlockEntity(region.pos());
+		// A locked one is locked all around.
+		if (entity == null || entity instanceof BaseContainerBlockEntity container && !container.canOpen(player)) {
+			return false;
+		}
+		int[] filled = {-1};
+		region.forEach(index -> {
+			if (grid.isFilled(index)) {
+				filled[0] = index;
+			}
+		});
+		int count = Hideouts.dig(level, entity, region);
+		if (count == 0) {
+			return false;
+		}
+		SoundType sound = grid.get(filled[0]).getSoundType();
+		Vec3 at = region.box().getCenter();
+		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
+		wearDown(player, count);
+		return true;
 	}
 
 	public static boolean remove(Player player, PixelRegion region) {
@@ -320,12 +348,14 @@ public final class PixelActions {
 
 	private static boolean canWorkOn(Player player, PixelRegion region) {
 		Level level = player.level();
+		// From inside a chest or the like, its walls are all there is to work on.
+		BlockPos in = Hideouts.around(player);
 		return TinySize.isTiny(player)
 			&& !TinySize.isSpeck(player)
 			&& player.isAlive()
 			&& player.mayBuild()
 			&& !player.isSpectator()
-			&& !Hideouts.isHidden(player)
+			&& (in == null || Hideouts.isSame(level, in, region.pos()))
 			&& !level.isOutsideBuildHeight(region.pos())
 			&& level.mayInteract(player, region.pos())
 			&& canReach(player, region);

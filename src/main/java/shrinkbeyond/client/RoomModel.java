@@ -17,6 +17,8 @@ import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelGrid;
 
@@ -59,7 +61,10 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 	@Override
 	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
 		ModelData own = super.getModelData(level, pos, state, data);
-		PixelGrid holes = own.has(ROOM) ? null : TinyShapes.pixels(state);
+		// A barrel or crafter is only drawn hollow when it has holes or is open, and then they are its own.
+		boolean container = Hideouts.isHidingPlace(state);
+		PixelGrid holes = own.has(ROOM) || container && !Shells.isChanged(level, pos, state) ? null
+			: container ? Shells.pixels(level, pos, state) : TinyShapes.pixels(state);
 		if (holes == null) {
 			return own;
 		}

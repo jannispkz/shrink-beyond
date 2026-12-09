@@ -1,16 +1,13 @@
 package shrinkbeyond.interact;
 
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -48,12 +45,13 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.HideoutView;
+import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
 /**
  * Chests, barrels, shulker boxes, pots and crafters are hollow to someone tiny, with what is stored in them lying on
- * the floor. Sneak and right click with an empty hand to get in, do the same from inside to climb out, or break your
- * way out. Opening one gets everyone out, and growing in one bursts it. Also the way into cauldrons and such.
+ * the floor. Sneak and right click with an empty hand to get in. The only way out is through the wall: dig a hole in
+ * it, or grow and burst the thing. An open lid is really open. Also the way into cauldrons and such.
  */
 public final class Hideouts {
 	private static final DeferredRegister<EntityType<?>> TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, ShrinkBeyond.ID);
@@ -145,14 +143,10 @@ public final class Hideouts {
 		Player player = event.getEntity();
 		Level level = event.getLevel();
 		boolean knock = player.isSecondaryUseActive() && event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty();
-		BlockPos in = around(player);
-		if (in != null) {
-			if (knock && !level.isClientSide) {
-				climbOut(player, in);
-			}
+		if (around(player) != null) {
 			// Nothing opens from this side, but you can still have a snack.
 			event.setCanceled(true);
-			event.setCancellationResult(knock ? InteractionResult.sidedSuccess(level.isClientSide) : InteractionResult.PASS);
+			event.setCancellationResult(InteractionResult.PASS);
 			return;
 		}
 		BlockPos pos = event.getPos();
@@ -169,7 +163,11 @@ public final class Hideouts {
 			event.setCanceled(true);
 			event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
 		} else if (!level.isClientSide && opens(player, level, pos, state)) {
-			popOut(level, pos, state);
+			// To see what is really in there once the lid is up.
+			view(level, pos);
+			if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+				view(level, pos.relative(ChestBlock.getConnectedDirection(state)));
+			}
 		}
 	}
 
@@ -196,51 +194,10 @@ public final class Hideouts {
 		return true;
 	}
 
-	/** On top of the block if there is room, otherwise next to it. Out you come, with a little jump. */
-	private static void climbOut(Player player, BlockPos pos) {
-		Level level = player.level();
-		BlockState state = level.getBlockState(pos);
-		EntityDimensions size = player.getDimensions(Pose.STANDING);
-		Vec3 middle = Vec3.atBottomCenterOf(pos);
-		Direction front = state.hasProperty(BlockStateProperties.HORIZONTAL_FACING) ? state.getValue(BlockStateProperties.HORIZONTAL_FACING) : Direction.NORTH;
-		Direction[] sides = {front, front.getClockWise(), front.getCounterClockWise(), front.getOpposite()};
-		double top = state.getShape(level, pos).max(Direction.Axis.Y);
-
-		List<Vec3> spots = new ArrayList<>();
-		spots.add(middle.add(0.0, top, 0.0));
-		for (Direction side : sides) {
-			spots.add(middle.add(0.0, top, 0.0).relative(side, 0.3));
-		}
-		for (Direction side : sides) {
-			spots.add(middle.relative(side, 0.501 + size.width() / 2.0));
-		}
-		spots.stream().filter(spot -> level.noCollision(player, size.makeBoundingBox(spot).deflate(1.0E-6))).findFirst().ifPresent(spot -> {
-			move(player, spot);
-			player.setDeltaMovement(0.0, 0.42 * TinySize.scaleOf(player), 0.0);
-			player.hurtMarked = true;
-		});
-	}
-
 	private static void move(Player player, Vec3 to) {
 		player.teleportTo(to.x, to.y, to.z);
 		player.setDeltaMovement(Vec3.ZERO);
 		player.resetFallDistance();
-	}
-
-	/** Everyone hiding in this block jumps out. */
-	private static void popOut(Level level, BlockPos pos, BlockState state) {
-		AABB area = new AABB(pos);
-		if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-			area = area.minmax(new AABB(pos.relative(ChestBlock.getConnectedDirection(state))));
-		}
-		for (Hideout view : level.getEntitiesOfClass(Hideout.class, area.deflate(0.1))) {
-			for (Player player : view.guests()) {
-				BlockPos in = around(player);
-				if (in != null) {
-					climbOut(player, in);
-				}
-			}
-		}
 	}
 
 	/** Growing up inside one of these is the end of it. Everything in it falls out. */
@@ -251,23 +208,48 @@ public final class Hideouts {
 		}
 	}
 
+	/** Whether two spots belong to the same one, like the two halves of a double chest. */
+	public static boolean isSame(Level level, BlockPos in, BlockPos other) {
+		BlockState state = level.getBlockState(in);
+		return in.equals(other) || state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+			&& other.equals(in.relative(ChestBlock.getConnectedDirection(state)));
+	}
+
+	/** The thing that shows everyone what is in the one at this spot, made if there is none yet. */
+	@Nullable
+	static Hideout view(Level level, BlockPos pos) {
+		Hideout view = level.getEntitiesOfClass(Hideout.class, new AABB(pos).deflate(0.1)).stream().findFirst().orElse(null);
+		if (view == null && !level.isClientSide) {
+			view = HIDEOUT.get().create(level);
+			if (view != null) {
+				view.setPos(Vec3.atCenterOf(pos));
+				level.addFreshEntity(view);
+			}
+		}
+		return view;
+	}
+
+	/** Takes pixels out of the wall of one. Returns how many there were. */
+	public static int dig(Level level, BlockEntity entity, PixelRegion region) {
+		int count = Shells.dig(entity, region);
+		if (count > 0) {
+			Hideout view = view(level, entity.getBlockPos());
+			if (view != null) {
+				view.publish();
+			}
+		}
+		return count;
+	}
+
 	/** Makes sure there is something to see in there, and that it knows who is looking. */
 	private static void welcome(Player player, BlockPos pos) {
 		Level level = player.level();
 		if (level.isClientSide) {
 			return;
 		}
-		Hideout view = level.getEntitiesOfClass(Hideout.class, new AABB(pos).deflate(0.1)).stream().findFirst().orElse(null);
-		if (view == null) {
-			view = HIDEOUT.get().create(level);
-			if (view == null) {
-				return;
-			}
-			view.setPos(Vec3.atCenterOf(pos));
-			level.addFreshEntity(view);
-		}
 		// However they got in, and also after joining the game in here, tell them the way out.
-		if (view.welcome(player)) {
+		Hideout view = view(level, pos);
+		if (view != null && view.welcome(player)) {
 			player.displayClientMessage(Component.translatable("message.shrinkbeyond.inside"), true);
 		}
 	}

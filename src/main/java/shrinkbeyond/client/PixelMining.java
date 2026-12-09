@@ -16,6 +16,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.Shells;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
@@ -52,7 +53,7 @@ public final class PixelMining {
 			return null;
 		}
 		PixelRegion region = PixelRegion.lookedAt(hit, size);
-		PixelGrid grid = Pixels.read(player.level(), region.pos());
+		PixelGrid grid = Shells.diggable(player.level(), region.pos());
 		return grid == null || grid.count() == 0 ? null : region;
 	}
 
@@ -63,7 +64,7 @@ public final class PixelMining {
 	/** Middle click takes the block you look at in your hand, like it does for normal blocks. */
 	public static boolean onPick(Minecraft client) {
 		PixelRegion region = lookedAt(client, 1);
-		if (region == null) {
+		if (region == null || Hideouts.isHidingPlace(client.level.getBlockState(region.pos()))) {
 			return false;
 		}
 		ItemStack block = new ItemStack(Pixels.read(client.level, region.pos()).get(region.corner()).getBlock());
@@ -90,11 +91,6 @@ public final class PixelMining {
 			return false;
 		}
 
-		// Inside a chest or the like the whole thing breaks the normal way.
-		if (hit.getBlockPos().equals(Hideouts.around(player))) {
-			digging = null;
-			return false;
-		}
 		PixelRegion region = target(client);
 		if (region == null) {
 			digging = null;
@@ -122,7 +118,7 @@ public final class PixelMining {
 			return true;
 		}
 
-		PixelGrid grid = Pixels.read(player.level(), region.pos());
+		PixelGrid grid = Shells.diggable(player.level(), region.pos());
 		if (!region.equals(digging)) {
 			digging = region;
 			progress = 0;
@@ -138,7 +134,10 @@ public final class PixelMining {
 	private static void finish(LocalPlayer player, PixelGrid grid, PixelRegion region) {
 		spawnCrumbs((ClientLevel) player.level(), grid, region);
 		Network.sendToServer(new Network.Dig(region));
-		PixelActions.remove(player, region);
+		// The walls of a chest only change once the server says so.
+		if (!Hideouts.isHidingPlace(player.level().getBlockState(region.pos()))) {
+			PixelActions.remove(player, region);
+		}
 		digging = null;
 		progress = 0;
 		pause = PAUSE_TICKS;

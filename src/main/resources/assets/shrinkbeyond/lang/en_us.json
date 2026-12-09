@@ -66,6 +66,6 @@
   "message.shrinkbeyond.not_enough": "Not enough tiny blocks",
   "message.shrinkbeyond.not_yet": "This cannot be placed tiny yet",
   "message.shrinkbeyond.too_small_to_place": "Too small to place. Eat a red mushroom first",
-  "message.shrinkbeyond.inside": "Sneak and right click with an empty hand to climb out, or break your way out",
+  "message.shrinkbeyond.inside": "Dig a hole through a wall to get out",
   "message.shrinkbeyond.web": "Stuck in the web. Keep moving to wriggle out (%s%%)"
 }

@@ -74,7 +74,7 @@ abstract class EntityMixin {
 			if (state.isAir() || !state.isSuffocating(self.level(), pos)) {
 				return false;
 			}
-			VoxelShape tiny = TinyShapes.of(state);
+			VoxelShape tiny = TinyShapes.of(state, self.level(), pos);
 			VoxelShape shape = tiny != null ? tiny : state.getCollisionShape(self.level(), pos);
 			return Shapes.joinIsNotEmpty(shape.move(pos.getX(), pos.getY(), pos.getZ()), Shapes.create(head), BooleanOp.AND);
 		}));

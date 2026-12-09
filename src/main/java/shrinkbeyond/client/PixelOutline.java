@@ -6,10 +6,10 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.event.RenderHighlightEvent;
+import shrinkbeyond.interact.Shells;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
-import shrinkbeyond.pixel.Pixels;
 
 /** Shows which pixels you are about to dig. A second box shrinks into them while you are digging. */
 public final class PixelOutline {
@@ -36,7 +36,7 @@ public final class PixelOutline {
 
 	/** A little door or torch has an outline of its own size. */
 	private static AABB outline(PixelRegion region) {
-		PixelGrid grid = Pixels.read(Minecraft.getInstance().level, region.pos());
+		PixelGrid grid = Shells.diggable(Minecraft.getInstance().level, region.pos());
 		Pixel pixel = grid.pixel(region.corner());
 		if (region.size() > 1 || pixel.isAir() || pixel.isWhole()) {
 			return region.box();

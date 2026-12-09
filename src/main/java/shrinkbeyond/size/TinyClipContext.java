@@ -22,7 +22,7 @@ public class TinyClipContext extends ClipContext {
 
 	@Override
 	public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
-		VoxelShape holes = TinyShapes.of(state);
+		VoxelShape holes = TinyShapes.of(state, level, pos);
 		if (holes != null) {
 			return holes;
 		}
