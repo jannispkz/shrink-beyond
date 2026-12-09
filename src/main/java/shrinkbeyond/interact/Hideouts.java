@@ -2,7 +2,6 @@ package shrinkbeyond.interact;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -247,10 +246,9 @@ public final class Hideouts {
 		if (level.isClientSide) {
 			return;
 		}
-		// However they got in, and also after joining the game in here, tell them the way out.
 		Hideout view = view(level, pos);
-		if (view != null && view.welcome(player)) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.inside"), true);
+		if (view != null) {
+			view.welcome(player);
 		}
 	}
 }

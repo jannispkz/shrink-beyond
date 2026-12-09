@@ -2,7 +2,6 @@ package shrinkbeyond.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -43,7 +42,6 @@ public final class BodiesClient {
 		if (struggling && ++effort % 20 == 0) {
 			player.playSound(SoundEvents.COBWEB_HIT, 0.6F, 1.5F);
 		}
-		player.displayClientMessage(Component.translatable("message.shrinkbeyond.web", effort * 100 / WRIGGLE_TICKS), true);
 		if (effort >= WRIGGLE_TICKS) {
 			effort = 0;
 			Webs.loosen(player, Webs.FREE_TICKS);

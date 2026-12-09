@@ -88,13 +88,10 @@ public class Hideout extends Entity {
 	public void kill() {
 	}
 
-	/** Returns true when they were not in here yet. */
-	boolean welcome(Player player) {
-		if (!this.guests.add(player)) {
-			return false;
+	void welcome(Player player) {
+		if (this.guests.add(player)) {
+			this.publish();
 		}
-		this.publish();
-		return true;
 	}
 
 	private CompoundTag contents(BlockPos pos) {
