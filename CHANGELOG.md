@@ -17,7 +17,7 @@ Changes that players notice, newest first.
 - Every pixel you dig is a tiny piece.
 - Digging a pixel now takes as long as breaking a block does at normal size, so tools matter again.
 - Digging a pixel shows the same cracks and flying bits as breaking a block.
-- What you dig falls on the floor like any item. Only tiny players can pick tiny things up.
+- What you dig falls on the floor like any item. Only tiny players can see tiny things lying around and pick them up.
 - The pixels you see on a block now line up exactly with the pixels you dig.
 - Every fleck of ore you dig is a tiny diamond, emerald, coal and so on. Iron and gold come out as ingots, so there is nothing to smelt.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
