@@ -21,6 +21,11 @@
     "ResultSlotMixin",
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
+    "TinyBodyEntityMixin",
+    "TinyBodyLivingMixin",
+    "TinyBodyPistonMixin",
+    "TinyBodySlimeMixin",
+    "TinyBodyWebMixin",
     "TransientCraftingContainerMixin"
   ],
   "client": [
@@ -41,6 +46,7 @@
     "client.ParticleMixin",
     "client.ProgramMixin",
     "client.RenderFaceMixin",
+    "client.TinyBodyPickMixin",
     "client.WorldOpenFlowsMixin"
   ],
   "injectors": {
