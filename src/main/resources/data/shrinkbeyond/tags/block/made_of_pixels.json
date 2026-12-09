@@ -13,6 +13,7 @@
     "minecraft:dirt_path",
     "minecraft:farmland",
     "minecraft:cactus",
-    "minecraft:honey_block"
+    "minecraft:honey_block",
+    "minecraft:cake"
   ]
 }

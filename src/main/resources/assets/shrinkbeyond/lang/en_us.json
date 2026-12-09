@@ -20,6 +20,8 @@
   "message.shrinkbeyond.hip_needs_brown": "Eat a brown mushroom to get big again",
   "message.shrinkbeyond.no_room": "Not enough room to grow here",
   "message.shrinkbeyond.nothing_to_undo": "Nothing to undo",
+  "entity.shrinkbeyond.hideout": "Hiding Place",
+  "entity.shrinkbeyond.inner_ladder": "Tiny Ladder",
   "message.shrinkbeyond.in_the_way": "Someone is in the way",
   "message.shrinkbeyond.too_big_to_place": "Too big to place while you are tiny",
   "message.shrinkbeyond.too_big_to_break": "Too big to break while you are tiny",

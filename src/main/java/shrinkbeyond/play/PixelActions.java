@@ -23,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,6 +39,9 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.Cakes;
+import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
@@ -155,6 +159,12 @@ public final class PixelActions {
 			return InteractionResult.PASS;
 		}
 
+		// A ladder by an inner wall goes there, also on a hopper that would open otherwise.
+		InnerLadder.Spot spot = material == Blocks.LADDER ? InnerLadder.spotFor(player, hit) : null;
+		if (spot != null) {
+			return hang(player, hand, spot) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+		}
+
 		InteractionResult used = useClickedBlock(player, level, hand, hit);
 		if (used.consumesAction()) {
 			return used;
@@ -224,6 +234,31 @@ public final class PixelActions {
 		return true;
 	}
 
+	/** Hangs a ladder inside a block that stays what it is. */
+	public static boolean hang(Player player, InteractionHand hand, InnerLadder.Spot spot) {
+		PixelRegion region = new PixelRegion(
+			PixelLevel.blockOf(spot.pixel()), PixelGrid.index(spot.pixel().getX() & 15, spot.pixel().getY() & 15, spot.pixel().getZ() & 15), 1
+		);
+		if (!canWorkOn(player, region)) {
+			return refuse(player, region, null);
+		}
+		ItemStack held = player.getItemInHand(hand);
+		boolean free = player.hasInfiniteMaterials();
+		if (!free && !TinyInventory.canPay(player, held, 1)) {
+			return refuse(player, region, "message.shrinkbeyond.not_enough");
+		}
+		SoundType sound = Blocks.LADDER.defaultBlockState().getSoundType();
+		playSound(player, region, sound, sound.getPlaceSound());
+		// There is nothing to guess ahead for the client, the server makes the ladder.
+		if (!player.level().isClientSide) {
+			InnerLadder.hang(player.level(), spot);
+			if (!free) {
+				TinyInventory.pay(player, held, 1);
+			}
+		}
+		return true;
+	}
+
 	/** Fills the empty pixels of a region and returns how many there were, or 0 when it is not possible. */
 	private static int fill(Player player, BlockHitResult hit, Block block, PixelLevel pixels, PixelRegion region) {
 		List<BlockPos> empty = new ArrayList<>(region.pixels());
@@ -288,6 +323,7 @@ public final class PixelActions {
 			&& player.isAlive()
 			&& player.mayBuild()
 			&& !player.isSpectator()
+			&& !Hideouts.isHidden(player)
 			&& !level.isOutsideBuildHeight(region.pos())
 			&& level.mayInteract(player, region.pos())
 			&& canReach(player, region);
@@ -311,6 +347,10 @@ public final class PixelActions {
 			});
 			List<ItemStack> gained = player.hasInfiniteMaterials() ? List.of() : drops(serverPlayer, region.pos(), gone);
 			TinyInventory.give(serverPlayer, gained);
+			// Eaten cake does not come back, or the same piece could be eaten over and over.
+			if (Cakes.eat(serverPlayer, gone)) {
+				return true;
+			}
 
 			Deque<PixelEdit> history = HISTORY.computeIfAbsent(serverPlayer.getUUID(), id -> new ArrayDeque<>());
 			history.push(new PixelEdit(player.level().dimension(), pixels.before(), pixels.after(), gained, spent));
