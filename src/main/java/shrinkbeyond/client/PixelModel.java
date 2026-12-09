@@ -864,21 +864,25 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			if (corners[0] == null || corners[1] == null || corners[2] == null) {
 				return null;
 			}
-			// The game shrinks the texture of every block a bit towards the middle, which has to be undone here.
-			float shrink = 1.0F - quad.getSprite().uvShrinkRatio();
-			float middleU = (corners[1][0] + corners[2][0]) / 2.0F;
-			float middleV = (corners[1][1] + corners[2][1]) / 2.0F;
+			// The game pulls the texture of every face in a bit towards the middle. A side as big as the block starts and ends
+			// on whole pixels of its texture, or at least on quarters of them, so that is where its corners really are.
+			TextureAtlasSprite sprite = quad.getSprite();
 			for (float[] corner : corners) {
 				if (corner != null) {
-					corner[0] = middleU + (corner[0] - middleU) / shrink;
-					corner[1] = middleV + (corner[1] - middleV) / shrink;
+					corner[0] = snap(corner[0], sprite.getU0(), sprite.getU1());
+					corner[1] = snap(corner[1], sprite.getV0(), sprite.getV1());
 				}
 			}
 			return new Layer(
-				type, quad.getSprite(), color, corners[0][0], corners[0][1],
+				type, sprite, color, corners[0][0], corners[0][1],
 				corners[1][0] - corners[0][0], corners[1][1] - corners[0][1],
 				corners[2][0] - corners[0][0], corners[2][1] - corners[0][1]
 			);
+		}
+
+		private static float snap(float at, float from, float to) {
+			float step = (to - from) / (SIZE * 4);
+			return from + Math.round((at - from) / step) * step;
 		}
 	}
 }
