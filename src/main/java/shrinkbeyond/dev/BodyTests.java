@@ -1,5 +1,8 @@
 package shrinkbeyond.dev;
 
+import shrinkbeyond.interact.Touching;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Block;
 import static shrinkbeyond.dev.Testing.EMPTY;
 import static shrinkbeyond.dev.Testing.pixel;
 
@@ -299,15 +302,58 @@ public class BodyTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void steppingOntoAButton(GameTestHelper helper) {
+	public static void jumpingOnAButton(GameTestHelper helper) {
 		floor(helper);
-		helper.setBlock(BLOCK, Blocks.STONE_BUTTON.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR));
-		ServerPlayer other = big(helper, pixel(BLOCK, 8, 0, 8));
-		other.doTick();
-		helper.assertBlockProperty(BLOCK, ButtonBlock.POWERED, false);
-		ServerPlayer player = tiny(helper, pixel(BLOCK, 8, 0, 8));
+		BlockState button = Blocks.STONE_BUTTON.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR);
+		helper.setBlock(BLOCK, button);
+		ServerPlayer player = tiny(helper, pixel(BLOCK, 8, 1.2, 8));
 		player.doTick();
+		helper.assertBlockProperty(BLOCK, ButtonBlock.POWERED, false);
+		player.fallDistance = 0.1F / 16.0F;
+		Touching.landed(player, helper.getBlockState(BLOCK.below()), helper.absolutePos(BLOCK.below()));
+		helper.assertBlockProperty(BLOCK, ButtonBlock.POWERED, false);
+		player.fallDistance = 1.2F / 16.0F;
+		Touching.landed(player, helper.getBlockState(BLOCK.below()), helper.absolutePos(BLOCK.below()));
 		helper.assertBlockProperty(BLOCK, ButtonBlock.POWERED, true);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void thinThingsAreInTheWay(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = tiny(helper, pixel(BLOCK, 8, 0, 1));
+		for (Block thing : new Block[] {Blocks.TORCH, Blocks.OAK_SIGN, Blocks.LEVER, Blocks.STONE_BUTTON, Blocks.DANDELION, Blocks.SKELETON_SKULL, Blocks.LANTERN, Blocks.WHITE_BANNER}) {
+			BlockState state = thing instanceof FaceAttachedHorizontalDirectionalBlock
+				? thing.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
+				: thing.defaultBlockState();
+			helper.setBlock(BLOCK, state);
+			Vec3 offset = state.getOffset(helper.getLevel(), helper.absolutePos(BLOCK));
+			Testing.move(helper, player, pixel(BLOCK, 8 + offset.x * 16, 0, 8 + offset.z * 16));
+			helper.assertFalse(helper.getLevel().noCollision(player), thing + " should be solid");
+		}
+		helper.setBlock(BLOCK, Blocks.BELL);
+		for (int z = 1; z < 16; z++) {
+			Testing.move(helper, player, pixel(BLOCK, 8, 0, z));
+			helper.assertTrue(helper.getLevel().noCollision(player), "should walk under the bell, stuck at " + z);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void torchesBurnWhatStandsOnThem(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.TORCH);
+		ServerPlayer beside = tiny(helper, pixel(BLOCK, 6.5, 0, 8));
+		beside.doTick();
+		helper.assertTrue(beside.getHealth() == beside.getMaxHealth(), "next to a torch is fine");
+		ServerPlayer on = tiny(helper, pixel(BLOCK, 8, 10, 8));
+		float before = on.getHealth();
+		// Newcomers cannot be hurt for the first three seconds.
+		for (int tick = 0; tick < 80; tick++) {
+			on.tick();
+			on.doTick();
+		}
+		helper.assertTrue(on.getHealth() < before, "on top of it burns, at " + on.position().subtract(helper.absoluteVec(pixel(BLOCK, 0, 0, 0))));
 		helper.succeed();
 	}
 }

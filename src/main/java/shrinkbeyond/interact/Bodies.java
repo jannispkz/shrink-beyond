@@ -15,6 +15,7 @@ public final class Bodies {
 		Webs.register();
 		Bounces.register();
 		Touching.register();
+		Solids.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			BodiesClient.register();
 		}

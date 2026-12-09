@@ -3,23 +3,14 @@ package shrinkbeyond.interact;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.AbstractSkullBlock;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.TrialSpawnerBlock;
 import net.minecraft.world.level.block.VaultBlock;
-import net.minecraft.world.level.block.WallSkullBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import shrinkbeyond.client.HollowHeads;
 
 /** Blocks with a hole to walk or climb into. */
 public final class Rooms {
@@ -183,7 +174,7 @@ public final class Rooms {
 	private Rooms() {
 	}
 
-	public static void register(IEventBus bus) {
+	public static void register() {
 		TinyShapes.room(state -> state.is(Blocks.CARVED_PUMPKIN), Rooms::pumpkin, state -> Blocks.PUMPKIN.defaultBlockState());
 		// The inside of a lantern glows.
 		TinyShapes.room(state -> state.is(Blocks.JACK_O_LANTERN), Rooms::pumpkin, state -> Blocks.OCHRE_FROGLIGHT.defaultBlockState());
@@ -192,15 +183,11 @@ public final class Rooms {
 		TinyShapes.room(state -> state.is(Blocks.LOOM), Rooms::loom, state -> Blocks.OAK_PLANKS.defaultBlockState());
 		TinyShapes.room(state -> state.is(Blocks.JUKEBOX), state -> jukebox(), state -> Blocks.JUNGLE_PLANKS.defaultBlockState());
 		TinyShapes.room(Bunks::hasBunks, Bunks::shape, state -> Blocks.SPRUCE_PLANKS.defaultBlockState());
-		// Cages and skulls look the part already, or are not drawn from block models.
+		// Cages look the part already.
 		TinyShapes.gaps(state -> state.is(Blocks.SPAWNER), state -> cage(CAGE, CAGE, 1));
 		TinyShapes.gaps(state -> state.getBlock() instanceof TrialSpawnerBlock, state -> cage(TRIAL_CAGE, TRIAL_CAGE, 1));
 		TinyShapes.gaps(state -> state.getBlock() instanceof VaultBlock, Rooms::vault);
-		TinyShapes.gaps(state -> eyeRow(state) >= 0, Rooms::head);
 		Bunks.register();
-		if (FMLEnvironment.dist == Dist.CLIENT) {
-			HollowHeads.register(bus);
-		}
 	}
 
 	private static VoxelShape pumpkin(BlockState state) {
@@ -303,60 +290,6 @@ public final class Rooms {
 	private static VoxelShape vault(BlockState state) {
 		String[] front = state.getValue(VaultBlock.OMINOUS) ? OMINOUS_VAULT_FRONT : VAULT_FRONT;
 		return TinyShapes.turn(cage(front, VAULT_SIDE, 3), state.getValue(VaultBlock.FACING));
-	}
-
-	/**
-	 * The top row of the eye holes of a head, counted from the top of its face, or -1 for heads without. Only heads
-	 * standing straight can be hollow. The holes are three rows high, which is more than the eyes, or climbing in
-	 * would be too fiddly.
-	 */
-	public static int eyeRow(BlockState state) {
-		Block block = state.getBlock();
-		if (!(block instanceof AbstractSkullBlock skull) || block instanceof SkullBlock && state.getValue(SkullBlock.ROTATION) % 4 != 0) {
-			return -1;
-		}
-		SkullBlock.Type type = skull.getType();
-		if (type == SkullBlock.Types.CREEPER) {
-			return 2;
-		}
-		return type == SkullBlock.Types.SKELETON || type == SkullBlock.Types.WITHER_SKELETON || type == SkullBlock.Types.ZOMBIE ? 3 : -1;
-	}
-
-	/** The floor inside is level with the bottom of the eyes. */
-	private static VoxelShape head(BlockState state) {
-		int floor = 5 - eyeRow(state);
-		VoxelShape shape = Shapes.join(
-			TinyShapes.box(4, 0, 4, 12, 8, 12),
-			Shapes.or(
-				TinyShapes.box(5, floor, 5, 11, 7, 11),
-				TinyShapes.box(5, floor, 4, 7, floor + 3, 5),
-				TinyShapes.box(9, floor, 4, 11, floor + 3, 5)
-			),
-			BooleanOp.ONLY_FIRST
-		);
-		return placed(state, shape);
-	}
-
-	/**
-	 * Whether a spot of the block is right in front of the face of a hollow head. A head sits in the middle of its block,
-	 * where nobody can build steps up to the eyes, so tiny players climb the face instead.
-	 */
-	public static boolean isAtFace(BlockState state, Vec3 at) {
-		if (eyeRow(state) < 0) {
-			return false;
-		}
-		// On a wall the climb starts below the head.
-		VoxelShape front = TinyShapes.box(4, state.getBlock() instanceof WallSkullBlock ? -4 : 0, 2.5, 12, 8, 4);
-		return placed(state, front).toAabbs().stream().anyMatch(box -> box.contains(at));
-	}
-
-	/** Moves something drawn for a head standing on the floor facing north to where this head is. */
-	private static VoxelShape placed(BlockState state, VoxelShape shape) {
-		if (state.getBlock() instanceof WallSkullBlock) {
-			// On a wall it hangs a quarter block up and against the back.
-			return TinyShapes.turn(shape.move(0.0, 0.25, 0.25), state.getValue(WallSkullBlock.FACING));
-		}
-		return TinyShapes.turn(shape, Direction.fromYRot(state.getValue(SkullBlock.ROTATION) * 22.5 + 180.0));
 	}
 
 	/** Many small boxes as one shape, much faster than taking them out one by one. */

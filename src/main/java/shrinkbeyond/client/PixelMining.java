@@ -15,6 +15,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
@@ -89,6 +90,11 @@ public final class PixelMining {
 			return false;
 		}
 
+		// Inside a chest or the like the whole thing breaks the normal way.
+		if (hit.getBlockPos().equals(Hideouts.around(player))) {
+			digging = null;
+			return false;
+		}
 		PixelRegion region = target(client);
 		if (region == null) {
 			digging = null;

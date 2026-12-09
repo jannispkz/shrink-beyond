@@ -14,7 +14,6 @@
     "GapBlockStateMixin",
     "GapClimbingMixin",
     "HideoutLivingMixin",
-    "HideoutPlayerMixin",
     "InventoryChangeTriggerMixin",
     "InventoryMixin",
     "ItemMixin",
@@ -27,7 +26,6 @@
     "ResultSlotMixin",
     "RoomBunkBookMixin",
     "RoomBunkSleeperMixin",
-    "RoomHeadClimbMixin",
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
     "SynchedEntityDataAccessor",
@@ -60,7 +58,6 @@
     "client.ProgramMixin",
     "client.RenderFaceMixin",
     "client.RoomBunkCameraMixin",
-    "client.RoomHeadMixin",
     "client.TinyBodyPickMixin",
     "client.WalkAnimationAccessor",
     "client.WorldOpenFlowsMixin"

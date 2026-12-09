@@ -40,6 +40,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerSetSpawnEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.net.Network;
@@ -200,6 +201,9 @@ public final class Journey {
 		}
 		Depth depth = Depth.of(player.level());
 		if (depth == null) {
+			if (!TinySize.isSpeck(player)) {
+				Hideouts.burst(player);
+			}
 			return !TinySize.isTiny(player) || TinySize.grow(player);
 		}
 		goBackTo(player, depth.bigger());

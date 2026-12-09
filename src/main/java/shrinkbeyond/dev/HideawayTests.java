@@ -26,7 +26,6 @@ import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.VaultBlock;
-import net.minecraft.world.level.block.WallSkullBlock;
 import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -355,57 +354,6 @@ public class HideawayTests {
 			steps(helper, 3);
 			assertReached(helper, walk(helper, spot(BLOCK.north(), 7, 0, 1)), spot(BLOCK, 8, 3, 8), "into the vault, up little stairs");
 		}
-		helper.succeed();
-	}
-
-	/**
-	 * Climbs a face to the south and walks into the eye at the given height. Under a head on a wall there is nothing to
-	 * walk against, so the jump key does the climbing there.
-	 */
-	private static boolean climbSouth(GameTestHelper helper, ServerPlayer player, double sill, boolean jump, double depth) {
-		BlockPos block = helper.absolutePos(BLOCK);
-		player.setYRot(0.0F);
-		player.setYHeadRot(0.0F);
-		player.setDeltaMovement(Vec3.ZERO);
-		for (int tick = 0; tick < 200; tick++) {
-			boolean high = (player.getY() - block.getY()) * 16 >= sill;
-			player.setJumping(jump && !high);
-			player.zza = high || !jump ? 1.0F : 0.0F;
-			player.doTick();
-			if ((player.getZ() - block.getZ()) * 16 > depth) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	@GameTest(template = EMPTY)
-	public static void headsAreEnteredThroughTheEyes(GameTestHelper helper) {
-		floor(helper);
-		helper.setBlock(BLOCK, Blocks.SKELETON_SKULL);
-		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 2, 8), Items.AIR);
-		helper.assertTrue(fits(helper, player, BLOCK, 8, 2, 8), "a skull is hollow");
-		helper.assertTrue(fits(helper, player, BLOCK, 6, 2, 4.5), "the eye is open");
-		helper.assertFalse(fits(helper, player, BLOCK, 8, 2, 4.5), "between the eyes is bone");
-		helper.assertFalse(fits(helper, player, BLOCK, 8, 2, 11.5), "the back is bone");
-
-		Testing.move(helper, player, pixel(BLOCK, 6, 0, 1));
-		helper.assertTrue(climbSouth(helper, player, 2, false, 7), "should climb in through the eye, got to " + player.position());
-		helper.assertTrue(player.getY() > helper.absolutePos(BLOCK).getY() + 1.5 / 16, "and stand inside, level with the eyes");
-		helper.assertFalse(player.isInWall(), "there is air inside");
-
-		helper.setBlock(BLOCK, Blocks.SKELETON_SKULL.defaultBlockState().setValue(SkullBlock.ROTATION, 4));
-		helper.assertTrue(fits(helper, player, BLOCK, 11.5, 2, 6), "turned, the eyes look east");
-		helper.setBlock(BLOCK, Blocks.SKELETON_SKULL.defaultBlockState().setValue(SkullBlock.ROTATION, 2));
-		helper.assertTrue(TinyShapes.of(helper.getBlockState(BLOCK)) == null, "a crooked head stays solid");
-		helper.setBlock(BLOCK, Blocks.PLAYER_HEAD);
-		helper.assertTrue(TinyShapes.of(helper.getBlockState(BLOCK)) == null, "player heads have no known eyes");
-
-		helper.setBlock(BLOCK.south(), Blocks.STONE);
-		helper.setBlock(BLOCK, Blocks.CREEPER_WALL_HEAD.defaultBlockState().setValue(WallSkullBlock.FACING, Direction.NORTH));
-		helper.assertTrue(fits(helper, player, BLOCK, 6, 7, 8.5), "the eye of a head on a wall");
-		Testing.move(helper, player, pixel(BLOCK, 6, 0, 7));
-		helper.assertTrue(climbSouth(helper, player, 7, true, 10), "should climb into a head on a wall, got to " + player.position());
 		helper.succeed();
 	}
 }

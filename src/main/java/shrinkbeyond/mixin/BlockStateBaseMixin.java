@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -29,6 +30,12 @@ abstract class BlockStateBaseMixin {
 		if (context instanceof EntityCollisionContext entity && TinySize.isTiny(entity.getEntity())) {
 			VoxelShape shape = TinyShapes.of((BlockState) (Object) this);
 			if (shape != null) {
+				BlockState state = (BlockState) (Object) this;
+				// Plants are drawn a bit off the middle, differently from place to place.
+				if (state.hasOffsetFunction()) {
+					Vec3 offset = state.getOffset(level, pos);
+					shape = shape.move(offset.x, offset.y, offset.z);
+				}
 				info.setReturnValue(shape);
 			}
 		}

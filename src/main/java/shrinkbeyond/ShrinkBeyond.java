@@ -54,7 +54,7 @@ public class ShrinkBeyond {
 		Mushrooms.register();
 		PixelActions.register();
 		TinyShapes.register();
-		Rooms.register(context.getModEventBus());
+		Rooms.register();
 		Machines.register(context.getModEventBus());
 		Openings.register(context.getModEventBus());
 		Hideouts.register(context.getModEventBus());

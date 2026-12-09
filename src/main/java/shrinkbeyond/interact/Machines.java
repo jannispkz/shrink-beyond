@@ -3,7 +3,6 @@ package shrinkbeyond.interact;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -19,7 +18,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
-import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
 import net.minecraft.world.phys.AABB;
@@ -56,7 +54,6 @@ public final class Machines {
 		furnaces();
 		dispensers();
 		hives();
-		lanterns();
 		// Climb over the rim to sit in the soil. The ledge around the middle is the way back out.
 		TinyShapes.gaps(state -> state.getBlock() instanceof FlowerPotBlock, state -> without(
 			TinyShapes.normal(state), TinyShapes.box(6, 5, 6, 10, 6, 10), TinyShapes.box(7, 4, 7, 9, 6, 9)
@@ -64,10 +61,6 @@ public final class Machines {
 		// Two pixels deep, with a ledge to get out again.
 		TinyShapes.room(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE), state -> without(
 			TinyShapes.normal(state), TinyShapes.box(5, 12, 5, 11, 13, 11), TinyShapes.box(6, 11, 6, 10, 13, 10)
-		));
-		// The bell itself is hollow from below.
-		TinyShapes.gaps(state -> state.is(Blocks.BELL), state -> without(
-			TinyShapes.normal(state), TinyShapes.box(5, 4, 5, 11, 6, 11), TinyShapes.box(6, 4, 6, 10, 12, 10)
 		));
 		// The horns on top are solid, so what is between them is a real dip. Standing in it is stepping on the shrieker.
 		TinyShapes.gaps(state -> state.is(Blocks.SCULK_SHRIEKER), state -> shrieker());
@@ -167,16 +160,6 @@ public final class Machines {
 			TinyShapes.box(2, 4, 2, 14, 13, 14),
 			TinyShapes.box(6, 4, 0, 10, 6, 2)
 		), state -> Blocks.HONEYCOMB_BLOCK.defaultBlockState());
-	}
-
-	/** One pane of glass on the south side is missing. */
-	private static void lanterns() {
-		Function<BlockState, VoxelShape> lantern = state -> {
-			int floor = state.getValue(LanternBlock.HANGING) ? 2 : 1;
-			return without(TinyShapes.normal(state), TinyShapes.box(6, floor, 6, 10, floor + 5, 11));
-		};
-		TinyShapes.room(state -> state.is(Blocks.LANTERN), lantern, state -> Blocks.SHROOMLIGHT.defaultBlockState());
-		TinyShapes.room(state -> state.is(Blocks.SOUL_LANTERN), lantern, state -> Blocks.SEA_LANTERN.defaultBlockState());
 	}
 
 	/** A full block hollowed out, drawn with its front to the north and then turned. */

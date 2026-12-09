@@ -1,5 +1,7 @@
 package shrinkbeyond.dev;
 
+import shrinkbeyond.depth.Journey;
+import net.minecraft.world.Container;
 import static shrinkbeyond.dev.Testing.EMPTY;
 import static shrinkbeyond.dev.Testing.pixel;
 
@@ -80,8 +82,7 @@ public class HideoutTests {
 			helper.assertTrue(Hideouts.isHidden(player), "should hide in " + state.getBlock());
 			helper.assertTrue(player.containerMenu == player.inventoryMenu, "hiding should not open it");
 			helper.assertTrue(BlockPos.containing(player.position()).equals(helper.absolutePos(BLOCK)), "should be inside");
-			player.getVehicle().discard();
-			player.stopRiding();
+			helper.assertTrue(helper.getLevel().noCollision(player), "there is room inside " + state.getBlock());
 		}
 		helper.setBlock(BLOCK, Blocks.CHEST);
 		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 0, -8), Items.AIR);
@@ -91,27 +92,45 @@ public class HideoutTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void hiddenUntilYouSneakAgain(GameTestHelper helper) {
+	public static void inUntilYouKnockAgain(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CHEST);
 		ServerPlayer player = visitor(helper);
 		sneakClick(helper, player);
-		helper.assertTrue(player.isInvisible(), "hidden players cannot be seen");
-		helper.assertFalse(player.hurt(helper.getLevel().damageSources().generic(), 5.0F), "hidden players cannot be hurt");
-		helper.assertFalse(player.canBeSeenAsEnemy(), "monsters should not look for them");
-		helper.runAfterDelay(4, () -> {
-			helper.assertTrue(Hideouts.isHidden(player), "still holding sneak from getting in should not get you out");
-			player.setShiftKeyDown(false);
-		});
-		helper.runAfterDelay(8, () -> {
-			helper.assertTrue(Hideouts.isHidden(player), "letting go keeps you in");
-			player.setShiftKeyDown(true);
-		});
-		helper.runAfterDelay(12, () -> {
-			helper.assertFalse(Hideouts.isHidden(player), "sneaking again gets you out");
-			helper.assertFalse(player.isInvisible(), "and visible again");
-			helper.assertTrue(Math.abs(inBlock(helper, player).y - 14) < 0.5, "on top of the chest, not at " + inBlock(helper, player));
-			helper.succeed();
-		});
+		player.setShiftKeyDown(false);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 4, 2));
+		helper.assertTrue(Hideouts.isHidden(player), "a plain click keeps you in");
+		helper.assertTrue(player.containerMenu == player.inventoryMenu, "and opens nothing from inside");
+		sneakClick(helper, player);
+		helper.assertFalse(Hideouts.isHidden(player), "sneaking and clicking gets you out");
+		helper.assertTrue(Math.abs(inBlock(helper, player).y - 14) < 0.5, "on top of the chest, not at " + inBlock(helper, player));
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void growingBurstsTheBarrel(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(BLOCK.below().offset(-2, 0, -2), BLOCK.below().offset(2, 0, 2))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		((Container) helper.getBlockEntity(BLOCK)).setItem(0, new ItemStack(Items.DIAMOND, 3));
+		ServerPlayer player = visitor(helper);
+		sneakClick(helper, player);
+		helper.assertTrue(Journey.bigger(player), "there should be room to grow");
+		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+		helper.assertItemEntityPresent(Items.DIAMOND, BLOCK, 2.0);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void breakingYourWayOut(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		ServerPlayer player = visitor(helper);
+		helper.assertFalse(player.gameMode.destroyBlock(helper.absolutePos(BLOCK)), "from outside a tiny player cannot break a barrel");
+		sneakClick(helper, player);
+		player.setShiftKeyDown(false);
+		helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(BLOCK)), "from inside they can");
+		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY)
@@ -144,7 +163,6 @@ public class HideoutTests {
 		helper.setBlock(BLOCK, Blocks.AIR);
 		helper.runAfterDelay(3, () -> {
 			helper.assertFalse(Hideouts.isHidden(player), "the pot is gone");
-			helper.assertFalse(player.isInvisible(), "visible again");
 			helper.succeed();
 		});
 	}
@@ -167,8 +185,6 @@ public class HideoutTests {
 		tick(player, 20);
 		helper.assertTrue(Hideouts.isHidden(player), "should be in the chest, not at " + inBlock(helper, player));
 		helper.assertTrue(BlockPos.containing(player.position()).equals(helper.absolutePos(BLOCK.below())), "the chest below");
-		player.getVehicle().discard();
-		player.stopRiding();
 		helper.succeed();
 	}
 

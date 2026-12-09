@@ -70,7 +70,9 @@ public final class PixelActions {
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
-			if (TinySize.isTiny(event.getPlayer()) && !canKnockOver(event.getPlayer(), event.getPos(), event.getState())) {
+			// From inside a chest or the like, you break your way out.
+			if (TinySize.isTiny(event.getPlayer()) && !event.getPos().equals(Hideouts.around(event.getPlayer()))
+				&& !canKnockOver(event.getPlayer(), event.getPos(), event.getState())) {
 				event.setCanceled(true);
 			}
 		});

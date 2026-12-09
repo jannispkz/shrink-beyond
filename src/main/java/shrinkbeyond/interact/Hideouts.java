@@ -1,17 +1,29 @@
 package shrinkbeyond.interact;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraftforge.event.TickEvent;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -28,10 +40,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -42,8 +51,9 @@ import shrinkbeyond.client.HideoutView;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Places to hide in and ways through, like chests, hoppers and cauldrons. A tiny player sneaks and right clicks with an
- * empty hand to get in, sneaks to get out, and pops out when someone opens or breaks the thing.
+ * Chests, barrels, shulker boxes, pots and crafters are hollow to someone tiny, with what is stored in them lying on
+ * the floor. Sneak and right click with an empty hand to get in, do the same from inside to climb out, or break your
+ * way out. Opening one gets everyone out, and growing in one bursts it. Also the way into cauldrons and such.
  */
 public final class Hideouts {
 	private static final DeferredRegister<EntityType<?>> TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, ShrinkBeyond.ID);
@@ -62,44 +72,16 @@ public final class Hideouts {
 		TinyShapes.gaps(state -> state.getBlock() instanceof ComposterBlock, state -> TinyShapes.carve(TinyShapes.box(2, 2, 2, 14, 16, 14)));
 		Hoppers.register();
 
+		TinyShapes.gaps(Hideouts::isHidingPlace, Hideouts::hollow);
+
 		// Before anything else gets to do something with the click.
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, Hideouts::onUseBlock);
-		// There is nothing to reach from in there, but you can still have a snack.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (PlayerInteractEvent.RightClickItem event) -> {
-			UseAnim use = event.getItemStack().getUseAnimation();
-			if (isHidden(event.getEntity()) && use != UseAnim.EAT && use != UseAnim.DRINK) {
-				event.setCanceled(true);
-				event.setCancellationResult(InteractionResult.FAIL);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (PlayerInteractEvent.LeftClickBlock event) -> {
-			if (isHidden(event.getEntity())) {
-				event.setCanceled(true);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (PlayerInteractEvent.EntityInteract event) -> {
-			if (isHidden(event.getEntity())) {
-				event.setCanceled(true);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (PlayerInteractEvent.EntityInteractSpecific event) -> {
-			if (isHidden(event.getEntity())) {
-				event.setCanceled(true);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener((AttackEntityEvent event) -> {
-			if (isHidden(event.getEntity())) {
-				event.setCanceled(true);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
-			if (isHidden(event.getPlayer())) {
-				event.setCanceled(true);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
-			if (isHidden(event.getEntity()) && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-				event.setCanceled(true);
+		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
+			if (event.player instanceof ServerPlayer player) {
+				BlockPos in = around(player);
+				if (in != null) {
+					welcome(player, in);
+				}
 			}
 		});
 
@@ -108,8 +90,24 @@ public final class Hideouts {
 		}
 	}
 
+	/** Whether someone is inside a chest or the like. */
 	public static boolean isHidden(Entity entity) {
-		return entity.getVehicle() instanceof Hideout;
+		return around(entity) != null;
+	}
+
+	/** The chest or the like that this tiny player is inside, or null. */
+	@Nullable
+	public static BlockPos around(Entity entity) {
+		if (!TinySize.isTiny(entity) || entity.isSpectator()) {
+			return null;
+		}
+		BlockPos pos = BlockPos.containing(entity.getX(), entity.getY() + 0.001, entity.getZ());
+		BlockState state = entity.level().getBlockState(pos);
+		if (!isHidingPlace(state)) {
+			return null;
+		}
+		Vec3 pixel = entity.position().subtract(Vec3.atLowerCornerOf(pos)).scale(16.0);
+		return inside(state).inflate(0.01).contains(pixel) ? pos : null;
 	}
 
 	public static boolean isHidingPlace(BlockState state) {
@@ -121,24 +119,52 @@ public final class Hideouts {
 			|| block instanceof CrafterBlock;
 	}
 
+	/** The empty space in one of these, in pixels. The two halves of a double chest are open towards each other. */
+	public static AABB inside(BlockState state) {
+		if (state.getBlock() instanceof DecoratedPotBlock) {
+			return new AABB(2, 1, 2, 14, 15, 14);
+		}
+		if (!(state.getBlock() instanceof AbstractChestBlock<?>)) {
+			return new AABB(1, 1, 1, 15, 15, 15);
+		}
+		AABB room = new AABB(2, 1, 2, 14, 13, 14);
+		if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+			Direction other = ChestBlock.getConnectedDirection(state);
+			room = room.expandTowards(other.getStepX() * 2, 0, other.getStepZ() * 2);
+		}
+		return room;
+	}
+
+	private static VoxelShape hollow(BlockState state) {
+		VoxelShape outside = state.getBlock() instanceof ShulkerBoxBlock ? Shapes.block() : state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+		AABB room = inside(state);
+		return Shapes.join(outside, TinyShapes.box(room.minX, room.minY, room.minZ, room.maxX, room.maxY, room.maxZ), BooleanOp.ONLY_FIRST);
+	}
+
 	private static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
-		if (isHidden(player)) {
+		Level level = event.getLevel();
+		boolean knock = player.isSecondaryUseActive() && event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty();
+		BlockPos in = around(player);
+		if (in != null) {
+			if (knock && !level.isClientSide) {
+				climbOut(player, in);
+			}
+			// Nothing opens from this side, but you can still have a snack.
 			event.setCanceled(true);
-			event.setCancellationResult(InteractionResult.PASS);
+			event.setCancellationResult(knock ? InteractionResult.sidedSuccess(level.isClientSide) : InteractionResult.PASS);
 			return;
 		}
-		Level level = event.getLevel();
 		BlockPos pos = event.getPos();
 		BlockState state = level.getBlockState(pos);
 		if (player.isSpectator() || !isHidingPlace(state)) {
 			return;
 		}
 
-		if (TinySize.isTiny(player) && player.isSecondaryUseActive() && event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty()) {
+		if (TinySize.isTiny(player) && knock) {
 			// A locked one says so and stays shut for hiding too.
 			if (!level.isClientSide && !(level.getBlockEntity(pos) instanceof BaseContainerBlockEntity container && !container.canOpen(player))) {
-				hide(player, pos);
+				enter(player, pos);
 			}
 			event.setCanceled(true);
 			event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
@@ -156,25 +182,50 @@ public final class Hideouts {
 		return !(state.getBlock() instanceof ChestBlock) || state.getMenuProvider(level, pos) != null;
 	}
 
-	/** Puts someone in the block at this spot. */
-	static void hide(Player player, BlockPos pos) {
+	/** Puts someone on the floor inside the block at this spot, if there is room. */
+	static boolean enter(Player player, BlockPos pos) {
 		Level level = player.level();
-		Hideout hideout = HIDEOUT.get().create(level);
-		if (hideout == null) {
-			return;
+		Vec3 floor = Vec3.atBottomCenterOf(pos).add(0.0, 1.0 / 16.0, 0.0);
+		if (!level.noCollision(player, player.getDimensions(Pose.STANDING).makeBoundingBox(floor).deflate(1.0E-6))) {
+			return false;
 		}
-		hideout.setPos(pos.getX() + 0.5, pos.getY() + 0.25, pos.getZ() + 0.5);
-		hideout.setBlock(level.getBlockState(pos).getBlock());
-		level.addFreshEntity(hideout);
+		move(player, floor);
+		player.clearFire();
+		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.25F, 1.8F);
+		player.displayClientMessage(Component.translatable("message.shrinkbeyond.inside"), true);
+		welcome(player, pos);
+		return true;
+	}
+
+	/** On top of the block if there is room, otherwise next to it. Out you come, with a little jump. */
+	private static void climbOut(Player player, BlockPos pos) {
+		Level level = player.level();
+		BlockState state = level.getBlockState(pos);
+		EntityDimensions size = player.getDimensions(Pose.STANDING);
+		Vec3 middle = Vec3.atBottomCenterOf(pos);
+		Direction front = state.hasProperty(BlockStateProperties.HORIZONTAL_FACING) ? state.getValue(BlockStateProperties.HORIZONTAL_FACING) : Direction.NORTH;
+		Direction[] sides = {front, front.getClockWise(), front.getCounterClockWise(), front.getOpposite()};
+		double top = state.getShape(level, pos).max(Direction.Axis.Y);
+
+		List<Vec3> spots = new ArrayList<>();
+		spots.add(middle.add(0.0, top, 0.0));
+		for (Direction side : sides) {
+			spots.add(middle.add(0.0, top, 0.0).relative(side, 0.3));
+		}
+		for (Direction side : sides) {
+			spots.add(middle.relative(side, 0.501 + size.width() / 2.0));
+		}
+		spots.stream().filter(spot -> level.noCollision(player, size.makeBoundingBox(spot).deflate(1.0E-6))).findFirst().ifPresent(spot -> {
+			move(player, spot);
+			player.setDeltaMovement(0.0, 0.42 * TinySize.scaleOf(player), 0.0);
+			player.hurtMarked = true;
+		});
+	}
+
+	private static void move(Player player, Vec3 to) {
+		player.teleportTo(to.x, to.y, to.z);
 		player.setDeltaMovement(Vec3.ZERO);
 		player.resetFallDistance();
-		player.clearFire();
-		// Forced, because the game does not let someone who sneaks get on anything.
-		if (!player.startRiding(hideout, true)) {
-			hideout.discard();
-			return;
-		}
-		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.25F, 1.8F);
 	}
 
 	/** Everyone hiding in this block jumps out. */
@@ -183,6 +234,39 @@ public final class Hideouts {
 		if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
 			area = area.minmax(new AABB(pos.relative(ChestBlock.getConnectedDirection(state))));
 		}
-		level.getEntitiesOfClass(Hideout.class, area.deflate(0.1)).forEach(Hideout::popOut);
+		for (Hideout view : level.getEntitiesOfClass(Hideout.class, area.deflate(0.1))) {
+			for (Player player : view.guests()) {
+				BlockPos in = around(player);
+				if (in != null) {
+					climbOut(player, in);
+				}
+			}
+		}
+	}
+
+	/** Growing up inside one of these is the end of it. Everything in it falls out. */
+	public static void burst(ServerPlayer player) {
+		BlockPos in = around(player);
+		if (in != null && player.mayBuild() && player.level().mayInteract(player, in)) {
+			player.level().destroyBlock(in, true, player);
+		}
+	}
+
+	/** Makes sure there is something to see in there, and that it knows who is looking. */
+	private static void welcome(Player player, BlockPos pos) {
+		Level level = player.level();
+		if (level.isClientSide) {
+			return;
+		}
+		Hideout view = level.getEntitiesOfClass(Hideout.class, new AABB(pos).deflate(0.1)).stream().findFirst().orElse(null);
+		if (view == null) {
+			view = HIDEOUT.get().create(level);
+			if (view == null) {
+				return;
+			}
+			view.setPos(Vec3.atCenterOf(pos));
+			level.addFreshEntity(view);
+		}
+		view.welcome(player);
 	}
 }

@@ -10,19 +10,19 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Things a tiny player works with their whole body: jumping on a note block plays it, running into a lever throws it
- * and stepping onto a button presses it. Sneaking goes past without doing anything.
+ * Things a tiny player works with their whole body: jumping on a note block plays it, running into a lever throws it,
+ * and jumping on a button presses it. A button on a wall or ceiling only needs a bump. Sneaking does nothing.
  */
 public final class Touching {
-	/** The lever or button someone is in, so that it only reacts when they get there. */
+	/** The lever or button someone is against, so that it only reacts when they get there. */
 	private static final String TOUCHING = "shrinkbeyond.touching";
 
 	private Touching() {
@@ -48,6 +48,20 @@ public final class Touching {
 		if (state.getBlock() instanceof NoteBlock && !player.isShiftKeyDown() && player.fallDistance > 0.5 * TinySize.scaleOf(player)) {
 			state.attack(player.level(), pos, player);
 		}
+		// A button is too low to be what the game says they landed on: that is the block under it.
+		BlockPos feet = player.blockPosition();
+		BlockState at = player.level().getBlockState(feet);
+		if (at.getBlock() instanceof ButtonBlock button && at.getValue(ButtonBlock.FACE) == AttachFace.FLOOR && !at.getValue(ButtonBlock.POWERED)
+			&& !player.isShiftKeyDown() && player.fallDistance > 0.5 * TinySize.scaleOf(player) && isOn(player, at, feet)) {
+			button.press(at, player.level(), feet, null);
+		}
+	}
+
+	/** Whether this body is over the button, not just next to it. */
+	private static boolean isOn(Entity entity, BlockState state, BlockPos pos) {
+		AABB button = TinyShapes.of(state).bounds().move(pos);
+		AABB body = entity.getBoundingBox();
+		return body.maxX > button.minX && body.minX < button.maxX && body.maxZ > button.minZ && body.minZ < button.maxZ;
 	}
 
 	private static void touch(ServerPlayer player) {
@@ -71,14 +85,15 @@ public final class Touching {
 		}
 	}
 
-	/** The lever or button this body is in. Neither stops anyone, so being inside one is how you run into it. */
+	/** The lever, or button on a wall or ceiling, that this body is up against. */
 	@Nullable
 	private static BlockPos find(Level level, AABB body) {
-		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ))) {
+		AABB close = body.inflate(0.002);
+		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(close.minX, close.minY, close.minZ), BlockPos.containing(close.maxX, close.maxY, close.maxZ))) {
 			BlockState state = level.getBlockState(pos);
-			if (state.getBlock() instanceof LeverBlock || state.getBlock() instanceof ButtonBlock) {
-				VoxelShape shape = state.getShape(level, pos);
-				if (!shape.isEmpty() && shape.bounds().move(pos).intersects(body)) {
+			if (state.getBlock() instanceof LeverBlock || state.getBlock() instanceof ButtonBlock && state.getValue(ButtonBlock.FACE) != AttachFace.FLOOR) {
+				// Standing on something is not running into it.
+				if (TinyShapes.of(state).toAabbs().stream().map(box -> box.move(pos)).anyMatch(box -> box.intersects(close) && box.maxY > body.minY + 0.002)) {
 					return pos.immutable();
 				}
 			}

@@ -72,7 +72,7 @@ final class Hoppers {
 		BlockPos to = pos.relative(spout);
 		BlockState target = level.getBlockState(to);
 		if (Hideouts.isHidingPlace(target)) {
-			Hideouts.hide(player, to);
+			Hideouts.enter(player, to);
 			return;
 		}
 

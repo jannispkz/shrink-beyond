@@ -20,7 +20,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
-import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.SculkShriekerBlock;
 import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
@@ -193,19 +192,15 @@ public class MachineTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void hivesAndLanternsHaveOneWayIn(GameTestHelper helper) {
+	public static void hivesHaveOneWayIn(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
 		helper.setBlock(BLOCK, Blocks.BEEHIVE);
 		helper.assertTrue(fits(helper, player, 8, 4, 8) && fits(helper, player, 8, 4, 1), "in through the slot of the hive");
 		helper.assertFalse(fits(helper, player, 8, 8, 1), "the front above it is solid");
 
 		for (Block lantern : new Block[] {Blocks.LANTERN, Blocks.SOUL_LANTERN}) {
-			for (int floor = 1; floor <= 2; floor++) {
-				helper.setBlock(BLOCK, lantern.defaultBlockState().setValue(LanternBlock.HANGING, floor == 2));
-				helper.assertTrue(fits(helper, player, 8, floor, 8) && fits(helper, player, 8, floor, 10.5), "in through the glass of " + lantern);
-				helper.assertFalse(fits(helper, player, 8, floor, 5.5), "the other panes of " + lantern + " are whole");
-				helper.assertFalse(fits(helper, player, 8, floor - 0.5, 8), "and it has a floor");
-			}
+			helper.setBlock(BLOCK, lantern);
+			helper.assertFalse(fits(helper, player, 8, 1, 8), lantern + " is solid");
 		}
 		helper.succeed();
 	}
