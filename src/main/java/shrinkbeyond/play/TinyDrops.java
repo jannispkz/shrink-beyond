@@ -16,19 +16,22 @@ import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
-/** Tiny items lying around. Only somebody just as small can pick them up. */
+/** Tiny items lying around. Anyone can pick them up. */
 final class TinyDrops {
 	private TinyDrops() {
 	}
 
 	static void register() {
-		// Whatever dropped or threw it did so with the force for a normal item, which would send it flying.
+		// Whatever dropped or threw it did so with the force for a normal item, which would send it flying. A big player
+		// still throws as far as ever, or they would pick it straight back up: falling 16 times as gently, that takes a
+		// quarter of the speed.
 		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
 			if (!event.getLevel().isClientSide && !event.loadedFromDisk() && event.getEntity() instanceof ItemEntity item && TinyItem.isTiny(item.getItem())) {
-				item.setDeltaMovement(item.getDeltaMovement().scale(TinySize.TINY_SCALE));
+				boolean thrownByBig = item.getOwner() instanceof Player thrower && !TinySize.isTiny(thrower);
+				item.setDeltaMovement(item.getDeltaMovement().scale(thrownByBig ? Math.sqrt(TinySize.TINY_SCALE) : TinySize.TINY_SCALE));
 			}
 		});
-		// Whoever dies comes back normal sized and has to shrink again to find these, which can take a while.
+		// Tiny things are hard to find again, so what someone lost by dying waits for them.
 		MinecraftForge.EVENT_BUS.addListener((LivingDropsEvent event) -> {
 			if (event.getEntity() instanceof Player) {
 				for (ItemEntity item : event.getDrops()) {
@@ -39,16 +42,16 @@ final class TinyDrops {
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((EntityItemPickupEvent event) -> {
-			if (TinyItem.isTiny(event.getItem().getItem()) && !isWithinReach(event.getEntity(), event.getItem())) {
+			if (TinyItem.isTiny(event.getItem().getItem()) && TinySize.isTiny(event.getEntity()) && !isWithinReach(event.getEntity(), event.getItem())) {
 				event.setCanceled(true);
 			}
 		});
 	}
 
-	/** As near as a normal player has to be to a normal item, both made tiny. */
+	/** For a tiny player: as near as a normal player has to be to a normal item, both made tiny. */
 	private static boolean isWithinReach(Player player, ItemEntity item) {
 		double reach = TinySize.TINY_SCALE;
-		return TinySize.isTiny(player) && player.getBoundingBox().inflate(reach, reach / 2.0, reach).intersects(item.getBoundingBox());
+		return player.getBoundingBox().inflate(reach, reach / 2.0, reach).intersects(item.getBoundingBox());
 	}
 
 	/** What was dug out falls to the floor from where it was. */

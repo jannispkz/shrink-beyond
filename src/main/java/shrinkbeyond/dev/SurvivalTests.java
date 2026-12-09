@@ -77,6 +77,21 @@ public class SurvivalTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void bigPlayersThrowTinyThingsAsFarAsOthers(GameTestHelper helper) {
+		for (int z = 0; z < 5; z++) {
+			helper.setBlock(new BlockPos(2, 1, z), Blocks.STONE);
+		}
+		ServerPlayer big = Testing.survivor(helper, new Vec3(2.5, 2.0, 0.5), Items.AIR);
+		ItemEntity item = big.drop(tiny(Items.IRON_INGOT, 1), false, true);
+		for (int tick = 0; tick < 100; tick++) {
+			item.tick();
+		}
+		double distance = item.position().subtract(big.position()).horizontalDistance();
+		helper.assertTrue(item.onGround() && distance > 1.5 && distance < 3.5, "landed " + distance + " blocks away");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void tinyThingsWaitForWhoeverDied(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.getInventory().setItem(0, tiny(Items.IRON_INGOT, 3));

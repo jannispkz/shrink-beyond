@@ -470,7 +470,7 @@ public class PixelTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void bigPlayersCannotCollectTheRest(GameTestHelper helper) {
+	public static void bigPlayersGetOnlyTheTinyRest(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		PixelActions.dig(tiny(helper, Items.IRON_PICKAXE), region(helper, 4, 15, 4, 1));
 		ServerPlayer big = survivor(helper, Items.IRON_PICKAXE);
@@ -480,12 +480,13 @@ public class PixelTests {
 		helper.assertItemEntityCountIs(Items.COBBLESTONE, BLOCK, 2.0, 0);
 		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 4096, "tiny cobblestone from the dug pixel and the rest");
 		Testing.pickUp(big);
-		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 4096, "tiny cobblestone left after a big player walked over it");
+		helper.assertValueEqual(big.getInventory().countItem(Items.COBBLESTONE), 0, "normal cobblestone");
+		helper.assertTrue(big.getInventory().items.stream().anyMatch(TinyItem::isTiny), "a big player can pick the pieces up");
 		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY)
-	public static void piecesLieThereForTinyPlayersOnly(GameTestHelper helper) {
+	public static void piecesLieThereToBePickedUp(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
 		PixelActions.dig(player, region(helper, 4, 15, 4, 1));
@@ -495,16 +496,20 @@ public class PixelTests {
 		helper.assertTrue(piece.getBbWidth() < 1.0F / 16.0F, "a piece smaller than a pixel, not " + piece.getBbWidth() + " wide");
 		piece.setNoPickUpDelay();
 
-		ServerPlayer big = survivor(helper, Items.AIR);
-		piece.setPos(big.position());
-		piece.playerTouch(big);
-		helper.assertTrue(piece.isAlive(), "a big player picked it up");
 		piece.setPos(player.position().add(0.25, 0.0, 0.0));
 		piece.playerTouch(player);
 		helper.assertTrue(piece.isAlive(), "picked up from four pixels away");
 		piece.setPos(player.position());
 		piece.playerTouch(player);
 		helper.assertTrue(!piece.isAlive(), "a tiny player should pick it up");
+
+		PixelActions.dig(player, region(helper, 8, 15, 8, 1));
+		ItemEntity second = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).getFirst();
+		second.setNoPickUpDelay();
+		ServerPlayer big = survivor(helper, Items.AIR);
+		second.setPos(big.position().add(0.25, 0.0, 0.0));
+		second.playerTouch(big);
+		helper.assertTrue(!second.isAlive(), "a big player should pick it up too");
 		helper.succeed();
 	}
 
