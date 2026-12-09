@@ -66,20 +66,22 @@ public final class ShellCut {
 
 	/**
 	 * A board is drawn a little thinner and taller than its pixels, so what counts is how high and how far along it
-	 * something is.
+	 * something is, and on which side.
 	 */
 	private static Left board(BlockState sign, BitSet dug) {
-		// Quarter pixels along the board, for every height.
-		BitSet gone = new BitSet();
+		// Quarter pixels along the board, for every height, on the back and on the front.
+		BitSet[] gone = {new BitSet(), new BitSet()};
 		dug.stream().forEach(index -> {
-			double at = Shells.along(sign, (index & 15) + 0.5, (index >> 4 & 15) + 0.5);
+			double x = (index & 15) + 0.5;
+			double z = (index >> 4 & 15) + 0.5;
+			double at = Shells.along(sign, x, z);
 			for (int step = quarter(at - 0.5); step < quarter(at + 0.5); step++) {
-				gone.set((index >> 8) * STEPS + step);
+				gone[Shells.isFront(sign, x, z) ? 1 : 0].set((index >> 8) * STEPS + step);
 			}
 		});
 		return (x, y, z) -> {
 			int height = Math.clamp((int) Math.floor(y), 0, 15);
-			return !gone.get(height * STEPS + quarter(Shells.along(sign, x, z)));
+			return !gone[Shells.isFront(sign, x, z) ? 1 : 0].get(height * STEPS + quarter(Shells.along(sign, x, z)));
 		};
 	}
 

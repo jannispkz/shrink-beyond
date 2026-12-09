@@ -42,9 +42,13 @@ final class TinyDrops {
 
 	/** What was dug out falls to the floor from where it was. */
 	static void drop(Level level, PixelRegion region, List<ItemStack> stacks) {
-		if (!level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
-			return;
+		if (level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
+			scatter(level, region, stacks);
 		}
+	}
+
+	/** Puts these on the floor where a pixel was, whatever the world's rules say about digging. */
+	static void scatter(Level level, PixelRegion region, List<ItemStack> stacks) {
 		RandomSource random = level.random;
 		AABB box = region.box();
 		double spread = box.getXsize() / 4.0;

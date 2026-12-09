@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,8 +31,6 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +55,8 @@ import shrinkbeyond.size.TinySize;
 public final class PixelActions {
 	private static final int UNDO_STEPS = 50;
 	private static final int ALLOWED_BURST_TICKS = 40;
+	/** How hungry digging one piece makes you, the same as breaking a block. */
+	private static final float EXHAUSTION = 0.005F;
 
 	private static final Map<UUID, Deque<PixelEdit>> HISTORY = new HashMap<>();
 	private static final Map<UUID, Long> DIGGING_UNTIL = new HashMap<>();
@@ -145,6 +146,7 @@ public final class PixelActions {
 			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()));
 		}
 		wearDown(player, gone.size());
+		player.causeFoodExhaustion(EXHAUSTION);
 		return true;
 	}
 
@@ -163,6 +165,7 @@ public final class PixelActions {
 		playSound(player, region, first.getSoundType(), first.getSoundType().getBreakSound());
 		if (player instanceof ServerPlayer serverPlayer) {
 			wearDown(serverPlayer, dug.size());
+			serverPlayer.causeFoodExhaustion(EXHAUSTION);
 		}
 		return true;
 	}
@@ -232,8 +235,8 @@ public final class PixelActions {
 	private static boolean place(Player player, InteractionHand hand, BlockHitResult hit, Block block) {
 		PixelLevel pixels = new PixelLevel(player.level());
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
-		boolean secondSlab = LittleBlocks.completesSlab(pixels.pixel(region.first()), block, hit.getDirection());
-		if (!secondSlab) {
+		BlockState more = LittleBlocks.withOneMore(pixels.pixel(region.first()), block, hit.getDirection(), player);
+		if (more == null) {
 			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() ? Brush.of(player) : 1);
 		}
 		if (!canWorkOn(player, region)) {
@@ -241,9 +244,9 @@ public final class PixelActions {
 		}
 
 		int needed;
-		if (secondSlab) {
+		if (more != null) {
 			needed = 1;
-			pixels.set(region.first(), Pixel.built(block.defaultBlockState().setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE)));
+			pixels.set(region.first(), Pixel.built(more));
 		} else {
 			needed = fill(player, hit, block, pixels, region);
 		}
@@ -435,7 +438,7 @@ public final class PixelActions {
 	/** A tiny tool is worth about one pixel of a normal tool, which a whole block wears down by about 8. */
 	private static void wearDown(ServerPlayer player, int pixels) {
 		ItemStack tool = player.getMainHandItem();
-		if (TinyItem.isTiny(tool) || player.getRandom().nextInt(512) < pixels) {
+		if (tool.has(DataComponents.TOOL) && (TinyItem.isTiny(tool) || player.getRandom().nextInt(512) < pixels)) {
 			tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
 		}
 	}

@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,6 +18,8 @@ abstract class LeavesBlockMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/LevelAccessor;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
 	)
 	private static BlockState shrinkbeyond$countPixelLogs(LevelAccessor level, BlockPos pos) {
-		return Pixels.mainMaterial(level, pos, level.getBlockState(pos));
+		BlockState state = level.getBlockState(pos);
+		BlockState material = Pixels.mainMaterial(level, pos, state);
+		return material.is(BlockTags.LOGS) ? material : state;
 	}
 }

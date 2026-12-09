@@ -60,7 +60,6 @@
   "itemGroup.shrinkbeyond": "Shrink Beyond",
   "item.shrinkbeyond.tiny": "Tiny Thing",
   "item.shrinkbeyond.tiny.name": "Tiny %s",
-  "item.shrinkbeyond.tiny.hint": "Only useful while you are tiny",
   "message.shrinkbeyond.size": "You dig and build %s pixels wide",
   "message.shrinkbeyond.size_limited": "You build %s pixels wide, but this tool only digs %s",
   "message.shrinkbeyond.not_enough": "Not enough tiny blocks",

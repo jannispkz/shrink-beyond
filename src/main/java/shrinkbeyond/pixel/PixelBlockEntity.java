@@ -1,19 +1,33 @@
 package shrinkbeyond.pixel;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import shrinkbeyond.play.TinyFurnace;
 
 public class PixelBlockEntity extends BlockEntity {
+	private static final String FURNACES = "furnaces";
+
 	/** Also read by the model while it builds the chunk on another thread. */
 	private volatile PixelGrid grid = PixelGrid.EMPTY;
+	/** What is in the little furnaces in here, by the pixel they are. Only the server knows. */
+	private final Map<Integer, TinyFurnace> furnaces = new HashMap<>();
 
 	public PixelBlockEntity(BlockPos pos, BlockState state) {
 		super(Pixels.BLOCK_ENTITY.get(), pos, state);
@@ -23,8 +37,50 @@ public class PixelBlockEntity extends BlockEntity {
 		return this.grid;
 	}
 
+	/** The insides of the little furnace at this pixel. */
+	public TinyFurnace furnace(int index) {
+		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(this::setChanged));
+	}
+
+	void tick(ServerLevel level) {
+		if (this.furnaces.isEmpty()) {
+			return;
+		}
+		List<Integer> relight = new ArrayList<>();
+		this.furnaces.forEach((index, furnace) -> {
+			BlockState state = this.grid.get(index);
+			if (state.is(Blocks.FURNACE)) {
+				furnace.tick(level);
+				if (state.getValue(AbstractFurnaceBlock.LIT) != furnace.isLit()) {
+					relight.add(index);
+				}
+			}
+		});
+		if (!relight.isEmpty()) {
+			PixelLevel pixels = new PixelLevel(level);
+			for (int index : relight) {
+				pixels.set(new PixelRegion(this.worldPosition, index, 1).first(), Pixel.built(this.grid.get(index).cycle(AbstractFurnaceBlock.LIT)));
+			}
+			pixels.write();
+		}
+	}
+
+	/** Empties the little furnaces that are not there any more, or all of them. */
+	void spill(boolean all) {
+		this.furnaces.entrySet().removeIf(entry -> {
+			if (!all && this.grid.get(entry.getKey()).is(Blocks.FURNACE)) {
+				return false;
+			}
+			entry.getValue().spill(this.level, new PixelRegion(this.worldPosition, entry.getKey(), 1));
+			return true;
+		});
+	}
+
 	void setGrid(PixelGrid grid) {
 		this.grid = grid;
+		if (this.level != null && !this.level.isClientSide) {
+			this.spill(false);
+		}
 		this.setChanged();
 		this.redraw();
 	}
@@ -40,12 +96,25 @@ public class PixelBlockEntity extends BlockEntity {
 	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.saveAdditional(tag, registries);
 		tag.merge(this.grid.save());
+		ListTag list = new ListTag();
+		this.furnaces.forEach((index, furnace) -> {
+			CompoundTag saved = furnace.save(registries);
+			saved.putInt("at", index);
+			list.add(saved);
+		});
+		if (!list.isEmpty()) {
+			tag.put(FURNACES, list);
+		}
 	}
 
 	@Override
 	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.loadAdditional(tag, registries);
 		this.grid = PixelGrid.load(tag, registries.lookupOrThrow(Registries.BLOCK));
+		this.furnaces.clear();
+		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
+			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);
+		}
 		if (this.level != null && this.level.isClientSide) {
 			this.redraw();
 		}
@@ -53,7 +122,9 @@ public class PixelBlockEntity extends BlockEntity {
 
 	@Override
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-		return this.saveWithoutMetadata(registries);
+		CompoundTag tag = this.saveWithoutMetadata(registries);
+		tag.remove(FURNACES);
+		return tag;
 	}
 
 	@Override

@@ -19,7 +19,18 @@ Changes that players notice, newest first.
 - Digging a pixel shows the same cracks and flying bits as breaking a block.
 - What you dig falls on the floor like any item. Only tiny players can see tiny things lying around and pick them up.
 - The pixels you see on a block now line up exactly with the pixels you dig.
-- Every fleck of ore you dig is a tiny diamond, emerald, coal and so on. Iron and gold come out as ingots, so there is nothing to smelt.
+- Every fleck of ore you dig gives what the ore gives at normal size, such as a tiny diamond or tiny raw iron. Silk touch takes the ore itself.
+- Build a tiny furnace to smelt and cook tiny things.
+- Tiny grass blocks and the like are grown over on every side.
+- Tiny items are only drawn smaller when you are not tiny yourself, and no longer carry an extra line of text.
+- Hits, bumps, levitation, bubble columns and rockets move you by your own size, so a poke no longer sends you flying.
+- Tiny shields block, tiny armour wears out, and tiny food does everything normal food does.
+- Mend tiny tools in an anvil with tiny materials. Two different tiny tools can no longer be merged.
+- Tiny toy cars can be put down.
+- Little torches and flowers on their own can be broken, and candles and snow layers pile up.
+- Little blocks sound like what they are made of.
+- Digging makes you hungry, and only tools wear out from it.
+- Fixed the view in bed floating far above you, and things you drop or throw starting under the floor.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
 - A block you dug into no longer drops as a whole block, only tiny pieces of what is left.
 - Little blocks you built come back as what you put there.

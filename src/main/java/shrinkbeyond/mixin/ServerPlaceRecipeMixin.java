@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -21,6 +22,9 @@ abstract class ServerPlaceRecipeMixin {
 	/** The recipe book gives tiny players their tiny items first, and never puts both sizes on one pile. */
 	@Redirect(method = "moveItemToGrid", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Inventory;findSlotMatchingUnusedItem(Lnet/minecraft/world/item/ItemStack;)I"))
 	private int shrinkbeyond$useTinyItems(Inventory inventory, ItemStack wanted, Slot slot, ItemStack item, int amount) {
+		if (this.menu instanceof TinyFurnace.Menu) {
+			return inventory.findSlotMatchingUnusedItem(TinyItem.shrink(wanted));
+		}
 		if (!TinySize.isTiny(inventory.player) || this.menu instanceof AbstractFurnaceMenu) {
 			return inventory.findSlotMatchingUnusedItem(wanted);
 		}

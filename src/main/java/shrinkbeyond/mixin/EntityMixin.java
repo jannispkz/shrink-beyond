@@ -31,6 +31,23 @@ abstract class EntityMixin {
 		return (float) (speed * TinyMovement.speed((Entity) (Object) this));
 	}
 
+	/** Cows, friends and arrows push with the force for someone big, which would send a tiny player across the room. */
+	@Redirect(method = "push(DDD)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"))
+	private Vec3 shrinkbeyond$pushGently(Vec3 movement, double x, double y, double z) {
+		double scale = TinySize.scaleOf((Entity) (Object) this);
+		return movement.add(x * scale, y * scale, z * scale);
+	}
+
+	@ModifyConstant(method = "onInsideBubbleColumn", constant = {@Constant(doubleValue = -0.3), @Constant(doubleValue = 0.03), @Constant(doubleValue = 0.7), @Constant(doubleValue = 0.06)})
+	private double shrinkbeyond$bubbleGently(double speed) {
+		return speed * TinySize.scaleOf((Entity) (Object) this);
+	}
+
+	@ModifyConstant(method = "onAboveBubbleCol", constant = {@Constant(doubleValue = -0.9), @Constant(doubleValue = 0.03), @Constant(doubleValue = 1.8), @Constant(doubleValue = 0.1)})
+	private double shrinkbeyond$bubbleUpGently(double speed) {
+		return speed * TinySize.scaleOf((Entity) (Object) this);
+	}
+
 	/** The game ignores movement shorter than this, which would be a whole step for someone small enough. */
 	@ModifyConstant(method = "move", constant = @Constant(doubleValue = 1.0E-7, ordinal = 1))
 	private double shrinkbeyond$allowSmallSteps(double shortest) {

@@ -2,11 +2,16 @@ package shrinkbeyond.client;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockModelShaper;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.GrassColor;
@@ -23,6 +28,7 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -32,6 +38,8 @@ import shrinkbeyond.depth.DepthBlocks;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.Brush;
+import shrinkbeyond.play.TinyFurnace;
+import shrinkbeyond.play.TinyItem;
 
 public final class ShrinkBeyondClient {
 	private static final KeyMapping SIZE_KEY = key("size", GLFW.GLFW_KEY_V);
@@ -61,6 +69,13 @@ public final class ShrinkBeyondClient {
 		modBus.addListener((AddGuiOverlayLayersEvent event) -> {
 			event.getLayeredDraw().add(ShrinkBeyond.id("trophies"), TrophyShelf::draw);
 		});
+		modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> {
+			MenuScreens.register(TinyFurnace.MENU.get(), FurnaceScreen::new);
+			// A tiny shield is raised like a normal one. The game only looks for the very thing in the hand.
+			ItemProperties.register(Items.SHIELD, ResourceLocation.withDefaultNamespace("blocking"), (stack, level, holder, seed) ->
+				holder != null && holder.isUsingItem() && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.SHIELD)) ? 1.0F : 0.0F);
+		}));
+		TurfModels.register(modBus);
 		modBus.addListener((RegisterColorHandlersEvent.Block event) -> event.register(
 			(state, level, pos, layer) -> level == null || pos == null ? FoliageColor.getDefaultColor() : BiomeColors.getAverageFoliageColor(level, pos),
 			DepthBlocks.LEAF.get()

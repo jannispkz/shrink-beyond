@@ -13,6 +13,12 @@ import shrinkbeyond.size.TinySize;
 
 @Mixin(Player.class)
 abstract class PlayerMixin {
+	/** Dropped things leave just under the eyes, which for someone tiny is much less than for someone big. */
+	@ModifyConstant(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;", constant = @Constant(doubleValue = 0.3F))
+	private double shrinkbeyond$dropFromTheHand(double below) {
+		return below * TinySize.scaleOf((Player) (Object) this);
+	}
+
 	/** The view bobs less the slower you walk, and tiny players are always slow. */
 	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;horizontalDistance()D"))
 	private double shrinkbeyond$bobLikeNormal(Vec3 movement) {

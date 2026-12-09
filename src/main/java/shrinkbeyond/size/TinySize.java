@@ -22,14 +22,17 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
+import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.play.TinyItem;
@@ -93,6 +96,15 @@ public final class TinySize {
 				event.setCanceled(true);
 			} else if (isTiny(event.getEntity())) {
 				event.setDistance((float) (event.getDistance() / scaleOf(event.getEntity()) * FALL_WEIGHT));
+			}
+		});
+		// A hit throws a tiny player as far for their size as anyone else, not high enough to die from the landing.
+		MinecraftForge.EVENT_BUS.addListener((LivingKnockBackEvent event) -> event.setStrength((float) (event.getStrength() * scaleOf(event.getEntity()))));
+		// Arrows and thrown things start just under the eyes, and that much lower than a tiny player's eyes is the floor.
+		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+			if (!event.loadedFromDisk() && event.getEntity() instanceof Projectile thrown && thrown.getOwner() instanceof Player player && isTiny(player)
+				&& Math.abs(thrown.getY() - (player.getEyeY() - 0.1F)) < 1.0E-4) {
+				thrown.setPos(thrown.getX(), player.getEyeY() - 0.1F * scaleOf(player), thrown.getZ());
 			}
 		});
 		// Tiny players were saved with no fall damage at all before.

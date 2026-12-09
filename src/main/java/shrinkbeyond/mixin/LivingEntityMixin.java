@@ -24,6 +24,12 @@ abstract class LivingEntityMixin {
 		return TinySize.scaleOf((Entity) (Object) this);
 	}
 
+	/** Levitation lifts, and slow falling slows, as much as they do for someone big. */
+	@ModifyConstant(method = "travel", constant = {@Constant(doubleValue = 0.05), @Constant(doubleValue = 0.01)})
+	private double shrinkbeyond$floatByHeight(double speed) {
+		return speed * this.shrinkbeyond$scale();
+	}
+
 	/** The game stops anything slower than this, which would be normal walking speed for a tiny player. */
 	@ModifyConstant(method = "aiStep", constant = @Constant(doubleValue = 0.003))
 	private double shrinkbeyond$allowSlowMovement(double slowest) {

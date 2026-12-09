@@ -15,6 +15,7 @@ import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -209,10 +210,10 @@ public class PixelTests {
 	public static void preciousThingsGiveWhatTheyAre(GameTestHelper helper) {
 		Object[][] precious = {
 			{Blocks.DIAMOND_BLOCK, Items.DIAMOND}, {Blocks.DIAMOND_ORE, Items.DIAMOND}, {Blocks.DEEPSLATE_DIAMOND_ORE, Items.DIAMOND},
-			{Blocks.IRON_BLOCK, Items.IRON_INGOT}, {Blocks.IRON_ORE, Items.IRON_INGOT}, {Blocks.RAW_IRON_BLOCK, Items.IRON_INGOT},
-			{Blocks.GOLD_ORE, Items.GOLD_INGOT}, {Blocks.COPPER_ORE, Items.COPPER_INGOT}, {Blocks.EMERALD_ORE, Items.EMERALD},
+			{Blocks.IRON_BLOCK, Items.IRON_INGOT}, {Blocks.IRON_ORE, Items.RAW_IRON}, {Blocks.RAW_IRON_BLOCK, Items.RAW_IRON},
+			{Blocks.GOLD_ORE, Items.RAW_GOLD}, {Blocks.COPPER_ORE, Items.RAW_COPPER}, {Blocks.EMERALD_ORE, Items.EMERALD},
 			{Blocks.LAPIS_ORE, Items.LAPIS_LAZULI}, {Blocks.REDSTONE_ORE, Items.REDSTONE}, {Blocks.COAL_ORE, Items.COAL},
-			{Blocks.NETHER_GOLD_ORE, Items.GOLD_NUGGET}, {Blocks.NETHER_QUARTZ_ORE, Items.QUARTZ}, {Blocks.ANCIENT_DEBRIS, Items.NETHERITE_SCRAP},
+			{Blocks.NETHER_GOLD_ORE, Items.GOLD_NUGGET}, {Blocks.NETHER_QUARTZ_ORE, Items.QUARTZ}, {Blocks.ANCIENT_DEBRIS, Items.ANCIENT_DEBRIS},
 			{Blocks.ANVIL, Items.IRON_INGOT}, {Blocks.HAY_BLOCK, Items.WHEAT}
 		};
 		for (Object[] entry : precious) {
@@ -231,7 +232,30 @@ public class PixelTests {
 			ServerPlayer player = tiny(helper, Items.NETHERITE_PICKAXE);
 			PixelActions.remove(player, region(helper, 0, 0, 0, 8));
 			helper.assertValueEqual(tinyCount(player, (Item) entry[1]), expected, "tiny " + entry[1] + " from " + block);
-			helper.assertValueEqual(tinyCount(player, block.asItem()), 0, "tiny blocks of " + block);
+			if (entry[1] != block.asItem()) {
+				helper.assertValueEqual(tinyCount(player, block.asItem()), 0, "tiny blocks of " + block);
+			}
+		}
+		helper.succeed();
+	}
+
+	/** Silk touch takes the ore itself, and does not turn something precious into more of it. */
+	@GameTest(template = EMPTY)
+	public static void silkTouchTakesTheOre(GameTestHelper helper) {
+		ItemStack silk = new ItemStack(Items.NETHERITE_PICKAXE);
+		silk.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH), 1);
+		for (Block block : new Block[] {Blocks.IRON_ORE, Blocks.IRON_BLOCK}) {
+			helper.setBlock(BLOCK, block);
+			PixelGrid grid = grid(helper);
+			ServerPlayer player = tiny(helper, Items.AIR);
+			player.setItemInHand(InteractionHand.MAIN_HAND, silk.copy());
+			int expected = 0;
+			for (int i = 0; i < 64; i++) {
+				expected += grid.get(i % 4, i / 16, i / 4 % 4).is(block) ? 1 : 0;
+			}
+			PixelActions.remove(player, region(helper, 0, 0, 0, 4));
+			Item given = block == Blocks.IRON_ORE ? Items.IRON_ORE : Items.IRON_INGOT;
+			helper.assertValueEqual(tinyCount(player, given), expected, "tiny " + given + " from " + block);
 		}
 		helper.succeed();
 	}

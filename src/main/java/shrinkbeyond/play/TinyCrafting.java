@@ -47,6 +47,7 @@ public final class TinyCrafting {
 		ItemStack normal = TinyItem.grow(stack);
 		if (TinyItem.isTiny(stack) && KNOWN.computeIfAbsent(player.getUUID(), id -> new HashSet<>()).add(normal.getItem())) {
 			List<RecipeHolder<?>> recipes = new ArrayList<>(player.server.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING));
+			recipes.addAll(player.server.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING));
 			recipes.removeIf(recipe -> recipe.value().getIngredients().stream().noneMatch(ingredient -> ingredient.test(normal)));
 			player.awardRecipes(recipes);
 		}

@@ -1,0 +1,202 @@
+package shrinkbeyond.dev;
+
+import java.lang.reflect.Method;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.car.ToyCar;
+import shrinkbeyond.car.ToyCars;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.play.TinyFurnace;
+import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyClipContext;
+
+/** Tiny things that should work the way the normal ones do. */
+@GameTestHolder(ShrinkBeyond.ID)
+public class SurvivalTests {
+	private static final String EMPTY = Testing.EMPTY;
+	private static final BlockPos FLOOR = new BlockPos(2, 2, 2);
+
+	/** A tiny player standing on a floor of stone. */
+	private static ServerPlayer onStone(GameTestHelper helper) {
+		helper.setBlock(FLOOR, Blocks.STONE);
+		return Testing.tiny(helper, Vec3.atBottomCenterOf(FLOOR.above()), Items.AIR);
+	}
+
+	/** Clicks a face of one pixel in the space above the floor. */
+	private static void click(GameTestHelper helper, ServerPlayer player, int x, int y, int z, Direction face) {
+		Vec3 at = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
+		Testing.rightClick(player, Testing.hit(helper, FLOOR.above(), face, at.x, at.y, at.z));
+	}
+
+	private static BlockState above(GameTestHelper helper, int x, int y, int z) {
+		return Pixels.read(helper.getLevel(), helper.absolutePos(FLOOR.above())).get(x, y, z);
+	}
+
+	private static void putOnFloor(GameTestHelper helper, ServerPlayer player, ItemStack tiny) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny);
+		Testing.rightClick(player, Testing.hit(helper, FLOOR, Direction.UP, 4.5, 16, 4.5));
+	}
+
+	private static ItemStack tiny(net.minecraft.world.item.Item item, int count) {
+		return TinyItem.shrink(new ItemStack(item, count));
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 400)
+	public static void tinyFurnaceSmelts(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		putOnFloor(helper, player, tiny(Items.FURNACE, 1));
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.FURNACE), "a little furnace stands there");
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		click(helper, player, 4, 0, 4, Direction.UP);
+		helper.assertTrue(player.containerMenu instanceof TinyFurnace.Menu, "it opens");
+		var menu = player.containerMenu;
+		player.getInventory().setItem(9, new ItemStack(Items.RAW_IRON));
+		menu.quickMoveStack(player, 3);
+		helper.assertTrue(menu.getSlot(0).getItem().isEmpty(), "normal ore does not go in");
+		player.getInventory().setItem(9, tiny(Items.RAW_IRON, 1));
+		menu.quickMoveStack(player, 3);
+		player.getInventory().setItem(9, tiny(Items.COAL, 2));
+		menu.quickMoveStack(player, 3);
+		helper.assertTrue(!menu.getSlot(0).getItem().isEmpty() && !menu.getSlot(1).getItem().isEmpty(), "tiny ore and coal go in");
+		helper.runAfterDelay(20, () -> helper.assertTrue(above(helper, 4, 0, 4).getValue(AbstractFurnaceBlock.LIT), "it burns"));
+		helper.runAfterDelay(230, () -> {
+			ItemStack ingot = menu.getSlot(2).getItem();
+			helper.assertTrue(ItemStack.matches(ingot, tiny(Items.IRON_INGOT, 1)), "a tiny iron ingot, not " + ingot);
+			helper.assertValueEqual(menu.getSlot(1).getItem().getCount(), 1, "coal left");
+			// Breaking it spills what is inside.
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+			PixelActions.remove(player, new PixelRegion(helper.absolutePos(FLOOR.above()), PixelGrid.index(4, 0, 4), 1));
+			helper.assertBlockPresent(Blocks.AIR, FLOOR.above());
+			helper.assertValueEqual(Testing.tinyCount(player, Items.IRON_INGOT), 1, "the ingot");
+			helper.assertValueEqual(Testing.tinyCount(player, Items.COAL), 1, "the coal");
+			helper.assertValueEqual(Testing.tinyCount(player, Items.FURNACE), 1, "the furnace");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY)
+	public static void hitsAndBumpsMoveTinyPlayersALittle(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.setDeltaMovement(Vec3.ZERO);
+		player.setOnGround(true);
+		player.knockback(0.4, 1.0, 0.0);
+		helper.assertTrue(player.getDeltaMovement().y < 0.03 && player.getDeltaMovement().horizontalDistance() < 0.03, "knocked back " + player.getDeltaMovement());
+		player.setDeltaMovement(Vec3.ZERO);
+		player.push(0.05, 0.0, 0.0);
+		helper.assertTrue(player.getDeltaMovement().x < 0.01, "pushed " + player.getDeltaMovement());
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void differentTinyToolsStayApart(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		ItemStack worn = tiny(Items.DIAMOND_PICKAXE, 1);
+		worn.setDamageValue(1000);
+
+		AnvilMenu anvil = new AnvilMenu(1, player.getInventory(), ContainerLevelAccess.NULL);
+		anvil.getSlot(0).set(worn.copy());
+		anvil.getSlot(1).set(tiny(Items.WOODEN_HOE, 1));
+		anvil.createResult();
+		helper.assertTrue(anvil.getSlot(2).getItem().isEmpty(), "a hoe does not mend a pickaxe");
+		anvil.getSlot(1).set(new ItemStack(Items.DIAMOND));
+		anvil.createResult();
+		helper.assertTrue(anvil.getSlot(2).getItem().isEmpty(), "a normal diamond does not mend a tiny pickaxe");
+		anvil.getSlot(1).set(tiny(Items.DIAMOND, 1));
+		anvil.createResult();
+		helper.assertTrue(anvil.getSlot(2).getItem().getDamageValue() < 1000, "a tiny diamond does");
+
+		GrindstoneMenu grindstone = new GrindstoneMenu(2, player.getInventory(), ContainerLevelAccess.NULL);
+		grindstone.getSlot(0).set(tiny(Items.WOODEN_PICKAXE, 1));
+		grindstone.getSlot(1).set(worn.copy());
+		helper.assertTrue(grindstone.getSlot(2).getItem().isEmpty(), "two different tools do not become one");
+		grindstone.getSlot(0).set(worn.copy());
+		helper.assertTrue(!grindstone.getSlot(2).getItem().isEmpty(), "two of the same do");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyArmourWearsAndShieldsBlock(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.setItemSlot(EquipmentSlot.CHEST, tiny(Items.IRON_CHESTPLATE, 1));
+		try {
+			Method hurt = LivingEntity.class.getDeclaredMethod("doHurtEquipment", DamageSource.class, float.class, EquipmentSlot[].class);
+			hurt.setAccessible(true);
+			hurt.invoke(player, helper.getLevel().damageSources().cactus(), 8.0F, new EquipmentSlot[] {EquipmentSlot.CHEST});
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+		helper.assertValueEqual(player.getItemBySlot(EquipmentSlot.CHEST).getDamageValue(), 2, "wear on the chestplate");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.SHIELD, 1));
+		player.getMainHandItem().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+		helper.assertTrue(player.isUsingItem(), "the shield is up");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyStewLeavesATinyBowl(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.getFoodData().setFoodLevel(5);
+		ItemStack stew = tiny(Items.MUSHROOM_STEW, 1);
+		ItemStack left = stew.finishUsingItem(helper.getLevel(), player);
+		helper.assertTrue(ItemStack.matches(left, tiny(Items.BOWL, 1)), "a tiny bowl, not " + left);
+		helper.assertTrue(player.getFoodData().getFoodLevel() > 5, "and it filled");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleCandlesGoTogether(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		putOnFloor(helper, player, tiny(Items.CANDLE, 3));
+		click(helper, player, 4, 0, 4, Direction.UP);
+		helper.assertValueEqual(above(helper, 4, 0, 4).getValue(CandleBlock.CANDLES), 2, "candles in one place");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "candles left in the hand");
+		PixelActions.remove(player, new PixelRegion(helper.absolutePos(FLOOR.above()), PixelGrid.index(4, 0, 4), 1));
+		helper.assertValueEqual(Testing.tinyCount(player, Items.CANDLE), 3, "all of them back");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleTorchesCanBePointedAt(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		putOnFloor(helper, player, tiny(Items.TORCH, 1));
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.TORCH), "a little torch");
+		Vec3 from = helper.absoluteVec(Testing.pixel(FLOOR.above(), 4.5, 6, 4.5));
+		Vec3 to = helper.absoluteVec(Testing.pixel(FLOOR.above(), 4.5, -2, 4.5));
+		BlockHitResult hit = helper.getLevel().clip(new TinyClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+		helper.assertValueEqual(hit.getBlockPos(), helper.absolutePos(FLOOR.above()), "what is pointed at");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyToyCarsDrive(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		putOnFloor(helper, player, tiny(ToyCars.ITEM.get(), 1));
+		helper.assertValueEqual(helper.getLevel().getEntitiesOfClass(ToyCar.class, player.getBoundingBox().inflate(2.0)).size(), 1, "cars on the floor");
+		helper.succeed();
+	}
+}

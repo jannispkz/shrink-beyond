@@ -27,7 +27,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
@@ -37,22 +36,25 @@ import shrinkbeyond.pixel.PixelGrid;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
- * of a barrel give planks, an anvil gives iron, a fleck of diamond ore a diamond. Every pixel gives one tiny piece.
+ * of a barrel give planks, an anvil gives iron, a fleck of iron ore raw iron. Every pixel gives one tiny piece.
  */
 public final class Materials {
 	/** A whole tiny item, counted in parts. */
 	private static final long PIECE = 1_000_000_000L;
 	private static final String SAVED = "shrinkbeyond:pieces";
 
-	/** Blocks that are made of an item: storage blocks, ores with iron, gold and copper smelted, and things made of iron. */
+	/**
+	 * Blocks that are made of an item: storage blocks and things made of iron. Silk touch changes nothing about these, or
+	 * every pixel of a storage block would be nine of what it is made of. Ores give what the game itself gives for them.
+	 */
 	private static final Map<Block, Item> ITEMS = Map.ofEntries(
 		Map.entry(Blocks.IRON_BLOCK, Items.IRON_INGOT),
-		Map.entry(Blocks.RAW_IRON_BLOCK, Items.IRON_INGOT),
+		Map.entry(Blocks.RAW_IRON_BLOCK, Items.RAW_IRON),
 		Map.entry(Blocks.GOLD_BLOCK, Items.GOLD_INGOT),
-		Map.entry(Blocks.RAW_GOLD_BLOCK, Items.GOLD_INGOT),
+		Map.entry(Blocks.RAW_GOLD_BLOCK, Items.RAW_GOLD),
 		Map.entry(Blocks.COPPER_BLOCK, Items.COPPER_INGOT),
 		Map.entry(Blocks.WAXED_COPPER_BLOCK, Items.COPPER_INGOT),
-		Map.entry(Blocks.RAW_COPPER_BLOCK, Items.COPPER_INGOT),
+		Map.entry(Blocks.RAW_COPPER_BLOCK, Items.RAW_COPPER),
 		Map.entry(Blocks.NETHERITE_BLOCK, Items.NETHERITE_INGOT),
 		Map.entry(Blocks.DIAMOND_BLOCK, Items.DIAMOND),
 		Map.entry(Blocks.EMERALD_BLOCK, Items.EMERALD),
@@ -63,25 +65,6 @@ public final class Materials {
 		Map.entry(Blocks.BONE_BLOCK, Items.BONE_MEAL),
 		Map.entry(Blocks.SLIME_BLOCK, Items.SLIME_BALL),
 		Map.entry(Blocks.DRIED_KELP_BLOCK, Items.DRIED_KELP),
-		Map.entry(Blocks.COAL_ORE, Items.COAL),
-		Map.entry(Blocks.DEEPSLATE_COAL_ORE, Items.COAL),
-		Map.entry(Blocks.IRON_ORE, Items.IRON_INGOT),
-		Map.entry(Blocks.DEEPSLATE_IRON_ORE, Items.IRON_INGOT),
-		Map.entry(Blocks.GOLD_ORE, Items.GOLD_INGOT),
-		Map.entry(Blocks.DEEPSLATE_GOLD_ORE, Items.GOLD_INGOT),
-		Map.entry(Blocks.COPPER_ORE, Items.COPPER_INGOT),
-		Map.entry(Blocks.DEEPSLATE_COPPER_ORE, Items.COPPER_INGOT),
-		Map.entry(Blocks.DIAMOND_ORE, Items.DIAMOND),
-		Map.entry(Blocks.DEEPSLATE_DIAMOND_ORE, Items.DIAMOND),
-		Map.entry(Blocks.EMERALD_ORE, Items.EMERALD),
-		Map.entry(Blocks.DEEPSLATE_EMERALD_ORE, Items.EMERALD),
-		Map.entry(Blocks.LAPIS_ORE, Items.LAPIS_LAZULI),
-		Map.entry(Blocks.DEEPSLATE_LAPIS_ORE, Items.LAPIS_LAZULI),
-		Map.entry(Blocks.REDSTONE_ORE, Items.REDSTONE),
-		Map.entry(Blocks.DEEPSLATE_REDSTONE_ORE, Items.REDSTONE),
-		Map.entry(Blocks.NETHER_GOLD_ORE, Items.GOLD_NUGGET),
-		Map.entry(Blocks.NETHER_QUARTZ_ORE, Items.QUARTZ),
-		Map.entry(Blocks.ANCIENT_DEBRIS, Items.NETHERITE_SCRAP),
 		Map.entry(Blocks.ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.CHIPPED_ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.DAMAGED_ANVIL, Items.IRON_INGOT),
@@ -156,8 +139,7 @@ public final class Materials {
 		if (upperHalf || state.getBlock() instanceof CakeBlock) {
 			return ItemStack.EMPTY;
 		}
-		boolean twoSlabs = state.hasProperty(BlockStateProperties.SLAB_TYPE) && state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE;
-		return TinyItem.shrink(new ItemStack(state.getBlock(), twoSlabs ? 2 : 1));
+		return TinyItem.shrink(new ItemStack(state.getBlock(), LittleBlocks.itemsIn(state)));
 	}
 
 	/**

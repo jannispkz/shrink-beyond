@@ -1,5 +1,7 @@
 package shrinkbeyond.play;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,10 +26,13 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
@@ -36,6 +41,11 @@ import shrinkbeyond.size.TinySize;
 /** Doors, stairs, torches and everything else that tiny players put up one by one. */
 public final class LittleBlocks {
 	private static final Map<Block, Block> ON_WALLS = Map.of(Blocks.TORCH, Blocks.WALL_TORCH, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH);
+
+	/** Properties that count how many of the same thing are in one place. */
+	private static final List<IntegerProperty> STACKS = List.of(
+		BlockStateProperties.LAYERS, BlockStateProperties.CANDLES, BlockStateProperties.PICKLES, BlockStateProperties.FLOWER_AMOUNT, BlockStateProperties.EGGS
+	);
 
 	private LittleBlocks() {
 	}
@@ -80,16 +90,41 @@ public final class LittleBlocks {
 		return !pixels.pixel(at).isAir();
 	}
 
-	/** Whether the two slabs are halves of the same little block. */
-	static boolean completesSlab(Pixel there, Block block, Direction face) {
-		return there.isBuilt()
-			&& there.state().is(block)
-			&& there.state().hasProperty(BlockStateProperties.SLAB_TYPE)
-			&& face.getAxis().isVertical()
-			&& there.state().getValue(BlockStateProperties.SLAB_TYPE) == (face == Direction.UP ? SlabType.BOTTOM : SlabType.TOP);
+	/** What the little block here becomes when another of the same goes onto it, or null when that goes next to it. */
+	@Nullable
+	static BlockState withOneMore(Pixel there, Block block, Direction face, Player player) {
+		if (!there.isBuilt() || !there.state().is(block)) {
+			return null;
+		}
+		BlockState state = there.state();
+		if (state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
+			boolean otherHalf = face.getAxis().isVertical()
+				&& state.getValue(BlockStateProperties.SLAB_TYPE) == (face == Direction.UP ? SlabType.BOTTOM : SlabType.TOP);
+			return otherHalf ? state.setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE) : null;
+		}
+		IntegerProperty count = countOf(state);
+		if (count == null || player.isSecondaryUseActive() || state.getValue(count) >= Collections.max(count.getPossibleValues())) {
+			return null;
+		}
+		// Snow only gets higher from above.
+		return count == BlockStateProperties.LAYERS && face != Direction.UP ? null : state.setValue(count, state.getValue(count) + 1);
 	}
 
-	/** Tiny players can open little doors and use a little crafting table. */
+	/** How many items a little block is made of. */
+	static int itemsIn(BlockState state) {
+		if (state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
+			return state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE ? 2 : 1;
+		}
+		IntegerProperty count = countOf(state);
+		return count == null ? 1 : state.getValue(count);
+	}
+
+	@Nullable
+	private static IntegerProperty countOf(BlockState state) {
+		return STACKS.stream().filter(state::hasProperty).findFirst().orElse(null);
+	}
+
+	/** Tiny players can open little doors and use a little crafting table or furnace. */
 	public static boolean use(Player player, BlockHitResult hit) {
 		if (!TinySize.isTiny(player) || TinySize.isSpeck(player)) {
 			return false;
@@ -102,6 +137,12 @@ public final class LittleBlocks {
 		if (state.is(Blocks.CRAFTING_TABLE)) {
 			if (!level.isClientSide) {
 				TinyCrafting.openTable(player, region);
+			}
+			return true;
+		}
+		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
+			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
+				furnaces.furnace(region.corner()).open(player, region);
 			}
 			return true;
 		}

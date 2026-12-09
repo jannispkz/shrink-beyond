@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
@@ -77,6 +78,18 @@ public final class Shells {
 		}
 		Direction right = sign.getValue(BlockStateProperties.HORIZONTAL_FACING).getClockWise();
 		return (x - 8.0) * right.getStepX() + (z - 8.0) * right.getStepZ();
+	}
+
+	/** Whether a spot is on the side of a sign's board that the writing faces. In pixels, seen from above. */
+	public static boolean isFront(BlockState sign, double x, double z) {
+		if (sign.hasProperty(BlockStateProperties.ROTATION_16)) {
+			double angle = sign.getValue(BlockStateProperties.ROTATION_16) * Math.PI / 8.0;
+			return (z - 8.0) * Math.cos(angle) - (x - 8.0) * Math.sin(angle) > 0.0;
+		}
+		Direction front = sign.getValue(BlockStateProperties.HORIZONTAL_FACING);
+		// The board of a sign on a wall is against it, the others are in the middle.
+		double middle = sign.getBlock() instanceof WallSignBlock ? -7.0 : 0.0;
+		return (x - 8.0) * front.getStepX() + (z - 8.0) * front.getStepZ() > middle;
 	}
 
 	/** The pixels dug out of this one, by index. Do not change them. */
@@ -169,25 +182,10 @@ public final class Shells {
 		PixelGrid pixels = pixels(entity.getLevel(), entity.getBlockPos(), state);
 		BitSet dug = (BitSet) dug(entity).clone();
 		List<BlockState> gone = new ArrayList<>();
-		IntConsumer take = index -> {
+		region.forEach(index -> {
 			if (pixels.isFilled(index) && !dug.get(index)) {
 				dug.set(index);
 				gone.add(pixels.get(index));
-			}
-		};
-		region.forEach(index -> {
-			if (!isSign(state)) {
-				take.accept(index);
-			} else if (pixels.isFilled(index)) {
-				// A board is thin: a hole goes right through it.
-				double at = along(state, (index & 15) + 0.5, (index >> 4 & 15) + 0.5);
-				for (int z = 0; z < PixelGrid.SIZE; z++) {
-					for (int x = 0; x < PixelGrid.SIZE; x++) {
-						if (Math.abs(along(state, x + 0.5, z + 0.5) - at) < 0.5) {
-							take.accept(PixelGrid.index(x, index >> 8, z));
-						}
-					}
-				}
 			}
 		});
 		if (!gone.isEmpty()) {

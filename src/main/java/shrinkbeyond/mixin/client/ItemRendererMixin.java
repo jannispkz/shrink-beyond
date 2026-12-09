@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.resources.model.BakedModel;
@@ -16,6 +17,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.client.TurfModels;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -26,6 +29,10 @@ abstract class ItemRendererMixin {
 	@Nullable
 	private LivingEntity shrinkbeyond$holder;
 
+	@Unique
+	@Nullable
+	private BakedModel shrinkbeyond$turf;
+
 	@Shadow
 	public abstract void render(
 		ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack pose, MultiBufferSource buffers, int light, int overlay, BakedModel model
@@ -33,7 +40,16 @@ abstract class ItemRendererMixin {
 
 	@ModifyVariable(method = "getModel", at = @At("HEAD"), argsOnly = true)
 	private ItemStack shrinkbeyond$useNormalModel(ItemStack stack) {
+		// Remembered here, because afterwards nothing tells that it was tiny.
+		this.shrinkbeyond$turf = TinyItem.isTiny(stack) ? TurfModels.of(TinyItem.blockOf(stack)) : null;
 		return TinyItem.grow(stack);
+	}
+
+	@Inject(method = "getModel", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$useTurfModel(CallbackInfoReturnable<BakedModel> info) {
+		if (this.shrinkbeyond$turf != null) {
+			info.setReturnValue(this.shrinkbeyond$turf);
+		}
 	}
 
 	@Inject(
@@ -56,7 +72,8 @@ abstract class ItemRendererMixin {
 		}
 		info.cancel();
 		float size = switch (context) {
-			case GUI -> 0.7F;
+			// Only someone big needs to be shown that these are not normal items.
+			case GUI -> Minecraft.getInstance().player != null && TinySize.isTiny(Minecraft.getInstance().player) ? 1.0F : 0.7F;
 			// What lies on the floor is made small as a whole, see ItemEntityRendererMixin.
 			case GROUND -> 1.0F;
 			case FIXED -> 0.25F;

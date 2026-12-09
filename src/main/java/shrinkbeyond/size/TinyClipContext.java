@@ -10,6 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.PixelBlock;
 
 /**
  * Lets tiny players look through grass and flowers. They stand inside those plants, so otherwise the plant would be
@@ -26,7 +27,8 @@ public class TinyClipContext extends ClipContext {
 		if (holes != null) {
 			return holes;
 		}
-		return state.getCollisionShape(level, pos).isEmpty() && !state.is(Blocks.BROWN_MUSHROOM)
+		// Little torches and flowers are walked through as well, but those are things to point at.
+		return state.getCollisionShape(level, pos).isEmpty() && !state.is(Blocks.BROWN_MUSHROOM) && !(state.getBlock() instanceof PixelBlock)
 			? Shapes.empty()
 			: super.getBlockShape(state, level, pos);
 	}

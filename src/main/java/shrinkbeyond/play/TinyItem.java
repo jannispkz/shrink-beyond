@@ -1,7 +1,5 @@
 package shrinkbeyond.play;
 
-import java.util.List;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -21,13 +19,15 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.ToolAction;
+import net.minecraftforge.event.GrindstoneEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -36,6 +36,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.car.ToyCarItem;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -74,6 +75,12 @@ public final class TinyItem extends Item {
 				event.setNewSpeed(Math.min(event.getNewSpeed(), 1.0F));
 			}
 		});
+		// Every tiny thing is the same item, so the game would grind two different tools into one.
+		MinecraftForge.EVENT_BUS.addListener((GrindstoneEvent.OnPlaceItem event) -> {
+			if (areDifferent(event.getTopItem(), event.getBottomItem())) {
+				event.setCanceled(true);
+			}
+		});
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.HarvestCheck event) -> {
 			if (isTooBigFor(event.getEntity()) && event.getTargetBlock().requiresCorrectToolForDrops()) {
 				event.setCanHarvest(false);
@@ -88,6 +95,11 @@ public final class TinyItem extends Item {
 
 	public static boolean isTiny(ItemStack stack) {
 		return stack.has(CONTENT.get());
+	}
+
+	/** Whether these are tiny versions of two different things. */
+	public static boolean areDifferent(ItemStack first, ItemStack second) {
+		return isTiny(first) && isTiny(second) && grow(first).getItem() != grow(second).getItem();
 	}
 
 	/** The same items, but tiny. */
@@ -118,15 +130,13 @@ public final class TinyItem extends Item {
 		return Component.translatable("item.shrinkbeyond.tiny.name", grow(stack).getItem().getName(grow(stack)));
 	}
 
-	@Override
-	public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-		lines.add(Component.translatable("item.shrinkbeyond.tiny.hint").withStyle(ChatFormatting.GRAY));
-	}
-
 	/** Tiny players place tiny blocks before the game gets here, see {@link PixelActions}. */
 	@Override
 	public InteractionResult useOn(UseOnContext context) {
 		ItemStack held = context.getItemInHand();
+		if (context.getPlayer() != null && TinySize.isTiny(context.getPlayer()) && grow(held).getItem() instanceof ToyCarItem car) {
+			return car.useOn(context);
+		}
 		if (context.getPlayer() instanceof ServerPlayer player && blockOf(held) != null && !held.has(DataComponents.FOOD)) {
 			player.displayClientMessage(Component.translatable(TinySize.isTiny(player) ? "message.shrinkbeyond.not_yet" : "message.shrinkbeyond.too_small_to_place"), true);
 		}
@@ -139,9 +149,51 @@ public final class TinyItem extends Item {
 		if (!TinySize.isTiny(player)) {
 			return InteractionResultHolder.pass(stack);
 		}
-		return grow(stack).getItem() instanceof ArmorItem armour
+		Item content = grow(stack).getItem();
+		if (content instanceof ShieldItem) {
+			player.startUsingItem(hand);
+			return InteractionResultHolder.consume(stack);
+		}
+		return content instanceof ArmorItem armour
 			? armour.swapWithEquipmentSlot(this, level, player, hand)
 			: super.use(level, player, hand);
+	}
+
+	@Override
+	public UseAnim getUseAnimation(ItemStack stack) {
+		return grow(stack).getUseAnimation();
+	}
+
+	@Override
+	public int getUseDuration(ItemStack stack, LivingEntity user) {
+		return grow(stack).getUseDuration(user);
+	}
+
+	/** Food does what the normal one does, and an empty bowl or bottle stays tiny. */
+	@Override
+	public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity eater) {
+		ItemStack one = grow(stack).copyWithCount(1);
+		Item content = one.getItem();
+		ItemStack left = content.finishUsingItem(one, level, eater);
+		stack.consume(1, eater);
+		if (left.isEmpty() || left.is(content)) {
+			return stack;
+		}
+		ItemStack empty = shrink(left);
+		if (stack.isEmpty()) {
+			return empty;
+		}
+		if (eater instanceof Player player && !player.hasInfiniteMaterials()) {
+			player.getInventory().placeItemBackInInventory(empty);
+		}
+		return stack;
+	}
+
+	/** Mended with more of the same, as long as that is tiny too. */
+	@Override
+	public boolean isValidRepairItem(ItemStack stack, ItemStack material) {
+		ItemStack normal = grow(stack);
+		return isTiny(material) && normal.getItem().isValidRepairItem(normal, grow(material));
 	}
 
 	@Override

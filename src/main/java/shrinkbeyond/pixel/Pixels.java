@@ -77,7 +77,9 @@ public final class Pixels {
 
 	/** Whether tiny players can place this as a little block. Most things that do more than stand there cannot be tiny yet. */
 	public static boolean canBuildWith(BlockState state) {
-		return isMaterial(state) || isSimple(state) && !state.isSignalSource() && !state.is(BlockTags.RAILS) && !state.is(BlockTags.CROPS);
+		return state.is(Blocks.FURNACE)
+			|| isMaterial(state)
+			|| isSimple(state) && !state.isSignalSource() && !state.is(BlockTags.RAILS) && !state.is(BlockTags.CROPS);
 	}
 
 	private static boolean isSimple(BlockState state) {

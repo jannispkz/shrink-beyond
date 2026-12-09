@@ -671,7 +671,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		/** Draws one side of a whole block at the size of a pixel, or everything that is on no side when there is none given. */
 		private void emitLittle(BlockState state, int x, int y, int z, @Nullable Direction side, int shade) {
 			Little little = this.littleBlocks.computeIfAbsent(state, key -> {
-				BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(key);
+				BakedModel turf = TurfModels.of(key.getBlock());
+				BakedModel model = turf != null ? turf : Minecraft.getInstance().getBlockRenderer().getBlockModel(key);
 				return new Little(model, model.getRenderTypes(key, this.random(key), ModelData.EMPTY));
 			});
 			long seed = state.getSeed(new BlockPos(this.pos.getX() * SIZE + x, this.pos.getY() * SIZE + y, this.pos.getZ() * SIZE + z));

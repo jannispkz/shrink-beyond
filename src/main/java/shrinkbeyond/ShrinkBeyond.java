@@ -23,6 +23,7 @@ import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
@@ -50,6 +51,7 @@ public class ShrinkBeyond {
 		ToyCars.register(context.getModEventBus());
 		Network.register();
 		TinyItem.register(context.getModEventBus());
+		TinyFurnace.register(context.getModEventBus());
 		TinySize.register();
 		Mushrooms.register();
 		PixelActions.register();
