@@ -18,6 +18,7 @@ Changes that players notice, newest first.
 - Work levers, buttons, note blocks and bells with your whole body.
 - The view of the world you came from is no longer frozen. Animals and friends keep moving, huge and slow.
 - That view is now softly out of focus.
+- Fixed mushrooms not being edible when the game starts straight into a world.
 - Fixed rain and particles hanging in mid air there.
 - Update the server and every player together: this version cannot play with 1.0.0.
 

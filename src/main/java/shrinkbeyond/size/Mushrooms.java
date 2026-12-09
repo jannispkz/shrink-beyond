@@ -1,5 +1,6 @@
 package shrinkbeyond.size;
 
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,7 +14,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.GatherComponentsEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import shrinkbeyond.depth.Journey;
@@ -26,17 +26,17 @@ public final class Mushrooms {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((GatherComponentsEvent.Item event) -> {
-			if (event.getOwner() == Items.RED_MUSHROOM || event.getOwner() == Items.BROWN_MUSHROOM) {
-				event.register(DataComponents.FOOD, FOOD);
-			}
-		});
 		MinecraftForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Finish event) -> {
 			if (event.getEntity() instanceof ServerPlayer player) {
 				onEaten(player, event.getItem());
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener(Mushrooms::onUseBlock);
+	}
+
+	/** The usual data of a mushroom item, plus what makes it edible. */
+	public static DataComponentMap asFood(DataComponentMap components) {
+		return DataComponentMap.composite(components, DataComponentMap.builder().set(DataComponents.FOOD, FOOD).build());
 	}
 
 	public static boolean isMushroom(ItemStack stack) {

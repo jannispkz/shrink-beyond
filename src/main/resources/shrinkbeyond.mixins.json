@@ -17,6 +17,7 @@
     "HideoutPlayerMixin",
     "InventoryChangeTriggerMixin",
     "InventoryMixin",
+    "ItemMixin",
     "LeavesBlockMixin",
     "LevelStorageSourceMixin",
     "LivingEntityMixin",
