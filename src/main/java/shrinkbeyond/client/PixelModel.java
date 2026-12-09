@@ -15,7 +15,10 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.client.ChunkRenderTypeSet;
@@ -169,6 +172,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private final RandomSource random = RandomSource.create();
 		private final Pixel[] visible = new Pixel[SIZE * SIZE];
 		private final int[] shade = new int[SIZE * SIZE];
+		/** Which of the visible pixels show the sponge of a cake. */
+		private final boolean[] dugCake = new boolean[SIZE * SIZE];
 
 		private Direction side;
 		private int depth;
@@ -229,11 +234,21 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					if (front == null ? !this.isCovered(right, up) : !this.isHidden(pixel, front)) {
 						this.visible[cell] = this.look(right, up, pixel);
 						this.shade[cell] = pixel.isWhole() ? this.shadeAt(right, up) : NO_SHADE;
+						this.dugCake[cell] = this.isDugCake(right, up, pixel);
 						any = true;
 					}
 				}
 			}
 			return any;
+		}
+
+		/** Whether this side of a piece of cake was inside the cake before. */
+		private boolean isDugCake(int right, int up, Pixel pixel) {
+			if (pixel.isBuilt() || !(pixel.state().getBlock() instanceof CakeBlock)) {
+				return false;
+			}
+			Vec3 front = new Vec3(this.x(right, this.depth - 1) + 0.5, this.y(up, this.depth - 1) + 0.5, this.z(right, up, this.depth - 1) + 0.5).scale(PIXEL);
+			return TinyShapes.normal(pixel.state()).bounds().contains(front);
 		}
 
 		private boolean wasThere(int right, int up, int depth) {
@@ -381,6 +396,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					}
 
 					int shade = this.shade[cell];
+					boolean dug = this.dugCake[cell];
 					if (pixel.isBuilt()) {
 						this.emitLittle(pixel.state(), this.x(right, this.depth), this.y(up, this.depth), this.z(right, up, this.depth), this.side, shade);
 						continue;
@@ -388,10 +404,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					int width = 1;
 					int height = 1;
 					if (shade == (shade & 3) * 0b01010101) {
-						while (right + width < SIZE && this.matches(cell + width, pixel, shade)) {
+						while (right + width < SIZE && this.matches(cell + width, pixel, shade, dug)) {
 							width++;
 						}
-						while (up + height < SIZE && this.rowMatches(cell + height * SIZE, width, pixel, shade)) {
+						while (up + height < SIZE && this.rowMatches(cell + height * SIZE, width, pixel, shade, dug)) {
 							height++;
 						}
 					}
@@ -406,18 +422,19 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 						this.brightness = material.getLightEmission() > 0 ? 1.0F : HOLLOW_SHADE;
 						material = TinyShapes.lining(material);
 					}
-					this.emit(material, shade, right * PIXEL, up * PIXEL, (right + width) * PIXEL, (up + height) * PIXEL);
+					List<Layer> layers = dug ? List.of(this.sponge()) : this.layersOf(material);
+					this.emit(layers, shade, right * PIXEL, up * PIXEL, (right + width) * PIXEL, (up + height) * PIXEL);
 				}
 			}
 		}
 
-		private boolean matches(int cell, Pixel pixel, int shade) {
-			return this.visible[cell] == pixel && this.shade[cell] == shade;
+		private boolean matches(int cell, Pixel pixel, int shade, boolean dug) {
+			return this.visible[cell] == pixel && this.shade[cell] == shade && this.dugCake[cell] == dug;
 		}
 
-		private boolean rowMatches(int start, int width, Pixel pixel, int shade) {
+		private boolean rowMatches(int start, int width, Pixel pixel, int shade, boolean dug) {
 			for (int i = 0; i < width; i++) {
-				if (!this.matches(start + i, pixel, shade)) {
+				if (!this.matches(start + i, pixel, shade, dug)) {
 					return false;
 				}
 			}
@@ -479,12 +496,12 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			});
 		}
 
-		private void emit(BlockState material, int shade, float left, float bottom, float right, float top) {
+		private void emit(List<Layer> layers, int shade, float left, float bottom, float right, float top) {
 			float wideLeft = Math.max(0.0F, left - OVERLAP);
 			float wideBottom = Math.max(0.0F, bottom - OVERLAP);
 			float wideRight = Math.min(1.0F, right + OVERLAP);
 			float wideTop = Math.min(1.0F, top + OVERLAP);
-			for (Layer layer : this.layersOf(material)) {
+			for (Layer layer : layers) {
 				int[] vertices = new int[32];
 				this.corner(vertices, 0, shade, wideLeft, wideTop, layer, left + INSET, top - INSET);
 				this.corner(vertices, 1, shade >> 2, wideLeft, wideBottom, layer, left + INSET, bottom + INSET);
@@ -525,6 +542,25 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			vertices[at + 5] = Float.floatToRawIntBits(layer.v + textureRight * layer.vRight + textureUp * layer.vUp);
 			vertices[at + 6] = this.depth > 0 ? this.light : 0;
 			vertices[at + 7] = (this.side.getStepX() * 127 & 255) | (this.side.getStepY() * 127 & 255) << 8 | (this.side.getStepZ() * 127 & 255) << 16;
+		}
+
+		/**
+		 * Cake is only frosted on the outside. Where it was dug open it looks like the side of a slice, and floors and
+		 * ceilings show only the sponge under the frosting.
+		 */
+		private Layer sponge() {
+			BlockState slice = Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES, 1);
+			BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(slice);
+			RenderType type = model.getRenderTypes(slice, this.random(slice), ModelData.EMPTY).iterator().next();
+			TextureAtlasSprite sprite = model.getQuads(slice, null, this.random(slice), ModelData.EMPTY, type).stream()
+				.filter(quad -> quad.getDirection() == Direction.WEST)
+				.map(BakedQuad::getSprite)
+				.findFirst()
+				.orElseGet(() -> model.getParticleIcon(ModelData.EMPTY));
+			float rows = this.side.getAxis().isVertical() ? 0.3F : 1.0F;
+			float width = sprite.getU1() - sprite.getU0();
+			float height = sprite.getV1() - sprite.getV0();
+			return new Layer(type, sprite, 0xFFFFFF, sprite.getU0(), sprite.getV1(), width, 0.0F, 0.0F, -height * rows);
 		}
 
 		@SuppressWarnings("unchecked")
