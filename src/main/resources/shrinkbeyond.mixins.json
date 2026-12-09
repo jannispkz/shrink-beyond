@@ -22,6 +22,9 @@
     "PlayerMixin",
     "RangedAttributeMixin",
     "ResultSlotMixin",
+    "RoomBunkBookMixin",
+    "RoomBunkSleeperMixin",
+    "RoomHeadClimbMixin",
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
     "SynchedEntityDataAccessor",
@@ -53,6 +56,8 @@
     "client.ParticleMixin",
     "client.ProgramMixin",
     "client.RenderFaceMixin",
+    "client.RoomBunkCameraMixin",
+    "client.RoomHeadMixin",
     "client.TinyBodyPickMixin",
     "client.WalkAnimationAccessor",
     "client.WorldOpenFlowsMixin"
