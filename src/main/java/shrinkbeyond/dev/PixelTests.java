@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,6 +28,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -83,7 +85,7 @@ public class PixelTests {
 		PixelActions.dig(player, region(helper, 4, 15, 4, 1));
 		helper.assertTrue(helper.getBlockState(BLOCK).getBlock() instanceof PixelBlock, "stone should have turned into pixels");
 		helper.assertValueEqual(grid(helper).count(), 4095, "pixels left");
-		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 1, "tiny cobblestone");
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "tiny cobblestone for a single pixel");
 
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.STONE, 3)));
 		rightClick(player, top(helper, 4, 14, 4));
@@ -132,22 +134,29 @@ public class PixelTests {
 	@GameTest(template = EMPTY)
 	public static void stonesInDirtNeedAPickaxe(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIRT);
+		int stones = grid(helper).count(Blocks.STONE.defaultBlockState());
 		ServerPlayer player = tiny(helper, Items.IRON_SHOVEL);
-		player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE).setBaseValue(100.0);
-		// A stone on the north side, and the dirt next to it.
-		PixelActions.dig(player, region(helper, 15 - 6, 14, 0, 1));
+		digEverything(player, helper);
 		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "cobblestone dug with a shovel");
-		PixelActions.dig(player, region(helper, 15 - 2, 14, 0, 1));
-		helper.assertValueEqual(tinyCount(player, Items.DIRT), 1, "dirt");
+		helper.assertValueEqual(tinyCount(player, Items.DIRT), (4096 - stones) / 16, "dirt");
 
-		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.IRON_PICKAXE)));
-		PixelActions.dig(player, region(helper, 15 - 1, 12, 0, 1));
-		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 1, "cobblestone dug with a pickaxe");
+		helper.setBlock(BLOCK, Blocks.DIRT);
+		player = tiny(helper, Items.IRON_PICKAXE);
+		digEverything(player, helper);
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), stones / 16, "cobblestone dug with a pickaxe");
 		helper.succeed();
 	}
 
+	/** Digs out a whole block, the way someone with all the time in the world would. */
+	private static void digEverything(ServerPlayer player, GameTestHelper helper) {
+		for (int corner = 0; corner < 8; corner++) {
+			PixelActions.remove(player, region(helper, (corner & 1) * 8, (corner >> 1 & 1) * 8, (corner >> 2) * 8, 8));
+		}
+		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+	}
+
 	@GameTest(template = EMPTY)
-	public static void wholeBlockFillsTheInventory(GameTestHelper helper) {
+	public static void wholeBlockIsFourStacks(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.DIAMOND_PICKAXE);
 		for (int y = 8; y >= 0; y -= 8) {
@@ -157,7 +166,145 @@ public class PixelTests {
 			}
 		}
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
-		helper.assertTrue(tinyCount(player, Items.COBBLESTONE) >= 35 * 64, "the inventory should be full of cobblestone");
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 256, "tiny cobblestone from a whole block");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void sixteenPixelsMakeOnePiece(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
+		for (int x = 0; x < 15; x++) {
+			PixelActions.remove(player, region(helper, x, 15, 8, 1));
+		}
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "pieces after 15 pixels");
+		PixelActions.remove(player, region(helper, 15, 15, 8, 1));
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 1, "pieces after 16 pixels");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void woodIsPlanksWhateverItLooksLike(GameTestHelper helper) {
+		for (var made : new Block[][] {{Blocks.OAK_LOG, Blocks.OAK_PLANKS}, {Blocks.STRIPPED_CHERRY_LOG, Blocks.CHERRY_PLANKS}, {Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS}, {Blocks.BAMBOO_BLOCK, Blocks.BAMBOO_PLANKS}}) {
+			helper.setBlock(BLOCK, made[0]);
+			ServerPlayer player = tiny(helper, Items.IRON_AXE);
+			digEverything(player, helper);
+			helper.assertValueEqual(tinyCount(player, made[1].asItem()), 256, "tiny planks from " + made[0]);
+			helper.assertValueEqual(tinyCount(player, made[0].asItem()), 0, "tiny logs from " + made[0]);
+		}
+		// Stairs are a part of the block they are cut from.
+		helper.setBlock(BLOCK, Blocks.OAK_STAIRS);
+		ServerPlayer player = tiny(helper, Items.IRON_AXE);
+		digEverything(player, helper);
+		helper.assertValueEqual(tinyCount(player, Items.OAK_PLANKS), 192, "tiny planks from stairs");
+		helper.setBlock(BLOCK, Blocks.STONE_BRICK_SLAB);
+		player = tiny(helper, Items.IRON_PICKAXE);
+		digEverything(player, helper);
+		helper.assertValueEqual(tinyCount(player, Items.STONE_BRICKS), 128, "tiny stone bricks from a slab");
+		helper.succeed();
+	}
+
+	/** Whatever is worth a lot gives as much as went into it, and not more. */
+	@GameTest(template = EMPTY)
+	public static void preciousThingsGiveWhatTheyAre(GameTestHelper helper) {
+		Object[][] precious = {
+			{Blocks.DIAMOND_BLOCK, Items.DIAMOND, 9}, {Blocks.DIAMOND_ORE, Items.DIAMOND, 1}, {Blocks.DEEPSLATE_DIAMOND_ORE, Items.DIAMOND, 1},
+			{Blocks.IRON_BLOCK, Items.IRON_INGOT, 9}, {Blocks.IRON_ORE, Items.IRON_INGOT, 1}, {Blocks.DEEPSLATE_IRON_ORE, Items.IRON_INGOT, 1},
+			{Blocks.RAW_IRON_BLOCK, Items.IRON_INGOT, 9}, {Blocks.GOLD_BLOCK, Items.GOLD_INGOT, 9}, {Blocks.GOLD_ORE, Items.GOLD_INGOT, 1},
+			{Blocks.COPPER_ORE, Items.COPPER_INGOT, 2}, {Blocks.EMERALD_ORE, Items.EMERALD, 1}, {Blocks.LAPIS_ORE, Items.LAPIS_LAZULI, 4},
+			{Blocks.REDSTONE_ORE, Items.REDSTONE, 4}, {Blocks.COAL_ORE, Items.COAL, 1}, {Blocks.NETHER_GOLD_ORE, Items.GOLD_NUGGET, 2},
+			{Blocks.NETHER_QUARTZ_ORE, Items.QUARTZ, 1}, {Blocks.ANCIENT_DEBRIS, Items.NETHERITE_SCRAP, 1}, {Blocks.NETHERITE_BLOCK, Items.NETHERITE_INGOT, 9},
+			{Blocks.ANVIL, Items.IRON_INGOT, 31}, {Blocks.HAY_BLOCK, Items.WHEAT, 9}
+		};
+		for (Object[] entry : precious) {
+			helper.setBlock(BLOCK, (Block) entry[0]);
+			ServerPlayer player = tiny(helper, Items.NETHERITE_PICKAXE);
+			digEverything(player, helper);
+			helper.assertValueEqual(tinyCount(player, (Item) entry[1]), (int) entry[2], "tiny " + entry[1] + " from " + entry[0]);
+			helper.assertValueEqual(tinyCount(player, ((Block) entry[0]).asItem()), 0, "tiny blocks of " + entry[0]);
+		}
+		helper.succeed();
+	}
+
+	/** Ore is rock with flecks of ore in it, on the outside where the texture has them and inside as well. */
+	@GameTest(template = EMPTY)
+	public static void oreIsRockWithFlecks(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
+		PixelGrid grid = grid(helper);
+		int ore = grid.count(Blocks.DIAMOND_ORE.defaultBlockState());
+		helper.assertTrue(ore > 100 && ore < 1500, "flecks of ore: " + ore);
+		helper.assertValueEqual(grid.count(Blocks.STONE.defaultBlockState()), 4096 - ore, "the rest is stone");
+		helper.assertTrue(grid.mainMaterial().is(Blocks.DIAMOND_ORE), "it still breaks like ore");
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			helper.assertTrue(grid.get(i).is(Blocks.DIAMOND_ORE) == Ores.scatter(Blocks.DIAMOND_ORE.defaultBlockState(), helper.absolutePos(BLOCK)).get(i), "flecks are where the scatter says");
+		}
+
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), grid);
+		helper.assertBlockPresent(Blocks.DIAMOND_ORE, BLOCK);
+		helper.setBlock(BLOCK, Blocks.DEEPSLATE_GOLD_ORE);
+		helper.assertTrue(grid(helper).count(Blocks.DEEPSLATE.defaultBlockState()) > 2000, "deepslate ore is deepslate");
+
+		// A fleck that is made up with rock does not bring the ore block back, or it could be dug out again and again.
+		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
+		PixelGrid.Editor editor = grid(helper).edit();
+		int fleck = 0;
+		while (!grid.get(fleck).is(Blocks.DIAMOND_ORE)) {
+			fleck++;
+		}
+		editor.set(fleck, Blocks.STONE.defaultBlockState());
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), editor.build());
+		helper.assertTrue(helper.getBlockState(BLOCK).getBlock() instanceof PixelBlock, "ore with a fleck missing is not a block of ore");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void builtBlocksComeBackAsTheyWere(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
+		for (Item item : new Item[] {Items.GLASS, Items.DIAMOND_ORE, Items.STONE, Items.OAK_LOG}) {
+			player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(item, 2)));
+			rightClick(player, top(helper, 4, 15, 4));
+			helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "tiny " + item + " left after placing one");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+			PixelActions.remove(player, new PixelRegion(helper.absolutePos(BLOCK.above()), PixelGrid.index(4, 0, 4), 1));
+			helper.assertValueEqual(tinyCount(player, item), 1, "tiny " + item + " after taking it down");
+			helper.assertValueEqual(tinyCount(player, Items.DIAMOND), 0, "diamonds");
+			helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "cobblestone");
+			player.getInventory().clearContent();
+		}
+		helper.succeed();
+	}
+
+	/** A block of diamonds is nine diamonds to someone tiny, so it cannot be taken apart into 64 of them. */
+	@GameTest(template = EMPTY)
+	public static void aBlockOfDiamondsIsJustOneTinyOne(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = tiny(helper, Items.AIR);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_BLOCK, 2));
+		rightClick(player, top(helper, 4, 15, 4));
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "diamond blocks left");
+		helper.assertValueEqual(tinyCount(player, Items.DIAMOND_BLOCK), 0, "tiny diamond blocks left over");
+		helper.assertValueEqual(Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK.above())).count(), 1, "pixels placed");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void diggingInPartsAddsUpAndUndoes(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
+		PixelActions.remove(player, region(helper, 0, 8, 0, 8));
+		PixelActions.remove(player, region(helper, 8, 8, 0, 4));
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 36, "pieces from 512 and 64 pixels");
+		PixelActions.undo(player);
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 32, "pieces after undoing the second");
+		PixelActions.remove(player, region(helper, 8, 8, 0, 1));
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 32, "no new piece from a single pixel");
+		PixelActions.undo(player);
+		PixelActions.undo(player);
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "pieces after undoing everything");
+		helper.assertBlockPresent(Blocks.STONE, BLOCK);
+		PixelActions.remove(player, region(helper, 0, 8, 0, 4));
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 4, "digging again gives the same, so nothing was lost or made");
 		helper.succeed();
 	}
 
@@ -191,14 +338,14 @@ public class PixelTests {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
 		PixelActions.dig(player, region(helper, 4, 12, 4, 4));
-		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 64, "pixels after digging");
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 4, "pieces after digging");
 		player.getInventory().selected = player.getInventory().findSlotMatchingItem(TinyItem.shrink(new ItemStack(Items.COBBLESTONE)));
 		rightClick(player, top(helper, 5, 11, 5));
-		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 63, "pixels after placing");
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 3, "pieces after placing");
 		PixelActions.undo(player);
-		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 64, "pixels after undoing the placing");
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 4, "pieces after undoing the placing");
 		PixelActions.undo(player);
-		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "pixels after undoing the digging");
+		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 0, "pieces after undoing the digging");
 		helper.assertBlockPresent(Blocks.STONE, BLOCK);
 		PixelActions.undo(player);
 		helper.assertBlockPresent(Blocks.STONE, BLOCK);
@@ -209,12 +356,16 @@ public class PixelTests {
 	public static void wrongToolGivesNothing(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
 		ServerPlayer player = tiny(helper, Items.WOODEN_PICKAXE);
-		PixelActions.dig(player, region(helper, 4, 15, 4, 1));
-		helper.assertValueEqual(tinyCount(player, Items.DIAMOND), 0, "diamonds");
+		digEverything(player, helper);
+		helper.assertValueEqual(tinyCount(player, Items.DIAMOND), 0, "diamonds with a wooden pickaxe");
+		helper.assertTrue(tinyCount(player, Items.COBBLESTONE) > 100, "the rock around the ore is only rock");
+
+		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.IRON_PICKAXE)));
-		PixelActions.dig(player, region(helper, 5, 15, 4, 1));
-		helper.assertValueEqual(tinyCount(player, Items.DIAMOND), 1, "diamonds with a tiny iron pickaxe");
+		PixelActions.remove(player, region(helper, 4, 15, 4, 1));
 		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 1, "wear of the tiny pickaxe");
+		digEverything(player, helper);
+		helper.assertValueEqual(tinyCount(player, Items.DIAMOND), 1, "diamonds with a tiny iron pickaxe");
 		helper.succeed();
 	}
 
@@ -274,7 +425,33 @@ public class PixelTests {
 		ServerPlayer big = survivor(helper, Items.IRON_PICKAXE);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
-		helper.assertItemEntityCountIs(Items.COBBLESTONE, BLOCK, 2.0, 1);
+		// A block that was dug into is not a block any more, only what is left of it.
+		helper.assertItemEntityCountIs(Items.COBBLESTONE, BLOCK, 2.0, 0);
+		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 255, "tiny cobblestone from the rest");
+		helper.succeed();
+	}
+
+	/** How many tiny ones of something lie around the block. */
+	private static int dropped(GameTestHelper helper, Item item) {
+		ItemStack wanted = TinyItem.shrink(new ItemStack(item));
+		return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).stream()
+			.filter(entity -> ItemStack.isSameItemSameComponents(entity.getItem(), wanted))
+			.mapToInt(entity -> entity.getItem().getCount()).sum();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aBlockWithNothingMissingStaysABlock(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.OAK_STAIRS);
+		ServerPlayer player = tiny(helper, Items.AIR);
+		player.getAttribute(Attributes.BLOCK_INTERACTION_RANGE).setBaseValue(100.0);
+		// Something built next to the stairs, in the empty part of the block.
+		hold(player, Items.OAK_PLANKS, 2);
+		rightClick(player, top(helper, 4, 7, 12));
+		helper.assertTrue(helper.getBlockState(BLOCK).getBlock() instanceof PixelBlock, "the stairs have something built on them");
+		ServerPlayer big = survivor(helper, Items.IRON_AXE);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		helper.assertItemEntityCountIs(Items.OAK_STAIRS, BLOCK, 2.0, 1);
+		helper.assertValueEqual(dropped(helper, Items.OAK_PLANKS), 1, "tiny planks that were built");
 		helper.succeed();
 	}
 

@@ -8,6 +8,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -94,21 +96,24 @@ public class RoomTests {
 		helper.assertValueEqual(grid.count(), hollow.count() - 1, "pixels left");
 		helper.assertTrue(grid.get(8, 8, 8).isAir(), "still hollow");
 
-		player.getInventory().selected = player.getInventory().findSlotMatchingItem(TinyItem.shrink(new ItemStack(Items.CARVED_PUMPKIN)));
+		Testing.hold(player, Items.CARVED_PUMPKIN, 1);
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.WEST, 15, 5.5, 8.5));
 		helper.assertTrue(helper.getBlockState(BLOCK) == carved, "putting the pixel back gives the same pumpkin, not " + helper.getBlockState(BLOCK));
 		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY)
-	public static void bigPlayersGetTheirPumpkinBack(GameTestHelper helper) {
+	public static void aDugPumpkinIsOnlyPiecesForBigPlayers(GameTestHelper helper) {
 		helper.setBlock(BLOCK, pumpkin(Direction.NORTH));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 11), Items.AIR);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 5, 14), 1));
 		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 16, 8), Items.AIR);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
-		helper.assertItemEntityCountIs(Items.CARVED_PUMPKIN, BLOCK, 2.0, 1);
+		helper.assertItemEntityCountIs(Items.CARVED_PUMPKIN, BLOCK, 2.0, 0);
+		int pieces = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).stream()
+			.filter(entity -> TinyItem.isTiny(entity.getItem()) && TinyItem.grow(entity.getItem()).is(Items.CARVED_PUMPKIN)).mapToInt(entity -> entity.getItem().getCount()).sum();
+		helper.assertTrue(pieces > 50, "tiny pumpkin from what is left: " + pieces);
 		helper.succeed();
 	}
 }

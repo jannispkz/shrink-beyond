@@ -1,10 +1,10 @@
 package shrinkbeyond.play;
 
-import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,6 +20,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -30,7 +31,6 @@ import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -45,7 +45,6 @@ import shrinkbeyond.interact.Cakes;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.Shells;
-import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -78,6 +77,7 @@ public final class PixelActions {
 			}
 		});
 		TinyInventory.register();
+		Materials.register();
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Brush.forget(event.getEntity());
 			HISTORY.remove(event.getEntity().getUUID());
@@ -139,7 +139,9 @@ public final class PixelActions {
 		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
 		// A shulker box is not made of any block you could take home.
 		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
-			TinyInventory.give(player, drops(player, region.pos(), gone));
+			Map<Item, Long> parts = new LinkedHashMap<>();
+			gone.forEach(material -> gather(player, region.pos(), Pixel.natural(material), parts, new ArrayList<>()));
+			TinyInventory.give(player, Materials.collect(player, parts, new HashMap<>()));
 		}
 		wearDown(player, gone.size());
 		return true;
@@ -369,12 +371,18 @@ public final class PixelActions {
 		}
 		if (player instanceof ServerPlayer serverPlayer) {
 			List<BlockState> gone = new ArrayList<>();
+			List<ItemStack> gained = new ArrayList<>();
+			Map<Item, Long> parts = new LinkedHashMap<>();
 			pixels.before().forEach((at, pixel) -> {
 				if (pixels.after().get(at).isAir() && !pixel.isAir()) {
 					gone.add(pixel.state());
+					if (!player.hasInfiniteMaterials()) {
+						gather(serverPlayer, PixelLevel.blockOf(at), pixel, parts, gained);
+					}
 				}
 			});
-			List<ItemStack> gained = player.hasInfiniteMaterials() ? List.of() : drops(serverPlayer, region.pos(), gone);
+			Map<Item, Long> change = new HashMap<>();
+			Materials.collect(serverPlayer, parts, change).forEach(stack -> add(gained, stack));
 			TinyInventory.give(serverPlayer, gained);
 			// Eaten cake does not come back, or the same piece could be eaten over and over.
 			if (Cakes.eat(serverPlayer, gone)) {
@@ -382,7 +390,7 @@ public final class PixelActions {
 			}
 
 			Deque<PixelEdit> history = HISTORY.computeIfAbsent(serverPlayer.getUUID(), id -> new ArrayDeque<>());
-			history.push(new PixelEdit(player.level().dimension(), pixels.before(), pixels.after(), gained, spent));
+			history.push(new PixelEdit(player.level().dimension(), pixels.before(), pixels.after(), gained, change, spent));
 			if (history.size() > UNDO_STEPS) {
 				history.removeLast();
 			}
@@ -390,16 +398,22 @@ public final class PixelActions {
 		return true;
 	}
 
-	/** Every pixel drops what its block would drop, but tiny. */
-	private static List<ItemStack> drops(ServerPlayer player, BlockPos pos, List<BlockState> dug) {
-		ItemStack tool = TinyItem.grow(player.getMainHandItem());
-		List<ItemStack> drops = new ArrayList<>();
-		for (BlockState material : dug) {
-			if (canCollect(player, material)) {
-				Block.getDrops(material, player.serverLevel(), pos, null, player, tool).forEach(drop -> add(drops, TinyItem.shrink(drop)));
-			}
+	/**
+	 * What a player gets for one pixel with the tool they hold. A little block somebody built goes into the items right
+	 * away. A piece of a bigger block is only a part of an item, see {@link Materials}.
+	 */
+	private static void gather(ServerPlayer player, BlockPos pos, Pixel pixel, Map<Item, Long> parts, List<ItemStack> items) {
+		if (!canCollect(player, pixel.state())) {
+			return;
 		}
-		return drops;
+		if (!pixel.isBuilt()) {
+			Materials.gather(player, pos, pixel.state(), parts);
+			return;
+		}
+		ItemStack built = Materials.ofBuilt(pixel.state());
+		if (!built.isEmpty()) {
+			add(items, built);
+		}
 	}
 
 	private static void add(List<ItemStack> stacks, ItemStack more) {
@@ -467,28 +481,33 @@ public final class PixelActions {
 		}
 		if (pixels.write() && !player.hasInfiniteMaterials()) {
 			edit.gained().forEach(stack -> TinyInventory.take(player, stack, stack.getCount()));
+			Materials.takeBack(player, edit.parts());
 			TinyInventory.give(player, edit.spent());
 		}
 	}
 
-	/** A normal sized player broke a block of pixels. They get a normal block when it was mostly one, and crumbs otherwise. */
+	/**
+	 * A normal sized player broke a block of pixels. Only one with nothing missing comes back as itself. From one that was
+	 * dug into they get what is left of it in tiny pieces, the same as for digging it out. Little blocks built in it come
+	 * back one by one.
+	 */
 	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, ItemStack tool) {
-		BlockState main = grid.mainMaterial();
-		// A hollow block never had all pixels to begin with.
-		PixelGrid holes = TinyShapes.pixels(main);
-		int whole = holes != null ? holes.count() : PixelGrid.VOLUME;
-		// Most of a block of grass is dirt.
-		if (grid.count(Pixels.below(main)) * 2 >= whole) {
-			Block.dropResources(main, player.level(), pos, null, player, tool);
-			return;
+		BlockState whole = grid.untouched(pos);
+		if (whole != null && canCollect(player, whole)) {
+			Block.dropResources(whole, player.level(), pos, null, player, tool);
 		}
-		for (Reference2IntMap.Entry<BlockState> entry : grid.counts().reference2IntEntrySet()) {
-			BlockState state = entry.getKey();
-			boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
-			if (!upperHalf && canCollect(player, state)) {
-				ItemStack crumbs = TinyItem.shrink(new ItemStack(state.getBlock()));
-				crumbs.setCount(Math.min(entry.getIntValue(), crumbs.getMaxStackSize()));
-				Block.popResource(player.level(), pos, crumbs);
+		List<ItemStack> crumbs = new ArrayList<>();
+		Map<Item, Long> parts = new LinkedHashMap<>();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			Pixel pixel = grid.pixel(i);
+			if (!pixel.isAir() && (pixel.isBuilt() || whole == null)) {
+				gather(player, pos, pixel, parts, crumbs);
+			}
+		}
+		Materials.collect(player, parts, new HashMap<>()).forEach(stack -> add(crumbs, stack));
+		for (ItemStack stack : crumbs) {
+			while (!stack.isEmpty()) {
+				Block.popResource(player.level(), pos, stack.split(stack.getMaxStackSize()));
 			}
 		}
 	}

@@ -24,7 +24,7 @@ import org.slf4j.Logger;
 
 /**
  * The stones in earth. Every grey speck on the dirt of a block is a real stone, and so are the ones inside it. Which
- * texels of which texture are stones was found in the game's own textures (see tools/Pebbles.java), so no block is
+ * texels of which texture are stones was found in the game's own textures (see tools/Specks.java), so no block is
  * listed by hand.
  */
 public final class Pebbles {
@@ -78,13 +78,13 @@ public final class Pebbles {
 	private Pebbles() {
 	}
 
-	private static boolean[] mask(JsonElement list) {
+	static boolean[] mask(JsonElement list) {
 		boolean[] mask = new boolean[TEXELS];
 		list.getAsJsonArray().forEach(texel -> mask[texel.getAsInt()] = true);
 		return mask;
 	}
 
-	private static int count(boolean[] mask) {
+	static int count(boolean[] mask) {
 		int count = 0;
 		if (mask != null) {
 			for (boolean texel : mask) {
@@ -132,18 +132,9 @@ public final class Pebbles {
 		boolean snowy = state.hasProperty(BlockStateProperties.SNOWY) && state.getValue(BlockStateProperties.SNOWY);
 		int top = Pixels.below(state) != state ? SIZE - 2 : SIZE - 1;
 		if (!snowy) {
-			surface(stones, sides, sides.turns() ? turns(state, pos) : 0, top);
+			surface(stones, sides.up(), sides.down(), sides.side(), sides.turns() ? turns(state, pos) : 0, top);
 		}
-		int threshold = sides.density() * (65536 / TEXELS);
-		for (int y = 1; y < SIZE - 1; y++) {
-			for (int z = 1; z < SIZE - 1; z++) {
-				for (int x = 1; x < SIZE - 1; x++) {
-					if (hash(pos.asLong(), PixelGrid.index(x, y, z)) < threshold) {
-						stones.set(PixelGrid.index(x, y, z));
-					}
-				}
-			}
-		}
+		inside(stones, sides.density(), pos);
 		synchronized (RECENT) {
 			RECENT.put(spot, stones);
 		}
@@ -155,11 +146,26 @@ public final class Pebbles {
 		return Math.abs((int) RandomSource.create(state.getSeed(pos)).nextLong()) % 4;
 	}
 
-	private static void surface(BitSet stones, Sides sides, int turns, int top) {
-		if (sides.side() != null) {
+	/** Specks inside a block, as many for its pixels as a texture has for its texels. */
+	static void inside(BitSet specks, int texels, BlockPos pos) {
+		int threshold = texels * (65536 / TEXELS);
+		for (int y = 1; y < SIZE - 1; y++) {
+			for (int z = 1; z < SIZE - 1; z++) {
+				for (int x = 1; x < SIZE - 1; x++) {
+					if (hash(pos.asLong(), PixelGrid.index(x, y, z)) < threshold) {
+						specks.set(PixelGrid.index(x, y, z));
+					}
+				}
+			}
+		}
+	}
+
+	/** Marks the pixels on the outside of a block where the textures of its sides have specks. */
+	static void surface(BitSet stones, boolean[] up, boolean[] down, boolean[] side, int turns, int top) {
+		if (side != null) {
 			for (int y = 0; y <= top; y++) {
 				for (int along = 0; along < SIZE; along++) {
-					if (sides.side()[(SIZE - 1 - y) * SIZE + along]) {
+					if (side[(SIZE - 1 - y) * SIZE + along]) {
 						stones.set(PixelGrid.index(SIZE - 1 - along, y, 0));
 						stones.set(PixelGrid.index(along, y, SIZE - 1));
 						stones.set(PixelGrid.index(SIZE - 1, y, SIZE - 1 - along));
@@ -178,10 +184,10 @@ public final class Pebbles {
 					fromZ = SIZE - 1 - fromX;
 					fromX = next;
 				}
-				if (top == SIZE - 1 && sides.up() != null && sides.up()[fromZ * SIZE + fromX]) {
+				if (top == SIZE - 1 && up != null && up[fromZ * SIZE + fromX]) {
 					stones.set(PixelGrid.index(x, SIZE - 1, z));
 				}
-				if (sides.down() != null && sides.down()[(SIZE - 1 - fromZ) * SIZE + fromX]) {
+				if (down != null && down[(SIZE - 1 - fromZ) * SIZE + fromX]) {
 					stones.set(PixelGrid.index(x, 0, z));
 				}
 			}

@@ -106,7 +106,7 @@ public final class Pixels {
 
 	/** Puts pixels in the world, as a normal block again when they form exactly that. */
 	public static void write(Level level, BlockPos pos, PixelGrid grid) {
-		BlockState whole = grid.count() == 0 ? Blocks.AIR.defaultBlockState() : grid.wholeBlock();
+		BlockState whole = grid.count() == 0 ? Blocks.AIR.defaultBlockState() : grid.wholeBlock(pos);
 		if (whole != null) {
 			level.setBlock(pos, whole, Block.UPDATE_ALL);
 			return;

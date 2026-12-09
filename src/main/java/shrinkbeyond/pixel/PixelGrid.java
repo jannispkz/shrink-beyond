@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
@@ -63,7 +64,7 @@ public final class PixelGrid {
 		return of(material, shape, null);
 	}
 
-	/** The same for a block that stands somewhere, where the stones in earth are where the block has them. */
+	/** The same for a block that stands somewhere, where the stones in earth and the flecks of ore are where it has them. */
 	public static PixelGrid of(BlockState material, VoxelShape shape, @Nullable BlockPos pos) {
 		Editor editor = EMPTY.edit();
 		BlockState below = Pixels.below(material);
@@ -79,6 +80,13 @@ public final class PixelGrid {
 		});
 		if (pos != null && Pebbles.has(material) && Block.isShapeFullBlock(shape)) {
 			Pebbles.scatter(material, pos).stream().forEach(index -> editor.set(index, Pebbles.STONE));
+		}
+		if (pos != null && Ores.has(material) && Block.isShapeFullBlock(shape)) {
+			BitSet flecks = Ores.scatter(material, pos);
+			BlockState rock = Ores.rock(material);
+			for (int i = flecks.nextClearBit(0); i < VOLUME; i = flecks.nextClearBit(i + 1)) {
+				editor.set(i, rock);
+			}
 		}
 		return editor.build();
 	}
@@ -133,7 +141,10 @@ public final class PixelGrid {
 		return result;
 	}
 
-	/** The material there is most of, air when there are no pixels. Dirt with grass on top counts as grass. */
+	/**
+	 * The material there is most of, air when there are no pixels. Dirt with grass on top counts as grass, and rock with
+	 * ore in it as ore.
+	 */
 	public BlockState mainMaterial() {
 		BlockState main = Blocks.AIR.defaultBlockState();
 		int most = 0;
@@ -144,7 +155,7 @@ public final class PixelGrid {
 			}
 		}
 		for (Pixel pixel : this.palette) {
-			if (pixel.state() != main && Pixels.below(pixel.state()) == main) {
+			if (pixel.state() != main && (Pixels.below(pixel.state()) == main || !pixel.isBuilt() && Ores.rock(pixel.state()) == main)) {
 				return pixel.state();
 			}
 		}
@@ -219,8 +230,8 @@ public final class PixelGrid {
 		return this.palette.stream().anyMatch(Pixel::isBuilt);
 	}
 
-	/** The normal block this grid is identical to, or null when it has been changed. */
-	public BlockState wholeBlock() {
+	/** The normal block this grid is identical to at this spot, or null when it has been changed. */
+	public BlockState wholeBlock(BlockPos pos) {
 		if (this.hasBuildings()) {
 			return null;
 		}
@@ -233,6 +244,12 @@ public final class PixelGrid {
 		}
 		if (this.count != VOLUME) {
 			return null;
+		}
+		// Ore is only whole with every fleck back where it was, or flecks that were dug out could be made up with rock.
+		for (Pixel pixel : this.palette) {
+			if (Ores.has(pixel.state())) {
+				return this.isSameAs(of(pixel.state(), Shapes.block(), pos)) ? pixel.state() : null;
+			}
 		}
 		BlockState below = this.otherThanStone(0, index(0, SIZE - 1, 0) - 1);
 		BlockState top = this.otherThanStone(VOLUME - 1, index(0, SIZE - 1, 0));
@@ -249,6 +266,35 @@ public final class PixelGrid {
 			}
 		}
 		return Block.isShapeFullBlock(top.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) ? top : null;
+	}
+
+	/**
+	 * The block that all of its own pixels are still there of, or null when some are missing. What tiny players built in
+	 * the space around them does not count.
+	 */
+	@Nullable
+	public BlockState untouched(BlockPos pos) {
+		Editor editor = this.edit();
+		for (int i = 0; i < VOLUME; i++) {
+			if (this.pixel(i).isBuilt()) {
+				editor.set(i, Pixel.AIR);
+			}
+		}
+		PixelGrid natural = editor.build();
+		if (natural.count == 0) {
+			return null;
+		}
+		BlockState whole = natural.wholeBlock(pos);
+		if (whole != null) {
+			return whole;
+		}
+		// Stairs, slabs and the like never fill the whole block.
+		BlockState main = natural.mainMaterial();
+		PixelGrid original = TinyShapes.pixels(main);
+		if (original == null) {
+			original = of(main, TinyShapes.normal(main), pos);
+		}
+		return natural.isSameAs(original) ? main : null;
 	}
 
 	/** The first pixel from one spot towards another that is not a stone in earth. */

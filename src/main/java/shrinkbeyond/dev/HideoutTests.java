@@ -19,6 +19,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -201,7 +202,7 @@ public class HideoutTests {
 		// The post is two pixels thick, and one dig goes through it.
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(7, 1, 7), 1));
 		helper.assertValueEqual(Shells.dug(sign).cardinality(), 2, "pixels gone");
-		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 2, "tiny planks gained");
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 0, "tiny planks for two pixels");
 		helper.assertBlockPresent(Blocks.SPRUCE_SIGN, BLOCK);
 		helper.assertTrue(sign.getFrontText().getMessage(1, false).getString().equals("hello"), "the text is kept");
 		helper.assertTrue(sign.getUpdateTag(helper.getLevel().registryAccess()).getIntArray(Shells.SAVED).length == 2, "and clients are told");
@@ -217,7 +218,7 @@ public class HideoutTests {
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 7), 1));
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK.below()), PixelGrid.index(8, 15, 7), 1));
-		helper.assertValueEqual(Testing.tinyCount(player, Items.COBBLESTONE), 1, "tiny cobblestone from under the barrel");
+		helper.assertTrue(helper.getBlockState(BLOCK.below()).getBlock() instanceof PixelBlock, "the stone under the barrel has a hole in it");
 
 		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		player.setShiftKeyDown(true);
@@ -233,8 +234,30 @@ public class HideoutTests {
 	public static void barrelWallsGiveWood(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 0), 4));
+		int dug = Shells.dug(helper.getBlockEntity(BLOCK)).cardinality();
+		helper.assertTrue(dug >= 16, "pixels dug: " + dug);
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), dug / 16, "tiny planks, one for every 16 pixels");
+		helper.succeed();
+	}
+
+	/** Whatever way a chest breaks, what was dug out of it does not come back. */
+	@GameTest(template = EMPTY)
+	public static void aBarrelThatWasDugIntoDoesNotComeBack(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 1, 0), 1));
-		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 1, "tiny planks");
+		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 0, -8), Items.IRON_AXE);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+		helper.assertItemEntityCountIs(Items.BARREL, BLOCK, 3.0, 0);
+		int planks = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(3.0)).stream()
+			.filter(entity -> TinyItem.isTiny(entity.getItem()) && TinyItem.grow(entity.getItem()).is(Items.SPRUCE_PLANKS)).mapToInt(entity -> entity.getItem().getCount()).sum();
+		helper.assertTrue(planks > 50 && planks < 100, "tiny planks from the walls that are left: " + planks);
+
+		helper.setBlock(BLOCK, Blocks.BARREL);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		helper.assertItemEntityCountIs(Items.BARREL, BLOCK, 3.0, 1);
 		helper.succeed();
 	}
 

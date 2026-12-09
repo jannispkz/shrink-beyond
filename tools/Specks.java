@@ -13,33 +13,102 @@ import java.util.zip.ZipFile;
 import javax.imageio.ImageIO;
 
 /**
- * Finds the pebbles in the textures of earth. Run with:
- * java tools/Pebbles.java path/to/minecraft-client.jar
+ * Finds the specks of other stuff in the game's own textures. Run with:
+ * java tools/Specks.java path/to/minecraft-client.jar
  *
- * A pebble is a grey texel in a texture that is otherwise brown, like the stones in dirt. Which blocks to look at is
- * read from the game's own tag of earth blocks, and which texture is on which side from their models, so nothing here
- * names a block. The result is written to src/main/resources/data/shrinkbeyond/pebbles.json.
+ * A pebble is a grey texel in a texture that is otherwise brown, like the stones in dirt. A fleck of ore is a texel of
+ * an ore with a colour that the rock around it does not have. Which blocks to look at is read from the game's own tags,
+ * and which texture is on which side from their models. The results are written to pebbles.json and ores.json in
+ * src/main/resources/data/shrinkbeyond.
  */
-public final class Pebbles {
+public final class Specks {
 	private static final int SIZE = 16;
 	private static final String[] FACES = {"up", "down", "north", "south", "west", "east"};
+	private static final String DATA = "src/main/resources/data/shrinkbeyond/";
+	private static final String[] ORE_TAGS = {"coal", "iron", "copper", "gold", "redstone", "emerald", "lapis", "diamond"};
 
 	private final ZipFile jar;
 
-	private Pebbles(ZipFile jar) {
+	private Specks(ZipFile jar) {
 		this.jar = jar;
 	}
 
 	public static void main(String[] args) throws IOException {
 		try (ZipFile jar = new ZipFile(args[0])) {
-			String json = new Pebbles(jar).run();
-			Path out = Path.of("src/main/resources/data/shrinkbeyond/pebbles.json");
-			Files.writeString(out, json);
-			System.out.println("Wrote " + out);
+			Specks specks = new Specks(jar);
+			write("pebbles.json", specks.pebbles());
+			write("ores.json", specks.ores());
 		}
 	}
 
-	private String run() throws IOException {
+	private static void write(String file, String json) throws IOException {
+		Path out = Path.of(DATA + file);
+		Files.writeString(out, json);
+		System.out.println("Wrote " + out);
+	}
+
+	/** The texels of the ores that are ore and not the rock around it. */
+	private String ores() throws IOException {
+		List<String> ores = new ArrayList<>();
+		for (String tag : ORE_TAGS) {
+			ores.addAll(strings(json("data/minecraft/tags/block/" + tag + "_ores.json").get("values")));
+		}
+		// The only ore without a tag of its own.
+		ores.add("minecraft:nether_quartz_ore");
+
+		Map<String, List<Integer>> textures = new TreeMap<>();
+		Map<String, String> blocks = new TreeMap<>();
+		for (String block : ores) {
+			String name = path(block);
+			Model model = resolve(modelOf(firstVariant(json("assets/minecraft/blockstates/" + name + ".json"))));
+			String texture = model.textureOf(0, "north");
+			for (String face : FACES) {
+				if (!texture.equals(model.textureOf(0, face))) {
+					throw new IllegalStateException(block + " has different sides, which this does not handle yet");
+				}
+			}
+			String host = name.startsWith("deepslate_") ? "deepslate" : name.startsWith("nether_") ? "netherrack" : "stone";
+			textures.put(texture, flecks(texture, "minecraft:block/" + host));
+			blocks.put(block, "{\"host\": \"minecraft:" + host + "\", \"texture\": \"" + texture + "\"}");
+			System.out.println(block + ": " + textures.get(texture).size() + " texels of ore");
+		}
+
+		StringBuilder out = new StringBuilder("{\n\t\"textures\": {\n");
+		out.append(String.join(",\n", textures.entrySet().stream().map(e -> "\t\t\"" + e.getKey() + "\": " + e.getValue()).toList()));
+		out.append("\n\t},\n\t\"blocks\": {\n");
+		out.append(String.join(",\n", blocks.entrySet().stream().map(e -> "\t\t\"" + e.getKey() + "\": " + e.getValue()).toList()));
+		return out.append("\n\t}\n}\n").toString();
+	}
+
+	/**
+	 * The texels of an ore whose colour is clearly not one of the rock's. Dark ore in dark rock has too few of those, so
+	 * there any other colour counts.
+	 */
+	private List<Integer> flecks(String ore, String rock) throws IOException {
+		List<Integer> clear = differing(image(ore), image(rock), 20);
+		return clear.size() >= 32 ? clear : differing(image(ore), image(rock), 0);
+	}
+
+	private static List<Integer> differing(BufferedImage ore, BufferedImage rock, int by) {
+		List<Integer> texels = new ArrayList<>();
+		for (int i = 0; i < SIZE * SIZE; i++) {
+			int colour = ore.getRGB(i % SIZE, i / SIZE);
+			boolean found = true;
+			for (int j = 0; j < SIZE * SIZE && found; j++) {
+				int other = rock.getRGB(j % SIZE, j / SIZE);
+				int red = (colour >> 16 & 255) - (other >> 16 & 255);
+				int green = (colour >> 8 & 255) - (other >> 8 & 255);
+				int blue = (colour & 255) - (other & 255);
+				found = red * red + green * green + blue * blue > by * by;
+			}
+			if (found) {
+				texels.add(i);
+			}
+		}
+		return texels;
+	}
+
+	private String pebbles() throws IOException {
 		Map<String, List<Integer>> textures = new TreeMap<>();
 		Map<String, Map<String, List<Integer>>> blocks = new TreeMap<>();
 
@@ -76,7 +145,7 @@ public final class Pebbles {
 						}
 					}
 				}
-				List<Integer> pebbles = pebbles(texture);
+				List<Integer> pebbles = stones(texture);
 				if (!pebbles.isEmpty()) {
 					textures.put(texture, pebbles);
 				}
@@ -121,7 +190,7 @@ public final class Pebbles {
 	}
 
 	/** The texels of this texture that are grey stones in earth. Numbered from the top left, row by row. */
-	private List<Integer> pebbles(String texture) throws IOException {
+	private List<Integer> stones(String texture) throws IOException {
 		BufferedImage image = image(texture);
 		if (image.getWidth() != SIZE || image.getHeight() != SIZE) {
 			return List.of();
@@ -154,8 +223,22 @@ public final class Pebbles {
 	private BufferedImage image(String texture) throws IOException {
 		String path = "assets/" + namespace(texture) + "/textures/" + path(texture) + ".png";
 		try (InputStream in = this.jar.getInputStream(this.jar.getEntry(path))) {
-			return ImageIO.read(in);
+			BufferedImage image = ImageIO.read(in);
+			return image.getColorModel().getColorSpace().getNumComponents() == 1 ? greys(image) : image;
 		}
+	}
+
+	/** Reading the colours of a grey picture the usual way makes it much lighter than the game shows it. */
+	private static BufferedImage greys(BufferedImage image) {
+		BufferedImage out = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		int most = (1 << image.getColorModel().getComponentSize(0)) - 1;
+		for (int y = 0; y < image.getHeight(); y++) {
+			for (int x = 0; x < image.getWidth(); x++) {
+				int value = image.getRaster().getSample(x, y, 0) * 255 / most;
+				out.setRGB(x, y, 0xFF000000 | value << 16 | value << 8 | value);
+			}
+		}
+		return out;
 	}
 
 	private static String namespace(String id) {

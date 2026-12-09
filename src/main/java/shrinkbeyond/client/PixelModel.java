@@ -32,6 +32,7 @@ import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.Pebbles;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -518,7 +519,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			int y = this.y(up, this.depth);
 			int z = this.z(right, up, this.depth);
 			if (!isSolidCube(pixel.state()) || this.depth == 0 && !this.bordersHole(x, y, z)) {
-				return this.showsStone(look.state(), right, up) ? flat(this.layersOf(look.state()), right, up, right, up) : null;
+				return this.showsOtherStuff(look.state(), right, up) ? flat(this.layersOf(look.state()), right, up, right, up) : null;
 			}
 
 			Direction seen = this.side;
@@ -543,7 +544,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			}
 			List<Layer> layers = this.layersOf(material);
 			// Where that is just what lies over it anyway, it can be joined with the pixels around it.
-			boolean lying = face == seen && across == right && high == up && material == look.state() && !this.showsStone(material, across, high);
+			boolean lying = face == seen && across == right && high == up && material == look.state() && !this.showsOtherStuff(material, across, high);
 			this.side = seen;
 			return lying ? null : flat(layers, across, high, right, up);
 		}
@@ -583,12 +584,13 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		/**
-		 * Earth has stones in its texture, and a stone is a pixel of stone of its own. A pixel of earth that comes out on
-		 * a stone of the texture would look like one and not be.
+		 * Earth has stones in its texture and ore has rock around it, and those are pixels of their own. A pixel that
+		 * comes out on one of them would look like something it is not.
 		 */
-		private boolean showsStone(BlockState material, int right, int up) {
+		private boolean showsOtherStuff(BlockState material, int right, int up) {
 			for (Layer layer : this.layersOf(material)) {
-				if (isStone(layer.sprite, texel(layer, right, up))) {
+				int texel = texel(layer, right, up);
+				if (isStone(layer.sprite, texel) || Ores.isRock(layer.sprite.contents().name(), texel)) {
 					return true;
 				}
 			}
@@ -602,7 +604,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		/**
 		 * One texel of each layer spread over the face of a pixel, so the fine grain that tiny players see in every texel
-		 * is there too. Where the texel is a stone, the plain earth next to it is taken instead.
+		 * is there too. Where the texel is a stone, the plain earth next to it is taken instead, and where it is the rock of
+		 * ore, the nearest fleck of ore.
 		 *
 		 * @param across the column of the texel to take, counted like the pixels of a side
 		 * @param right the column of the pixel it goes on
@@ -612,6 +615,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			for (Layer layer : layers) {
 				TextureAtlasSprite sprite = layer.sprite;
 				int texel = texel(layer, across, high);
+				if (Ores.isRock(sprite.contents().name(), texel)) {
+					texel = Ores.nearestFleck(sprite.contents().name(), texel);
+				}
 				if (isStone(sprite, texel)) {
 					for (int i = 0; i < NEIGHBOURS.length; i++) {
 						int[] step = NEIGHBOURS[(i + across + high) % NEIGHBOURS.length];

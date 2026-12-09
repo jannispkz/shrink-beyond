@@ -30,6 +30,7 @@
     "ServerEntityMixin",
     "ServerPlaceRecipeMixin",
     "ShellsBlockEntityMixin",
+    "ShellsDropsMixin",
     "ShellsSignMixin",
     "SynchedEntityDataAccessor",
     "TinyBodyEntityMixin",
