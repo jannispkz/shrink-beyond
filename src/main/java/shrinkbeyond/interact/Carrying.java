@@ -30,10 +30,10 @@ import shrinkbeyond.size.TinySize;
  */
 public final class Carrying {
 	/**
-	 * Where the left shoulder is: to the side, to the front, and how high compared to the carrier. It stays inside the
-	 * carrier's own hitbox, so a wall they brush past never reaches the rider.
+	 * Where the left shoulder is: to the side, to the front, and how high compared to the carrier. As far out as the
+	 * carrier's own hitbox allows, so the head does not hide the rider and a wall they brush past never reaches them.
 	 */
-	private static final double SIDE = 0.25;
+	private static final double SIDE = 0.28;
 	private static final double FRONT = 0.1;
 	private static final double HEIGHT = 1.41 / 1.8;
 
