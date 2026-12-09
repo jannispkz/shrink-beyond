@@ -569,14 +569,16 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			return y == 0 ? Direction.DOWN : null;
 		}
 
-		/** Whether a pixel next to this one has been taken out. */
+		/**
+		 * Whether a pixel next to this one in the same block has been taken out. The empty space of the block next door is
+		 * just outside, like the air around any block, even when something little was built in it.
+		 */
 		private boolean bordersHole(int x, int y, int z) {
 			for (Direction direction : Direction.values()) {
 				int nextX = x + direction.getStepX();
 				int nextY = y + direction.getStepY();
 				int nextZ = z + direction.getStepZ();
-				PixelGrid grid = ((nextX | nextY | nextZ) & ~15) == 0 ? this.grid : this.neighbourGrids[this.neighbour(nextX, nextY, nextZ)];
-				if (grid != null && !grid.isFilled(nextX & 15, nextY & 15, nextZ & 15)) {
+				if (((nextX | nextY | nextZ) & ~15) == 0 && !this.grid.isFilled(nextX, nextY, nextZ)) {
 					return true;
 				}
 			}
