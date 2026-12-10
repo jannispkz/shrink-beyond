@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,6 +18,13 @@ abstract class PlayerMixin {
 	@ModifyConstant(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;", constant = @Constant(doubleValue = 0.3F))
 	private double shrinkbeyond$dropFromTheHand(double below) {
 		return below * TinySize.scaleOf((Player) (Object) this);
+	}
+
+	/** The game picks up anything within a block of you, which is far for someone tiny. */
+	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/AABB;inflate(DDD)Lnet/minecraft/world/phys/AABB;"))
+	private AABB shrinkbeyond$reachForYourSize(AABB body, double x, double y, double z) {
+		double scale = TinySize.scaleOf((Player) (Object) this);
+		return body.inflate(x * scale, y * scale, z * scale);
 	}
 
 	/** The view bobs less the slower you walk, and tiny players are always slow. */

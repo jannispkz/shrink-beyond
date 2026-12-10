@@ -1,5 +1,6 @@
 package shrinkbeyond.dev;
 
+import java.util.List;
 import java.lang.reflect.Method;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -311,6 +312,41 @@ public class SurvivalTests {
 		player.setShiftKeyDown(true);
 		Testing.rightClick(player, Testing.hit(helper, FLOOR, Direction.UP, 4.5, 16, 4.5));
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "sneaking did not place it");
+		helper.succeed();
+	}
+
+	/** Whether a player this size picks up an item this far from their side, measured in their own size. */
+	private static boolean picksUp(GameTestHelper helper, double scale, ItemStack stack, double away) {
+		ServerPlayer player = onStone(helper);
+		TinySize.setScale(player, scale);
+		player.refreshDimensions();
+		ItemEntity item = new ItemEntity(helper.getLevel(), 0.0, 0.0, 0.0, stack);
+		item.setPos(player.getX() + player.getBbWidth() / 2.0 + away * scale + item.getBbWidth() / 2.0, player.getY(), player.getZ());
+		item.setDeltaMovement(Vec3.ZERO);
+		item.setNoGravity(true);
+		item.setNoPickUpDelay();
+		helper.getLevel().addFreshEntity(item);
+		player.doTick();
+		boolean taken = !item.isAlive();
+		item.discard();
+		return taken;
+	}
+
+	@GameTest(template = EMPTY)
+	public static void pickingUpReachesAsFarAsYourSize(GameTestHelper helper) {
+		List<String> wrong = new java.util.ArrayList<>();
+		for (double scale : new double[] {1.0, TinySize.TINY_SCALE, TinySize.SPECK_SCALE}) {
+			for (ItemStack stack : List.of(new ItemStack(Items.IRON_INGOT), tiny(Items.IRON_INGOT, 1))) {
+				String what = (TinyItem.isTiny(stack) ? "tiny" : "normal") + " item at scale " + scale;
+				if (!picksUp(helper, scale, stack.copy(), 0.8)) {
+					wrong.add("out of reach: " + what);
+				}
+				if (picksUp(helper, scale, stack.copy(), 1.3)) {
+					wrong.add("from too far: " + what);
+				}
+			}
+		}
+		helper.assertTrue(wrong.isEmpty(), wrong.toString());
 		helper.succeed();
 	}
 }

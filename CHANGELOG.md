@@ -18,6 +18,7 @@ Changes that players notice, newest first.
 - Digging a pixel now takes as long as breaking a block does at normal size, so tools matter again.
 - Digging a pixel shows the same cracks and flying bits as breaking a block.
 - What you dig falls on the floor like any item.
+- While tiny you only pick up what is right next to you, as far as your size reaches.
 - The pixels you see on a block now line up exactly with the pixels you dig.
 - Every fleck of ore you dig gives what the ore gives at normal size, such as a tiny diamond or tiny raw iron. Silk touch takes the ore itself.
 - Build a tiny furnace to smelt and cook tiny things.

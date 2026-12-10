@@ -12,7 +12,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
@@ -41,17 +40,6 @@ final class TinyDrops {
 				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((EntityItemPickupEvent event) -> {
-			if (TinyItem.isTiny(event.getItem().getItem()) && TinySize.isTiny(event.getEntity()) && !isWithinReach(event.getEntity(), event.getItem())) {
-				event.setCanceled(true);
-			}
-		});
-	}
-
-	/** For a tiny player: as near as a normal player has to be to a normal item, both made tiny. */
-	private static boolean isWithinReach(Player player, ItemEntity item) {
-		double reach = TinySize.TINY_SCALE;
-		return player.getBoundingBox().inflate(reach, reach / 2.0, reach).intersects(item.getBoundingBox());
 	}
 
 	/** What was dug out falls to the floor from where it was. */

@@ -492,10 +492,10 @@ public class PixelTests {
 		piece.setNoPickUpDelay();
 
 		piece.setPos(player.position().add(0.25, 0.0, 0.0));
-		piece.playerTouch(player);
+		player.doTick();
 		helper.assertTrue(piece.isAlive(), "picked up from four pixels away");
 		piece.setPos(player.position());
-		piece.playerTouch(player);
+		player.doTick();
 		helper.assertTrue(!piece.isAlive(), "a tiny player should pick it up");
 
 		PixelActions.dig(player, region(helper, 8, 15, 8, 1));
