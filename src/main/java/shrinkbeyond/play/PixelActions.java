@@ -27,13 +27,25 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.AnvilBlock;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.CraftingTableBlock;
+import net.minecraft.world.level.block.EnchantingTableBlock;
+import net.minecraft.world.level.block.FletchingTableBlock;
+import net.minecraft.world.level.block.GrindstoneBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.LoomBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.StonecutterBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -45,8 +57,10 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.eventbus.api.Event;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Cakes;
+import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.Shells;
@@ -72,10 +86,16 @@ public final class PixelActions {
 
 	public static void register() {
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+			boolean station = TinySize.isTiny(event.getEntity()) && !event.getEntity().isSpectator()
+				&& isStation(event.getLevel().getBlockState(event.getPos()));
 			InteractionResult result = onUseBlock(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
 			if (result != InteractionResult.PASS) {
 				event.setCanceled(true);
 				event.setCancellationResult(result);
+			} else if (station) {
+				// What is in your hands still does what it does.
+				event.setUseBlock(Event.Result.DENY);
+				refuseStation(event.getEntity(), event.getHand());
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
@@ -93,6 +113,21 @@ public final class PixelActions {
 		});
 	}
 
+	/** Where you craft, smelt and the like. Someone tiny cannot work these, they have little ones of their own. */
+	private static boolean isStation(BlockState state) {
+		Block block = state.getBlock();
+		return block instanceof CraftingTableBlock && !(block instanceof FletchingTableBlock) || block instanceof AbstractFurnaceBlock
+			|| block instanceof StonecutterBlock || block instanceof GrindstoneBlock || block instanceof AnvilBlock || block instanceof LoomBlock
+			|| block instanceof EnchantingTableBlock || block instanceof BrewingStandBlock;
+	}
+
+	private static void refuseStation(Player player, InteractionHand hand) {
+		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
+		if (player instanceof ServerPlayer && hand == InteractionHand.MAIN_HAND && !(player.isSecondaryUseActive() && holding)) {
+			player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_big_to_use"), true);
+		}
+	}
+
 	/** Small plants and the like break in one go, even for a tiny player. */
 	public static boolean canKnockOver(Player player, BlockPos pos, BlockState state) {
 		return !TinySize.isSpeck(player) && !Pixels.isMaterial(state) && state.getDestroySpeed(player.level(), pos) == 0.0F;
@@ -106,9 +141,12 @@ public final class PixelActions {
 			return 1;
 		}
 		float[] slowest = {Float.POSITIVE_INFINITY};
+		BlockState block = player.level().getBlockState(region.pos());
 		region.forEach(index -> {
 			BlockState material = grid.get(index);
 			if (!material.isAir()) {
+				// A lever or door is dug as quickly as it breaks, whatever the part is made of.
+				material = Fixtures.is(block) ? block : material;
 				slowest[0] = Math.min(slowest[0], material.getDestroyProgress(player, player.level(), region.pos()));
 			}
 		});
@@ -130,6 +168,9 @@ public final class PixelActions {
 	private static boolean takeOut(ServerPlayer player, PixelGrid grid, PixelRegion region) {
 		Level level = player.level();
 		BlockState state = level.getBlockState(region.pos());
+		if (Fixtures.is(state)) {
+			return takeApart(player, state, region);
+		}
 		if (!Shells.isCarvable(state)) {
 			return remove(player, region);
 		}
@@ -153,6 +194,85 @@ public final class PixelActions {
 		}
 		wearDown(player, gone.size());
 		player.causeFoodExhaustion(EXHAUSTION);
+		return true;
+	}
+
+	/** Levers, doors, rails and the like keep working with holes in them, as long as the working part is there. */
+	private static boolean takeApart(ServerPlayer player, BlockState state, PixelRegion region) {
+		ServerLevel level = player.serverLevel();
+		List<BlockState> gone = Fixtures.dig(level, region, player);
+		if (gone.isEmpty()) {
+			return false;
+		}
+		SoundType sound = gone.getFirst().getSoundType();
+		Vec3 at = region.box().getCenter();
+		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
+		if (!player.hasInfiniteMaterials() && canCollect(player, state)) {
+			Map<Item, Long> parts = new LinkedHashMap<>();
+			gone.forEach(material -> {
+				if (isStick(state, material)) {
+					Materials.add(Items.STICK, parts);
+				} else {
+					Materials.gather(player, region.pos(), material, parts);
+				}
+			});
+			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()));
+		}
+		wearDown(player, gone.size());
+		player.causeFoodExhaustion(EXHAUSTION);
+		return true;
+	}
+
+	/** The handle of a lever and the sleepers of a rail. */
+	private static boolean isStick(BlockState fixture, BlockState material) {
+		return (fixture.getBlock() instanceof LeverBlock || fixture.getBlock() instanceof BaseRailBlock) && material.is(Blocks.OAK_PLANKS);
+	}
+
+	/** Whether this is a piece that digging such a pixel out gives. */
+	private static boolean isPieceOf(BlockState fixture, BlockState material, Item item) {
+		if (isStick(fixture, material)) {
+			return item == Items.STICK;
+		}
+		Item made = Materials.madeFrom(material.getBlock());
+		return made != null ? item == made : item == material.getBlock().asItem() || material.is(Blocks.STONE) && item == Items.COBBLESTONE;
+	}
+
+	/** Puts the right tiny pieces back into the holes of a lever, door, rail or the like. */
+	private static boolean mendFixture(Player player, InteractionHand hand, BlockHitResult hit) {
+		ItemStack held = player.getItemInHand(hand);
+		if (!TinyItem.isTiny(held)) {
+			return false;
+		}
+		PixelRegion region = PixelRegion.inFrontOf(hit, Brush.of(player));
+		Level level = player.level();
+		BlockState state = level.getBlockState(region.pos());
+		if (!Fixtures.is(state)) {
+			return false;
+		}
+		Item piece = TinyItem.grow(held).getItem();
+		List<Integer> fitting = new ArrayList<>();
+		Fixtures.missing(level, region).forEach((index, material) -> {
+			if (isPieceOf(state, material, piece)) {
+				fitting.add(index);
+			}
+		});
+		if (fitting.isEmpty() || !canWorkOn(player, region)) {
+			return false;
+		}
+		boolean free = player.hasInfiniteMaterials();
+		if (!free && !TinyInventory.canPay(player, held, fitting.size())) {
+			refuse(player, region, "message.shrinkbeyond.not_enough");
+			return true;
+		}
+		SoundType sound = Fixtures.whole(state).get(fitting.getFirst()).getSoundType();
+		playSound(player, region, sound, sound.getPlaceSound());
+		// The client waits for the server to say where the holes are now.
+		if (level instanceof ServerLevel server) {
+			Fixtures.mend(server, region.pos(), fitting);
+			if (!free) {
+				TinyInventory.pay(player, held, fitting.size());
+			}
+		}
 		return true;
 	}
 
@@ -197,6 +317,9 @@ public final class PixelActions {
 		if (player.isSpectator() || !TinySize.isTiny(player)) {
 			return InteractionResult.PASS;
 		}
+		if (mendFixture(player, hand, hit)) {
+			return InteractionResult.SUCCESS;
+		}
 		Block material = materialInHand(player, hand);
 		if (material == null) {
 			return InteractionResult.PASS;
@@ -208,7 +331,7 @@ public final class PixelActions {
 			return hang(player, hand, spot) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 		}
 
-		InteractionResult used = useClickedBlock(player, level, hand, hit);
+		InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
 		if (used.consumesAction()) {
 			return used;
 		}

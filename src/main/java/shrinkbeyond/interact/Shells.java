@@ -173,6 +173,9 @@ public final class Shells {
 	@Nullable
 	public static PixelGrid diggable(BlockGetter level, BlockPos pos) {
 		BlockState state = level.getBlockState(pos);
+		if (Fixtures.is(state)) {
+			return Fixtures.pixels(level, pos, state);
+		}
 		return isCarvable(state) ? pixels(level, pos, state) : Pixels.read(level, pos);
 	}
 

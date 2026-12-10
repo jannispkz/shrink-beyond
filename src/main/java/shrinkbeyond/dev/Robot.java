@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.Util;
@@ -29,8 +30,11 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.play.TinyItem;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -251,6 +255,27 @@ public class Robot {
 					}).join();
 					ticks(1);
 				}
+			}
+			// Digs a box of pixels out of the lever, door, rail or the like at a block: three numbers for the block, then
+			// the corners of the box in pixels within it.
+			case "cut" -> {
+				MinecraftServer server = CLIENT.getSingleplayerServer();
+				return server.submit(() -> {
+					ServerLevel level = server.getPlayerList().getPlayers().getFirst().serverLevel();
+					int[] at = Arrays.stream(words, 1, 10).mapToInt(Integer::parseInt).toArray();
+					BlockPos pos = new BlockPos(at[0], at[1], at[2]);
+					int dug = 0;
+					for (int x = at[3]; x < at[6]; x++) {
+						for (int y = at[4]; y < at[7]; y++) {
+							for (int z = at[5]; z < at[8]; z++) {
+								if (Fixtures.is(level.getBlockState(pos))) {
+									dug += Fixtures.dig(level, new PixelRegion(pos, PixelGrid.index(x, y, z), 1), null).size();
+								}
+							}
+						}
+					}
+					return "dug " + dug;
+				}).join();
 			}
 			// Fills a box of pixels with little blocks, to set up a scene. Positions count pixels.
 			case "pixfill" -> {

@@ -9,12 +9,14 @@ import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.GrassColor;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -35,6 +37,7 @@ import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.DepthBlocks;
+import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.DugBlock;
@@ -91,6 +94,15 @@ public final class ShrinkBeyondClient {
 			for (BlockState state : Pixels.BLOCK.get().getStateDefinition().getPossibleStates()) {
 				ModelResourceLocation location = BlockModelShaper.stateToModelLocation(state);
 				event.getModels().put(location, new PixelModel(event.getModels().get(location)));
+			}
+			for (Block block : BuiltInRegistries.BLOCK) {
+				if (!Fixtures.is(block.defaultBlockState())) {
+					continue;
+				}
+				for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+					ModelResourceLocation location = BlockModelShaper.stateToModelLocation(state);
+					event.getModels().computeIfPresent(location, (key, model) -> new FixtureModel(model));
+				}
 			}
 			ModelResourceLocation dug = ModelResourceLocation.inventory(DugBlock.ITEM.getId());
 			event.getModels().put(dug, new DugModel(event.getModels().get(dug)));

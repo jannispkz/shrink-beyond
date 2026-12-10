@@ -16,6 +16,7 @@ import shrinkbeyond.client.ShrinkBeyondClient;
 import shrinkbeyond.depth.Depths;
 import shrinkbeyond.interact.Bodies;
 import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.Holes;
 import shrinkbeyond.interact.Machines;
 import shrinkbeyond.interact.Openings;
 import shrinkbeyond.interact.Rooms;
@@ -61,6 +62,7 @@ public class ShrinkBeyond {
 		Rooms.register();
 		Machines.register(context.getModEventBus());
 		Openings.register(context.getModEventBus());
+		Holes.register();
 		Hideouts.register(context.getModEventBus());
 		Bodies.register(context.getModEventBus());
 		if (FMLEnvironment.dist == Dist.CLIENT) {

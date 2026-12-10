@@ -103,6 +103,17 @@ public final class Materials {
 		}
 	}
 
+	/** The item a block of this is nothing but a pile of, or null. */
+	@Nullable
+	static Item madeFrom(Block block) {
+		return ITEMS.get(block);
+	}
+
+	/** Adds the tiny piece of one pixel that is known to give this item. */
+	static void add(Item item, Map<Item, Long> parts) {
+		parts.merge(item, PIECE, Long::sum);
+	}
+
 	/** The block this one is nothing but a shape or a rough form of. */
 	private static BlockState madeOf(ServerLevel level, BlockState state) {
 		Block made = MADE_OF.computeIfAbsent(state.getBlock(), block -> {

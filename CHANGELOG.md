@@ -38,6 +38,10 @@ Changes that players notice, newest first.
 - Break a block you dug into at normal size and you get it back holes and all, to put down again. Stone, ore and the like need Silk Touch for that. Without it they give their usual drop, less often the more is missing.
 - A block of iron with holes, a log with holes and the like can be crafted into what is still in them.
 - Silk Touch picks up what you built while tiny, all in one piece.
+- Dig into levers, buttons, pressure plates, doors, trapdoors, fence gates and rails. They keep working until the part that does the work is gone: take the handle off a lever and it stays the way it was.
+- Climb through holes in doors. Cut away the whole hinge side of a door, trapdoor or gate and it falls off, and a rail cut all the way across stops minecarts.
+- Fit matching tiny pieces back into the holes to mend them.
+- While you are tiny, normal sized crafting tables, furnaces, anvils and other workstations are too big to use.
 - Shrinking in mid-jump no longer hurts you when you land.
 - Little blocks you built come back as what you put there.
 - Anvils can be taken apart.

@@ -75,6 +75,10 @@ public final class TinyShapes {
 	/** Like {@link #of(BlockState)}, with the holes dug into this very block and its lid taken into account. */
 	@Nullable
 	public static VoxelShape of(BlockState state, BlockGetter level, BlockPos pos) {
+		VoxelShape dug = Fixtures.is(state) ? Fixtures.collision(level, pos, state) : null;
+		if (dug != null) {
+			return dug;
+		}
 		return Shells.isChanged(level, pos, state) ? Shells.shape(level, pos, state) : of(state);
 	}
 

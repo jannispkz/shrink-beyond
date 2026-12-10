@@ -25,6 +25,7 @@
   "message.shrinkbeyond.in_the_way": "Someone is in the way",
   "message.shrinkbeyond.too_big_to_place": "Too big to place while you are tiny",
   "message.shrinkbeyond.too_big_to_break": "Too big to break while you are tiny",
+  "message.shrinkbeyond.too_big_to_use": "Too big to use while you are tiny",
   "entity.shrinkbeyond.rod_bacterium": "Rod Bacterium",
   "item.shrinkbeyond.rod_bacterium_spawn_egg": "Rod Bacterium Spawn Egg",
   "entity.shrinkbeyond.ball_bacteria": "Ball Bacteria",

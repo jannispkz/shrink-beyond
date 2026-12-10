@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelBlock;
 
@@ -23,6 +24,10 @@ public class TinyClipContext extends ClipContext {
 
 	@Override
 	public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+		// Pointed at pixel by pixel, even the ones that are walked through, like rails.
+		if (Fixtures.is(state)) {
+			return Fixtures.pixels(level, pos, state).collision();
+		}
 		VoxelShape holes = TinyShapes.of(state, level, pos);
 		if (holes != null) {
 			return holes;

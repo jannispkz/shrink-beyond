@@ -2,6 +2,7 @@ package shrinkbeyond.net;
 
 import java.util.List;
 import java.util.function.BiConsumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -14,6 +15,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.Giants;
+import shrinkbeyond.client.HoleView;
 import shrinkbeyond.client.TravelView;
 import shrinkbeyond.client.TrophyShelf;
 import shrinkbeyond.depth.Creature;
@@ -28,7 +30,7 @@ import shrinkbeyond.play.PixelActions;
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(7)
+		.networkProtocolVersion(8)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -53,6 +55,18 @@ public final class Network {
 		.addMain(Creatures.class, Creature.STREAM_CODEC.apply(ByteBufCodecs.list()).map(Creatures::new, Creatures::creatures), (message, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				Giants.follow(message.creatures());
+			}
+		})
+		.addMain(HoleChange.class, StreamCodec.of(
+			(buffer, change) -> {
+				buffer.writeBlockPos(change.pos());
+				buffer.writeVarInt(change.block());
+				buffer.writeLongArray(change.pixels());
+			},
+			buffer -> new HoleChange(buffer.readBlockPos(), buffer.readVarInt(), buffer.readLongArray())
+		), (change, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				HoleView.receive(change);
 			}
 		})
 		.build();
@@ -96,6 +110,10 @@ public final class Network {
 
 	/** What lives right now in the place a player got too small for. */
 	public record Creatures(List<Creature> creatures) {
+	}
+
+	/** Where the holes in the block at this spot are now. None means they are all gone. */
+	public record HoleChange(BlockPos pos, int block, long[] pixels) {
 	}
 
 	public static void register() {

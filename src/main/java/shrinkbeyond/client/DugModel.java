@@ -30,6 +30,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.data.ModelData;
+import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.play.DugBlock;
 
@@ -95,8 +96,9 @@ final class DugModel extends BakedModelWrapper<BakedModel> {
 			if (contents == null) {
 				return model;
 			}
-			// A chest, sign or pot has a look of its own that pixels cannot make, so it is shown as one without holes.
-			if (Shells.isCarvable(contents.block()) && contents.block().getRenderShape() != RenderShape.MODEL) {
+			// A chest, sign, lever, door and the like have a look of their own that pixels cannot make, so they are shown as
+			// one without holes.
+			if (Fixtures.is(contents.block()) || Shells.isCarvable(contents.block()) && contents.block().getRenderShape() != RenderShape.MODEL) {
 				return Minecraft.getInstance().getItemRenderer().getModel(new ItemStack(contents.block().getBlock()), level, holder, seed);
 			}
 			return DugModel.this.drawn.computeIfAbsent(contents, key -> new Drawn(DugModel.this.originalModel, PixelModel.alone(NOWHERE, DugBlock.pixels(key))));
