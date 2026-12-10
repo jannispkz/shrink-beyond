@@ -21,6 +21,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.circuit.Working;
 import shrinkbeyond.interact.TinyShapes;
 
 /** Reads and writes the pixels of any block in the world, whether or not it has been changed before. */
@@ -75,11 +76,17 @@ public final class Pixels {
 				&& !state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
 	}
 
-	/** Whether tiny players can place this as a little block. Most things that do more than stand there cannot be tiny yet. */
+	/**
+	 * Whether tiny players can place this as a little block. Redstone and plants work, but most other things that do more
+	 * than stand there cannot be tiny yet.
+	 */
 	public static boolean canBuildWith(BlockState state) {
 		return state.is(Blocks.FURNACE)
+			// These two keep a little something of their own, which the hidden world looks after.
+			|| state.is(Blocks.COMPARATOR)
+			|| state.is(Blocks.DAYLIGHT_DETECTOR)
 			|| isMaterial(state)
-			|| isSimple(state) && !state.isSignalSource() && !state.is(BlockTags.RAILS) && !state.is(BlockTags.CROPS);
+			|| isSimple(state) && !state.is(BlockTags.RAILS) && (!state.isSignalSource() || Working.isWired(state));
 	}
 
 	private static boolean isSimple(BlockState state) {

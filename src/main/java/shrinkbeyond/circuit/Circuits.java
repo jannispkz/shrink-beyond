@@ -1,0 +1,818 @@
+package shrinkbeyond.circuit;
+
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.PlayLevelSoundEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.mixin.CircuitWireAccessor;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.size.TinySize;
+
+/**
+ * Makes tiny redstone and tiny gardens work, by the game's own rules. Every block with such things in it, and the blocks
+ * around it, is copied into a hidden world where each pixel is a full block. The game runs it there, and what changes is
+ * copied back. Big redstone next to it is heard in the hidden world, and what the little one gives out reaches back.
+ */
+public final class Circuits {
+	/** Keeps a column of the hidden world running, along with the ones around it. */
+	private static final TicketType<ChunkPos> TICKET = TicketType.create("shrinkbeyond_circuit", Comparator.comparingLong(ChunkPos::toLong));
+
+	private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ShrinkBeyond.ID);
+	private static final RegistryObject<SignalBlock> SIGNAL = BLOCKS.register("signal", () -> new SignalBlock(
+		BlockBehaviour.Properties.of()
+			.strength(-1.0F, 3600000.0F)
+			.noLootTable()
+			.noOcclusion()
+			.pushReaction(PushReaction.BLOCK)
+			.isRedstoneConductor((state, level, pos) -> false)
+	));
+
+	private static final Map<ResourceKey<Level>, Circuitry> WORLDS = new HashMap<>();
+	/** Pixels of the hidden world that changed. */
+	private static final LongLinkedOpenHashSet CHANGED = new LongLinkedOpenHashSet();
+	/** How many circuits each column of the hidden world has. */
+	private static final Long2IntOpenHashMap COLUMNS = new Long2IntOpenHashMap();
+	/**
+	 * The live block that is looking at what the big blocks around it give. What it gives them itself must not come back:
+	 * a little lever on a big stone powers all of that stone for the big world, but only the pixel under it for itself.
+	 */
+	private static BlockEntity listener;
+
+	/** The circuits of one world. */
+	private static final class Circuitry {
+		/** Blocks with working things in them. */
+		final Set<BlockPos> live = new LinkedHashSet<>();
+		/** Every block that is copied to the hidden world: the live ones and everything around them. */
+		final Map<BlockPos, Copy> copies = new HashMap<>();
+		/** Blocks that may have become live, or stopped being it. */
+		final Set<BlockPos> touched = new LinkedHashSet<>();
+		/** Copies that have to be brought up to date. */
+		final Set<BlockPos> stale = new LinkedHashSet<>();
+		/** Live blocks that have to hear again what is around them. */
+		final Set<BlockPos> listening = new LinkedHashSet<>();
+		/** Live blocks that may give other power than before. */
+		final Set<BlockPos> speaking = new LinkedHashSet<>();
+	}
+
+	private static final class Copy {
+		/** What was last put in the hidden world, or found there. */
+		final BlockState[] states = new BlockState[PixelGrid.VOLUME];
+		/** Pixels of big blocks, which pistons leave where they are. */
+		final BitSet fixed = new BitSet(PixelGrid.VOLUME);
+		/** The power this block gives into a live block on each side: all of it, and the part dust gets in the high bits. */
+		final int[] heard = new int[6];
+		int users;
+	}
+
+	private record Change(BlockPos at, BlockState state, boolean first) {
+	}
+
+	private Circuits() {
+	}
+
+	public static void register(IEventBus bus) {
+		BLOCKS.register(bus);
+		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+			WORLDS.clear();
+			CHANGED.clear();
+			COLUMNS.clear();
+			Hidden.clear();
+		});
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, Circuits::onJoin);
+		MinecraftForge.EVENT_BUS.addListener((PlayLevelSoundEvent.AtPosition event) -> {
+			if (isHidden(event.getLevel()) && event.getSound() != null) {
+				Hidden.Place place = Hidden.real(event.getPosition());
+				if (place != null) {
+					Vec3 at = place.at();
+					place.level().playSound(null, at.x, at.y, at.z, event.getSound(), event.getSource(), event.getNewVolume() * 0.35F, event.getNewPitch() * 1.6F);
+				}
+				event.setCanceled(true);
+			}
+		});
+		// A little explosion only breaks little things, but it hurts whoever is close to it.
+		MinecraftForge.EVENT_BUS.addListener((ExplosionEvent.Detonate event) -> {
+			Hidden.Place place = isHidden(event.getLevel()) ? Hidden.real(event.getExplosion().center()) : null;
+			if (place != null) {
+				Vec3 at = place.at();
+				place.level().explode(null, at.x, at.y, at.z, 0.25F, Level.ExplosionInteraction.NONE);
+			}
+		});
+	}
+
+	// What the rest of the mod tells us
+
+	/** A block of a world changed, or what is in it. */
+	public static void changed(Level level, BlockPos pos) {
+		if (level.isClientSide || !Hidden.has(level, pos)) {
+			return;
+		}
+		Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
+		circuits.touched.add(pos.immutable());
+		notice(circuits, pos);
+	}
+
+	/** Called for every block that is set anywhere. */
+	public static void onBlockSet(Level level, BlockPos pos) {
+		if (isHidden(level)) {
+			CHANGED.add(pos.asLong());
+			return;
+		}
+		Circuitry circuits = WORLDS.get(level.dimension());
+		if (circuits != null && circuits.copies.containsKey(pos)) {
+			circuits.touched.add(pos.immutable());
+			notice(circuits, pos);
+		}
+	}
+
+	private static void notice(Circuitry circuits, BlockPos pos) {
+		if (circuits.copies.containsKey(pos)) {
+			circuits.stale.add(pos.immutable());
+			for (Direction direction : Direction.values()) {
+				if (circuits.live.contains(pos.relative(direction))) {
+					circuits.listening.add(pos.relative(direction));
+				}
+			}
+		}
+	}
+
+	/** Something next to a block of pixels may give it other power now. */
+	public static void listen(Level level, BlockPos pos) {
+		Circuitry circuits = level.isClientSide ? null : WORLDS.get(level.dimension());
+		if (circuits != null && circuits.live.contains(pos)) {
+			circuits.listening.add(pos.immutable());
+		}
+	}
+
+	/** Whether redstone dust is working out its own power right now. */
+	public static boolean isDustAsking() {
+		return !wire().shrinkbeyond$shouldSignal();
+	}
+
+	public static boolean isListening(BlockEntity pixels) {
+		return listener == pixels;
+	}
+
+	private static CircuitWireAccessor wire() {
+		return (CircuitWireAccessor) Blocks.REDSTONE_WIRE;
+	}
+
+	public static boolean isHidden(Object level) {
+		return level instanceof ServerLevel server && server.dimension() == Hidden.WORLD;
+	}
+
+	/** Pixels of big blocks stay where they are when a little piston pushes against them. */
+	public static boolean isFixed(Level level, BlockPos hidden) {
+		Hidden.Owner owner = Hidden.owner(hidden);
+		Circuitry circuits = owner == null ? null : WORLDS.get(owner.world());
+		Copy copy = circuits == null ? null : circuits.copies.get(owner.block());
+		return copy != null && copy.fixed.get(Hidden.index(hidden));
+	}
+
+	/** Who stands on a little plate, which is in the world and not in the hidden one. */
+	public static <T extends Entity> int countOn(AABB hidden, Class<T> kind) {
+		Hidden.Place place = Hidden.real(hidden.getCenter());
+		if (place == null) {
+			return 0;
+		}
+		AABB box = AABB.ofSize(place.at(), hidden.getXsize() / PixelGrid.SIZE, hidden.getYsize() / PixelGrid.SIZE, hidden.getZsize() / PixelGrid.SIZE);
+		return place.level().getEntitiesOfClass(kind, box, EntitySelector.NO_SPECTATORS.and(entity -> !entity.isIgnoringBlockTriggers())).size();
+	}
+
+	// What tiny players do with working things
+
+	/** Pulls a little lever, sets a little repeater and so on. */
+	public static boolean use(ServerLevel level, BlockPos block, int index, Player player, Direction face) {
+		ServerLevel hidden = ready(level, block, index);
+		if (hidden == null) {
+			return false;
+		}
+		BlockPos at = Hidden.of(level.dimension(), block, index);
+		return hidden.getBlockState(at).useWithoutItem(hidden, player, new BlockHitResult(Vec3.atCenterOf(at), face, at, false)).consumesAction();
+	}
+
+	public static boolean bonemeal(ServerLevel level, BlockPos block, int index) {
+		ServerLevel hidden = ready(level, block, index);
+		if (hidden == null) {
+			return false;
+		}
+		BlockPos at = Hidden.of(level.dimension(), block, index);
+		BlockState state = hidden.getBlockState(at);
+		if (!(state.getBlock() instanceof BonemealableBlock plant) || !plant.isValidBonemealTarget(hidden, at, state)) {
+			return false;
+		}
+		if (plant.isBonemealSuccess(hidden, hidden.random, at, state)) {
+			plant.performBonemeal(hidden, hidden.random, at, state);
+		}
+		return true;
+	}
+
+	/** The hidden world with this pixel in it, or null when it is not looked after. */
+	private static ServerLevel ready(ServerLevel level, BlockPos block, int index) {
+		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
+		Circuitry circuits = WORLDS.get(level.dimension());
+		if (hidden == null || circuits == null) {
+			return null;
+		}
+		// It may have been put there just now.
+		settle(level, hidden, circuits);
+		Copy copy = circuits.copies.get(block);
+		return copy == null || copy.states[index] == null ? null : hidden;
+	}
+
+	/** Someone is inside a block of pixels, and may be standing on a little pressure plate. */
+	public static void touch(ServerLevel level, BlockPos block, Entity entity) {
+		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
+		Circuitry circuits = WORLDS.get(level.dimension());
+		if (hidden == null || circuits == null || !circuits.live.contains(block) || !(level.getBlockEntity(block) instanceof PixelBlockEntity pixels)) {
+			return;
+		}
+		AABB box = entity.getBoundingBox().move(-block.getX(), -block.getY(), -block.getZ());
+		for (int x = pixel(box.minX); x <= pixel(box.maxX - 1.0E-7); x++) {
+			for (int y = pixel(box.minY); y <= pixel(box.maxY - 1.0E-7); y++) {
+				for (int z = pixel(box.minZ); z <= pixel(box.maxZ - 1.0E-7); z++) {
+					if (pixels.grid().get(x, y, z).getBlock() instanceof BasePressurePlateBlock) {
+						BlockPos at = Hidden.of(level.dimension(), block, PixelGrid.index(x, y, z));
+						BlockState state = hidden.getBlockState(at);
+						if (state.getBlock() instanceof BasePressurePlateBlock) {
+							state.entityInside(hidden, at, entity);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private static int pixel(double along) {
+		return Math.clamp((int) Math.floor(along * PixelGrid.SIZE), 0, PixelGrid.SIZE - 1);
+	}
+
+	// Every tick
+
+	private static void tick(MinecraftServer server) {
+		ServerLevel hidden = server.getLevel(Hidden.WORLD);
+		if (hidden == null || WORLDS.isEmpty()) {
+			CHANGED.clear();
+			return;
+		}
+		WORLDS.forEach((key, circuits) -> {
+			ServerLevel level = server.getLevel(key);
+			settle(level, hidden, circuits);
+			grow(level, hidden, circuits);
+			if (!circuits.live.isEmpty()) {
+				// A world without players stops moving things after a while.
+				hidden.resetEmptyTime();
+			}
+		});
+		bringBack(server, hidden);
+		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
+		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
+			Hidden.Place place = Hidden.real(lit.position().add(0.0, 0.5, 0.0));
+			if (place != null) {
+				place.level().sendParticles(ParticleTypes.SMOKE, place.at().x, place.at().y, place.at().z, 1, 0.01, 0.01, 0.01, 0.0);
+			}
+		}
+	}
+
+	/** Brings the hidden world up to date with what happened in this one. */
+	private static void settle(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
+		for (BlockPos pos : drain(circuits.touched)) {
+			boolean live = isLive(level, pos);
+			if (live != circuits.live.contains(pos)) {
+				if (live) {
+					add(level, hidden, circuits, pos);
+				} else {
+					remove(level, hidden, circuits, pos);
+				}
+			} else if (live) {
+				circuits.speaking.add(pos);
+			}
+		}
+		for (BlockPos pos : drain(circuits.listening)) {
+			if (circuits.live.contains(pos)) {
+				hear(level, circuits, pos);
+				circuits.speaking.add(pos);
+			}
+		}
+		List<Change> changes = new ArrayList<>();
+		for (BlockPos pos : drain(circuits.stale)) {
+			Copy copy = circuits.copies.get(pos);
+			if (copy != null) {
+				compare(level, hidden, pos, copy, changes);
+			}
+		}
+		apply(hidden, changes);
+	}
+
+	private static List<BlockPos> drain(Set<BlockPos> blocks) {
+		List<BlockPos> all = new ArrayList<>(blocks);
+		blocks.clear();
+		return all;
+	}
+
+	private static boolean isLive(ServerLevel level, BlockPos pos) {
+		return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved() && pixels.grid().isLive();
+	}
+
+	private static void add(ServerLevel level, ServerLevel hidden, Circuitry circuits, BlockPos pos) {
+		circuits.live.add(pos);
+		for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) {
+			if (!Hidden.has(level, near) || !Hidden.claim(level.dimension(), near)) {
+				continue;
+			}
+			Copy copy = circuits.copies.get(near);
+			if (copy == null) {
+				copy = new Copy();
+				circuits.copies.put(near.immutable(), copy);
+				circuits.stale.add(near.immutable());
+			}
+			copy.users++;
+		}
+		// What is part of the circuit is not heard, it is simply there.
+		Copy own = circuits.copies.get(pos);
+		if (own == null) {
+			circuits.live.remove(pos);
+			return;
+		}
+		for (int side = 0; side < 6; side++) {
+			own.heard[side] = 0;
+		}
+		circuits.stale.add(pos);
+		circuits.listening.add(pos);
+		for (Direction direction : Direction.values()) {
+			if (circuits.live.contains(pos.relative(direction))) {
+				circuits.listening.add(pos.relative(direction));
+			}
+		}
+		circuits.speaking.add(pos);
+		hold(level, hidden, pos, 1);
+		// Their chunks have to be there before blocks can be put in them.
+		hidden.getChunkAt(Hidden.of(level.dimension(), pos));
+	}
+
+	private static void remove(ServerLevel level, ServerLevel hidden, Circuitry circuits, BlockPos pos) {
+		circuits.live.remove(pos);
+		for (Direction direction : Direction.values()) {
+			Copy next = circuits.copies.get(pos.relative(direction));
+			if (next != null && next.heard[direction.getOpposite().ordinal()] != 0) {
+				next.heard[direction.getOpposite().ordinal()] = 0;
+				circuits.stale.add(pos.relative(direction));
+			}
+			if (circuits.live.contains(pos.relative(direction))) {
+				circuits.listening.add(pos.relative(direction));
+			}
+		}
+		for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) {
+			Copy copy = circuits.copies.get(near);
+			if (copy != null && --copy.users == 0) {
+				circuits.copies.remove(near);
+				circuits.stale.remove(near);
+				Hidden.release(level.dimension(), near);
+			} else if (copy != null) {
+				circuits.stale.add(near.immutable());
+			}
+		}
+		hold(level, hidden, pos, -1);
+		if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.setSignals(new byte[24])) {
+			tellNeighbours(level, pos);
+		}
+	}
+
+	private static void hold(ServerLevel level, ServerLevel hidden, BlockPos block, int more) {
+		ChunkPos column = new ChunkPos(Hidden.of(level.dimension(), block));
+		int before = COLUMNS.get(column.toLong());
+		if (before == 0) {
+			hidden.getChunkSource().addRegionTicket(TICKET, column, 2, column);
+		}
+		if (before + more == 0) {
+			COLUMNS.remove(column.toLong());
+			hidden.getChunkSource().removeRegionTicket(TICKET, column, 2, column);
+		} else {
+			COLUMNS.put(column.toLong(), before + more);
+		}
+	}
+
+	/** Looks at what the big blocks around a live one give it. */
+	private static void hear(ServerLevel level, Circuitry circuits, BlockPos pos) {
+		for (Direction toward : Direction.values()) {
+			BlockPos from = pos.relative(toward);
+			Copy copy = circuits.copies.get(from);
+			if (copy == null) {
+				continue;
+			}
+			listener = level.getBlockEntity(pos);
+			int heard = circuits.live.contains(from) || !level.isLoaded(from) ? 0 : powerFrom(level, from, toward);
+			listener = null;
+			int side = toward.getOpposite().ordinal();
+			if (copy.heard[side] != heard) {
+				copy.heard[side] = heard;
+				circuits.stale.add(from);
+			}
+		}
+	}
+
+	private static int powerFrom(ServerLevel level, BlockPos from, Direction toward) {
+		// From dust to dust it gets weaker, which also keeps a little and a big wire from feeding each other forever.
+		if (level.getBlockState(from).is(Blocks.REDSTONE_WIRE)) {
+			int power = Math.max(0, level.getSignal(from, toward) - 1);
+			return power | power << 4;
+		}
+		int power = level.getSignal(from, toward);
+		wire().shrinkbeyond$setShouldSignal(false);
+		int dust = level.getSignal(from, toward);
+		wire().shrinkbeyond$setShouldSignal(true);
+		return power | dust << 4;
+	}
+
+	/** Finds the pixels that have to change in the hidden world. */
+	private static void compare(ServerLevel level, ServerLevel hidden, BlockPos pos, Copy copy, List<Change> changes) {
+		BlockState[] wanted = look(level, pos, copy.fixed);
+		overlay(copy, wanted);
+		BlockPos origin = Hidden.of(level.dimension(), pos);
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			if (wanted[i] == copy.states[i]) {
+				continue;
+			}
+			boolean first = copy.states[i] == null;
+			copy.states[i] = wanted[i];
+			BlockPos at = origin.offset(i & 15, i >> 8, i >> 4 & 15);
+			BlockState now = hidden.getBlockState(at);
+			// What was saved there is still right, down to a piston that was moving.
+			if (now != wanted[i] && !(first && now.is(Blocks.MOVING_PISTON))) {
+				changes.add(new Change(at, wanted[i], first));
+			}
+		}
+	}
+
+	/** What a block is like in the hidden world, and which of its pixels belong to a big block. */
+	private static BlockState[] look(ServerLevel level, BlockPos pos, BitSet fixed) {
+		BlockState[] states = new BlockState[PixelGrid.VOLUME];
+		fixed.clear();
+		if (!level.isLoaded(pos)) {
+			fill(states, fixed, SIGNAL.get().defaultBlockState());
+			return states;
+		}
+		BlockState state = level.getBlockState(pos);
+		PixelGrid grid = level.getBlockEntity(pos) instanceof PixelBlockEntity || Pixels.isMaterial(state) ? Pixels.read(level, pos) : null;
+		if (grid != null) {
+			for (int i = 0; i < PixelGrid.VOLUME; i++) {
+				Pixel pixel = grid.pixel(i);
+				if (pixel.isAir()) {
+					states[i] = Blocks.AIR.defaultBlockState();
+				} else if (pixel.isBuilt()) {
+					states[i] = Working.built(pixel.state());
+				} else {
+					states[i] = Working.natural(pixel.state());
+					fixed.set(i);
+				}
+			}
+		} else if (state.getBlock() instanceof LiquidBlock) {
+			fill(states, fixed, state);
+		} else if (state.canBeReplaced()) {
+			BlockState water = state.getFluidState().createLegacyBlock();
+			for (int i = 0; i < PixelGrid.VOLUME; i++) {
+				states[i] = water;
+			}
+		} else {
+			// A chest, a torch and the like: solid where it is, and no room for little things around it.
+			VoxelShape holes = TinyShapes.of(state);
+			List<AABB> boxes = (holes != null ? holes : state.getCollisionShape(level, pos)).toAabbs();
+			BlockState solid = Blocks.STONE.defaultBlockState();
+			BlockState empty = SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, false);
+			for (int i = 0; i < PixelGrid.VOLUME; i++) {
+				Vec3 middle = new Vec3((i & 15) + 0.5, (i >> 8) + 0.5, (i >> 4 & 15) + 0.5).scale(1.0 / PixelGrid.SIZE);
+				boolean inside = false;
+				for (AABB box : boxes) {
+					inside |= box.contains(middle);
+				}
+				states[i] = inside ? solid : empty;
+				fixed.set(i);
+			}
+		}
+		return states;
+	}
+
+	private static void fill(BlockState[] states, BitSet fixed, BlockState state) {
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			states[i] = state;
+		}
+		fixed.set(0, PixelGrid.VOLUME);
+	}
+
+	/** Puts what is heard from this block into the pixels that touch the circuit. */
+	private static void overlay(Copy copy, BlockState[] states) {
+		for (Direction side : Direction.values()) {
+			int heard = copy.heard[side.ordinal()];
+			if (heard == 0) {
+				continue;
+			}
+			for (int a = 0; a < PixelGrid.SIZE; a++) {
+				for (int b = 0; b < PixelGrid.SIZE; b++) {
+					int i = onSide(side, a, b);
+					states[i] = SIGNAL.get().defaultBlockState()
+						.setValue(SignalBlock.POWER, heard & 15)
+						.setValue(SignalBlock.DUST, heard >> 4)
+						.setValue(SignalBlock.SOLID, isFull(states[i]));
+					copy.fixed.set(i);
+				}
+			}
+		}
+	}
+
+	private static int onSide(Direction side, int a, int b) {
+		int depth = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? PixelGrid.SIZE - 1 : 0;
+		return switch (side.getAxis()) {
+			case X -> PixelGrid.index(depth, a, b);
+			case Y -> PixelGrid.index(a, depth, b);
+			case Z -> PixelGrid.index(a, b, depth);
+		};
+	}
+
+	private static boolean isFull(BlockState state) {
+		return Block.isShapeFullBlock(state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
+	}
+
+	/** Whether putting this somewhere has to be noticed by anything. */
+	private static boolean stirs(BlockState state) {
+		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || state.hasBlockEntity();
+	}
+
+	/**
+	 * Puts all changes in first and only then lets things react, so that nothing sees half of them. Little things come
+	 * away before what holds them and go up after it, or they would fall off in between.
+	 */
+	private static void apply(ServerLevel hidden, List<Change> changes) {
+		changes.sort(Comparator.comparingInt(change -> {
+			boolean full = isFull(hidden.getBlockState(change.at()));
+			return change.state().isAir() && !full ? 0 : full || isFull(change.state()) ? 1 : 2;
+		}));
+		List<Change> noticed = new ArrayList<>();
+		for (Change change : changes) {
+			BlockState old = hidden.getBlockState(change.at());
+			if (change.first() && !stirs(change.state()) && !old.hasBlockEntity()) {
+				// A newly copied block is mostly thousands of pixels doing nothing.
+				LevelChunk chunk = hidden.getChunkAt(change.at());
+				chunk.getSection(chunk.getSectionIndex(change.at().getY()))
+					.setBlockState(change.at().getX() & 15, change.at().getY() & 15, change.at().getZ() & 15, change.state(), false);
+				chunk.setUnsaved(true);
+			} else {
+				hidden.setBlock(change.at(), change.state(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+				noticed.add(change);
+			}
+		}
+		for (Change change : noticed) {
+			BlockState now = hidden.getBlockState(change.at());
+			hidden.updateNeighborsAt(change.at(), now.getBlock());
+			now.updateNeighbourShapes(hidden, change.at(), Block.UPDATE_ALL);
+			hidden.neighborChanged(change.at(), now.getBlock(), change.at());
+		}
+	}
+
+	/** Random ticks for little gardens, as often as big ones get them. */
+	private static void grow(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
+		int speed = level.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
+		RandomSource random = level.random;
+		for (BlockPos pos : circuits.live) {
+			if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || !pixels.grid().grows()) {
+				continue;
+			}
+			BlockPos origin = Hidden.of(level.dimension(), pos);
+			int light = -1;
+			for (int i = 0; i < speed; i++) {
+				BlockPos at = origin.offset(random.nextInt(PixelGrid.SIZE), random.nextInt(PixelGrid.SIZE), random.nextInt(PixelGrid.SIZE));
+				BlockState state = hidden.getBlockState(at);
+				if (!Working.grows(state)) {
+					continue;
+				}
+				if (light < 0) {
+					light = Math.max(level.getRawBrightness(pos, 0), level.getRawBrightness(pos.above(), 0));
+				}
+				if (light >= 9 || !needsLight(state)) {
+					state.randomTick(hidden, at, random);
+				}
+			}
+		}
+	}
+
+	private static boolean needsLight(BlockState state) {
+		Block block = state.getBlock();
+		return block instanceof SaplingBlock || Working.isCrop(state) && !(block instanceof NetherWartBlock) && !(block instanceof CocoaBlock);
+	}
+
+	/** Copies what changed in the hidden world back to the worlds. */
+	private static void bringBack(MinecraftServer server, ServerLevel hidden) {
+		if (CHANGED.isEmpty()) {
+			return;
+		}
+		Map<ResourceKey<Level>, Map<BlockPos, List<BlockPos>>> changed = new HashMap<>();
+		for (long packed : CHANGED.toLongArray()) {
+			BlockPos at = BlockPos.of(packed);
+			Hidden.Owner owner = Hidden.owner(at);
+			if (owner != null) {
+				changed.computeIfAbsent(owner.world(), key -> new LinkedHashMap<>()).computeIfAbsent(owner.block(), key -> new ArrayList<>()).add(at);
+			}
+		}
+		CHANGED.clear();
+		changed.forEach((world, blocks) -> {
+			ServerLevel level = server.getLevel(world);
+			Circuitry circuits = WORLDS.get(world);
+			blocks.forEach((block, pixels) -> {
+				bringBack(level, hidden, block, circuits.copies.get(block), pixels);
+				circuits.speaking.add(block);
+				for (Direction direction : Direction.values()) {
+					circuits.speaking.add(block.relative(direction));
+				}
+			});
+		});
+	}
+
+	private static void bringBack(ServerLevel level, ServerLevel hidden, BlockPos block, Copy copy, List<BlockPos> pixels) {
+		PixelGrid grid = level.isLoaded(block) ? Pixels.read(level, block) : null;
+		if (grid == null) {
+			return;
+		}
+		PixelGrid.Editor editor = null;
+		Map<Integer, Direction> pushed = new HashMap<>();
+		for (BlockPos at : pixels) {
+			int index = Hidden.index(at);
+			BlockState expected = copy.states[index];
+			BlockState now = hidden.getBlockState(at);
+			Direction moving = null;
+			// What a piston is moving is shown where it is going.
+			if (now.is(Blocks.MOVING_PISTON) && hidden.getBlockEntity(at) instanceof PistonMovingBlockEntity piston) {
+				moving = piston.getMovementDirection();
+				now = piston.getMovedState();
+			}
+			if (expected == null || now == expected || now.getBlock() instanceof SignalBlock || expected.getBlock() instanceof SignalBlock) {
+				continue;
+			}
+			// Pixels of big blocks stay as they are, whatever a fence or leaf would make of its neighbours.
+			if (copy.fixed.get(index) && now.getBlock() == expected.getBlock()) {
+				copy.states[index] = now;
+				continue;
+			}
+			Pixel old = grid.pixel(index);
+			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT);
+			Pixel next = now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);
+			if (editor == null) {
+				editor = grid.edit();
+			}
+			if (!editor.set(index, next)) {
+				continue;
+			}
+			copy.states[index] = now;
+			copy.fixed.set(index, soil);
+			if (!old.isAir() && !old.isBuilt() && next.isAir()) {
+				PixelActions.dropPiece(level, new PixelRegion(block, index, 1), old.state());
+			}
+			if (moving != null && !next.isAir()) {
+				pushed.put(index, moving);
+			}
+		}
+		if (editor != null) {
+			Pixels.write(level, block, editor.build());
+		}
+		pushed.forEach((index, direction) -> push(level, new PixelRegion(block, index, 1), direction));
+	}
+
+	/** A little piston takes along whoever is small enough. */
+	private static void push(ServerLevel level, PixelRegion region, Direction direction) {
+		double step = 1.0 / PixelGrid.SIZE;
+		for (Entity entity : level.getEntities((Entity) null, region.box(), entity -> entity instanceof ItemEntity || TinySize.isTiny(entity))) {
+			entity.teleportRelative(direction.getStepX() * step, direction.getStepY() * step, direction.getStepZ() * step);
+		}
+	}
+
+	/** Tells the world what power the live blocks give out now. */
+	private static void speak(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
+		for (BlockPos pos : drain(circuits.speaking)) {
+			if (!circuits.live.contains(pos) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+				continue;
+			}
+			byte[] signals = new byte[24];
+			if (pixels.grid().isWired()) {
+				for (Direction side : Direction.values()) {
+					giveOut(level, hidden, pos, side, signals);
+				}
+			}
+			if (pixels.setSignals(signals)) {
+				tellNeighbours(level, pos);
+			}
+		}
+	}
+
+	/** The most any pixel on a side gives: weak, weak without dust, strong, and strong without dust. */
+	private static void giveOut(ServerLevel level, ServerLevel hidden, BlockPos pos, Direction side, byte[] signals) {
+		BlockPos origin = Hidden.of(level.dimension(), pos);
+		Direction from = side.getOpposite();
+		List<BlockPos> giving = new ArrayList<>();
+		for (int a = 0; a < PixelGrid.SIZE; a++) {
+			for (int b = 0; b < PixelGrid.SIZE; b++) {
+				int i = onSide(side, a, b);
+				BlockPos at = origin.offset(i & 15, i >> 8, i >> 4 & 15);
+				BlockState state = hidden.getBlockState(at);
+				if (!state.isAir() && !(state.getBlock() instanceof SignalBlock) && (state.isSignalSource() || state.isRedstoneConductor(hidden, at))) {
+					giving.add(at);
+				}
+			}
+		}
+		int first = side.ordinal() * 4;
+		for (BlockPos at : giving) {
+			signals[first] = (byte) Math.max(signals[first], hidden.getSignal(at, from));
+			signals[first + 2] = (byte) Math.max(signals[first + 2], hidden.getBlockState(at).getDirectSignal(hidden, at, from));
+		}
+		wire().shrinkbeyond$setShouldSignal(false);
+		for (BlockPos at : giving) {
+			signals[first + 1] = (byte) Math.max(signals[first + 1], hidden.getSignal(at, from));
+			signals[first + 3] = (byte) Math.max(signals[first + 3], hidden.getBlockState(at).getDirectSignal(hidden, at, from));
+		}
+		wire().shrinkbeyond$setShouldSignal(true);
+	}
+
+	private static void tellNeighbours(ServerLevel level, BlockPos pos) {
+		level.updateNeighborsAt(pos, Pixels.BLOCK.get());
+		for (Direction direction : Direction.values()) {
+			level.updateNeighborsAt(pos.relative(direction), Pixels.BLOCK.get());
+		}
+	}
+
+	/** What comes off in the hidden world lands where it belongs, tiny. */
+	private static void onJoin(EntityJoinLevelEvent event) {
+		if (!isHidden(event.getLevel())) {
+			return;
+		}
+		Entity entity = event.getEntity();
+		if (entity instanceof ItemEntity item) {
+			Hidden.Place place = Hidden.real(item.position());
+			// Saved ones are leftovers.
+			if (place != null && !event.loadedFromDisk()) {
+				PixelActions.dropTiny(place.level(), place.at(), item.getItem());
+			}
+			event.setCanceled(true);
+		} else if (entity instanceof ExperienceOrb || entity instanceof FallingBlockEntity) {
+			event.setCanceled(true);
+		}
+	}
+}

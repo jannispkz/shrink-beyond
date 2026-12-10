@@ -38,6 +38,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
@@ -169,6 +170,34 @@ public class PixelBlock extends BaseEntityBlock {
 	@Override
 	protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
 		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().collision() : Shapes.block();
+	}
+
+	@Override
+	protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.signal(direction.getOpposite(), false) : 0;
+	}
+
+	@Override
+	protected int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.signal(direction.getOpposite(), true) : 0;
+	}
+
+	/** Big redstone dust reaches for little redstone. */
+	@Override
+	public boolean canConnectRedstone(BlockState state, BlockGetter level, BlockPos pos, @Nullable Direction direction) {
+		return direction != null && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().isWired();
+	}
+
+	@Override
+	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moved) {
+		Circuits.listen(level, pos);
+	}
+
+	@Override
+	protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+		if (level instanceof ServerLevel server) {
+			Circuits.touch(server, pos, entity);
+		}
 	}
 
 	@Override

@@ -21,6 +21,7 @@ import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Working;
 import shrinkbeyond.interact.TinyShapes;
 
 /**
@@ -227,6 +228,19 @@ public final class PixelGrid {
 			this.collision = this.palette.stream().allMatch(pixel -> pixel.isAir() || pixel.isWhole()) ? this.shape() : PixelShape.exact(this);
 		}
 		return this.collision;
+	}
+
+	/** Whether something in here works on its own, like redstone or a garden. */
+	public boolean isLive() {
+		return this.palette.stream().anyMatch(Working::isLive);
+	}
+
+	public boolean isWired() {
+		return this.palette.stream().anyMatch(Working::isWiredPixel);
+	}
+
+	public boolean grows() {
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && Working.grows(pixel.state()));
 	}
 
 	/** Whether tiny players built something in here. */

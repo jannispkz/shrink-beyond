@@ -12,6 +12,7 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.registries.DeferredRegister;
 import shrinkbeyond.car.ToyCars;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.client.ShrinkBeyondClient;
 import shrinkbeyond.depth.Depths;
 import shrinkbeyond.giant.Beds;
@@ -58,6 +59,7 @@ public class ShrinkBeyond {
 	public ShrinkBeyond(FMLJavaModLoadingContext context) {
 		TABS.register(context.getModEventBus());
 		Pixels.register(context.getModEventBus());
+		Circuits.register(context.getModEventBus());
 		Depths.register(context.getModEventBus());
 		ToyCars.register(context.getModEventBus());
 		Network.register();

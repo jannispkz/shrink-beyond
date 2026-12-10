@@ -1,0 +1,105 @@
+package shrinkbeyond.circuit;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.AttachedStemBlock;
+import net.minecraft.world.level.block.BambooSaplingBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CactusBlock;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CopperBulbBlock;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.DaylightDetectorBlock;
+import net.minecraft.world.level.block.DiodeBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.LightningRodBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.NoteBlock;
+import net.minecraft.world.level.block.ObserverBlock;
+import net.minecraft.world.level.block.PitcherCropBlock;
+import net.minecraft.world.level.block.PoweredBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneLampBlock;
+import net.minecraft.world.level.block.RedstoneTorchBlock;
+import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.StemBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.TargetBlock;
+import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.piston.MovingPistonBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import shrinkbeyond.pixel.Pixel;
+
+/** Which little blocks do something on their own, and how they are in the hidden world. */
+public final class Working {
+	private Working() {
+	}
+
+	/** Whether this has anything to do with redstone. */
+	public static boolean isWired(BlockState state) {
+		Block block = state.getBlock();
+		return block instanceof RedStoneWireBlock || block instanceof DiodeBlock || block instanceof RedstoneTorchBlock
+			|| block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof BasePressurePlateBlock
+			|| block instanceof PoweredBlock || block instanceof RedstoneLampBlock || block instanceof CopperBulbBlock
+			|| block instanceof PistonBaseBlock || block instanceof PistonHeadBlock || block instanceof MovingPistonBlock
+			|| block instanceof ObserverBlock || block instanceof NoteBlock || block instanceof TntBlock || block instanceof TargetBlock
+			|| block instanceof DaylightDetectorBlock || block instanceof DoorBlock || block instanceof TrapDoorBlock
+			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock;
+	}
+
+	public static boolean isCrop(BlockState state) {
+		Block block = state.getBlock();
+		return block instanceof CropBlock || block instanceof PitcherCropBlock || block instanceof StemBlock || block instanceof AttachedStemBlock
+			|| block instanceof NetherWartBlock || block instanceof CocoaBlock || block instanceof SweetBerryBushBlock;
+	}
+
+	/** Whether time changes this, the way it changes things in a garden. */
+	public static boolean grows(BlockState state) {
+		Block block = state.getBlock();
+		return isCrop(state) || block instanceof FarmBlock || block instanceof SaplingBlock || block instanceof SugarCaneBlock
+			|| block instanceof CactusBlock || block instanceof BambooStalkBlock || block instanceof BambooSaplingBlock
+			|| block instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
+	}
+
+	/** Whether the hidden world has to look after this pixel. */
+	public static boolean isLive(Pixel pixel) {
+		BlockState state = pixel.state();
+		// A block of redstone gives power however it is cut up.
+		return state.is(Blocks.REDSTONE_BLOCK)
+			|| pixel.isBuilt() && (isWired(state) || grows(state) || state.getBlock() instanceof LiquidBlock);
+	}
+
+	public static boolean isWiredPixel(Pixel pixel) {
+		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state());
+	}
+
+	/** What a little block is in the hidden world. */
+	static BlockState built(BlockState state) {
+		// Little furnaces keep what is in them themselves, and cannot be pushed around.
+		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR);
+		return keeps ? Blocks.OBSIDIAN.defaultBlockState() : state;
+	}
+
+	/** What a pixel of a big block is in the hidden world: something that stands there the same way and does nothing. */
+	static BlockState natural(BlockState state) {
+		if (state.is(Blocks.REDSTONE_BLOCK) || state.is(Blocks.FARMLAND)) {
+			return state;
+		}
+		boolean quiet = Block.isShapeFullBlock(state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO))
+			&& !state.hasBlockEntity() && !state.isSignalSource() && !isWired(state);
+		return quiet ? state : Blocks.STONE.defaultBlockState();
+	}
+}

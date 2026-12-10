@@ -24,6 +24,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -313,6 +314,21 @@ public final class PixelActions {
 		}
 		DIGGING_UNTIL.put(player.getUUID(), Math.max(now, done));
 		return true;
+	}
+
+	/** A piece of a big block that came off without a player, like by a little explosion. */
+	public static void dropPiece(ServerLevel level, PixelRegion region, BlockState material) {
+		Item piece = Materials.pieceOf(level, region.pos(), material, null, ItemStack.EMPTY);
+		if (piece != null) {
+			TinyDrops.drop(level, region, List.of(TinyItem.shrink(new ItemStack(piece))));
+		}
+	}
+
+	/** Drops these as tiny things where a little block was. */
+	public static void dropTiny(ServerLevel level, Vec3 at, ItemStack stack) {
+		ItemEntity item = new ItemEntity(level, at.x, at.y, at.z, TinyItem.shrink(stack.copy()));
+		item.setDefaultPickUpDelay();
+		level.addFreshEntity(item);
 	}
 
 	// Placing

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -14,6 +15,16 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.DaylightDetectorBlock;
+import net.minecraft.world.level.block.DiodeBlock;
+import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.NoteBlock;
+import net.minecraft.world.level.block.ObserverBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
@@ -22,7 +33,9 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -31,6 +44,7 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -40,7 +54,9 @@ import shrinkbeyond.size.TinySize;
 
 /** Doors, stairs, torches and everything else that tiny players put up one by one. */
 public final class LittleBlocks {
-	private static final Map<Block, Block> ON_WALLS = Map.of(Blocks.TORCH, Blocks.WALL_TORCH, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH);
+	private static final Map<Block, Block> ON_WALLS = Map.of(
+		Blocks.TORCH, Blocks.WALL_TORCH, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH
+	);
 
 	/** Properties that count how many of the same thing are in one place. */
 	private static final List<IntegerProperty> STACKS = List.of(
@@ -63,7 +79,27 @@ public final class LittleBlocks {
 		if (block instanceof VineBlock || block instanceof MultifaceBlock) {
 			state = state.trySetValue(PipeBlock.PROPERTY_BY_DIRECTION.get(face.getOpposite()), true);
 		}
+		if (block instanceof RedStoneWireBlock) {
+			// A lone bit of dust is a cross, until something next to it says otherwise.
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				state = state.setValue(RedStoneWireBlock.PROPERTY_BY_DIRECTION.get(side), RedstoneSide.SIDE);
+			}
+			return state;
+		}
+		if (block instanceof FaceAttachedHorizontalDirectionalBlock) {
+			// Levers and buttons sit on whatever was clicked.
+			return state
+				.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, onWall ? AttachFace.WALL : face == Direction.UP ? AttachFace.FLOOR : AttachFace.CEILING)
+				.setValue(BlockStateProperties.HORIZONTAL_FACING, onWall ? face : ahead);
+		}
+		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock) {
+			// These go by where you look: an observer watches that way, and a piston pushes back at you.
+			Direction looked = Direction.orderedByNearest(player)[0];
+			return state.setValue(BlockStateProperties.FACING, block instanceof ObserverBlock ? looked : looked.getOpposite());
+		}
 		return state
+			// Leaves put up by hand stay.
+			.trySetValue(BlockStateProperties.PERSISTENT, true)
 			.trySetValue(BlockStateProperties.AXIS, face.getAxis())
 			.trySetValue(BlockStateProperties.FACING, face)
 			.trySetValue(BlockStateProperties.HORIZONTAL_FACING, hangs && onWall ? face : facesAway ? ahead : ahead.getOpposite())
@@ -124,7 +160,7 @@ public final class LittleBlocks {
 		return STACKS.stream().filter(state::hasProperty).findFirst().orElse(null);
 	}
 
-	/** Tiny players can open little doors and use a little crafting table or furnace. */
+	/** Tiny players can work little doors, levers and the like, and use a little crafting table or furnace. */
 	public static boolean use(Player player, BlockHitResult hit) {
 		if (!TinySize.isTiny(player) || TinySize.isSpeck(player)) {
 			return false;
@@ -146,6 +182,12 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
+		if (pixel.isBuilt() && worksByHand(state)) {
+			// The server works it in the hidden world, and what comes of it is sent here.
+			return level instanceof ServerLevel server
+				? Circuits.use(server, region.pos(), region.corner(), player, hit.getDirection())
+				: !(state.getBlock() instanceof SweetBerryBushBlock) || state.getValue(SweetBerryBushBlock.AGE) > 1;
+		}
 		if (!pixel.isBuilt() || !opensByHand(state)) {
 			return false;
 		}
@@ -161,6 +203,12 @@ public final class LittleBlocks {
 		Vec3 at = region.box().getCenter();
 		level.playSound(player, at.x, at.y, at.z, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, 1.4F + level.random.nextFloat() * 0.1F);
 		return true;
+	}
+
+	private static boolean worksByHand(BlockState state) {
+		Block block = state.getBlock();
+		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof DiodeBlock || block instanceof NoteBlock
+			|| block instanceof DaylightDetectorBlock || block instanceof RedStoneWireBlock || block instanceof SweetBerryBushBlock;
 	}
 
 	private static boolean opensByHand(BlockState state) {

@@ -4,6 +4,7 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- Redstone works while you are tiny: little dust, torches, repeaters, comparators, levers, buttons, pressure plates, lamps, pistons and more, and little and big redstone can power each other.
 - You can get huge too. Eat a brown mushroom at your normal size to grow, keep eating to grow further, and eat red mushrooms to come back down. How far it goes is for you to find out.
 - Giants are heavy: mind your landings near anything you like. `/gamerule giantStomping false` turns the damage off.
 - Tiny players can climb inside blocks with holes in them: carved pumpkins, bookshelves, sponges, looms, furnaces, bee hives, flower pots and more.

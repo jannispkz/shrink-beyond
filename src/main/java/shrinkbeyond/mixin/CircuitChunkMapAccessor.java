@@ -1,0 +1,12 @@
+package shrinkbeyond.mixin;
+
+import net.minecraft.server.level.ChunkMap;
+import net.minecraft.server.level.ServerLevel;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+
+@Mixin(ChunkMap.class)
+public interface CircuitChunkMapAccessor {
+	@Accessor("level")
+	ServerLevel shrinkbeyond$level();
+}

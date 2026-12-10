@@ -1,10 +1,12 @@
 package shrinkbeyond.pixel;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -19,13 +21,17 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.TinyFurnace;
 
 public class PixelBlockEntity extends BlockEntity {
 	private static final String FURNACES = "furnaces";
+	private static final String SIGNALS = "signals";
 
 	/** Also read by the model while it builds the chunk on another thread. */
 	private volatile PixelGrid grid = PixelGrid.EMPTY;
+	/** The power the little redstone in here gives out on each side, four numbers a side. See Circuits. */
+	private byte[] signals = new byte[24];
 	/** What is in the little furnaces in here, by the pixel they are. Only the server knows. */
 	private final Map<Integer, TinyFurnace> furnaces = new HashMap<>();
 
@@ -35,6 +41,51 @@ public class PixelBlockEntity extends BlockEntity {
 
 	public PixelGrid grid() {
 		return this.grid;
+	}
+
+	/**
+	 * What something next to this side is given.
+	 *
+	 * @param strong whether it is the power that goes on through a solid block
+	 */
+	int signal(Direction side, boolean strong) {
+		if (strong && Circuits.isListening(this)) {
+			return 0;
+		}
+		int at = side.ordinal() * 4 + (strong ? 2 : 0);
+		int all = this.signals[at];
+		int other = this.signals[at + 1];
+		if (Circuits.isDustAsking()) {
+			// One wire to the next gets weaker, also from little to big.
+			return strong ? other : Math.max(other, all - 1);
+		}
+		return all;
+	}
+
+	/** Returns whether anything is different. */
+	public boolean setSignals(byte[] signals) {
+		if (Arrays.equals(this.signals, signals)) {
+			return false;
+		}
+		this.signals = signals;
+		this.setChanged();
+		return true;
+	}
+
+	@Override
+	public void onLoad() {
+		super.onLoad();
+		if (this.level != null) {
+			Circuits.changed(this.level, this.worldPosition);
+		}
+	}
+
+	@Override
+	public void setRemoved() {
+		super.setRemoved();
+		if (this.level != null) {
+			Circuits.changed(this.level, this.worldPosition);
+		}
 	}
 
 	/** The insides of the little furnace at this pixel. */
@@ -80,6 +131,7 @@ public class PixelBlockEntity extends BlockEntity {
 		this.grid = grid;
 		if (this.level != null && !this.level.isClientSide) {
 			this.spill(false);
+			Circuits.changed(this.level, this.worldPosition);
 		}
 		this.setChanged();
 		this.redraw();
@@ -105,12 +157,17 @@ public class PixelBlockEntity extends BlockEntity {
 		if (!list.isEmpty()) {
 			tag.put(FURNACES, list);
 		}
+		if (this.grid.isWired()) {
+			tag.putByteArray(SIGNALS, this.signals);
+		}
 	}
 
 	@Override
 	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.loadAdditional(tag, registries);
 		this.grid = PixelGrid.load(tag, registries.lookupOrThrow(Registries.BLOCK));
+		byte[] signals = tag.getByteArray(SIGNALS);
+		this.signals = signals.length == 24 ? signals : new byte[24];
 		this.furnaces.clear();
 		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
 			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);
@@ -124,6 +181,7 @@ public class PixelBlockEntity extends BlockEntity {
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 		CompoundTag tag = this.saveWithoutMetadata(registries);
 		tag.remove(FURNACES);
+		tag.remove(SIGNALS);
 		return tag;
 	}
 
