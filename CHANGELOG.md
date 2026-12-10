@@ -25,6 +25,7 @@ Changes that players notice, newest first.
 - Tiny items are only drawn smaller when you are not tiny yourself, and no longer carry an extra line of text.
 - Hits, bumps, levitation, bubble columns and rockets move you by your own size, so a poke no longer sends you flying.
 - Tiny shields block, tiny armour wears out, and tiny food does everything normal food does.
+- Eating a tiny mushroom changes your size, the same as a normal one. Sneak to place it instead.
 - Mend tiny tools in an anvil with tiny materials. Two different tiny tools can no longer be merged.
 - Tiny toy cars can be put down.
 - Sprinting while tiny is no longer extra fast for your size.

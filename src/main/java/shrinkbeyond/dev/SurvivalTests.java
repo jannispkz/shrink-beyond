@@ -260,4 +260,57 @@ public class SurvivalTests {
 			helper.succeed();
 		});
 	}
+
+	/** Holds right click long enough to finish what is in the main hand. */
+	private static void eat(ServerPlayer player) {
+		player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
+		for (int tick = 0; tick < 40; tick++) {
+			player.doTick();
+		}
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyMushroomsChangeYourSize(GameTestHelper helper) {
+		for (double scale : new double[] {TinySize.TINY_SCALE, TinySize.SPECK_SCALE}) {
+			for (var mushroom : new net.minecraft.world.item.Item[] {Items.BROWN_MUSHROOM, Items.RED_MUSHROOM}) {
+				ServerPlayer player = onStone(helper);
+				TinySize.setScale(player, scale);
+				// Going below a speck leaves this world, which the test server does not have.
+				if (scale == TinySize.SPECK_SCALE && mushroom == Items.RED_MUSHROOM) {
+					continue;
+				}
+				// A mushroom could grow here, so the click could place it.
+				helper.setBlock(FLOOR, Blocks.PODZOL);
+				Testing.hold(player, mushroom, 2);
+				Testing.rightClick(player, Testing.hit(helper, FLOOR, Direction.UP, 4.5, 16, 4.5));
+				helper.assertTrue(player.getMainHandItem().getCount() == 2, "a click on the floor placed " + mushroom);
+				eat(player);
+				helper.assertTrue(player.getMainHandItem().getCount() == 1 && TinySize.isChanging(player), mushroom + " did nothing at " + scale);
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aTinyMushroomWithNoRoomIsHandedBackTiny(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		helper.setBlock(FLOOR.above(2), Blocks.STONE);
+		Testing.hold(player, Items.BROWN_MUSHROOM, 1);
+		eat(player);
+		var held = player.getInventory().items.stream().filter(stack -> !stack.isEmpty()).toList();
+		helper.assertTrue(!TinySize.isChanging(player), "grew into the ceiling");
+		helper.assertTrue(held.size() == 1 && TinyItem.isTiny(held.get(0)) && held.get(0).getCount() == 1, "got back " + held);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void sneakingPlacesATinyMushroom(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		helper.setBlock(FLOOR, Blocks.PODZOL);
+		Testing.hold(player, Items.BROWN_MUSHROOM, 1);
+		player.setShiftKeyDown(true);
+		Testing.rightClick(player, Testing.hit(helper, FLOOR, Direction.UP, 4.5, 16, 4.5));
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "sneaking did not place it");
+		helper.succeed();
+	}
 }

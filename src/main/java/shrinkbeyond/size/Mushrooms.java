@@ -17,6 +17,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import shrinkbeyond.depth.Journey;
+import shrinkbeyond.play.TinyItem;
 
 /** Red mushrooms make you tiny, brown mushrooms make you big again. */
 public final class Mushrooms {
@@ -39,17 +40,20 @@ public final class Mushrooms {
 		return DataComponentMap.composite(components, DataComponentMap.builder().set(DataComponents.FOOD, FOOD).build());
 	}
 
+	/** Tiny ones count too, they do all that normal ones do. */
 	public static boolean isMushroom(ItemStack stack) {
-		return stack.is(Items.RED_MUSHROOM) || stack.is(Items.BROWN_MUSHROOM);
+		ItemStack normal = TinyItem.grow(stack);
+		return normal.is(Items.RED_MUSHROOM) || normal.is(Items.BROWN_MUSHROOM);
 	}
 
 	private static void onEaten(ServerPlayer player, ItemStack stack) {
-		if (stack.is(Items.RED_MUSHROOM)) {
+		ItemStack normal = TinyItem.grow(stack);
+		if (normal.is(Items.RED_MUSHROOM)) {
 			Journey.smaller(player);
-		} else if (stack.is(Items.BROWN_MUSHROOM) && !Journey.bigger(player)) {
+		} else if (normal.is(Items.BROWN_MUSHROOM) && !Journey.bigger(player)) {
 			tellNoRoom(player);
 			if (!player.hasInfiniteMaterials()) {
-				player.getInventory().placeItemBackInInventory(new ItemStack(Items.BROWN_MUSHROOM));
+				player.getInventory().placeItemBackInInventory(stack.copyWithCount(1));
 			}
 		}
 	}

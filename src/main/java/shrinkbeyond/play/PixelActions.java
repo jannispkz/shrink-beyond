@@ -69,6 +69,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
 /** Everything tiny players do with pixels. The client runs the same edits right away so nothing feels delayed. */
@@ -319,6 +320,10 @@ public final class PixelActions {
 		}
 		if (mendFixture(player, hand, hit)) {
 			return InteractionResult.SUCCESS;
+		}
+		// A click eats a mushroom, and placing one takes sneaking, the same as with a big one.
+		if (Mushrooms.isMushroom(player.getItemInHand(hand)) && !player.isSecondaryUseActive()) {
+			return InteractionResult.PASS;
 		}
 		Block material = materialInHand(player, hand);
 		if (material == null) {

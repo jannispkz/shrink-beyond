@@ -37,6 +37,8 @@ import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCarItem;
+import shrinkbeyond.depth.Depth;
+import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -146,7 +148,8 @@ public final class TinyItem extends Item {
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
-		if (!TinySize.isTiny(player)) {
+		// Further down you are smaller still, and have to be able to eat your way back.
+		if (!TinySize.isTiny(player) && !(Depth.of(level) != null && Mushrooms.isMushroom(stack))) {
 			return InteractionResultHolder.pass(stack);
 		}
 		Item content = grow(stack).getItem();
