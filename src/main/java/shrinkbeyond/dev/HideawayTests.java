@@ -333,15 +333,16 @@ public class HideawayTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void spawnerCagesHaveGaps(GameTestHelper helper) {
+	public static void spawnersAndGratesAreCages(GameTestHelper helper) {
 		floor(helper);
-		for (Block cage : List.of(Blocks.SPAWNER, Blocks.TRIAL_SPAWNER)) {
+		for (Block cage : List.of(Blocks.SPAWNER, Blocks.TRIAL_SPAWNER, Blocks.COPPER_GRATE, Blocks.WAXED_OXIDIZED_COPPER_GRATE)) {
 			helper.setBlock(BLOCK, cage);
 			for (Direction side : Direction.Plane.HORIZONTAL) {
 				assertReached(helper, walk(helper, outside(side, 6)), spot(BLOCK, 8, 1, 8), "into " + cage + " from the " + side);
 			}
 			ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 1, 8), Items.AIR);
 			helper.assertFalse(helper.getLevel().noCollision(big), "big players should still bump into " + cage);
+			helper.assertFalse(Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR).onClimbable(), "nothing to climb in " + cage);
 		}
 		helper.succeed();
 	}

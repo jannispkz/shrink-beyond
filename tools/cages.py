@@ -1,4 +1,5 @@
-"""Builds the spawner models out of little cubes, one for every pixel of the cage, with a floor inside.
+"""Builds the spawner, vault and copper grate models out of little cubes, one for every pixel of the cage, with a floor
+inside.
 Run with: uv run --with pillow tools/cages.py <minecraft client jar>
 
 The walls have the same gaps that tiny players walk through, read from Rooms.java."""
@@ -41,8 +42,8 @@ def pixels(texture):
     return {(c, r): image.getpixel((c, r)) for r in range(16) for c in range(16)}
 
 
-def voxels(textures, gaps):
-    """Every filled cube of the cage, with the texture pixel that colours it."""
+def voxels(textures, front, side, floor_height):
+    """Every filled cube of the cage, with the texture pixel that colours it. The front is the north wall."""
     filled = {}
     floor = pixels(textures["bottom"])
     dark = min((at for at in floor if floor[at][3]), key=lambda at: sum(floor[at][:3]))
@@ -51,10 +52,17 @@ def voxels(textures, gaps):
         source = at if colour[3] else dark
         filled[PLACES["down"](*at)] = (textures["bottom"], source, floor[source])
     for wall in ("north", "south", "east", "west", "up"):
-        texture = textures["top" if wall == "up" else "side"]
+        key = "top" if wall == "up" else "front" if wall == "north" and "front" in textures else "side"
+        texture = textures[key]
+        gaps = front if wall == "north" else side
         for (c, r), colour in pixels(texture).items():
             if colour[3] and (wall == "up" or gaps[r][c] == "#"):
                 filled.setdefault(PLACES[wall](c, r), (texture, (c, r), colour))
+    # A vault stands on a thick base, with the same colours all the way up.
+    for (x, _, z), cube in [item for item in filled.items() if item[0][1] == 0]:
+        if 0 < x < 15 and 0 < z < 15:
+            for y in range(1, floor_height):
+                filled.setdefault((x, y, z), cube)
     return filled
 
 
@@ -73,7 +81,7 @@ def rectangles(cells):
         yield u, v, width, height
 
 
-def elements(filled, names):
+def elements(filled, names, cull):
     # Faces that show, grouped by where they are and what colour they have.
     groups = {}
     for position, (texture, source, colour) in filled.items():
@@ -93,16 +101,16 @@ def elements(filled, names):
             start.insert(axis, plane)
             end.insert(axis, plane)
             side = {"uv": [c, r, c + 1, r + 1], "texture": f"#{names[texture]}"}
-            if plane in (0, 16):
+            if cull and plane in (0, 16):
                 side["cullface"] = face
             yield {"from": start, "to": end, "faces": {face: side}}
 
 
-def model(name, textures, gaps):
+def model(name, textures, front, side=None, floor_height=1, cull=True):
     names = {texture: key for key, texture in textures.items()}
     shared = {key: f"minecraft:block/{texture}" for key, texture in textures.items() if names[texture] == key}
     shared["particle"] = f"minecraft:block/{textures['side']}"
-    result = {"parent": "minecraft:block/block", "textures": shared, "elements": list(elements(voxels(textures, gaps), names))}
+    result = {"parent": "minecraft:block/block", "textures": shared, "elements": list(elements(voxels(textures, front, side or front, floor_height), names, cull))}
     (OUT / f"{name}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
     print(name, len(result["elements"]), "faces")
 
@@ -114,3 +122,12 @@ for path in JAR.namelist():
     if found:
         textures = json.loads(JAR.read(path))["textures"]
         model(found[1], {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom")}, pattern("TRIAL_CAGE"))
+    found = re.fullmatch(r"assets/minecraft/models/block/(vault\w*)\.json", path)
+    if found:
+        textures = json.loads(JAR.read(path))["textures"]
+        front = pattern("OMINOUS_VAULT_FRONT" if found[1].endswith("ominous") else "VAULT_FRONT")
+        model(found[1], {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom", "front")}, front, pattern("VAULT_SIDE"), 3)
+for stage in ("", "exposed_", "weathered_", "oxidized_"):
+    grate = f"{stage}copper_grate"
+    # Grates do not draw the faces they share with each other, and here the two walls do not cover the same pixels.
+    model(grate, {"side": grate, "top": grate, "bottom": grate}, pattern("GRATE"), cull=False)

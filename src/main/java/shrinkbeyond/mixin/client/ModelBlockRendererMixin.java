@@ -10,6 +10,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SpawnerBlock;
+import net.minecraft.world.level.block.TrialSpawnerBlock;
+import net.minecraft.world.level.block.VaultBlock;
+import net.minecraft.world.level.block.WaterloggedTransparentBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
 import org.spongepowered.asm.mixin.Mixin;
@@ -85,6 +91,21 @@ abstract class ModelBlockRendererMixin {
 			}
 		}
 		vertices.putBulkData(pose, quad, shade, red, green, blue, alpha, lights, overlay, ownColor);
+	}
+
+	/**
+	 * The game lights every face of a full block from the block next to it. Cages are drawn out of little cubes, whose
+	 * faces deeper inside are lit from the cage itself, or they would be black wherever the block next to them is solid.
+	 */
+	@Redirect(
+		method = "calculateShape",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;isCollisionShapeFullBlock(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z")
+	)
+	private boolean shrinkbeyond$lightCagesFromInside(BlockState state, BlockGetter level, BlockPos pos) {
+		Block block = state.getBlock();
+		boolean cage = block instanceof SpawnerBlock || block instanceof TrialSpawnerBlock || block instanceof VaultBlock
+			|| block instanceof WaterloggedTransparentBlock;
+		return !cage && state.isCollisionShapeFullBlock(level, pos);
 	}
 
 	@Unique

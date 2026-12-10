@@ -256,13 +256,11 @@ public class OpeningTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void intoLeavesRootsAndGrates(GameTestHelper helper) {
+	public static void intoLeavesAndRoots(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
 		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
 		for (Block block : new Block[] {
-			Blocks.OAK_LEAVES, Blocks.CHERRY_LEAVES, Blocks.AZALEA_LEAVES, Blocks.MANGROVE_ROOTS,
-			Blocks.COPPER_GRATE, Blocks.EXPOSED_COPPER_GRATE, Blocks.WEATHERED_COPPER_GRATE, Blocks.OXIDIZED_COPPER_GRATE,
-			Blocks.WAXED_COPPER_GRATE, Blocks.WAXED_EXPOSED_COPPER_GRATE, Blocks.WAXED_WEATHERED_COPPER_GRATE, Blocks.WAXED_OXIDIZED_COPPER_GRATE
+			Blocks.OAK_LEAVES, Blocks.CHERRY_LEAVES, Blocks.AZALEA_LEAVES, Blocks.MANGROVE_ROOTS
 		}) {
 			helper.setBlock(BLOCK, block);
 			helper.assertTrue(fits(helper, player, 8, 4, 8), "inside " + block);

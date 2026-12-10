@@ -6,6 +6,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.TrialSpawnerBlock;
+import net.minecraft.world.level.block.WaterloggedTransparentBlock;
 import net.minecraft.world.level.block.VaultBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -90,6 +91,26 @@ public final class Rooms {
 		"#.#...#..#...#.#",
 		"###..##..##..###",
 		"#.#...#..#...#.#",
+		"################",
+	};
+
+	/** The holes of a copper grate, with two of them near the floor opened up into doorways. */
+	private static final String[] GRATE = {
+		"################",
+		"###.##.##.##.###",
+		"##...###...###.#",
+		"###.##.##.##.###",
+		"#.###...###...##",
+		"###.##.##.##.###",
+		"##...###...###.#",
+		"###.##.##.##.###",
+		"#.###...###...##",
+		"###.##.##.##.###",
+		"##...###...###.#",
+		"###.##.##.##.###",
+		"#.......###...##",
+		"##...#.##.#...##",
+		"##...###.......#",
 		"################",
 	};
 
@@ -185,6 +206,8 @@ public final class Rooms {
 		TinyShapes.room(Bunks::hasBunks, Bunks::shape, state -> Blocks.SPRUCE_PLANKS.defaultBlockState());
 		// Cages look the part already.
 		TinyShapes.gaps(state -> state.is(Blocks.SPAWNER), state -> cage(CAGE, CAGE, 1));
+		// The only blocks of this class are the copper grates.
+		TinyShapes.gaps(state -> state.getBlock() instanceof WaterloggedTransparentBlock, state -> cage(GRATE, GRATE, 1));
 		TinyShapes.gaps(state -> state.getBlock() instanceof TrialSpawnerBlock, state -> cage(TRIAL_CAGE, TRIAL_CAGE, 1));
 		TinyShapes.gaps(state -> state.getBlock() instanceof VaultBlock, Rooms::vault);
 		Bunks.register();

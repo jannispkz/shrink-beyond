@@ -1,0 +1,315 @@
+package shrinkbeyond.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.AmethystClusterBlock;
+import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChainBlock;
+import net.minecraft.world.level.block.GlowLichenBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.SculkVeinBlock;
+import net.minecraft.world.level.block.TripWireBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.WebBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.model.BakedModelWrapper;
+import net.minecraftforge.client.model.data.ModelData;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.Windows;
+
+/**
+ * Gives the flat see-through parts of a model real thickness. A sheet like a ladder or a cobweb becomes a slab, and the
+ * windows of a door get sides. The sides are worked out from the texture, so every side of a pixel has the colour of
+ * that pixel.
+ */
+public class ThickModel extends BakedModelWrapper<BakedModel> {
+	/** Position, colour, texture, light and normal of one corner. */
+	private static final int CORNER = 8;
+	private static final int NORMAL = 7;
+	private static final double NEAR = 0.001;
+	/** How far apart the two faces of a door or trapdoor are. */
+	private static final double PANEL = 3.0 / 16;
+
+	/** What each face became, since the same faces are drawn for every block like it. */
+	private final Map<BakedQuad, List<BakedQuad>> made = new ConcurrentHashMap<>();
+	/** How thick a sheet gets, or 0 for a panel, which is thick already and only needs sides in its holes. */
+	private final double thickness;
+	/** Iron bars: their upright sheets say all there is, and the little faces closing them off would only be in the way. */
+	private final boolean bars;
+
+	private ThickModel(BakedModel original, double pixels, boolean bars) {
+		super(original);
+		this.thickness = pixels / 16;
+		this.bars = bars;
+	}
+
+	/** The model to use for a block: a thick one when it has flat parts, otherwise the model as it is. */
+	static BakedModel of(BlockState state, BakedModel model) {
+		Block block = state.getBlock();
+		if (block == Blocks.IRON_BARS) {
+			return new ThickModel(model, 2, true);
+		}
+		if (Windows.hasWindows(state)) {
+			return new ThickModel(model, 0, false);
+		}
+		if (block instanceof TripWireBlock || block instanceof TripWireHookBlock) {
+			return new ThickModel(model, 0.5, false);
+		}
+		boolean sheets = block instanceof LadderBlock || block instanceof ChainBlock || block instanceof LanternBlock || block instanceof ScaffoldingBlock
+			|| block instanceof WebBlock || block instanceof VineBlock || block instanceof GlowLichenBlock || block instanceof SculkVeinBlock
+			|| block instanceof BaseRailBlock || block instanceof PointedDripstoneBlock || block instanceof AmethystClusterBlock
+			|| block == Blocks.CAVE_VINES || block == Blocks.CAVE_VINES_PLANT || block == Blocks.TWISTING_VINES || block == Blocks.TWISTING_VINES_PLANT
+			|| block == Blocks.WEEPING_VINES || block == Blocks.WEEPING_VINES_PLANT;
+		return sheets ? new ThickModel(model, 1, false) : model;
+	}
+
+	@Override
+	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
+		// The two faces of a sheet may be listed under different sides, so all of them are looked at every time.
+		long seed = random.nextLong();
+		List<BakedQuad> all = new ArrayList<>(this.originalModel.getQuads(state, null, RandomSource.create(seed), data, type));
+		for (Direction each : Direction.values()) {
+			all.addAll(this.originalModel.getQuads(state, each, RandomSource.create(seed), data, type));
+		}
+		List<BakedQuad> result = new ArrayList<>();
+		if (!this.bars) {
+			for (BakedQuad quad : this.originalModel.getQuads(state, side, RandomSource.create(seed), data, type)) {
+				// A sheet is drawn again below, a panel keeps its faces.
+				if (this.thickness == 0 || partner(quad, all) == null) {
+					result.add(quad);
+				}
+			}
+		}
+		if (side == null) {
+			for (BakedQuad quad : all) {
+				if (isFirst(quad) && partner(quad, all) != null && !(this.bars && quad.getDirection().getAxis() == Direction.Axis.Y)) {
+					result.addAll(this.made.computeIfAbsent(quad, this::build));
+				}
+			}
+		}
+		return result;
+	}
+
+	/** Which of two faces that look opposite ways stands for both. */
+	private static boolean isFirst(BakedQuad quad) {
+		Vec3 normal = normal(quad);
+		return normal.x + normal.y * 0.9 + normal.z * 0.8 > 0;
+	}
+
+	/** The face on the other side of a sheet or panel, or null when this face is not part of one. */
+	@Nullable
+	private BakedQuad partner(BakedQuad quad, List<BakedQuad> all) {
+		Vec3 normal = normal(quad);
+		double behind = this.thickness == 0 ? PANEL : 0;
+		for (BakedQuad other : all) {
+			if (other != quad && other.getSprite() == quad.getSprite() && normal(other).dot(normal) < -1 + NEAR
+				&& Math.abs(corner(quad, 0).subtract(corner(other, 0)).dot(normal) - behind) < NEAR && isBehind(quad, other, normal)) {
+				return other;
+			}
+		}
+		return null;
+	}
+
+	/** Whether the corners of one face are straight behind the corners of the other. */
+	private static boolean isBehind(BakedQuad quad, BakedQuad other, Vec3 normal) {
+		for (int i = 0; i < 4; i++) {
+			Vec3 spot = corner(quad, i);
+			boolean found = false;
+			for (int j = 0; j < 4; j++) {
+				Vec3 away = corner(other, j).subtract(spot);
+				found |= away.subtract(normal.scale(away.dot(normal))).lengthSqr() < NEAR * NEAR;
+			}
+			if (!found) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static Vec3 corner(BakedQuad quad, int index) {
+		int[] vertices = quad.getVertices();
+		return new Vec3(at(vertices, index, 0), at(vertices, index, 1), at(vertices, index, 2));
+	}
+
+	private static Vec3 normal(BakedQuad quad) {
+		Vec3 normal = corner(quad, 1).subtract(corner(quad, 0)).cross(corner(quad, 2).subtract(corner(quad, 0))).normalize();
+		return normal.dot(Vec3.atLowerCornerOf(quad.getDirection().getNormal())) < 0 ? normal.scale(-1) : normal;
+	}
+
+	/** The front, back and sides that a face turns into. */
+	private List<BakedQuad> build(BakedQuad quad) {
+		Vec3 normal = normal(quad);
+		Vec3 front = Vec3.ZERO;
+		Vec3 back = normal.scale(-PANEL);
+		List<BakedQuad> result = new ArrayList<>();
+		if (this.thickness > 0) {
+			front = normal.scale(this.thickness / 2);
+			back = normal.scale(-this.thickness / 2);
+			Direction.Axis axis = quad.getDirection().getAxis();
+			double facing = axis.choose(normal.x, normal.y, normal.z);
+			if (Math.abs(facing) > 1 - NEAR) {
+				// A sheet lying against the side of its block stays inside it.
+				double at = axis.choose(corner(quad, 0).x, corner(quad, 0).y, corner(quad, 0).z);
+				double low = at <= 1.0 / 16 + NEAR ? 0 : at >= 15.0 / 16 - NEAR ? 1 - this.thickness : at - this.thickness / 2;
+				double high = low + this.thickness;
+				front = normal.scale(((facing > 0 ? high : low) - at) * facing);
+				back = normal.scale(((facing > 0 ? low : high) - at) * facing);
+			}
+			result.add(face(quad, front, false));
+			result.add(face(quad, back, true));
+		}
+		sides(quad, front, back, result);
+		return result;
+	}
+
+	/** The face moved over, and turned around for the far side of a sheet. */
+	private static BakedQuad face(BakedQuad quad, Vec3 move, boolean turned) {
+		int[] from = quad.getVertices();
+		int[] vertices = from.clone();
+		for (int i = 0; i < 4; i++) {
+			int source = turned ? (4 - i) % 4 : i;
+			System.arraycopy(from, source * CORNER, vertices, i * CORNER, CORNER);
+			Vec3 spot = corner(quad, source).add(move);
+			place(vertices, i, spot);
+			vertices[i * CORNER + NORMAL] = 0;
+		}
+		Direction direction = turned ? quad.getDirection().getOpposite() : quad.getDirection();
+		return new BakedQuad(vertices, quad.getTintIndex(), direction, quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+	}
+
+	/** A wall wherever a painted texel borders an empty one, from the back to the front, a pixel of depth at a time. */
+	private void sides(BakedQuad quad, Vec3 front, Vec3 back, List<BakedQuad> result) {
+		TextureAtlasSprite sprite = quad.getSprite();
+		int width = sprite.contents().width();
+		int height = sprite.contents().height();
+		// Where each corner is on the texture, in texels.
+		double[][] texels = new double[4][];
+		for (int i = 0; i < 4; i++) {
+			texels[i] = new double[] {
+				(at(quad.getVertices(), i, 4) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * width,
+				(at(quad.getVertices(), i, 5) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * height
+			};
+		}
+		double[] low = {width, height};
+		double[] high = {0, 0};
+		for (double[] texel : texels) {
+			for (int axis = 0; axis < 2; axis++) {
+				low[axis] = Math.min(low[axis], texel[axis]);
+				high[axis] = Math.max(high[axis], texel[axis]);
+			}
+		}
+		int[] first = {(int) Math.floor(low[0] + 0.01), (int) Math.floor(low[1] + 0.01)};
+		int[] end = {(int) Math.ceil(high[0] - 0.01), (int) Math.ceil(high[1] - 0.01)};
+		boolean[][] painted = new boolean[width][height];
+		for (int u = Math.max(0, first[0]); u < Math.min(width, end[0]); u++) {
+			for (int v = Math.max(0, first[1]); v < Math.min(height, end[1]); v++) {
+				painted[u][v] = !sprite.contents().isTransparent(0, u, v);
+			}
+		}
+		int slices = Math.max(1, (int) Math.round(front.distanceTo(back) * 16));
+		for (int across = 0; across < 2; across++) {
+			int along = 1 - across;
+			for (int step = -1; step <= 1; step += 2) {
+				for (int line = first[across]; line < end[across]; line++) {
+					int start = -1;
+					for (int k = first[along]; k <= end[along]; k++) {
+						boolean edge = false;
+						if (k < end[along] && isPainted(painted, across, line, k)) {
+							boolean outside = line + step < first[across] || line + step >= end[across];
+							// A panel has its own faces around the edge.
+							edge = outside ? this.thickness > 0 : !isPainted(painted, across, line + step, k);
+						}
+						if (edge && start < 0) {
+							start = k;
+						} else if (!edge && start >= 0) {
+							wall(quad, texels, across, step, line, start, k, low, high, front, back, slices, result);
+							start = -1;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private static boolean isPainted(boolean[][] painted, int across, int line, int k) {
+		int u = across == 0 ? line : k;
+		int v = across == 0 ? k : line;
+		return u >= 0 && v >= 0 && u < painted.length && v < painted[0].length && painted[u][v];
+	}
+
+	/** The wall along one side of a run of texels. */
+	private static void wall(
+		BakedQuad quad, double[][] texels, int across, int step, int line, int start, int end, double[] low, double[] high,
+		Vec3 front, Vec3 back, int slices, List<BakedQuad> result
+	) {
+		int along = 1 - across;
+		TextureAtlasSprite sprite = quad.getSprite();
+		double edge = Math.clamp(step > 0 ? line + 1 : line, low[across], high[across]);
+		double from = Math.clamp(start, low[along], high[along]);
+		double to = Math.clamp(end, low[along], high[along]);
+		Vec3 here = spot(quad, texels, across, edge, from);
+		Vec3 there = spot(quad, texels, across, edge, to);
+		Vec3 outward = spot(quad, texels, across, edge + step, from).subtract(here).normalize();
+		// The colour is taken from the middle of the texel that the wall belongs to.
+		double colour = (Math.max(line, low[across]) + Math.min(line + 1, high[across])) / 2;
+		for (int slice = 0; slice < slices; slice++) {
+			Vec3 near = back.lerp(front, (double) slice / slices);
+			Vec3 far = back.lerp(front, (slice + 1.0) / slices);
+			Vec3[] spots = {here.add(near), there.add(near), there.add(far), here.add(far)};
+			double[] runs = {from, to, to, from};
+			boolean flip = spots[1].subtract(spots[0]).cross(spots[2].subtract(spots[0])).dot(outward) < 0;
+			int[] vertices = quad.getVertices().clone();
+			for (int i = 0; i < 4; i++) {
+				int source = flip ? (4 - i) % 4 : i;
+				place(vertices, i, spots[source]);
+				double u = across == 0 ? colour : runs[source];
+				double v = across == 0 ? runs[source] : colour;
+				vertices[i * CORNER + 4] = Float.floatToRawIntBits(sprite.getU((float) (u / sprite.contents().width())));
+				vertices[i * CORNER + 5] = Float.floatToRawIntBits(sprite.getV((float) (v / sprite.contents().height())));
+				vertices[i * CORNER + NORMAL] = 0;
+			}
+			Direction direction = Direction.getNearest(outward.x, outward.y, outward.z);
+			result.add(new BakedQuad(vertices, quad.getTintIndex(), direction, sprite, quad.isShade(), quad.hasAmbientOcclusion()));
+		}
+	}
+
+	/** Where on the face a spot of the texture is drawn. */
+	private static Vec3 spot(BakedQuad quad, double[][] texels, int across, double acrossAt, double alongAt) {
+		double u = across == 0 ? acrossAt : alongAt;
+		double v = across == 0 ? alongAt : acrossAt;
+		double oneU = texels[1][0] - texels[0][0];
+		double oneV = texels[1][1] - texels[0][1];
+		double threeU = texels[3][0] - texels[0][0];
+		double threeV = texels[3][1] - texels[0][1];
+		double whole = oneU * threeV - oneV * threeU;
+		double one = ((u - texels[0][0]) * threeV - (v - texels[0][1]) * threeU) / whole;
+		double three = (oneU * (v - texels[0][1]) - oneV * (u - texels[0][0])) / whole;
+		Vec3 start = corner(quad, 0);
+		return start.add(corner(quad, 1).subtract(start).scale(one)).add(corner(quad, 3).subtract(start).scale(three));
+	}
+
+	private static void place(int[] vertices, int corner, Vec3 spot) {
+		vertices[corner * CORNER] = Float.floatToRawIntBits((float) spot.x);
+		vertices[corner * CORNER + 1] = Float.floatToRawIntBits((float) spot.y);
+		vertices[corner * CORNER + 2] = Float.floatToRawIntBits((float) spot.z);
+	}
+
+	private static float at(int[] vertices, int corner, int offset) {
+		return Float.intBitsToFloat(vertices[corner * CORNER + offset]);
+	}
+}

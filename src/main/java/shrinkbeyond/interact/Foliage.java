@@ -8,7 +8,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.WaterloggedTransparentBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -20,7 +19,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Leaves, mangrove roots and copper grates are mostly holes. Tiny players walk into them from the side and can stand on
+ * Leaves and mangrove roots are mostly holes. Tiny players walk into them from the side and can stand on
  * top of them. Inside there is always something to hold: jump to climb, sneak to sink, and otherwise stay put. That way
  * nobody drops through a whole tree.
  */
@@ -32,8 +31,7 @@ public final class Foliage {
 	}
 
 	private static boolean isFoliage(BlockState state) {
-		// The only blocks of that last class are the copper grates.
-		return state.getBlock() instanceof LeavesBlock || state.getBlock() instanceof WaterloggedTransparentBlock || state.is(Blocks.MANGROVE_ROOTS);
+		return state.getBlock() instanceof LeavesBlock || state.is(Blocks.MANGROVE_ROOTS);
 	}
 
 	/**

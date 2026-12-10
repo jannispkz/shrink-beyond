@@ -58,6 +58,8 @@ Changes that players notice, newest first.
 - The view of the world you came from is no longer frozen. Animals and friends keep moving, huge and slow.
 - That view is now softly out of focus.
 - Spawner cages are now built out of chunky 3D bars, with a floor inside.
+- Copper grates and vaults are 3D cages too, with openings at the bottom to hop in through.
+- Iron bars, ladders, chains, cobwebs, vines, rails, string, crystals and other flat things have real thickness, and so do the windows in doors and trapdoors.
 - Fixed mushrooms not being edible when the game starts straight into a world.
 - Fixed rain and particles hanging in mid air there.
 - Update the server and every player together: this version cannot play with 1.0.0.

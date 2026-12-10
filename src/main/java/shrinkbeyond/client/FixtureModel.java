@@ -15,7 +15,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -90,8 +89,7 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 				dugStick = true;
 			}
 		}
-		// A rail is flat, so there is nothing to see where it was cut.
-		Map<RenderType, List<BakedQuad>> walls = state.getBlock() instanceof BaseRailBlock ? Map.of() : PixelModel.insideOf(
+		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(
 			level, pos.immutable(), leftRest.build(), wholeRest.build(),
 			ShellLight.even(LightTexture.pack(level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.SKY, pos)))
 		);

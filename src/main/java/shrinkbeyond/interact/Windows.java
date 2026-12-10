@@ -311,6 +311,11 @@ public final class Windows {
 		return DOORS.containsKey(block) || TRAPDOORS.containsKey(block);
 	}
 
+	/** Whether there are holes to see through in this door half or trapdoor. */
+	public static boolean hasWindows(BlockState state) {
+		return isHoledDoor(state) || isHoledTrapdoor(state);
+	}
+
 	/** Whether this very half of a door has holes in it. */
 	static boolean isHoledDoor(BlockState state) {
 		Door door = DOORS.get(state.getBlock());

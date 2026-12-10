@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -96,12 +97,13 @@ public final class ShrinkBeyondClient {
 				event.getModels().put(location, new PixelModel(event.getModels().get(location)));
 			}
 			for (Block block : BuiltInRegistries.BLOCK) {
-				if (!Fixtures.is(block.defaultBlockState())) {
-					continue;
-				}
 				for (BlockState state : block.getStateDefinition().getPossibleStates()) {
 					ModelResourceLocation location = BlockModelShaper.stateToModelLocation(state);
-					event.getModels().computeIfPresent(location, (key, model) -> new FixtureModel(model));
+					// Thick first, so that holes are cut into the thick one.
+					event.getModels().computeIfPresent(location, (key, model) -> {
+						BakedModel thick = ThickModel.of(state, model);
+						return Fixtures.is(state) ? new FixtureModel(thick) : thick;
+					});
 				}
 			}
 			ModelResourceLocation dug = ModelResourceLocation.inventory(DugBlock.ITEM.getId());
