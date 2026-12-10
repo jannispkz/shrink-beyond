@@ -11,16 +11,23 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.AmethystClusterBlock;
+import net.minecraft.world.level.block.BaseCoralPlantTypeBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.ChainBlock;
 import net.minecraft.world.level.block.GlowLichenBlock;
+import net.minecraft.world.level.block.HangingRootsBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.MangroveRootsBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.SculkVeinBlock;
+import net.minecraft.world.level.block.SporeBlossomBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.VineBlock;
@@ -49,10 +56,29 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 	private final Map<BakedQuad, List<BakedQuad>> made = new ConcurrentHashMap<>();
 	/** How thick a sheet gets, or 0 for a panel, which is thick already and only needs sides in its holes. */
 	private final double thickness;
+	/** Whether the faces are the walls of a block with nothing in it, like leaves, which each get depth on their own. */
+	private final boolean shell;
 
 	private ThickModel(BakedModel original, double pixels) {
+		this(original, pixels, false);
+	}
+
+	private ThickModel(BakedModel original, double pixels, boolean shell) {
 		super(original);
 		this.thickness = pixels / 16;
+		this.shell = shell;
+	}
+
+	/** The model for a common block that only gets its depth close up, or null for all others. */
+	@Nullable
+	static BakedModel closeUp(BlockState state, BakedModel model) {
+		Block block = state.getBlock();
+		if (block instanceof LeavesBlock || block instanceof MangroveRootsBlock) {
+			return new ThickModel(model, 1, true);
+		}
+		boolean plant = block instanceof BushBlock || block instanceof SugarCaneBlock || block instanceof BaseCoralPlantTypeBlock
+			|| block == Blocks.KELP || block == Blocks.KELP_PLANT || block instanceof HangingRootsBlock || block instanceof SporeBlossomBlock;
+		return plant ? new ThickModel(model, 1) : null;
 	}
 
 	/** The model to use for a block: a thick one when it has flat parts, otherwise the model as it is. */
@@ -81,6 +107,13 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			all.addAll(this.originalModel.getQuads(state, each, RandomSource.create(seed), data, type));
 		}
 		List<BakedQuad> result = new ArrayList<>();
+		if (this.shell) {
+			// None of these can be left out for a solid block next to it, since they are seen from inside too.
+			if (side == null) {
+				all.forEach(quad -> result.addAll(this.made.computeIfAbsent(quad, this::build)));
+			}
+			return result;
+		}
 		for (BakedQuad quad : this.originalModel.getQuads(state, side, RandomSource.create(seed), data, type)) {
 			// A sheet is drawn again below, a panel keeps its faces.
 			if (this.thickness == 0 || partner(quad, all) == null) {
@@ -265,14 +298,16 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		for (int across = 0; across < 2; across++) {
 			int along = 1 - across;
 			for (int step = -1; step <= 1; step += 2) {
-				for (int line = first[across]; line < end[across]; line++) {
+				// The walls of a shell meet at the corners of the block, where two of them in one spot would flicker.
+				int margin = this.shell ? 1 : 0;
+				for (int line = first[across] + margin; line < end[across] - margin; line++) {
 					int start = -1;
 					for (int k = first[along]; k <= end[along]; k++) {
 						boolean edge = false;
 						if (k < end[along] && isPainted(painted, across, line, k)) {
 							boolean outside = line + step < first[across] || line + step >= end[across];
-							// A panel has its own faces around the edge.
-							edge = outside ? this.thickness > 0 : !isPainted(painted, across, line + step, k);
+							// A panel has its own faces around the edge, and in a shell the next face covers it.
+							edge = outside ? this.thickness > 0 && !this.shell : !isPainted(painted, across, line + step, k);
 						}
 						if (edge && start < 0) {
 							start = k;

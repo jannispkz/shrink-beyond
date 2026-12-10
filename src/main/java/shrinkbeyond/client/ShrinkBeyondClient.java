@@ -67,6 +67,7 @@ public final class ShrinkBeyondClient {
 		MicrobeModels.register(modBus);
 		ToyCarRenderer.register(modBus);
 		RoomView.register(modBus);
+		CloseUp.register();
 		ButtonView.register(modBus);
 		modBus.addListener((RegisterKeyMappingsEvent event) -> {
 			event.register(SIZE_KEY);
@@ -105,6 +106,10 @@ public final class ShrinkBeyondClient {
 					// Thick first, so that holes are cut into the thick one.
 					event.getModels().computeIfPresent(location, (key, model) -> {
 						BakedModel thick = ThickModel.of(state, model);
+						BakedModel detailed = ThickModel.closeUp(state, model);
+						if (detailed != null) {
+							return new CloseUp.Model(thick, detailed);
+						}
 						return Fixtures.is(state) ? new FixtureModel(thick) : thick;
 					});
 				}
