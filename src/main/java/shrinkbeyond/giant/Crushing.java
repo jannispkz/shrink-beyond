@@ -64,7 +64,7 @@ public final class Crushing {
 	}
 
 	public static boolean isCrushable(BlockState state, BlockGetter level, BlockPos pos) {
-		if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getBlock() instanceof SkyBlock) {
+		if (state.isAir() || state.getBlock() instanceof LiquidBlock) {
 			return false;
 		}
 		float hardness = state.getDestroySpeed(level, pos);

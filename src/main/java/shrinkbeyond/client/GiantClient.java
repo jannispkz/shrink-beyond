@@ -28,14 +28,14 @@ public final class GiantClient {
 	private GiantClient() {
 	}
 
-	public static void sunRising(double x, double y, double z) {
-		RisingSun.start(new Vec3(x, y, z));
+	public static void skyRising(double x, double y, double z, boolean sun) {
+		Homeward.start(new Vec3(x, y, z), sun);
 	}
 
 	static void register() {
 		GiantEars.register();
 		GiantArrows.register();
-		RisingSun.register();
+		Homeward.register();
 		MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
 			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
 				WorldBend.begin(event.getCamera());

@@ -57,9 +57,12 @@ public final class Network {
 				TravelView.start(travel.trip());
 			}
 		})
-		.addMain(SunRising.class, StreamCodec.composite(ByteBufCodecs.DOUBLE, SunRising::x, ByteBufCodecs.DOUBLE, SunRising::y, ByteBufCodecs.DOUBLE, SunRising::z, SunRising::new).<RegistryFriendlyByteBuf>cast(), (sun, context) -> {
+		.addMain(SkyRising.class, StreamCodec.composite(
+			ByteBufCodecs.DOUBLE, SkyRising::x, ByteBufCodecs.DOUBLE, SkyRising::y, ByteBufCodecs.DOUBLE, SkyRising::z, ByteBufCodecs.BOOL, SkyRising::sun,
+			SkyRising::new
+		).<RegistryFriendlyByteBuf>cast(), (rising, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
-				GiantClient.sunRising(sun.x(), sun.y(), sun.z());
+				GiantClient.skyRising(rising.x(), rising.y(), rising.z(), rising.sun());
 			}
 		})
 		.addMain(StopEating.class, StreamCodec.unit(new StopEating()), (stop, context) -> {
@@ -229,8 +232,8 @@ public final class Network {
 		return new Arrows(entity, spots);
 	}
 
-	/** Someone let go of the sun here, and it is on its way home. */
-	public record SunRising(double x, double y, double z) {
+	/** Someone let go of the sun, or else the moon, here, and it is on its way home. */
+	public record SkyRising(double x, double y, double z, boolean sun) {
 	}
 
 	/** The server will not let this player eat what they started on. */

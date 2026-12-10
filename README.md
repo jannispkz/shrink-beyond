@@ -36,7 +36,7 @@ Made for survival with friends: everything uses normal items, the normal invento
 - Hits hurt less the bigger you are compared to whatever hit you.
 - Grow far enough and the world starts to look round. And the sky is not as far away as it used to be.
 - Keep eating and see how far it goes.
-- Friends who like their houses can turn the damage off with `/gamerule giantStomping false`.
+- Friends who like their houses, and their sky, can turn the damage off with `/gamerule giantStomping false`.
 
 ## See it
 

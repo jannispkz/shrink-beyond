@@ -68,7 +68,7 @@
   "block.shrinkbeyond.stolen_sun": "The Sun",
   "block.shrinkbeyond.stolen_moon": "The Moon",
   "gamerule.giantStomping": "Giants break things",
-  "gamerule.giantStomping.description": "Giants knock down buildings, leave footprints and squash what is under their feet",
+  "gamerule.giantStomping.description": "Giants knock down buildings, leave footprints, squash what is under their feet and take what is not theirs",
   "death.attack.shrinkbeyond.stomp": "%1$s was stomped flat",
   "death.attack.shrinkbeyond.stomp.player": "%1$s was stomped by %2$s",
   "message.shrinkbeyond.sun_taken": "%s took the sun",

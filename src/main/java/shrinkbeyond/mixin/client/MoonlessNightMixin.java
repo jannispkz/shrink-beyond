@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import shrinkbeyond.client.RisingSun;
+import shrinkbeyond.client.Homeward;
 import shrinkbeyond.giant.SkyBodies;
 
 /**
@@ -34,7 +34,7 @@ abstract class MoonlessNightMixin {
 		if (level == null || !SkyBodies.hasSky(level)) {
 			return;
 		}
-		float glare = RisingSun.glare(partialTick);
+		float glare = Homeward.glare(partialTick);
 		if (SkyBodies.isGone(true) || SkyBodies.isGone(false)) {
 			this.shrinkbeyond$darken(level, partialTick);
 		}

@@ -31,8 +31,8 @@ public final class GiantContent {
 	);
 	public static final ResourceKey<DamageType> STOMP = ResourceKey.create(Registries.DAMAGE_TYPE, ShrinkBeyond.id("stomp"));
 
-	public static final RegistryObject<Block> SUN = BLOCKS.register("stolen_sun", () -> new SkyBlock(true, skyBlock(15, MapColor.GOLD)));
-	public static final RegistryObject<Block> MOON = BLOCKS.register("stolen_moon", () -> new SkyBlock(false, skyBlock(12, MapColor.QUARTZ)));
+	public static final RegistryObject<Block> SUN = BLOCKS.register("stolen_sun", () -> new SkyBlock(skyBlock(15, MapColor.GOLD)));
+	public static final RegistryObject<Block> MOON = BLOCKS.register("stolen_moon", () -> new SkyBlock(skyBlock(12, MapColor.QUARTZ)));
 	public static final RegistryObject<Item> SUN_ITEM = ITEMS.register("stolen_sun", () -> new SkyItem(SUN.get(), true, skyItem()));
 	public static final RegistryObject<Item> MOON_ITEM = ITEMS.register("stolen_moon", () -> new SkyItem(MOON.get(), false, skyItem()));
 

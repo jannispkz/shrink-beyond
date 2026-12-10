@@ -30,11 +30,11 @@ import shrinkbeyond.net.Network;
  * Whoever floats off into space can punch the sun and the moon loose and carry them off. Without the sun it is night
  * everywhere, as it would be: the day sky is only sunlight in the air. The moon goes dark with it, and after a while it
  * gets so cold that it snows. Whoever puts the sun back, or lets go of it anywhere, or falls into a black hole, ends all
- * of that.
+ * of that. With giant stomping turned off, neither comes loose.
  */
 public final class SkyBodies {
 	private static final int PUNCHES = 3;
-	/** How long the sun takes to get home after someone has let go of it. */
+	/** How long the sun or the moon takes to get home after someone has let go of it. */
 	public static final int RISE_TICKS = 100;
 	/** How long it takes without the sun until it is cold enough to snow. */
 	public static final int FREEZE_AFTER = 20 * 60;
@@ -51,13 +51,42 @@ public final class SkyBodies {
 	private static volatile boolean moonGone;
 	private static volatile boolean frozen;
 
-	/** How long until the sun that is on its way up arrives, and who let go of it. */
-	private static int rising;
-	private static Component releasedBy = Component.empty();
+	/** The sun and the moon on their way up: how long until they arrive, and who let go of them. */
+	private static final Homeward SUN_HOMEWARD = new Homeward(true);
+	private static final Homeward MOON_HOMEWARD = new Homeward(false);
 
 	private static final Map<UUID, Punching> PUNCHING = new HashMap<>();
 
 	private record Punching(boolean sun, int punches, long until) {
+	}
+
+	private static final class Homeward {
+		private final boolean sun;
+		private int left;
+		private Component releasedBy = Component.empty();
+
+		private Homeward(boolean sun) {
+			this.sun = sun;
+		}
+
+		private void tick(MinecraftServer server) {
+			if (this.left == 1) {
+				this.arrive(server);
+			} else if (this.left > 1) {
+				this.left--;
+			}
+		}
+
+		private void arrive(MinecraftServer server) {
+			if (this.left == 0) {
+				return;
+			}
+			this.left = 0;
+			if (isGone(this.sun)) {
+				setGone(server, this.sun, false);
+				announce(server, Component.translatable("message.shrinkbeyond." + (this.sun ? "sun" : "moon") + "_back", this.releasedBy));
+			}
+		}
 	}
 
 	private SkyBodies() {
@@ -69,8 +98,11 @@ public final class SkyBodies {
 			sunGone = gone.sun;
 			moonGone = gone.moon;
 		});
-		// The sun does not get lost because the world was closed while it was on its way.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> arrive(event.getServer()));
+		// Neither gets lost because the world was closed while it was on its way.
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
+			SUN_HOMEWARD.arrive(event.getServer());
+			MOON_HOMEWARD.arrive(event.getServer());
+		});
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
 			sunGone = false;
 			moonGone = false;
@@ -96,11 +128,8 @@ public final class SkyBodies {
 
 	private static void tick(MinecraftServer server) {
 		ServerLevel overworld = server.overworld();
-		if (rising == 1) {
-			arrive(server);
-		} else if (rising > 1) {
-			rising--;
-		}
+		SUN_HOMEWARD.tick(server);
+		MOON_HOMEWARD.tick(server);
 		Frost.thaw(overworld);
 		if (server.getTickCount() % 20 != 0) {
 			return;
@@ -174,7 +203,8 @@ public final class SkyBodies {
 		Stomping.particles(level, sun ? ParticleTypes.FLAME : ParticleTypes.END_ROD, near, 15 * punches, 1.0, 0.15);
 		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 3.0F, 0.5F);
 		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 3.0F, 0.5F);
-		if (punches < PUNCHES) {
+		// Where friends have asked giants to leave things alone, it holds.
+		if (punches < PUNCHES || !Crushing.isAllowed(level)) {
 			PUNCHING.put(player.getUUID(), new Punching(sun, punches, now + PUNCH_WINDOW));
 			return;
 		}
@@ -199,31 +229,21 @@ public final class SkyBodies {
 		announce(player.server, Component.translatable("message.shrinkbeyond." + name + "_back", player.getDisplayName()));
 	}
 
-	/** Someone let go of the sun here. It goes home by itself, which takes a moment. */
-	static boolean release(ServerPlayer player, Vec3 spot) {
-		if (rising > 0) {
+	/** Someone let go of the sun or the moon here. It goes home by itself, which takes a moment. */
+	static boolean release(ServerPlayer player, Vec3 spot, boolean sun) {
+		Homeward homeward = sun ? SUN_HOMEWARD : MOON_HOMEWARD;
+		if (homeward.left > 0) {
 			return false;
 		}
-		rising = RISE_TICKS;
-		releasedBy = player.getDisplayName();
+		homeward.left = RISE_TICKS;
+		homeward.releasedBy = player.getDisplayName();
 		ServerLevel level = player.serverLevel();
 		for (ServerPlayer watching : level.players()) {
-			Network.sendTo(watching, new Network.SunRising(spot.x, spot.y, spot.z));
+			Network.sendTo(watching, new Network.SkyRising(spot.x, spot.y, spot.z, sun));
 		}
-		level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 8.0F, 0.5F);
-		level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 8.0F, 0.5F);
+		level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 8.0F, sun ? 0.5F : 0.8F);
+		level.playSound(null, spot.x, spot.y, spot.z, sun ? SoundEvents.FIRECHARGE_USE : SoundEvents.TRIDENT_RIPTIDE_1.value(), SoundSource.BLOCKS, 8.0F, 0.5F);
 		return true;
-	}
-
-	private static void arrive(MinecraftServer server) {
-		if (rising == 0) {
-			return;
-		}
-		rising = 0;
-		if (isGone(true)) {
-			setGone(server, true, false);
-			announce(server, Component.translatable("message.shrinkbeyond.sun_back", releasedBy));
-		}
 	}
 
 	/** Whatever is thrown out of the world finds its own way home. */

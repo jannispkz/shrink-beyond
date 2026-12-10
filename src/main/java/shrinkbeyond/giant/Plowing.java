@@ -174,7 +174,7 @@ public final class Plowing {
 	}
 
 	private static boolean isBreakable(ServerLevel level, BlockPos pos, BlockState state) {
-		if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getBlock() instanceof SkyBlock) {
+		if (state.isAir() || state.getBlock() instanceof LiquidBlock) {
 			return false;
 		}
 		// What friends built tiny is left to the rules for buildings.

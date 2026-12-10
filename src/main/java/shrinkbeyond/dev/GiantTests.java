@@ -58,7 +58,6 @@ import shrinkbeyond.giant.FarSight;
 import shrinkbeyond.giant.GlobeMap;
 import shrinkbeyond.giant.Orbit;
 import shrinkbeyond.giant.Pace;
-import shrinkbeyond.giant.SkyBlock;
 import shrinkbeyond.giant.SkyBodies;
 import shrinkbeyond.giant.Stomping;
 import shrinkbeyond.giant.StuckArrows;
@@ -896,22 +895,38 @@ public class GiantTests {
 		});
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 100)
-	public static void aBallOfTheSunIsOneBigThing(GameTestHelper helper) {
-		ServerPlayer player = giant(helper, 1.0);
-		SkyBlock sun = (SkyBlock) GiantContent.SUN.get();
-		BlockPos middle = new BlockPos(MIDDLE, GROUND + 6, MIDDLE);
-		int built = sun.build(helper.getLevel(), helper.absolutePos(middle), 4);
-		helper.assertTrue(built > 100, "a ball of the sun should be many blocks, got " + built);
-		helper.assertValueEqual(count(helper, sun), built, "blocks of the sun");
-		helper.assertBlockPresent(Blocks.AIR, middle);
-
-		player.gameMode.destroyBlock(helper.absolutePos(middle.above(4)));
-		helper.assertValueEqual(count(helper, sun), 0, "blocks left after breaking one");
-		helper.runAfterDelay(5, () -> {
-			helper.assertItemEntityCountIs(GiantContent.SUN_ITEM.get(), middle.above(4), 3.0, 1);
+	@GameTest(template = YARD, timeoutTicks = 200)
+	public static void theMoonPutDownGoesHomeToo(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 16.0);
+		for (int punch = 0; punch < 3; punch++) {
+			SkyBodies.loosen(player, false, player.position().add(0.0, 40.0, 0.0));
+		}
+		ItemStack moon = player.getInventory().items.stream().filter(stack -> stack.is(GiantContent.MOON_ITEM.get())).findFirst().orElse(ItemStack.EMPTY);
+		player.setItemInHand(InteractionHand.MAIN_HAND, moon);
+		BlockPos ground = helper.absolutePos(new BlockPos(MIDDLE + 2, GROUND - 1, MIDDLE));
+		moon.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(ground), Direction.UP, ground, false)));
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "it should have left their hand");
+		helper.assertTrue(SkyBodies.isGone(false), "and still be on its way");
+		helper.assertValueEqual(count(helper, GiantContent.MOON.get()), 0, "blocks of the moon left behind");
+		helper.runAfterDelay(SkyBodies.RISE_TICKS + 5, () -> {
+			helper.assertFalse(SkyBodies.isGone(false), "the moon should be back");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = YARD, batch = "leftAlone")
+	public static void nothingComesLooseWhereGiantsLeaveThingsAlone(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 16.0);
+		GameRules.BooleanValue rule = helper.getLevel().getGameRules().getRule(GiantContent.STOMPING);
+		rule.set(false, helper.getLevel().getServer());
+		for (int punch = 0; punch < 6; punch++) {
+			SkyBodies.loosen(player, true, player.position().add(0.0, 40.0, 0.0));
+			SkyBodies.loosen(player, false, player.position().add(0.0, 40.0, 0.0));
+		}
+		boolean held = !SkyBodies.isGone(true) && !SkyBodies.isGone(false);
+		rule.set(true, helper.getLevel().getServer());
+		helper.assertTrue(held, "the sky should stay as it is");
+		helper.succeed();
 	}
 
 	@GameTest(template = YARD)
