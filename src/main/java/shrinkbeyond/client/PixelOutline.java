@@ -104,7 +104,7 @@ public final class PixelOutline {
 	private static AABB outline(PixelRegion region) {
 		PixelGrid grid = Shells.diggable(Minecraft.getInstance().level, region.pos());
 		Pixel pixel = grid.pixel(region.corner());
-		if (region.size() > 1 || pixel.isAir() || pixel.isWhole()) {
+		if (region.size() > 1 || pixel.isAir() || pixel.isWhole() || pixel.shape().isEmpty()) {
 			return region.box();
 		}
 		AABB little = pixel.shape().bounds();

@@ -173,7 +173,9 @@ public final class PixelLevel implements LevelAccessor {
 
 	@Override
 	public FluidState getFluidState(BlockPos at) {
-		return this.level.getFluidState(blockOf(at));
+		Pixel pixel = this.pixel(at);
+		// Sugar cane finds a drop of water next to it.
+		return pixel.isBuilt() ? pixel.state().getFluidState() : this.level.getFluidState(blockOf(at));
 	}
 
 	@Nullable

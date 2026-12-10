@@ -43,6 +43,7 @@ import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.level.block.FletchingTableBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LoomBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -145,16 +146,19 @@ public final class PixelActions {
 			return 1;
 		}
 		float[] slowest = {Float.POSITIVE_INFINITY};
+		// Nothing but water is nothing to dig.
+		boolean[] solid = {false};
 		BlockState block = player.level().getBlockState(region.pos());
 		region.forEach(index -> {
 			BlockState material = grid.get(index);
-			if (!material.isAir()) {
+			if (!material.isAir() && !(material.getBlock() instanceof LiquidBlock && grid.pixel(index).isBuilt())) {
 				// A lever or door is dug as quickly as it breaks, whatever the part is made of.
 				material = Fixtures.is(block) ? block : material;
+				solid[0] = true;
 				slowest[0] = Math.min(slowest[0], material.getDestroyProgress(player, player.level(), region.pos()));
 			}
 		});
-		return slowest[0] <= 0.0F ? -1 : (int) Math.ceil(1.0F / (slowest[0] * Brush.speed(region.size())));
+		return slowest[0] <= 0.0F || !solid[0] ? -1 : (int) Math.ceil(1.0F / (slowest[0] * Brush.speed(region.size())));
 	}
 
 	/** Called by the client when it finished digging a piece. */
@@ -284,7 +288,7 @@ public final class PixelActions {
 	public static boolean remove(Player player, PixelRegion region) {
 		PixelLevel pixels = new PixelLevel(player.level());
 		List<BlockPos> dug = new ArrayList<>(region.pixels());
-		dug.removeIf(at -> pixels.pixel(at).isAir());
+		dug.removeIf(at -> pixels.pixel(at).isAir() || isWater(pixels.pixel(at)));
 		if (dug.isEmpty()) {
 			return false;
 		}
@@ -344,6 +348,14 @@ public final class PixelActions {
 		if (Mushrooms.isMushroom(player.getItemInHand(hand)) && !player.isSecondaryUseActive()) {
 			return InteractionResult.PASS;
 		}
+		if (Gardening.isTool(player, player.getItemInHand(hand))) {
+			// Whatever opens or switches still does that first, the same as with a normal tool.
+			InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
+			if (used.consumesAction()) {
+				return used;
+			}
+			return Gardening.use(player, hand, hit) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+		}
 		Block material = materialInHand(player, hand);
 		if (material == null) {
 			return InteractionResult.PASS;
@@ -359,7 +371,12 @@ public final class PixelActions {
 		if (used.consumesAction()) {
 			return used;
 		}
-		return place(player, hand, hit, material) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+		boolean food = player.getItemInHand(hand).has(DataComponents.FOOD);
+		if (place(player, hand, hit, material)) {
+			return InteractionResult.SUCCESS;
+		}
+		// A carrot with nowhere to grow is eaten.
+		return food ? InteractionResult.PASS : InteractionResult.FAIL;
 	}
 
 	/** What the thing in this hand is placed as, or null when it cannot be placed tiny. */
@@ -452,7 +469,7 @@ public final class PixelActions {
 	/** Fills the empty pixels of a region and returns how many there were, or 0 when it is not possible. */
 	private static int fill(Player player, BlockHitResult hit, Block block, PixelLevel pixels, PixelRegion region) {
 		List<BlockPos> empty = new ArrayList<>(region.pixels());
-		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir());
+		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir() && !isWater(pixels.pixel(at)));
 		int count = empty.size();
 		// A hole in a big block is mended with more of that block, starting at its edges.
 		while (empty.removeIf(at -> mend(pixels, at, block))) {
@@ -476,6 +493,11 @@ public final class PixelActions {
 			}
 		}
 		return false;
+	}
+
+	/** A drop of water makes way for what is put there, and is not dug. */
+	private static boolean isWater(Pixel pixel) {
+		return pixel.isBuilt() && pixel.state().getBlock() instanceof LiquidBlock;
 	}
 
 	/** Whether nobody stands where these pixels go. */
@@ -506,7 +528,7 @@ public final class PixelActions {
 
 	// Shared
 
-	private static boolean canWorkOn(Player player, PixelRegion region) {
+	static boolean canWorkOn(Player player, PixelRegion region) {
 		Level level = player.level();
 		return TinySize.isTiny(player)
 			&& !TinySize.isSpeck(player)
@@ -568,10 +590,7 @@ public final class PixelActions {
 			Materials.gather(player, pos, pixel.state(), parts);
 			return;
 		}
-		ItemStack built = Materials.ofBuilt(pixel.state());
-		if (!built.isEmpty()) {
-			add(items, built);
-		}
+		Materials.ofBuilt(player.serverLevel(), pos, pixel.state(), player, TinyItem.grow(player.getMainHandItem())).forEach(stack -> add(items, stack));
 	}
 
 	private static void add(List<ItemStack> stacks, ItemStack more) {
@@ -699,10 +718,7 @@ public final class PixelActions {
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			Pixel pixel = grid.pixel(i);
 			if (pixel.isBuilt()) {
-				ItemStack built = Materials.ofBuilt(pixel.state());
-				if (!built.isEmpty()) {
-					add(items, built);
-				}
+				Materials.ofBuilt(level, pos, pixel.state(), null, ItemStack.EMPTY).forEach(stack -> add(items, stack));
 			} else if (whole == null && !pixel.isAir() && !own.contains(pixel.state())) {
 				Item piece = Materials.pieceOf(level, pos, pixel.state(), null, ItemStack.EMPTY);
 				if (piece != null) {

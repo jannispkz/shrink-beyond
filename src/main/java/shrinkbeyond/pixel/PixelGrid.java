@@ -16,6 +16,7 @@ import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -241,6 +242,11 @@ public final class PixelGrid {
 
 	public boolean grows() {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && Working.grows(pixel.state()));
+	}
+
+	/** Whether there is nothing in here but little drops of water. */
+	public boolean isOnlyWater() {
+		return this.count > 0 && this.palette.stream().allMatch(pixel -> pixel.isAir() || pixel.isBuilt() && pixel.state().getBlock() instanceof LiquidBlock);
 	}
 
 	/** Whether tiny players built something in here. */

@@ -16,6 +16,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
@@ -92,6 +94,10 @@ public final class LittleBlocks {
 				.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, onWall ? AttachFace.WALL : face == Direction.UP ? AttachFace.FLOOR : AttachFace.CEILING)
 				.setValue(BlockStateProperties.HORIZONTAL_FACING, onWall ? face : ahead);
 		}
+		if (block instanceof CocoaBlock) {
+			// Cocoa faces the log it grows on.
+			return state.setValue(BlockStateProperties.HORIZONTAL_FACING, onWall ? face.getOpposite() : ahead);
+		}
 		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock) {
 			// These go by where you look: an observer watches that way, and a piston pushes back at you.
 			Direction looked = Direction.orderedByNearest(player)[0];
@@ -112,7 +118,8 @@ public final class LittleBlocks {
 	/** Puts up a little block, both halves of it when it is two high. Returns false when it cannot stand there. */
 	static boolean putUp(PixelLevel pixels, BlockPos at, BlockState state) {
 		pixels.set(at, Pixel.built(state));
-		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+		// A pitcher plant only gets its top half once it has grown.
+		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && !(state.getBlock() instanceof PitcherCropBlock)) {
 			BlockPos above = at.above();
 			if (!pixels.canChange(above) || !pixels.pixel(above).isAir()) {
 				return false;

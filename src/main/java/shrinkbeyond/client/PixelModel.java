@@ -5,6 +5,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.FaceInfo;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -19,7 +21,9 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +60,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	/** How dark it is inside a hollow block that does not glow, so its openings still look like holes. */
 	private static final float HOLLOW_SHADE = 0.45F;
 	private static final int NO_SHADE = 255;
+	private static final ResourceLocation WATER = ResourceLocation.withDefaultNamespace("block/water_still");
+	/** How high water stands that has no more water above it. */
+	private static final float WATER_HEIGHT = 8.0F / 9.0F;
 	private static final int INSIDE = Direction.values().length;
 	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
 	/** How far each slice of the inside of a block is shifted along the texture, so that it does not repeat in stripes. */
@@ -255,6 +262,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					for (int i = 0; i < PixelGrid.VOLUME; i++) {
 						if (this.grid.pixel(i).isBuilt()) {
 							this.emitLittle(this.grid.get(i), i & 15, i >> 8, i >> 4 & 15, null, NO_SHADE);
+							if (this.grid.get(i).getBlock() instanceof LiquidBlock) {
+								this.emitWater(i & 15, i >> 8, i >> 4 & 15);
+							}
 						}
 					}
 				}
@@ -714,6 +724,41 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					);
 				}
 			}
+		}
+
+		/** Water has no model, so a drop of it is drawn here, a little lower than its pixel like water in the world. */
+		private void emitWater(int x, int y, int z) {
+			TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
+			int color = shaded(BiomeColors.getAverageWaterColor(this.level, this.pos), 3, 1.0F);
+			float top = this.isWater(x, y + 1, z) ? 1.0F : WATER_HEIGHT;
+			// In the order of the directions.
+			float[] edges = {0.0F, top, 0.0F, 1.0F, 0.0F, 1.0F};
+			for (Direction face : Direction.values()) {
+				int nextX = x + face.getStepX();
+				int nextY = y + face.getStepY();
+				int nextZ = z + face.getStepZ();
+				boolean inBlock = ((nextX | nextY | nextZ) & ~15) == 0;
+				if (this.isWater(nextX, nextY, nextZ) || inBlock && face != Direction.UP && this.grid.pixel(nextX, nextY, nextZ).hidesOthers()) {
+					continue;
+				}
+				int[] vertices = new int[32];
+				for (int i = 0; i < 4; i++) {
+					FaceInfo.VertexInfo corner = FaceInfo.fromFacing(face).getVertexInfo(i);
+					int at = i * 8;
+					vertices[at] = Float.floatToRawIntBits((x + edges[corner.xFace]) * PIXEL);
+					vertices[at + 1] = Float.floatToRawIntBits((y + edges[corner.yFace]) * PIXEL);
+					vertices[at + 2] = Float.floatToRawIntBits((z + edges[corner.zFace]) * PIXEL);
+					vertices[at + 3] = color;
+					vertices[at + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
+					vertices[at + 5] = Float.floatToRawIntBits(i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());
+					vertices[at + 7] = (face.getStepX() * 127 & 255) | (face.getStepY() * 127 & 255) << 8 | (face.getStepZ() * 127 & 255) << 16;
+				}
+				this.quadsOf(RenderType.translucent())[INSIDE].add(new BakedQuad(vertices, -1, face, sprite, true, false));
+			}
+		}
+
+		private boolean isWater(int x, int y, int z) {
+			return ((x | y | z) & ~15) == 0 && this.grid.get(x, y, z).getBlock() instanceof LiquidBlock;
 		}
 
 		/** Which corner of a side this is, in the order the corners are drawn. */

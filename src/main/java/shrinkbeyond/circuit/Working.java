@@ -21,7 +21,6 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LightningRodBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
@@ -79,7 +78,7 @@ public final class Working {
 		BlockState state = pixel.state();
 		// A block of redstone gives power however it is cut up.
 		return state.is(Blocks.REDSTONE_BLOCK)
-			|| pixel.isBuilt() && (isWired(state) || grows(state) || state.getBlock() instanceof LiquidBlock);
+			|| pixel.isBuilt() && (isWired(state) || grows(state));
 	}
 
 	public static boolean isWiredPixel(Pixel pixel) {

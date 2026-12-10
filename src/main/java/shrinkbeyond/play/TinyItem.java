@@ -19,6 +19,7 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -156,6 +157,10 @@ public final class TinyItem extends Item {
 		if (content instanceof ShieldItem) {
 			player.startUsingItem(hand);
 			return InteractionResultHolder.consume(stack);
+		}
+		// Looking into deep water there is no block to click, so the bucket is filled from here.
+		if (content == Items.BUCKET && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
+			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
 		}
 		return content instanceof ArmorItem armour
 			? armour.swapWithEquipmentSlot(this, level, player, hand)

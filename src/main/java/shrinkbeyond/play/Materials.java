@@ -23,12 +23,14 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Working;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
@@ -146,14 +148,24 @@ public final class Materials {
 			.orElse(null);
 	}
 
-	/** A little block somebody built comes back as what they put there. */
-	static ItemStack ofBuilt(BlockState state) {
+	/**
+	 * A little block somebody built comes back as what they put there. What grows gives what the game gives for it, so a
+	 * ripe crop gives its harvest and not just a seed.
+	 */
+	static List<ItemStack> ofBuilt(ServerLevel level, BlockPos pos, BlockState state, @Nullable Entity digger, ItemStack tool) {
+		boolean grown = Working.isCrop(state) || state.is(Blocks.MELON) || state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
+		if (grown) {
+			return Block.getDrops(state, level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
+		}
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
 		// A cake that was dug into is eaten, see Cakes.
 		if (upperHalf || state.getBlock() instanceof CakeBlock) {
-			return ItemStack.EMPTY;
+			return List.of();
 		}
-		return TinyItem.shrink(new ItemStack(state.getBlock(), LittleBlocks.itemsIn(state)));
+		Block block = state.is(Blocks.FARMLAND) ? Blocks.DIRT : state.getBlock();
+		ItemStack stack = new ItemStack(block, LittleBlocks.itemsIn(state));
+		// Water and the like are not items.
+		return stack.isEmpty() ? List.of() : List.of(TinyItem.shrink(stack));
 	}
 
 	/**

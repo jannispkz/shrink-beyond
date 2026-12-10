@@ -37,6 +37,7 @@ import shrinkbeyond.play.DugBlock;
 /** Draws a block that was picked up with its holes as exactly that. */
 final class DugModel extends BakedModelWrapper<BakedModel> {
 	private static final int REMEMBERED = 256;
+	private static final int PLAIN_WATER = 0x3F76E4;
 
 	/** No place at all: air all around, and grass and leaves in their usual colour. */
 	private static final BlockAndTintGetter NOWHERE = new BlockAndTintGetter() {
@@ -52,6 +53,9 @@ final class DugModel extends BakedModelWrapper<BakedModel> {
 
 		@Override
 		public int getBlockTint(BlockPos pos, ColorResolver resolver) {
+			if (resolver == BiomeColors.WATER_COLOR_RESOLVER) {
+				return PLAIN_WATER;
+			}
 			return resolver == BiomeColors.FOLIAGE_COLOR_RESOLVER ? FoliageColor.getDefaultColor() : GrassColor.getDefaultColor();
 		}
 

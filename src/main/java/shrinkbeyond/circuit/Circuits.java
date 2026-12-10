@@ -35,6 +35,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.SaplingBlock;
@@ -646,6 +647,11 @@ public final class Circuits {
 				if (!Working.grows(state)) {
 					continue;
 				}
+				// It does not rain in the hidden world, so rain is looked for where the soil really is.
+				if (state.getBlock() instanceof FarmBlock && (level.isRainingAt(pos.above()) || level.isRainingAt(pos.above(2)))) {
+					hidden.setBlock(at, state.setValue(FarmBlock.MOISTURE, FarmBlock.MAX_MOISTURE), Block.UPDATE_CLIENTS);
+					continue;
+				}
 				if (light < 0) {
 					light = Math.max(level.getRawBrightness(pos, 0), level.getRawBrightness(pos.above(), 0));
 				}
@@ -714,7 +720,8 @@ public final class Circuits {
 				continue;
 			}
 			Pixel old = grid.pixel(index);
-			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT);
+			// Soil that dried out, or that a tree grew on, is plain ground again and not a little block somebody put there.
+			boolean soil = (expected.is(Blocks.FARMLAND) || copy.fixed.get(index)) && now.is(Blocks.DIRT);
 			Pixel next = now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);
 			if (editor == null) {
 				editor = grid.edit();
