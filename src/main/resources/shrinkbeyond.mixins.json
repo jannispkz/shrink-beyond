@@ -11,6 +11,7 @@
     "CraftingMenuMixin",
     "CraftingMenusMixin",
     "EnderChestAccessor",
+    "ExperienceOrbMixin",
     "FixtureButtonMixin",
     "FixtureDetectorRailMixin",
     "FixtureLeverMixin",

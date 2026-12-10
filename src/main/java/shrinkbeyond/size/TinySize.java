@@ -23,13 +23,17 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
@@ -47,6 +51,7 @@ public final class TinySize {
 
 	private static final ResourceLocation MODIFIER = ShrinkBeyond.id("tiny");
 	private static final int CHANGE_TICKS = 10;
+	private static final float BOTTLE_DAMAGE = 4.0F;
 
 	/** Everything that has to shrink together for jumping, falling and reaching to feel normal. */
 	private static final List<Holder<Attribute>> SCALED = List.of(
@@ -88,6 +93,11 @@ public final class TinySize {
 				setScale(event.getEntity(), scaleOf(event.getOriginal()));
 			}
 		});
+		MinecraftForge.EVENT_BUS.addListener((ProjectileImpactEvent event) -> {
+			if (event.getProjectile() instanceof ThrownPotion bottle && !bottle.level().isClientSide) {
+				breakOnTheTiny(bottle, event.getRayTraceResult());
+			}
+		});
 		// The air slows someone this small long before they are fast enough to get hurt.
 		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
 			if (isTiny(event.getEntity())) {
@@ -111,6 +121,21 @@ public final class TinySize {
 				event.modifyVisibility(0.1);
 			}
 		});
+	}
+
+	/** A bottle is a lot of glass to have come down on someone tiny. Their own throws are left alone. */
+	private static void breakOnTheTiny(ThrownPotion bottle, HitResult hit) {
+		Entity struck = hit instanceof EntityHitResult found ? found.getEntity() : null;
+		AABB glass = AABB.ofSize(hit.getLocation(), bottle.getBbWidth(), bottle.getBbHeight(), bottle.getBbWidth());
+		for (Player player : bottle.level().players()) {
+			if (isTiny(player) && player != bottle.getOwner() && (player == struck || player.getBoundingBox().intersects(glass))) {
+				int safeFor = player.invulnerableTime;
+				if (player.hurt(bottle.damageSources().thrown(bottle, bottle.getOwner()), BOTTLE_DAMAGE)) {
+					// Otherwise what is in the bottle could not hurt them as well.
+					player.invulnerableTime = safeFor;
+				}
+			}
+		}
 	}
 
 	public static boolean isTiny(Entity entity) {

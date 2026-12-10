@@ -1,6 +1,11 @@
 package shrinkbeyond.dev;
 
 import java.util.List;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.core.Holder;
 import java.lang.reflect.Method;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -347,6 +352,92 @@ public class SurvivalTests {
 			}
 		}
 		helper.assertTrue(wrong.isEmpty(), wrong.toString());
+		helper.succeed();
+	}
+
+	private static ServerPlayer inTheWorld(GameTestHelper helper, double scale) {
+		ServerPlayer player = onStone(helper);
+		TinySize.setScale(player, scale);
+		player.refreshDimensions();
+		helper.getLevel().addNewPlayer(player);
+		return player;
+	}
+
+	private static void leave(GameTestHelper helper, ServerPlayer player) {
+		helper.getLevel().removePlayerImmediately(player, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+	}
+
+	/** Which way along x an experience orb this far east of a player starts to move. */
+	private static double pull(GameTestHelper helper, ServerPlayer player, double away) {
+		var orb = new net.minecraft.world.entity.ExperienceOrb(helper.getLevel(), player.getX() + away, player.getY(), player.getZ(), 1);
+		orb.setDeltaMovement(Vec3.ZERO);
+		orb.tickCount = 1;
+		orb.tick();
+		return orb.getDeltaMovement().x;
+	}
+
+	@GameTest(template = EMPTY)
+	public static void experienceNoticesYouFromAsFarAsYourSize(GameTestHelper helper) {
+		List<String> wrong = new java.util.ArrayList<>();
+		for (double scale : new double[] {1.0, TinySize.TINY_SCALE, TinySize.SPECK_SCALE}) {
+			ServerPlayer player = inTheWorld(helper, scale);
+			if (pull(helper, player, 6.0 * scale) >= 0.0) {
+				wrong.add("did not come at " + scale);
+			}
+			if (pull(helper, player, 10.0 * scale) < 0.0) {
+				wrong.add("came from too far at " + scale);
+			}
+			leave(helper, player);
+		}
+		ServerPlayer small = inTheWorld(helper, TinySize.TINY_SCALE);
+		ServerPlayer big = Testing.survivor(helper, new Vec3(7.5, 3.0, 2.5), Items.AIR);
+		helper.getLevel().addNewPlayer(big);
+		if (pull(helper, small, 1.0) <= 0.0) {
+			wrong.add("someone tiny nearby kept it from someone big");
+		}
+		leave(helper, small);
+		leave(helper, big);
+		helper.assertTrue(wrong.isEmpty(), wrong.toString());
+		helper.succeed();
+	}
+
+	/** Drops a splash potion from a block up, this far east of a player, and returns the health they have left. */
+	private static float splash(GameTestHelper helper, ServerPlayer player, Holder<Potion> brew, double beside, ServerPlayer thrower) {
+		player.setHealth(player.getMaxHealth());
+		player.invulnerableTime = 0;
+		ThrownPotion bottle = new ThrownPotion(helper.getLevel(), player.getX() + beside, player.getY() + 1.0, player.getZ());
+		bottle.setItem(PotionContents.createItemStack(Items.SPLASH_POTION, brew));
+		bottle.setOwner(thrower);
+		bottle.setDeltaMovement(0.0, -0.5, 0.0);
+		for (int tick = 0; tick < 20 && !bottle.isRemoved(); tick++) {
+			bottle.tick();
+		}
+		helper.assertTrue(bottle.isRemoved(), "the bottle never landed");
+		return player.getHealth();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void bottlesHurtTheTiny(GameTestHelper helper) {
+		helper.setBlock(FLOOR.east(), Blocks.STONE);
+		helper.setBlock(FLOOR.east(2), Blocks.STONE);
+		ServerPlayer small = inTheWorld(helper, TinySize.TINY_SCALE);
+		// Newcomers cannot be hurt for the first three seconds.
+		for (int tick = 0; tick < 80; tick++) {
+			small.tick();
+		}
+		float direct = splash(helper, small, Potions.WATER, 0.0, null);
+		float missed = splash(helper, small, Potions.WATER, 1.5, null);
+		float own = splash(helper, small, Potions.WATER, 0.0, small);
+		float harming = splash(helper, small, Potions.HARMING, 0.0, null);
+		TinySize.setScale(small, 1.0);
+		small.refreshDimensions();
+		float big = splash(helper, small, Potions.WATER, 0.0, null);
+		leave(helper, small);
+		helper.assertValueEqual(direct, 16.0F, "health after a bottle landed on them");
+		helper.assertValueEqual(missed, 20.0F, "health after one landed beside them");
+		helper.assertValueEqual(own, 20.0F, "health after their own");
+		helper.assertValueEqual(harming, 10.0F, "health after a harming potion, bottle and all");
+		helper.assertValueEqual(big, 20.0F, "health of someone big");
 		helper.succeed();
 	}
 }
