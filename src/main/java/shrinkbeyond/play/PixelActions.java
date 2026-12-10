@@ -66,6 +66,7 @@ import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.Shells;
+import shrinkbeyond.little.LittleCart;
 import shrinkbeyond.pixel.OreTrails;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
@@ -348,6 +349,9 @@ public final class PixelActions {
 		if (Mushrooms.isMushroom(player.getItemInHand(hand)) && !player.isSecondaryUseActive()) {
 			return InteractionResult.PASS;
 		}
+		if (isCart(player, player.getItemInHand(hand)) && setDownCart(player, hand, hit)) {
+			return InteractionResult.SUCCESS;
+		}
 		if (Gardening.isTool(player, player.getItemInHand(hand))) {
 			// Whatever opens or switches still does that first, the same as with a normal tool.
 			InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
@@ -377,6 +381,24 @@ public final class PixelActions {
 		}
 		// A carrot with nowhere to grow is eaten.
 		return food ? InteractionResult.PASS : InteractionResult.FAIL;
+	}
+
+	private static boolean isCart(Player player, ItemStack held) {
+		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials()) && TinyItem.grow(held).is(Items.MINECART);
+	}
+
+	/** Puts a tiny minecart on the little rail that was clicked. */
+	private static boolean setDownCart(Player player, InteractionHand hand, BlockHitResult hit) {
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		if (!canWorkOn(player, region) || !LittleCart.place(player.level(), region.first())) {
+			return false;
+		}
+		if (!player.hasInfiniteMaterials()) {
+			player.getItemInHand(hand).shrink(1);
+		}
+		SoundType sound = Blocks.RAIL.defaultBlockState().getSoundType();
+		playSound(player, region, sound, sound.getPlaceSound());
+		return true;
 	}
 
 	/** What the thing in this hand is placed as, or null when it cannot be placed tiny. */

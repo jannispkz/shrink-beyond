@@ -19,13 +19,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.TinyFurnace;
 
 public class PixelBlockEntity extends BlockEntity {
 	private static final String FURNACES = "furnaces";
+	private static final String CONTAINERS = "containers";
 	private static final String SIGNALS = "signals";
 
 	/** Also read by the model while it builds the chunk on another thread. */
@@ -34,6 +39,10 @@ public class PixelBlockEntity extends BlockEntity {
 	private byte[] signals = new byte[24];
 	/** What is in the little furnaces in here, by the pixel they are. Only the server knows. */
 	private final Map<Integer, TinyFurnace> furnaces = new HashMap<>();
+	/** The same for the little dispensers, droppers and hoppers. */
+	private final Map<Integer, LittleContainer> containers = new HashMap<>();
+	/** Whether each of those has its insides, so that a hopper works before anyone has looked into it. */
+	private boolean furnished;
 
 	public PixelBlockEntity(BlockPos pos, BlockState state) {
 		super(Pixels.BLOCK_ENTITY.get(), pos, state);
@@ -93,7 +102,43 @@ public class PixelBlockEntity extends BlockEntity {
 		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(this::setChanged));
 	}
 
+	/** The insides of the little dispenser, dropper or hopper at this pixel, or null when there is none. */
+	@Nullable
+	public LittleContainer container(int index) {
+		BlockState state = this.grid.get(index);
+		if (!LittleContainer.isOne(state)) {
+			return null;
+		}
+		return this.containers.computeIfAbsent(index, at -> this.newContainer(at, state.getBlock()));
+	}
+
+	private LittleContainer newContainer(int index, Block block) {
+		return new LittleContainer(block, () -> {
+			this.setChanged();
+			// A little comparator may be reading how full it is.
+			Circuits.contentsChanged(this, index);
+		});
+	}
+
+	private void tickContainers(ServerLevel level) {
+		if (!this.furnished) {
+			this.furnished = true;
+			if (this.grid.hasContainers()) {
+				for (int i = 0; i < PixelGrid.VOLUME; i++) {
+					this.container(i);
+				}
+			}
+		}
+		for (Map.Entry<Integer, LittleContainer> entry : List.copyOf(this.containers.entrySet())) {
+			BlockState state = this.grid.get(entry.getKey());
+			if (state.getBlock() instanceof HopperBlock) {
+				LittleMachines.hop(level, new PixelRegion(this.worldPosition, entry.getKey(), 1), state, entry.getValue());
+			}
+		}
+	}
+
 	void tick(ServerLevel level) {
+		this.tickContainers(level);
 		if (this.furnaces.isEmpty()) {
 			return;
 		}
@@ -116,8 +161,15 @@ public class PixelBlockEntity extends BlockEntity {
 		}
 	}
 
-	/** Empties the little furnaces that are not there any more, or all of them. */
+	/** Empties the little furnaces and containers that are not there any more, or all of them. */
 	void spill(boolean all) {
+		this.containers.entrySet().removeIf(entry -> {
+			if (!all && this.grid.get(entry.getKey()).is(entry.getValue().block())) {
+				return false;
+			}
+			entry.getValue().spill(this.level, new PixelRegion(this.worldPosition, entry.getKey(), 1));
+			return true;
+		});
 		this.furnaces.entrySet().removeIf(entry -> {
 			if (!all && this.grid.get(entry.getKey()).is(Blocks.FURNACE)) {
 				return false;
@@ -129,6 +181,7 @@ public class PixelBlockEntity extends BlockEntity {
 
 	void setGrid(PixelGrid grid) {
 		this.grid = grid;
+		this.furnished = false;
 		if (this.level != null && !this.level.isClientSide) {
 			this.spill(false);
 			Circuits.changed(this.level, this.worldPosition);
@@ -157,6 +210,15 @@ public class PixelBlockEntity extends BlockEntity {
 		if (!list.isEmpty()) {
 			tag.put(FURNACES, list);
 		}
+		ListTag inside = new ListTag();
+		this.containers.forEach((index, container) -> {
+			CompoundTag saved = container.save(registries);
+			saved.putInt("at", index);
+			inside.add(saved);
+		});
+		if (!inside.isEmpty()) {
+			tag.put(CONTAINERS, inside);
+		}
 		if (this.grid.isWired()) {
 			tag.putByteArray(SIGNALS, this.signals);
 		}
@@ -172,6 +234,15 @@ public class PixelBlockEntity extends BlockEntity {
 		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
 			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);
 		}
+		this.containers.clear();
+		this.furnished = false;
+		for (Tag saved : tag.getList(CONTAINERS, Tag.TAG_COMPOUND)) {
+			CompoundTag inside = (CompoundTag) saved;
+			int index = inside.getInt("at");
+			LittleContainer container = this.newContainer(index, LittleContainer.blockIn(inside));
+			container.load(inside, registries);
+			this.containers.put(index, container);
+		}
 		if (this.level != null && this.level.isClientSide) {
 			this.redraw();
 		}
@@ -181,6 +252,7 @@ public class PixelBlockEntity extends BlockEntity {
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 		CompoundTag tag = this.saveWithoutMetadata(registries);
 		tag.remove(FURNACES);
+		tag.remove(CONTAINERS);
 		tag.remove(SIGNALS);
 		return tag;
 	}

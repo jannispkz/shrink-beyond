@@ -4,13 +4,16 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -18,6 +21,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
@@ -25,7 +30,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.GameRules;
@@ -35,10 +43,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -60,14 +70,19 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
+import net.minecraftforge.server.ServerLifecycleHooks;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.RollingCart;
 import shrinkbeyond.mixin.CircuitWireAccessor;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
 
@@ -77,7 +92,7 @@ import shrinkbeyond.size.TinySize;
  * copied back. Big redstone next to it is heard in the hidden world, and what the little one gives out reaches back.
  */
 public final class Circuits {
-	/** Keeps a column of the hidden world running, along with the ones around it. */
+	/** Keeps a column of the hidden world running, along with the ones around it, where something may be thrown. */
 	private static final TicketType<ChunkPos> TICKET = TicketType.create("shrinkbeyond_circuit", Comparator.comparingLong(ChunkPos::toLong));
 
 	private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ShrinkBeyond.ID);
@@ -93,6 +108,12 @@ public final class Circuits {
 	private static final Map<ResourceKey<Level>, Circuitry> WORLDS = new HashMap<>();
 	/** Pixels of the hidden world that changed. */
 	private static final LongLinkedOpenHashSet CHANGED = new LongLinkedOpenHashSet();
+	/** Pixels of the hidden world with a dropper or dispenser that redstone set off. */
+	private static final LongLinkedOpenHashSet FIRED = new LongLinkedOpenHashSet();
+	/** Pixels of the hidden world standing for a container that got fuller or emptier. */
+	private static final LongLinkedOpenHashSet FILLED = new LongLinkedOpenHashSet();
+	/** Moving pistons whose load has already been copied back to where it is going. */
+	private static final Set<PistonMovingBlockEntity> MOVED = Collections.newSetFromMap(new WeakHashMap<>());
 	/** How many circuits each column of the hidden world has. */
 	private static final Long2IntOpenHashMap COLUMNS = new Long2IntOpenHashMap();
 	/**
@@ -120,8 +141,10 @@ public final class Circuits {
 	private static final class Copy {
 		/** What was last put in the hidden world, or found there. */
 		final BlockState[] states = new BlockState[PixelGrid.VOLUME];
-		/** Pixels of big blocks, which pistons leave where they are. */
+		/** Where something stands that is not made of pixels, which pistons leave where it is. */
 		final BitSet fixed = new BitSet(PixelGrid.VOLUME);
+		/** Pieces of big blocks. They stay pieces of those blocks, also when a piston moves them. */
+		final BitSet natural = new BitSet(PixelGrid.VOLUME);
 		/** The power this block gives into a live block on each side: all of it, and the part dust gets in the high bits. */
 		final int[] heard = new int[6];
 		int users;
@@ -139,6 +162,9 @@ public final class Circuits {
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
 			WORLDS.clear();
 			CHANGED.clear();
+			FIRED.clear();
+			FILLED.clear();
+			MOVED.clear();
 			COLUMNS.clear();
 			Hidden.clear();
 		});
@@ -224,12 +250,77 @@ public final class Circuits {
 		return level instanceof ServerLevel server && server.dimension() == Hidden.WORLD;
 	}
 
-	/** Pixels of big blocks stay where they are when a little piston pushes against them. */
+	/** Whether this is part of something that a little piston cannot move, like a big chest. */
 	public static boolean isFixed(Level level, BlockPos hidden) {
 		Hidden.Owner owner = Hidden.owner(hidden);
 		Circuitry circuits = owner == null ? null : WORLDS.get(owner.world());
 		Copy copy = circuits == null ? null : circuits.copies.get(owner.block());
 		return copy != null && copy.fixed.get(Hidden.index(hidden));
+	}
+
+	// What little containers and rails need
+
+	/** Redstone set off a dropper or dispenser. What is in it is out in the world, and comes out there. */
+	public static void fire(BlockPos hidden) {
+		FIRED.add(hidden.asLong());
+	}
+
+	/** How full the little container at this spot is, as a comparator reads it. */
+	public static int fill(BlockPos hidden) {
+		LittleContainer inside = containerAt(hidden);
+		return inside == null ? 0 : AbstractContainerMenu.getRedstoneSignalFromContainer(inside);
+	}
+
+	public static void contentsChanged(BlockEntity pixels, int index) {
+		if (pixels.getLevel() instanceof ServerLevel level && Hidden.has(level, pixels.getBlockPos())) {
+			FILLED.add(Hidden.of(level.dimension(), pixels.getBlockPos(), index).asLong());
+		}
+	}
+
+	private static LittleContainer containerAt(BlockPos hidden) {
+		Hidden.Owner owner = Hidden.owner(hidden);
+		MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+		ServerLevel level = owner == null || server == null ? null : server.getLevel(owner.world());
+		return level != null && level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels
+			? pixels.container(Hidden.index(hidden))
+			: null;
+	}
+
+	/** Lets little dispensers do their job, and little comparators see what changed in containers. */
+	private static void work(MinecraftServer server, ServerLevel hidden) {
+		for (long packed : FIRED.toLongArray()) {
+			BlockPos at = BlockPos.of(packed);
+			LittleContainer inside = containerAt(at);
+			Hidden.Owner owner = Hidden.owner(at);
+			if (inside != null && inside.block() instanceof DispenserBlock
+				&& server.getLevel(owner.world()).getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
+				int index = Hidden.index(at);
+				LittleMachines.fire(server.getLevel(owner.world()), new PixelRegion(owner.block(), index, 1), pixels.grid().get(index), inside);
+			}
+		}
+		FIRED.clear();
+		for (long packed : FILLED.toLongArray()) {
+			BlockPos at = BlockPos.of(packed);
+			if (Hidden.owner(at) != null) {
+				hidden.updateNeighbourForOutputSignal(at, hidden.getBlockState(at).getBlock());
+			}
+		}
+		FILLED.clear();
+	}
+
+	/** Which carts are on a little detector rail, seen from the hidden world. */
+	public static List<AbstractMinecart> cartsOn(AABB hidden, Class<? extends AbstractMinecart> kind) {
+		List<AbstractMinecart> carts = new ArrayList<>();
+		RollingCart moving = RollingCart.moving();
+		if (moving != null && kind.isInstance(moving) && moving.getBoundingBox().intersects(hidden)) {
+			carts.add(moving);
+		}
+		Hidden.Place place = Hidden.real(hidden.getCenter());
+		if (place != null) {
+			AABB box = AABB.ofSize(place.at(), hidden.getXsize() / PixelGrid.SIZE, hidden.getYsize() / PixelGrid.SIZE, hidden.getZsize() / PixelGrid.SIZE);
+			place.level().getEntitiesOfClass(LittleCart.class, box).stream().filter(kind::isInstance).forEach(carts::add);
+		}
+		return carts;
 	}
 
 	/** Who stands on a little plate, which is in the world and not in the hidden one. */
@@ -270,8 +361,36 @@ public final class Circuits {
 		return true;
 	}
 
+	/** Lights fuses: a little block of TNT appears here, as from a dispenser. */
+	public static boolean prime(ServerLevel level, BlockPos block, int index) {
+		ServerLevel hidden = ready(level, block, index);
+		if (hidden == null) {
+			return false;
+		}
+		Vec3 at = Vec3.atBottomCenterOf(Hidden.of(level.dimension(), block, index));
+		hidden.addFreshEntity(new PrimedTnt(hidden, at.x, at.y, at.z, null));
+		hidden.playSound(null, at.x, at.y, at.z, SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1.0F, 1.0F);
+		return true;
+	}
+
+	/** Sets light to a little block of TNT. */
+	public static boolean ignite(ServerLevel level, BlockPos block, int index) {
+		ServerLevel hidden = ready(level, block, index);
+		if (hidden == null) {
+			return false;
+		}
+		BlockPos at = Hidden.of(level.dimension(), block, index);
+		BlockState state = hidden.getBlockState(at);
+		if (!(state.getBlock() instanceof TntBlock)) {
+			return false;
+		}
+		state.onCaughtFire(hidden, at, null, null);
+		hidden.removeBlock(at, false);
+		return true;
+	}
+
 	/** The hidden world with this pixel in it, or null when it is not looked after. */
-	private static ServerLevel ready(ServerLevel level, BlockPos block, int index) {
+	public static ServerLevel ready(ServerLevel level, BlockPos block, int index) {
 		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
 		Circuitry circuits = WORLDS.get(level.dimension());
 		if (hidden == null || circuits == null) {
@@ -316,6 +435,8 @@ public final class Circuits {
 		ServerLevel hidden = server.getLevel(Hidden.WORLD);
 		if (hidden == null || WORLDS.isEmpty()) {
 			CHANGED.clear();
+			FIRED.clear();
+			FILLED.clear();
 			return;
 		}
 		WORLDS.forEach((key, circuits) -> {
@@ -328,6 +449,7 @@ public final class Circuits {
 			}
 		});
 		bringBack(server, hidden);
+		work(server, hidden);
 		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
 		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
 			Hidden.Place place = Hidden.real(lit.position().add(0.0, 0.5, 0.0));
@@ -445,11 +567,11 @@ public final class Circuits {
 		ChunkPos column = new ChunkPos(Hidden.of(level.dimension(), block));
 		int before = COLUMNS.get(column.toLong());
 		if (before == 0) {
-			hidden.getChunkSource().addRegionTicket(TICKET, column, 2, column);
+			hidden.getChunkSource().addRegionTicket(TICKET, column, 3, column);
 		}
 		if (before + more == 0) {
 			COLUMNS.remove(column.toLong());
-			hidden.getChunkSource().removeRegionTicket(TICKET, column, 2, column);
+			hidden.getChunkSource().removeRegionTicket(TICKET, column, 3, column);
 		} else {
 			COLUMNS.put(column.toLong(), before + more);
 		}
@@ -489,7 +611,7 @@ public final class Circuits {
 
 	/** Finds the pixels that have to change in the hidden world. */
 	private static void compare(ServerLevel level, ServerLevel hidden, BlockPos pos, Copy copy, List<Change> changes) {
-		BlockState[] wanted = look(level, pos, copy.fixed);
+		BlockState[] wanted = look(level, pos, copy);
 		overlay(copy, wanted);
 		BlockPos origin = Hidden.of(level.dimension(), pos);
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
@@ -507,10 +629,12 @@ public final class Circuits {
 		}
 	}
 
-	/** What a block is like in the hidden world, and which of its pixels belong to a big block. */
-	private static BlockState[] look(ServerLevel level, BlockPos pos, BitSet fixed) {
+	/** What a block is like in the hidden world, and which of its pixels belong to something big. */
+	private static BlockState[] look(ServerLevel level, BlockPos pos, Copy copy) {
 		BlockState[] states = new BlockState[PixelGrid.VOLUME];
+		BitSet fixed = copy.fixed;
 		fixed.clear();
+		copy.natural.clear();
 		if (!level.isLoaded(pos)) {
 			fill(states, fixed, SIGNAL.get().defaultBlockState());
 			return states;
@@ -526,7 +650,7 @@ public final class Circuits {
 					states[i] = Working.built(pixel.state());
 				} else {
 					states[i] = Working.natural(pixel.state());
-					fixed.set(i);
+					copy.natural.set(i);
 				}
 			}
 		} else if (state.getBlock() instanceof LiquidBlock) {
@@ -681,11 +805,12 @@ public final class Circuits {
 			}
 		}
 		CHANGED.clear();
+		Carried carried = carried(server, hidden, changed);
 		changed.forEach((world, blocks) -> {
 			ServerLevel level = server.getLevel(world);
 			Circuitry circuits = WORLDS.get(world);
 			blocks.forEach((block, pixels) -> {
-				bringBack(level, hidden, block, circuits.copies.get(block), pixels);
+				bringBack(level, hidden, block, circuits.copies.get(block), pixels, carried);
 				circuits.speaking.add(block);
 				for (Direction direction : Direction.values()) {
 					circuits.speaking.add(block.relative(direction));
@@ -694,7 +819,33 @@ public final class Circuits {
 		});
 	}
 
-	private static void bringBack(ServerLevel level, ServerLevel hidden, BlockPos block, Copy copy, List<BlockPos> pixels) {
+	/**
+	 * What pistons carry right now: the pixel that is on its way to each spot, as it was before, and the spots those
+	 * pixels left. It has to be seen before any of it is written, as one push goes through many pixels.
+	 */
+	private record Carried(Map<BlockPos, Pixel> to, Set<BlockPos> from) {
+	}
+
+	private static Carried carried(MinecraftServer server, ServerLevel hidden, Map<ResourceKey<Level>, Map<BlockPos, List<BlockPos>>> changed) {
+		Carried carried = new Carried(new HashMap<>(), new HashSet<>());
+		changed.values().forEach(blocks -> blocks.values().forEach(pixels -> pixels.forEach(at -> {
+			if (!hidden.getBlockState(at).is(Blocks.MOVING_PISTON) || !(hidden.getBlockEntity(at) instanceof PistonMovingBlockEntity piston)
+				|| piston.isSourcePiston() || !MOVED.add(piston)) {
+				return;
+			}
+			BlockPos from = at.relative(piston.getMovementDirection().getOpposite());
+			Hidden.Owner owner = Hidden.owner(from);
+			ServerLevel level = owner == null ? null : server.getLevel(owner.world());
+			PixelGrid grid = level != null && level.isLoaded(owner.block()) ? Pixels.read(level, owner.block()) : null;
+			if (grid != null) {
+				carried.to().put(at, grid.pixel(Hidden.index(from)));
+				carried.from().add(from);
+			}
+		})));
+		return carried;
+	}
+
+	private static void bringBack(ServerLevel level, ServerLevel hidden, BlockPos block, Copy copy, List<BlockPos> pixels, Carried carried) {
 		PixelGrid grid = level.isLoaded(block) ? Pixels.read(level, block) : null;
 		if (grid == null) {
 			return;
@@ -711,18 +862,23 @@ public final class Circuits {
 				moving = piston.getMovementDirection();
 				now = piston.getMovedState();
 			}
-			if (expected == null || now == expected || now.getBlock() instanceof SignalBlock || expected.getBlock() instanceof SignalBlock) {
+			Pixel arriving = carried.to().get(at);
+			if (expected == null || now.getBlock() instanceof SignalBlock || expected.getBlock() instanceof SignalBlock
+				|| now == expected && arriving == null) {
 				continue;
 			}
-			// Pixels of big blocks stay as they are, whatever a fence or leaf would make of its neighbours.
-			if (copy.fixed.get(index) && now.getBlock() == expected.getBlock()) {
+			boolean piece = copy.natural.get(index);
+			// Pieces of big blocks stay as they are, whatever a fence or leaf would make of its neighbours.
+			if (arriving == null && (piece || copy.fixed.get(index)) && now.getBlock() == expected.getBlock()) {
 				copy.states[index] = now;
 				continue;
 			}
 			Pixel old = grid.pixel(index);
 			// Soil that dried out, or that a tree grew on, is plain ground again and not a little block somebody put there.
-			boolean soil = (expected.is(Blocks.FARMLAND) || copy.fixed.get(index)) && now.is(Blocks.DIRT);
-			Pixel next = now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);
+			boolean soil = (expected.is(Blocks.FARMLAND) || piece) && now.is(Blocks.DIRT);
+			// A piece of a big block that a piston moved is still that piece.
+			boolean moved = arriving != null && !arriving.isBuilt() && !arriving.isAir();
+			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);
 			if (editor == null) {
 				editor = grid.edit();
 			}
@@ -730,8 +886,11 @@ public final class Circuits {
 				continue;
 			}
 			copy.states[index] = now;
-			copy.fixed.set(index, soil);
-			if (!old.isAir() && !old.isBuilt() && next.isAir()) {
+			copy.fixed.clear(index);
+			copy.natural.set(index, moved || soil);
+			// Not for what only went elsewhere, or what a piston crushed, which has left its drops already.
+			if (!old.isAir() && !old.isBuilt() && next.isAir() && !carried.from().contains(at)
+				&& old.state().getPistonPushReaction() != PushReaction.DESTROY) {
 				PixelActions.dropPiece(level, new PixelRegion(block, index, 1), old.state());
 			}
 			if (moving != null && !next.isAir()) {

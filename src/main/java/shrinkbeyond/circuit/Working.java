@@ -3,6 +3,7 @@ package shrinkbeyond.circuit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.AttachedStemBlock;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
@@ -15,9 +16,11 @@ import net.minecraft.world.level.block.CopperBulbBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
+import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LightningRodBlock;
@@ -26,6 +29,7 @@ import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.PoweredBlock;
+import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
@@ -40,7 +44,9 @@ import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.PushReaction;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.play.LittleContainer;
 
 /** Which little blocks do something on their own, and how they are in the hidden world. */
 public final class Working {
@@ -56,7 +62,8 @@ public final class Working {
 			|| block instanceof PistonBaseBlock || block instanceof PistonHeadBlock || block instanceof MovingPistonBlock
 			|| block instanceof ObserverBlock || block instanceof NoteBlock || block instanceof TntBlock || block instanceof TargetBlock
 			|| block instanceof DaylightDetectorBlock || block instanceof DoorBlock || block instanceof TrapDoorBlock
-			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock;
+			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock
+			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {
@@ -82,13 +89,18 @@ public final class Working {
 	}
 
 	public static boolean isWiredPixel(Pixel pixel) {
-		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state());
+		Block block = pixel.state().getBlock();
+		// Big redstone dust does not reach for containers or plain rails.
+		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state())
+			&& !(block instanceof DispenserBlock) && !(block instanceof HopperBlock) && !(block instanceof RailBlock);
 	}
 
 	/** What a little block is in the hidden world. */
 	static BlockState built(BlockState state) {
-		// Little furnaces keep what is in them themselves, and cannot be pushed around.
-		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR);
+		// Little furnaces keep what is in them themselves, and cannot be pushed around. Little dispensers and hoppers
+		// are kept as themselves, so that redstone reaches them, but what is in them stays out here too.
+		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR)
+			&& !LittleContainer.isOne(state);
 		return keeps ? Blocks.OBSIDIAN.defaultBlockState() : state;
 	}
 
@@ -99,6 +111,10 @@ public final class Working {
 		}
 		boolean quiet = Block.isShapeFullBlock(state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO))
 			&& !state.hasBlockEntity() && !state.isSignalSource() && !isWired(state);
-		return quiet ? state : Blocks.STONE.defaultBlockState();
+		if (quiet) {
+			return state;
+		}
+		// What a piston cannot move stays that way.
+		return (state.getPistonPushReaction() == PushReaction.BLOCK ? Blocks.OBSIDIAN : Blocks.STONE).defaultBlockState();
 	}
 }

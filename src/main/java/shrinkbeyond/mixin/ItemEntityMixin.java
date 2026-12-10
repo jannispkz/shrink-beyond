@@ -64,6 +64,23 @@ abstract class ItemEntityMixin extends Entity {
 		info.setReturnValue(info.getReturnValue() * this.shrinkbeyond$scale());
 	}
 
+	/** A drop or two of water is deep enough for a tiny thing to float in. The game compares as doubles. */
+	@ModifyConstant(method = "tick", constant = @Constant(doubleValue = 0.1F))
+	private double shrinkbeyond$floatInLess(double depth) {
+		return depth * this.shrinkbeyond$scale();
+	}
+
+	/** And it comes up no faster for its size. */
+	@ModifyConstant(method = "setUnderwaterMovement", constant = @Constant(doubleValue = 0.06F))
+	private double shrinkbeyond$riseNoFaster(double speed) {
+		return speed * this.shrinkbeyond$scale();
+	}
+
+	@ModifyConstant(method = "setUnderwaterMovement", constant = @Constant(floatValue = 5.0E-4F))
+	private float shrinkbeyond$riseGently(float push) {
+		return (float) (push * this.shrinkbeyond$scale());
+	}
+
 	/** Otherwise tiny items would jump together from half a block apart. */
 	@ModifyConstant(method = "mergeWithNeighbours", constant = @Constant(doubleValue = 0.5))
 	private double shrinkbeyond$mergeNearby(double reach) {

@@ -13,7 +13,10 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CocoaBlock;
@@ -42,6 +45,7 @@ import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.RailShape;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -98,8 +102,18 @@ public final class LittleBlocks {
 			// Cocoa faces the log it grows on.
 			return state.setValue(BlockStateProperties.HORIZONTAL_FACING, onWall ? face.getOpposite() : ahead);
 		}
-		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock) {
-			// These go by where you look: an observer watches that way, and a piston pushes back at you.
+		if (block instanceof HopperBlock) {
+			// A hopper points into what was clicked.
+			Direction out = face.getOpposite();
+			return state.setValue(HopperBlock.FACING, out.getAxis().isVertical() ? Direction.DOWN : out);
+		}
+		if (block instanceof BaseRailBlock rail) {
+			// A rail runs the way you face, until it finds other rails to join.
+			RailShape along = ahead.getAxis() == Direction.Axis.X ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
+			return state.setValue(rail.getShapeProperty(), along);
+		}
+		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock || block instanceof DispenserBlock) {
+			// These go by where you look: an observer watches that way, and a piston or dispenser works back at you.
 			Direction looked = Direction.orderedByNearest(player)[0];
 			return state.setValue(BlockStateProperties.FACING, block instanceof ObserverBlock ? looked : looked.getOpposite());
 		}
@@ -186,6 +200,12 @@ public final class LittleBlocks {
 		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);
+			}
+			return true;
+		}
+		if (pixel.isBuilt() && LittleContainer.isOne(state)) {
+			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixelsThere) {
+				pixelsThere.container(region.corner()).open(player, region);
 			}
 			return true;
 		}

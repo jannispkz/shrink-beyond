@@ -3,6 +3,7 @@ package shrinkbeyond.mixin.client;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -12,8 +13,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.client.TravelView;
 import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(Camera.class)
@@ -26,6 +29,15 @@ abstract class CameraMixin {
 
 	@Shadow
 	private float eyeHeightOld;
+
+	@Shadow
+	private boolean initialized;
+
+	@Shadow
+	private BlockGetter level;
+
+	@Shadow
+	private Vec3 position;
 
 	@Shadow
 	public abstract Vec3 getPosition();
@@ -53,6 +65,14 @@ abstract class CameraMixin {
 	private float shrinkbeyond$stayCloser(float distance) {
 		double scale = GiantSize.scaleOf(this.entity);
 		return scale > 1.0 ? (float) (4.0 + 2.2 * (scale - 1.0)) : distance;
+	}
+
+	/** Looking out from inside a drop of water looks like being under water. */
+	@Inject(method = "getFluidInCamera", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$seeUnderDrops(CallbackInfoReturnable<FogType> info) {
+		if (this.initialized && TinyWater.covers(this.level, this.position)) {
+			info.setReturnValue(FogType.WATER);
+		}
 	}
 
 	/** How much room the camera behind a player needs. */

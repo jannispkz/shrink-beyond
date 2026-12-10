@@ -11,6 +11,9 @@
     "CircuitChunkMapAccessor",
     "CircuitChunkMixin",
     "CircuitDaylightMixin",
+    "CircuitDetectorMixin",
+    "CircuitDispenserMixin",
+    "CircuitFillMixin",
     "CircuitFallingMixin",
     "CircuitLightMixin",
     "CircuitPistonMixin",
@@ -70,6 +73,7 @@
     "TinyBodyPistonMixin",
     "TinyBodySlimeMixin",
     "TinyBodyWebMixin",
+    "TinyWaterMixin",
     "TransientCraftingContainerMixin",
     "WalkAnimationStateMixin"
   ],

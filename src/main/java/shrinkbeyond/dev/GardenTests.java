@@ -197,6 +197,8 @@ public class GardenTests {
 		PixelLevel pixels = new PixelLevel(helper.getLevel());
 		BlockPos soil = helper.absolutePos(GROUND);
 		pixels.set(new BlockPos(soil.getX() * 16 + 5, soil.getY() * 16 + 15, soil.getZ() * 16 + 8), Pixel.built(Blocks.WATER.defaultBlockState()));
+		// Dirt has pebbles in it, and cane does not stand on one.
+		pixels.set(new BlockPos(soil.getX() * 16 + 4, soil.getY() * 16 + 15, soil.getZ() * 16 + 8), Pixel.natural(Blocks.DIRT.defaultBlockState()));
 		helper.assertTrue(pixels.write(), "no water");
 		Testing.rightClick(player, Testing.hit(helper, GROUND, Direction.UP, 4.5, 16, 8.5));
 		helper.assertTrue(at(helper, BLOCK, 4, 0).state().is(Blocks.SUGAR_CANE), "no cane");

@@ -3,7 +3,9 @@ package shrinkbeyond.client;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.item.ItemProperties;
@@ -43,6 +45,7 @@ import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.Brush;
+import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
@@ -66,6 +69,7 @@ public final class ShrinkBeyondClient {
 		Titans.register();
 		MicrobeModels.register(modBus);
 		ToyCarRenderer.register(modBus);
+		LittleRenderers.register(modBus);
 		RoomView.register(modBus);
 		CloseUp.register();
 		ButtonView.register(modBus);
@@ -80,6 +84,8 @@ public final class ShrinkBeyondClient {
 		});
 		modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> {
 			MenuScreens.register(TinyFurnace.MENU.get(), FurnaceScreen::new);
+			MenuScreens.register(LittleContainer.DISPENSER_MENU.get(), DispenserScreen::new);
+			MenuScreens.register(LittleContainer.HOPPER_MENU.get(), HopperScreen::new);
 			// A tiny shield is raised like a normal one. The game only looks for the very thing in the hand.
 			ItemProperties.register(Items.SHIELD, ResourceLocation.withDefaultNamespace("blocking"), (stack, level, holder, seed) ->
 				holder != null && holder.isUsingItem() && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.SHIELD)) ? 1.0F : 0.0F);

@@ -23,6 +23,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
+import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.interact.TinyShapes;
 
 /**
@@ -238,6 +239,10 @@ public final class PixelGrid {
 
 	public boolean isWired() {
 		return this.palette.stream().anyMatch(Working::isWiredPixel);
+	}
+
+	public boolean hasContainers() {
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && LittleContainer.isOne(pixel.state()));
 	}
 
 	public boolean grows() {

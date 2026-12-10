@@ -1,6 +1,10 @@
 package shrinkbeyond.mixin;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -9,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
 
@@ -31,6 +36,16 @@ abstract class PlayerMixin {
 	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;horizontalDistance()D"))
 	private double shrinkbeyond$bobLikeNormal(Vec3 movement) {
 		return movement.horizontalDistance() / TinyMovement.stride((Player) (Object) this);
+	}
+
+	/** Whether there is water to swim up into, which may be drops of it. */
+	@Redirect(method = "travel", at = @At(
+		value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"
+	))
+	private BlockState shrinkbeyond$dropsAbove(Level level, BlockPos pos) {
+		Player self = (Player) (Object) this;
+		boolean drops = TinySize.isTiny(self) && TinyWater.covers(level, self.position().add(0.0, 0.9 * TinySize.scaleOf(self), 0.0));
+		return drops ? Blocks.WATER.defaultBlockState() : level.getBlockState(pos);
 	}
 
 	/** Swimming up and down where you look. */

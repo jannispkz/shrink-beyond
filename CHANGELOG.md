@@ -6,6 +6,11 @@ Changes that players notice, newest first.
 
 - Redstone works while you are tiny: little dust, torches, repeaters, comparators, levers, buttons, pressure plates, lamps, pistons and more, and little and big redstone can power each other.
 - Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours a drop of water that stays put, and bone meal works.
+- Little hoppers, droppers and dispensers work, and you can open them.
+- Little rails and minecarts: lay a track and ride it.
+- Little pistons push the pieces of blocks too.
+- You can swim in water while you are tiny, and tiny items float in it.
+- Little redstone and farming also work in worlds added by other mods.
 - You can get huge too. Eat a brown mushroom at your normal size to grow, keep eating to grow further, and eat red mushrooms to come back down. How far it goes is for you to find out.
 - Giants are heavy: mind your landings near anything you like. `/gamerule giantStomping false` turns the damage off.
 - Tiny players can climb inside blocks with holes in them: carved pumpkins, bookshelves, sponges, looms, furnaces, bee hives, flower pots and more.

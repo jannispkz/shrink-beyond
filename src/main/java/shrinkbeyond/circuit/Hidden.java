@@ -18,7 +18,9 @@ import shrinkbeyond.pixel.PixelGrid;
 /**
  * The hidden world, where every pixel of the other worlds is a block. A chunk there is a column of one block wide, and a
  * chunk section one block. It is neither as wide nor as high as it needs to be, so blocks a million apart would share a
- * place, which the one that was there first keeps. What is high up continues further to the east.
+ * place, which the one that was there first keeps. What is high up continues further to the east. The overworld, the
+ * Nether and the End have a row each. Every other world is somewhere in one of those rows, far from where the others
+ * are likely to be built.
  */
 public final class Hidden {
 	public static final ResourceKey<Level> WORLD = ResourceKey.create(Registries.DIMENSION, ShrinkBeyond.id("circuits"));
@@ -41,10 +43,18 @@ public final class Hidden {
 	private Hidden() {
 	}
 
-	/** Which row of the hidden world a world has, or null for worlds where tiny things stay as they are. */
-	@Nullable
-	private static Integer row(ResourceKey<Level> world) {
-		return world == Level.OVERWORLD ? 0 : world == Level.NETHER ? 1 : world == Level.END ? -1 : null;
+	private static boolean hasOwnRow(ResourceKey<Level> world) {
+		return world == Level.OVERWORLD || world == Level.NETHER || world == Level.END;
+	}
+
+	/** Which row of the hidden world a world is in. */
+	private static int row(ResourceKey<Level> world) {
+		return world == Level.OVERWORLD ? 0 : world == Level.NETHER ? 1 : world == Level.END ? -1 : Math.floorMod(world.location().hashCode(), 3) - 1;
+	}
+
+	/** How far to the east of where it would be a world is, in blocks. */
+	private static int shift(ResourceKey<Level> world) {
+		return hasOwnRow(world) ? 0 : Math.floorMod(world.location().hashCode() * 0x9E3779B9, ROUND);
 	}
 
 	private static int stretch(BlockPos block) {
@@ -52,7 +62,7 @@ public final class Hidden {
 	}
 
 	public static boolean has(Level level, BlockPos block) {
-		return row(level.dimension()) != null && Math.abs(stretch(block)) <= 1 && !level.isOutsideBuildHeight(block);
+		return level.dimension() != WORLD && Math.abs(stretch(block)) <= 1 && !level.isOutsideBuildHeight(block);
 	}
 
 	private static int along(int block) {
@@ -63,7 +73,7 @@ public final class Hidden {
 	public static BlockPos of(ResourceKey<Level> world, BlockPos block) {
 		int stretch = stretch(block);
 		int y = block.getY() * PixelGrid.SIZE - FIRST - stretch * HEIGHT;
-		return new BlockPos(along(block.getX()) + stretch * APART, y + BOTTOM, along(block.getZ()) + row(world) * APART);
+		return new BlockPos(along(block.getX() + shift(world)) + stretch * APART, y + BOTTOM, along(block.getZ()) + row(world) * APART);
 	}
 
 	public static BlockPos of(ResourceKey<Level> world, BlockPos block, int index) {

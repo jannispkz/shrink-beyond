@@ -202,7 +202,7 @@ public class CircuitTests {
 
 	/** What a big block is made of stays put. */
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
-	public static void littlePistonCannotPushPartOfABigBlock(GameTestHelper helper) {
+	public static void littlePistonCannotPushMoreThanTwelve(GameTestHelper helper) {
 		floor(helper);
 		BlockState piston = Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.DOWN);
 		build(helper, BLOCK, new BlockPos(5, 0, 8), piston, new BlockPos(4, 0, 8), lever());
@@ -211,7 +211,7 @@ public class CircuitTests {
 			.thenExecute(() -> pull(helper, BLOCK, 4))
 			.thenIdle(20)
 			.thenExecute(() -> {
-				helper.assertFalse(at(helper, BLOCK, 5, 0).getValue(PistonBaseBlock.EXTENDED), "pushed into the stone");
+				helper.assertFalse(at(helper, BLOCK, 5, 0).getValue(PistonBaseBlock.EXTENDED), "pushed a whole column of stone");
 				helper.assertBlockPresent(Blocks.STONE, BLOCK.below());
 			})
 			.thenSucceed();

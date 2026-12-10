@@ -3,7 +3,6 @@ package shrinkbeyond.pixel;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
@@ -82,11 +81,15 @@ public final class Pixels {
 	 */
 	public static boolean canBuildWith(BlockState state) {
 		return state.is(Blocks.FURNACE)
+			// These keep what is in them, like the furnace does.
+			|| state.is(Blocks.DISPENSER)
+			|| state.is(Blocks.DROPPER)
+			|| state.is(Blocks.HOPPER)
 			// These two keep a little something of their own, which the hidden world looks after.
 			|| state.is(Blocks.COMPARATOR)
 			|| state.is(Blocks.DAYLIGHT_DETECTOR)
 			|| isMaterial(state)
-			|| isSimple(state) && !state.is(BlockTags.RAILS) && (!state.isSignalSource() || Working.isWired(state));
+			|| isSimple(state) && (!state.isSignalSource() || Working.isWired(state));
 	}
 
 	private static boolean isSimple(BlockState state) {

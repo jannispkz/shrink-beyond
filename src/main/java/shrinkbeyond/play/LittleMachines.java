@@ -1,0 +1,299 @@
+package shrinkbeyond.play;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Container;
+import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ArrowItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeHooks;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.little.LittleArrow;
+import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
+
+/** What little hoppers, droppers and dispensers do, by the rules of the big ones. */
+public final class LittleMachines {
+	private static final int HOPPER_WAIT = 8;
+	private static final double PIXEL = 1.0 / PixelGrid.SIZE;
+	private static final int FURNACE_INPUT = 0;
+	private static final int FURNACE_FUEL = 1;
+	private static final int FURNACE_OUTPUT = 2;
+
+	private LittleMachines() {
+	}
+
+	private enum Kind {
+		LITTLE, FURNACE, BIG
+	}
+
+	/** Something that holds items: a little container or furnace, or a big one. */
+	private record Store(Container container, Kind kind) {
+	}
+
+	/** What holds items at this pixel: a little thing there, or the big block that the pixel is part of. */
+	@Nullable
+	private static Store at(ServerLevel level, BlockPos pixel) {
+		BlockPos block = PixelLevel.blockOf(pixel);
+		if (!level.isLoaded(block)) {
+			return null;
+		}
+		if (level.getBlockEntity(block) instanceof PixelBlockEntity pixels) {
+			int index = PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
+			LittleContainer little = pixels.container(index);
+			if (little != null) {
+				return new Store(little, Kind.LITTLE);
+			}
+			boolean furnace = pixels.grid().pixel(index).isBuilt() && pixels.grid().get(index).is(Blocks.FURNACE);
+			return furnace ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
+		}
+		Container big = HopperBlockEntity.getContainerAt(level, block);
+		return big == null ? null : new Store(big, Kind.BIG);
+	}
+
+	/** Puts one thing in, which moves this way to get there. */
+	private static boolean insert(Store store, ItemStack one, Direction movement) {
+		Container container = store.container();
+		if (store.kind() == Kind.BIG) {
+			return HopperBlockEntity.addItem(null, container, one, movement.getOpposite()).isEmpty();
+		}
+		if (store.kind() == Kind.LITTLE) {
+			LittleContainer little = (LittleContainer) container;
+			return little.canAddItem(one) && little.addItem(one).isEmpty();
+		}
+		// A furnace takes what is smelted from above, and what it burns from the side.
+		if (movement == Direction.UP) {
+			return false;
+		}
+		int slot = movement == Direction.DOWN ? FURNACE_INPUT : FURNACE_FUEL;
+		if (slot == FURNACE_FUEL && ForgeHooks.getBurnTime(TinyItem.grow(one), RecipeType.SMELTING) <= 0) {
+			return false;
+		}
+		ItemStack there = container.getItem(slot);
+		if (there.isEmpty()) {
+			container.setItem(slot, one);
+		} else if (ItemStack.isSameItemSameComponents(there, one) && there.getCount() < there.getMaxStackSize()) {
+			there.grow(1);
+			container.setChanged();
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	/** Takes one tiny thing out from underneath and puts it in a hopper. */
+	private static boolean takeFrom(Store store, LittleContainer hopper) {
+		Container container = store.container();
+		for (int slot = 0; slot < container.getContainerSize(); slot++) {
+			ItemStack stack = container.getItem(slot);
+			if (stack.isEmpty() || !TinyItem.isTiny(stack) || !canTake(store, slot, stack)) {
+				continue;
+			}
+			ItemStack one = stack.copyWithCount(1);
+			if (hopper.canAddItem(one) && hopper.addItem(one).isEmpty()) {
+				container.removeItem(slot, 1);
+				container.setChanged();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean canTake(Store store, int slot, ItemStack stack) {
+		if (store.kind() == Kind.FURNACE) {
+			return slot == FURNACE_OUTPUT || slot == FURNACE_FUEL && TinyItem.grow(stack).is(Items.BUCKET);
+		}
+		return !(store.container() instanceof WorldlyContainer sided) || sided.canTakeItemThroughFace(slot, stack, Direction.DOWN);
+	}
+
+	// Hoppers
+
+	public static void hop(ServerLevel level, PixelRegion hopper, BlockState state, LittleContainer inside) {
+		if (inside.cooldown > 0) {
+			inside.cooldown--;
+			return;
+		}
+		if (!state.getValue(HopperBlock.ENABLED)) {
+			return;
+		}
+		boolean moved = push(level, hopper, state.getValue(HopperBlock.FACING), inside);
+		moved |= pull(level, hopper, inside);
+		if (moved) {
+			inside.cooldown = HOPPER_WAIT;
+			inside.setChanged();
+		}
+	}
+
+	private static boolean push(ServerLevel level, PixelRegion hopper, Direction direction, LittleContainer inside) {
+		Store target = inside.isEmpty() ? null : at(level, hopper.first().relative(direction));
+		if (target == null) {
+			return false;
+		}
+		for (int slot = 0; slot < inside.getContainerSize(); slot++) {
+			ItemStack stack = inside.getItem(slot);
+			if (!stack.isEmpty() && insert(target, stack.copyWithCount(1), direction)) {
+				inside.removeItem(slot, 1);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Takes from what is above, or picks up what lies in its mouth. */
+	private static boolean pull(ServerLevel level, PixelRegion hopper, LittleContainer inside) {
+		Store above = at(level, hopper.first().above());
+		if (above != null) {
+			return takeFrom(above, inside);
+		}
+		AABB pixel = hopper.box();
+		AABB mouth = new AABB(pixel.minX, pixel.minY + PIXEL * 0.5, pixel.minZ, pixel.maxX, pixel.maxY + PIXEL, pixel.maxZ);
+		for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, mouth, item -> item.isAlive() && TinyItem.isTiny(item.getItem()))) {
+			ItemStack stack = item.getItem();
+			if (!inside.canAddItem(stack.copyWithCount(1))) {
+				continue;
+			}
+			ItemStack left = inside.addItem(stack.copy());
+			if (left.getCount() < stack.getCount()) {
+				if (left.isEmpty()) {
+					item.discard();
+				} else {
+					item.setItem(left);
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Droppers and dispensers
+
+	/** Redstone set off the little dropper or dispenser at this pixel. */
+	public static void fire(ServerLevel level, PixelRegion region, BlockState state, LittleContainer inside) {
+		int slot = pickSlot(level.random, inside);
+		if (slot < 0) {
+			sound(level, region, SoundEvents.DISPENSER_FAIL);
+			return;
+		}
+		Direction facing = state.getValue(DispenserBlock.FACING);
+		BlockPos front = region.first().relative(facing);
+		if (state.is(Blocks.DROPPER)) {
+			Store target = at(level, front);
+			if (target != null) {
+				if (insert(target, inside.getItem(slot).copyWithCount(1), facing)) {
+					inside.removeItem(slot, 1);
+				}
+				return;
+			}
+			spit(level, region, facing, inside.removeItem(slot, 1));
+		} else {
+			dispense(level, region, facing, front, inside, slot);
+		}
+		sound(level, region, SoundEvents.DISPENSER_DISPENSE);
+	}
+
+	private static int pickSlot(RandomSource random, LittleContainer inside) {
+		int picked = -1;
+		int seen = 0;
+		for (int slot = 0; slot < inside.getContainerSize(); slot++) {
+			if (!inside.getItem(slot).isEmpty() && random.nextInt(++seen) == 0) {
+				picked = slot;
+			}
+		}
+		return picked;
+	}
+
+	private static void dispense(ServerLevel level, PixelRegion region, Direction facing, BlockPos front, LittleContainer inside, int slot) {
+		ItemStack stack = inside.getItem(slot);
+		Item item = TinyItem.grow(stack).getItem();
+		BlockPos block = PixelLevel.blockOf(front);
+		int index = PixelGrid.index(front.getX() & 15, front.getY() & 15, front.getZ() & 15);
+		PixelLevel pixels = new PixelLevel(level);
+		if (item instanceof ArrowItem) {
+			LittleArrow.shoot(level, mouth(region, facing), facing, inside.removeItem(slot, 1));
+		} else if (item == Items.WATER_BUCKET && pixels.canChange(front) && pixels.pixel(front).isAir()) {
+			if (level.dimensionType().ultraWarm()) {
+				sound(level, region, SoundEvents.FIRE_EXTINGUISH);
+			} else {
+				pixels.set(front, Pixel.built(Blocks.WATER.defaultBlockState()));
+				pixels.updateNeighbours();
+				pixels.write();
+			}
+			inside.setItem(slot, TinyItem.shrink(new ItemStack(Items.BUCKET)));
+		} else if (item == Items.BUCKET && pixels.canChange(front) && pixels.pixel(front).state().is(Blocks.WATER)) {
+			pixels.set(front, Pixel.AIR);
+			pixels.updateNeighbours();
+			pixels.write();
+			ItemStack full = TinyItem.shrink(new ItemStack(Items.WATER_BUCKET));
+			if (stack.getCount() == 1) {
+				inside.setItem(slot, full);
+			} else {
+				inside.removeItem(slot, 1);
+				if (!inside.canAddItem(full) || !inside.addItem(full).isEmpty()) {
+					spit(level, region, facing, full);
+				}
+			}
+		} else if (item == Items.BONE_MEAL) {
+			if (Circuits.bonemeal(level, block, index)) {
+				inside.removeItem(slot, 1);
+			}
+		} else if (item == Items.TNT) {
+			if (Circuits.prime(level, block, index)) {
+				inside.removeItem(slot, 1);
+			}
+		} else if (item == Items.FLINT_AND_STEEL) {
+			if (Circuits.ignite(level, block, index)) {
+				stack.hurtAndBreak(1, level, null, broken -> {
+				});
+				inside.setChanged();
+			}
+		} else if (item == Items.MINECART && (LittleCart.place(level, front) || LittleCart.place(level, front.below()))) {
+			inside.removeItem(slot, 1);
+		} else {
+			spit(level, region, facing, inside.removeItem(slot, 1));
+		}
+	}
+
+	private static Vec3 mouth(PixelRegion region, Direction facing) {
+		return region.box().getCenter().add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.7 * PIXEL));
+	}
+
+	/** Throws it out in front, as far for its size as a big one does. */
+	private static void spit(ServerLevel level, PixelRegion region, Direction facing, ItemStack stack) {
+		Vec3 mouth = mouth(region, facing);
+		RandomSource random = level.random;
+		double lower = (facing.getAxis().isVertical() ? 0.125 : 0.15625) * PIXEL;
+		ItemEntity item = new ItemEntity(level, mouth.x, mouth.y - lower, mouth.z, stack);
+		double speed = random.nextDouble() * 0.1 + 0.2;
+		double spread = 0.0172275 * 6;
+		item.setDeltaMovement(new Vec3(
+			random.triangle(facing.getStepX() * speed, spread), random.triangle(0.2, spread), random.triangle(facing.getStepZ() * speed, spread)
+		).scale(PIXEL));
+		level.addFreshEntity(item);
+	}
+
+	private static void sound(ServerLevel level, PixelRegion region, SoundEvent sound) {
+		Vec3 at = region.box().getCenter();
+		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.35F, 1.7F);
+	}
+}

@@ -45,6 +45,8 @@
   "message.shrinkbeyond.hips": "Hold %s to get even smaller, %s to get bigger",
   "item.shrinkbeyond.toy_car": "Toy Car",
   "entity.shrinkbeyond.toy_car": "Toy Car",
+  "entity.shrinkbeyond.little_cart": "Tiny Minecart",
+  "entity.shrinkbeyond.little_arrow": "Tiny Arrow",
   "container.shrinkbeyond.glove_compartment": "Glove compartment",
   "message.shrinkbeyond.too_far": "That was a tad too far",
   "block.shrinkbeyond.leaf": "Leaf",
