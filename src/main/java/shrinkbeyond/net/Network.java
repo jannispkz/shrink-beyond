@@ -1,6 +1,8 @@
 package shrinkbeyond.net;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -12,8 +14,13 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
+import shrinkbeyond.giant.Plowing;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.client.GiantArrows;
+import shrinkbeyond.client.GiantClient;
 import shrinkbeyond.client.Giants;
+import shrinkbeyond.client.OrbitView;
+import shrinkbeyond.client.Titans;
 import shrinkbeyond.client.TravelView;
 import shrinkbeyond.client.TrophyShelf;
 import shrinkbeyond.depth.Creature;
@@ -21,6 +28,8 @@ import shrinkbeyond.depth.Hips;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.depth.Trip;
 import shrinkbeyond.depth.Trophies;
+import shrinkbeyond.giant.SkyBodies;
+import shrinkbeyond.giant.StuckArrows;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.play.Brush;
 import shrinkbeyond.play.PixelActions;
@@ -28,7 +37,7 @@ import shrinkbeyond.play.PixelActions;
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(7)
+		.networkProtocolVersion(20)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -39,10 +48,23 @@ public final class Network {
 		.addMain(Press.class, ByteBufCodecs.BOOL.<RegistryFriendlyByteBuf>cast().map(Press::new, Press::smaller), onServer((player, press) -> Journey.prepare(player, press.smaller())))
 		.addMain(Arrived.class, StreamCodec.unit(new Arrived()), onServer((player, arrived) -> Journey.onArrived(player)))
 		.addMain(ThroughHoop.class, StreamCodec.unit(new ThroughHoop()), onServer((player, through) -> Trophies.win(player)))
+		.addMain(Punch.class, ByteBufCodecs.BOOL.<RegistryFriendlyByteBuf>cast().map(Punch::new, Punch::sun), onServer((player, punch) -> SkyBodies.punch(player, punch.sun())))
+		.addMain(Shove.class, StreamCodec.composite(ByteBufCodecs.FLOAT, Shove::x, ByteBufCodecs.FLOAT, Shove::z, Shove::new).<RegistryFriendlyByteBuf>cast(),
+			onServer((player, shove) -> Plowing.shove(player, shove.x(), shove.z())))
 		.clientbound()
 		.addMain(Travel.class, ByteBufCodecs.VAR_INT.<RegistryFriendlyByteBuf>cast().map(trip -> new Travel(Trip.values()[trip]), travel -> travel.trip().ordinal()), (travel, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				TravelView.start(travel.trip());
+			}
+		})
+		.addMain(SunRising.class, StreamCodec.composite(ByteBufCodecs.DOUBLE, SunRising::x, ByteBufCodecs.DOUBLE, SunRising::y, ByteBufCodecs.DOUBLE, SunRising::z, SunRising::new).<RegistryFriendlyByteBuf>cast(), (sun, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				GiantClient.sunRising(sun.x(), sun.y(), sun.z());
+			}
+		})
+		.addMain(StopEating.class, StreamCodec.unit(new StopEating()), (stop, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				GiantClient.stopEating();
 			}
 		})
 		.addMain(Trophy.class, ByteBufCodecs.VAR_INT.<RegistryFriendlyByteBuf>cast().map(Trophy::new, Trophy::count), (trophy, context) -> {
@@ -53,6 +75,56 @@ public final class Network {
 		.addMain(Creatures.class, Creature.STREAM_CODEC.apply(ByteBufCodecs.list()).map(Creatures::new, Creatures::creatures), (message, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				Giants.follow(message.creatures());
+			}
+		})
+		.addMain(Shake.class, ByteBufCodecs.FLOAT.<RegistryFriendlyByteBuf>cast().map(Shake::new, Shake::strength), (shake, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				GiantClient.shake(shake.strength());
+			}
+		})
+		.addMain(GiantWorld.class, StreamCodec.composite(
+			ByteBufCodecs.BOOL, GiantWorld::sunGone, ByteBufCodecs.BOOL, GiantWorld::moonGone, ByteBufCodecs.BOOL, GiantWorld::stomping, ByteBufCodecs.BOOL, GiantWorld::frozen,
+			GiantWorld::new
+		).<RegistryFriendlyByteBuf>cast(), (world, context) -> SkyBodies.receive(world.sunGone(), world.moonGone(), world.stomping(), world.frozen()))
+		.addMain(Globe.class, ByteBufCodecs.BYTE_ARRAY.<RegistryFriendlyByteBuf>cast().map(Globe::new, Globe::picture), (globe, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				OrbitView.paint(globe.picture());
+			}
+		})
+		.addMain(FarLand.class, StreamCodec.composite(
+			ByteBufCodecs.DOUBLE, FarLand::x, ByteBufCodecs.DOUBLE, FarLand::z, ByteBufCodecs.BYTE_ARRAY, FarLand::picture, FarLand::new
+		).<RegistryFriendlyByteBuf>cast(), (land, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				OrbitView.farLand(land);
+			}
+		})
+		.addMain(Space.class, StreamCodec.composite(
+			ByteBufCodecs.DOUBLE, Space::x, ByteBufCodecs.DOUBLE, Space::z, ByteBufCodecs.FLOAT, Space::radius, ByteBufCodecs.FLOAT, Space::yaw,
+			ByteBufCodecs.VAR_INT, Space::mode, ByteBufCodecs.BOOL, Space::arriving, Space::new
+		).<RegistryFriendlyByteBuf>cast(), (space, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				OrbitView.update(space);
+			}
+		})
+		.addMain(Titan.class, StreamCodec.<RegistryFriendlyByteBuf, Titan>of(
+			(buffer, titan) -> buffer.writeUUID(titan.id()).writeDouble(titan.x()).writeDouble(titan.y()).writeDouble(titan.z())
+				.writeFloat(titan.yaw()).writeFloat(titan.scale()).writeByte(titan.state()),
+			buffer -> new Titan(buffer.readUUID(), buffer.readDouble(), buffer.readDouble(), buffer.readDouble(), buffer.readFloat(), buffer.readFloat(), buffer.readByte())
+		), (titan, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				Titans.update(titan);
+			}
+		})
+		.addMain(Hole.class, StreamCodec.composite(
+			ByteBufCodecs.DOUBLE, Hole::x, ByteBufCodecs.DOUBLE, Hole::y, ByteBufCodecs.DOUBLE, Hole::z, ByteBufCodecs.BOOL, Hole::pulling, Hole::new
+		).<RegistryFriendlyByteBuf>cast(), (hole, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				OrbitView.blackHole(hole);
+			}
+		})
+		.addMain(Arrows.class, StreamCodec.<RegistryFriendlyByteBuf, Arrows>of(Network::writeArrows, Network::readArrows), (arrows, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				GiantArrows.update(arrows.entity(), arrows.spots());
 			}
 		})
 		.build();
@@ -98,6 +170,85 @@ public final class Network {
 	public record Creatures(List<Creature> creatures) {
 	}
 
+	/** Someone floating in space hit the sun, or else the moon. */
+	public record Punch(boolean sun) {
+	}
+
+	/** What the land around one of the biggest giants looks like, further than they can see it block by block. */
+	public record FarLand(double x, double z, byte[] picture) {
+	}
+
+	/** What the planet this player left looks like, packed. */
+	public record Globe(byte[] picture) {
+	}
+
+	/**
+	 * What a giant who outgrew the world needs to know: where the top of the planet is, its radius in blocks of the real
+	 * world, which way they faced when they got there, what they are doing, and whether they only just arrived.
+	 */
+	public record Space(double x, double z, float radius, float yaw, int mode, boolean arriving) {
+		public static final int STANDING = 0;
+		public static final int DRIFTING = 1;
+		public static final int LANDING = 2;
+	}
+
+	/** One of the biggest giants, for everyone who cannot see them the usual way: far away, or too big for the world. */
+	public record Titan(UUID id, double x, double y, double z, float yaw, float scale, int state) {
+		public static final int STANDING = 0;
+		public static final int JUMPED = 1;
+		public static final int GONE = 2;
+	}
+
+	/** A black hole near a drifting giant: which way it is from them, and whether it is pulling them in yet. */
+	public record Hole(double x, double y, double z, boolean pulling) {
+	}
+
+	/** Where the arrows in a giant hit, in the order they came. Null for those nobody knows about. */
+	public record Arrows(int entity, List<StuckArrows.Spot> spots) {
+	}
+
+	private static void writeArrows(RegistryFriendlyByteBuf buffer, Arrows arrows) {
+		buffer.writeVarInt(arrows.entity());
+		buffer.writeVarInt(arrows.spots().size());
+		for (StuckArrows.Spot spot : arrows.spots()) {
+			buffer.writeBoolean(spot != null);
+			if (spot != null) {
+				buffer.writeVec3(spot.at());
+				buffer.writeVec3(spot.way());
+			}
+		}
+	}
+
+	private static Arrows readArrows(RegistryFriendlyByteBuf buffer) {
+		int entity = buffer.readVarInt();
+		int count = buffer.readVarInt();
+		List<StuckArrows.Spot> spots = new ArrayList<>(count);
+		for (int i = 0; i < count; i++) {
+			spots.add(buffer.readBoolean() ? new StuckArrows.Spot(buffer.readVec3(), buffer.readVec3()) : null);
+		}
+		return new Arrows(entity, spots);
+	}
+
+	/** Someone let go of the sun here, and it is on its way home. */
+	public record SunRising(double x, double y, double z) {
+	}
+
+	/** The server will not let this player eat what they started on. */
+	public record StopEating() {
+	}
+
+	/** A giant is walking into something, and which way they are pushing. */
+	public record Shove(float x, float z) {
+	}
+
+	/** A giant stepped or landed nearby. */
+	public record Shake(float strength) {
+	}
+
+	/** What the player's own game needs to know about the world to show it to giants. */
+	public record GiantWorld(boolean sunGone, boolean moonGone, boolean stomping, boolean frozen) {
+	}
+
 	public static void register() {
 		// Loading the class registers the messages.
 	}
@@ -112,5 +263,14 @@ public final class Network {
 
 	public static void sendTo(ServerPlayer player, Object message) {
 		CHANNEL.send(message, PacketDistributor.PLAYER.with(player));
+	}
+
+	/** To a player and everyone who can see them. */
+	public static void sendToWatching(ServerPlayer player, Object message) {
+		CHANNEL.send(message, PacketDistributor.TRACKING_ENTITY_AND_SELF.with(player));
+	}
+
+	public static void sendToAll(Object message) {
+		CHANNEL.send(message, PacketDistributor.ALL.noArg());
 	}
 }

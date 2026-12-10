@@ -35,6 +35,8 @@ final class Panorama {
 	private static final float RADIUS = 60.0F;
 	private static final int GROUND = 32;
 
+	private static boolean photographing;
+
 	private RenderTarget pictures;
 	/** How wide one picture is. */
 	private int size;
@@ -96,6 +98,11 @@ final class Panorama {
 		return colour[0];
 	}
 
+	/** Whether the world is being photographed right now. Things that come and go, like dust, do not belong in a picture. */
+	static boolean isPhotographing() {
+		return photographing;
+	}
+
 	private static void photograph(Minecraft client, int size, float[][] directions, ObjIntConsumer<RenderTarget> develop) {
 		LocalPlayer player = client.player;
 		Window window = client.getWindow();
@@ -112,6 +119,7 @@ final class Panorama {
 
 		RenderTarget room = new TextureTarget(size, size, true, Minecraft.ON_OSX);
 		try {
+			photographing = true;
 			client.gameRenderer.setPanoramicMode(true);
 			client.gameRenderer.setRenderBlockOutline(false);
 			// Drawing the hand forgets how far away everything is, even when there is no hand to draw.
@@ -133,6 +141,7 @@ final class Panorama {
 				develop.accept(room, i);
 			}
 		} finally {
+			photographing = false;
 			player.setYRot(yaw);
 			player.setXRot(pitch);
 			player.yRotO = oldYaw;
@@ -228,6 +237,8 @@ final class Panorama {
 		GlStateManager._clearColor(0.0F, 0.0F, 0.0F, 1.0F);
 		GlStateManager._clear(GL30.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
 		GlStateManager._colorMask(true, true, true, true);
+		// The game clears whatever it draws to next, and that must not be the pictures.
+		Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
 	}
 
 	/** The average colour of the land where it meets the sky. */

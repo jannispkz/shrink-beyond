@@ -1,0 +1,194 @@
+package shrinkbeyond.giant;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.Tags;
+
+/**
+ * Growing while dug into the ground, or with earth or ice overhead. Instead of being moved to a free spot, they stay
+ * where they are and come up through it: it opens around them as they get bigger, wider towards the top so they can walk
+ * out, and some of it flies.
+ */
+public final class Bursting {
+	/** How much wider the hole gets for every block it goes up. */
+	private static final double FLARE = 0.7;
+	/** Ground this far above the new head is still thrown off. Anyone deeper than that is not coming up. */
+	private static final int OVER_THE_HEAD = 4;
+	private static final float TOO_HARD = 30.0F;
+	private static final int THROWN_AT_ONCE = 8;
+	private static final SimplexNoise BUMPS = new SimplexNoise(new LegacyRandomSource(47L));
+
+	private Bursting() {
+	}
+
+	/** Whether growing to this size right here means coming up out of the ground. */
+	public static boolean isBuried(Player player, double to) {
+		Level level = player.level();
+		if (!player.mayBuild() || !Crushing.isAllowed(level)) {
+			return false;
+		}
+		double grown = Math.min(to, GiantSize.HUGE);
+		AABB body = player.getDefaultDimensions(Pose.STANDING).scale((float) grown).makeBoundingBox(player.position()).deflate(0.01);
+		// With room for the new size anyway, there is nothing to burst.
+		if (Crushing.hasRoom(level, body, true) || !canGiveWay(level, body)) {
+			return false;
+		}
+
+		int floor = Mth.floor(player.getY() + 0.01);
+		int tall = Mth.ceil(1.8 * grown);
+		int reach = Mth.ceil(0.3 * grown) + 1;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int x = -reach; x <= reach; x++) {
+			for (int z = -reach; z <= reach; z++) {
+				pos.set(player.getBlockX() + x, 0, player.getBlockZ() + z);
+				for (int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) - 1; y > floor + tall + OVER_THE_HEAD; y--) {
+					if (isEarth(level, pos.setY(y))) {
+						return false;
+					}
+				}
+			}
+		}
+
+		// Anything overhead is something to come up through, whether it is the ground or the ice on a lake.
+		// From the first block up: whoever swims under ice lies flat right below it.
+		for (int up = 1; up <= tall; up++) {
+			if (isEarth(level, pos.set(player.getBlockX(), floor + up, player.getBlockZ()))) {
+				return true;
+			}
+		}
+		// Under open sky, dug in means earth on most sides. One cliff next to them is not that.
+		int sides = 0;
+		for (Direction way : Direction.Plane.HORIZONTAL) {
+			for (int far = 1; far <= reach; far++) {
+				if (isEarth(level, pos.set(player.getBlockX() + way.getStepX() * far, floor + 1, player.getBlockZ() + way.getStepZ() * far))) {
+					sides++;
+					break;
+				}
+			}
+		}
+		return sides >= 3;
+	}
+
+	/** Whether everything solid in the box is something a giant gets through. */
+	private static boolean canGiveWay(Level level, AABB box) {
+		for (BlockPos pos : BlockPos.betweenClosed(
+			Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ), Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
+			BlockState state = level.getBlockState(pos);
+			if (!state.getCollisionShape(level, pos).isEmpty() && !Crushing.isPassable(state, level, pos)
+				&& !(isEarth(level, pos) && isSoftEnough(level, pos, state))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isEarth(Level level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return Crushing.isGround(state, level, pos) && !state.getCollisionShape(level, pos).isEmpty();
+	}
+
+	private static boolean isSoftEnough(Level level, BlockPos pos, BlockState state) {
+		float hardness = state.getDestroySpeed(level, pos);
+		return hardness >= 0.0F && hardness < TOO_HARD;
+	}
+
+	/** The first heave, before anything shows. */
+	static void begin(ServerPlayer giant, double to) {
+		ServerLevel level = giant.serverLevel();
+		Vec3 at = giant.position();
+		if (to > GiantSize.BIG * 1.01) {
+			level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, (float) (Math.min(to, GiantSize.HUGE) / 4.0), 0.5F);
+		} else {
+			// The first size is heavy, but nothing blows up around it.
+			level.playSound(null, at.x, at.y, at.z, SoundEvents.RAVAGER_STEP, SoundSource.PLAYERS, 2.0F, 0.5F);
+			level.playSound(null, at.x, at.y, at.z, SoundEvents.GRAVEL_BREAK, SoundSource.BLOCKS, 2.0F, 0.5F);
+		}
+		double grown = Math.min(to, GiantSize.HUGE);
+		Stomping.shake(level, giant, at, (float) (1.5 * grown / GiantSize.HUGE), grown * 4.0 + 8.0);
+	}
+
+	/**
+	 * Opens the ground for a giant who has got this big.
+	 *
+	 * @param done whether this is the full size, which takes whatever is still left over their head
+	 */
+	static void open(ServerPlayer giant, double scale, boolean done) {
+		ServerLevel level = giant.serverLevel();
+		RandomSource random = level.random;
+		double grown = Math.min(scale, GiantSize.HUGE);
+		Vec3 middle = giant.position();
+		int floor = Mth.floor(middle.y + 0.01);
+		// Wide enough at the bottom for the corners of their body.
+		double narrowest = 0.45 * grown + 0.6;
+		int height = Mth.ceil(1.8 * grown) + (done ? OVER_THE_HEAD : 0);
+		int reach = Mth.ceil(narrowest + FLARE * height + 2.0);
+		int centerX = Mth.floor(middle.x);
+		int centerZ = Mth.floor(middle.z);
+
+		int thrown = 0;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		// From the top down, so that sand does not fall into what has just been cleared.
+		for (int up = height; up >= 0; up--) {
+			for (int x = centerX - reach; x <= centerX + reach; x++) {
+				for (int z = centerZ - reach; z <= centerZ + reach; z++) {
+					double aside = x + 0.5 - middle.x;
+					double along = z + 0.5 - middle.z;
+					double radius = Math.max(narrowest, narrowest + FLARE * up + 1.5 * BUMPS.getValue(x * 0.3, z * 0.3));
+					if (aside * aside + along * along > radius * radius) {
+						continue;
+					}
+					pos.set(x, floor + up, z);
+					BlockState state = level.getBlockState(pos);
+					// Earth and what grows on it. Buildings come down the way they do for any giant.
+					boolean plant = !state.isAir() && state.getCollisionShape(level, pos).isEmpty() && Crushing.isCrushable(state, level, pos);
+					if (!plant && !isEarth(level, pos) || !isSoftEnough(level, pos, state) || !Crushing.mayBreak(giant, pos)) {
+						continue;
+					}
+					if (state.is(Tags.Blocks.ORES)) {
+						// Nobody loses what was in the ground.
+						level.destroyBlock(pos, true, giant);
+					} else if (!plant && thrown < THROWN_AT_ONCE && state.isCollisionShapeFullBlock(level, pos)
+						&& level.getBlockState(pos.above()).isAir() && random.nextInt(12) == 0) {
+						thrown++;
+						fling(level, pos.immutable(), state, middle);
+					} else {
+						if (random.nextInt(30) == 0) {
+							level.levelEvent(2001, pos, Block.getId(state));
+							Stomping.particles(level, new BlockParticleOption(ParticleTypes.BLOCK, state), Vec3.atCenterOf(pos), 12, 0.8, 0.3);
+						}
+						level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+					}
+				}
+			}
+		}
+	}
+
+	/** Up and out, higher than rubble from anything that falls down. */
+	private static void fling(ServerLevel level, BlockPos pos, BlockState state, Vec3 from) {
+		RandomSource random = level.random;
+		Vec3 away = Vec3.atCenterOf(pos).subtract(from).multiply(1.0, 0.0, 1.0).normalize();
+		double speed = 0.4 + random.nextDouble() * 0.5;
+		FallingBlockEntity rubble = FallingBlockEntity.fall(level, pos, state);
+		rubble.setDeltaMovement(away.x * speed, 0.6 + random.nextDouble() * 0.6, away.z * speed);
+		rubble.hurtMarked = true;
+	}
+}

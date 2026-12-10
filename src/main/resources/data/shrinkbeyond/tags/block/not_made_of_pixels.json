@@ -8,6 +8,8 @@
     "minecraft:scaffolding",
     "minecraft:shulker_box",
     "minecraft:tripwire",
-    "minecraft:cocoa"
+    "minecraft:cocoa",
+    "shrinkbeyond:stolen_sun",
+    "shrinkbeyond:stolen_moon"
   ]
 }

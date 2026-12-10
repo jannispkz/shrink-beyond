@@ -14,6 +14,15 @@ import net.minecraftforge.registries.DeferredRegister;
 import shrinkbeyond.car.ToyCars;
 import shrinkbeyond.client.ShrinkBeyondClient;
 import shrinkbeyond.depth.Depths;
+import shrinkbeyond.giant.Beds;
+import shrinkbeyond.giant.FarSight;
+import shrinkbeyond.giant.GiantContent;
+import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.giant.Orbit;
+import shrinkbeyond.giant.SkyBodies;
+import shrinkbeyond.giant.Stomping;
+import shrinkbeyond.giant.StuckArrows;
+import shrinkbeyond.giant.Weightless;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.PixelActions;
@@ -47,6 +56,15 @@ public class ShrinkBeyond {
 		TinySize.register();
 		Mushrooms.register();
 		PixelActions.register();
+		GiantContent.register(context.getModEventBus());
+		GiantSize.register();
+		Stomping.register();
+		Beds.register();
+		Orbit.register();
+		FarSight.register();
+		StuckArrows.register();
+		SkyBodies.register();
+		Weightless.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			ShrinkBeyondClient.register(context.getModEventBus());
 		}

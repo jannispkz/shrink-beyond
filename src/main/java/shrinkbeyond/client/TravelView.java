@@ -19,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.Trip;
+import shrinkbeyond.giant.Orbit;
 import shrinkbeyond.mixin.client.LivingEntityAccessor;
 import shrinkbeyond.net.Network;
 
@@ -28,6 +29,8 @@ import shrinkbeyond.net.Network;
  */
 public final class TravelView {
 	private static final long GROWING = 2000;
+	/** Leaving the planet goes quicker: the picture that takes over looks the same, and the player is already moving. */
+	private static final long LEAPING = 900;
 	/** The eyes only start moving once the old pictures are gone from close by, because those do not move with them. */
 	private static final long SINKING_AFTER = 500;
 	private static final long SINKING = 1400;
@@ -96,7 +99,7 @@ public final class TravelView {
 		if (client.level == null || client.player == null) {
 			return;
 		}
-		if (Depth.of(client.level) == null) {
+		if (Depth.of(client.level) == null && !Orbit.isIn(client.level) && trip != Trip.LEAP) {
 			OldPlace.remember(client);
 			before = OldPlace.pictures();
 		} else {
@@ -164,7 +167,7 @@ public final class TravelView {
 			return;
 		}
 		long now = Util.getMillis();
-		if (client.player == null || client.level == null || arrivedAt != 0 && now - arrivedAt > GROWING) {
+		if (client.player == null || client.level == null || arrivedAt != 0 && now - arrivedAt > growing()) {
 			stop();
 			return;
 		}
@@ -197,8 +200,8 @@ public final class TravelView {
 
 	/** Whether everything the player is about to look at can be drawn. */
 	private static boolean isWorldReady(Minecraft client) {
-		// Whoever falls home sees everything at once.
-		boolean fromAbove = trip == Trip.HOME;
+		// Whoever falls home or comes back from space sees everything at once.
+		boolean fromAbove = trip == Trip.HOME || trip == Trip.LAND;
 		if (fromAbove && !client.levelRenderer.hasRenderedAllSections()) {
 			return false;
 		}
@@ -226,7 +229,11 @@ public final class TravelView {
 
 	/** How much of the new world has grown, from 0 to 1. */
 	static float progress() {
-		return before == null ? 1.0F : arrivedAt == 0 ? 0.0F : Mth.clamp((float) (Util.getMillis() - arrivedAt) / GROWING, 0.0F, 1.0F);
+		return before == null ? 1.0F : arrivedAt == 0 ? 0.0F : Mth.clamp((float) (Util.getMillis() - arrivedAt) / growing(), 0.0F, 1.0F);
+	}
+
+	private static long growing() {
+		return trip == Trip.LEAP ? LEAPING : GROWING;
 	}
 
 	/** Beyond this many blocks, the old surroundings hide the new ones. */
@@ -255,6 +262,11 @@ public final class TravelView {
 	/** Whether the old sky can still be seen. */
 	public static boolean isSkyHidden() {
 		return progress() < 0.7F;
+	}
+
+	/** Whether dust and other particles stay out of the picture. They would hang in the old sky for good. */
+	public static boolean isDustHidden() {
+		return isSkyHidden() || Panorama.isPhotographing();
 	}
 
 	static void drawSky(Matrix4f view) {

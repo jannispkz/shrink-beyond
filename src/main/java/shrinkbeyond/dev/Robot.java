@@ -52,6 +52,9 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.HoopView;
+import shrinkbeyond.giant.SkyBodies;
+import shrinkbeyond.client.Titans;
+import shrinkbeyond.net.Network;
 import shrinkbeyond.client.PixelMining;
 
 /**
@@ -196,6 +199,8 @@ public class Robot {
 			}).join();
 			case "release" -> CLIENT.submit(() -> key(words[1]).setDown(false)).join();
 			case "click" -> CLIENT.submit(() -> CLIENT.screen.mouseClicked(Double.parseDouble(words[1]), Double.parseDouble(words[2]), 0)).join();
+			case "fov" -> CLIENT.submit(() -> CLIENT.options.fov().set(Integer.parseInt(words[1]))).join();
+			case "chunks" -> CLIENT.submit(() -> CLIENT.options.renderDistance().set(Integer.parseInt(words[1]))).join();
 			case "hud" -> CLIENT.submit(() -> CLIENT.options.hideGui = words[1].equals("off")).join();
 			// Takes pictures at half size until "stop", while the commands in between are carried out.
 			case "record" -> {
@@ -294,6 +299,11 @@ public class Robot {
 				ticks(6);
 			}
 			case "close" -> CLIENT.submit(() -> CLIENT.setScreen(null)).join();
+			// Shows what a second player would see of one of the biggest giants far away: x y z yaw state.
+			case "titan" -> CLIENT.submit(() -> Titans.update(new Network.Titan(
+				java.util.UUID.nameUUIDFromBytes("titan".getBytes()), Double.parseDouble(words[1]), Double.parseDouble(words[2]), Double.parseDouble(words[3]),
+				Float.parseFloat(words[4]), 64.0F, Integer.parseInt(words[5])
+			))).join();
 			case "shot" -> {
 				ticks(3);
 				CLIENT.submit(() -> {
@@ -337,10 +347,22 @@ public class Robot {
 						: String.valueOf(CLIENT.hitResult);
 					return "at " + player.position() + " moving " + player.getDeltaMovement() + " scale " + player.getScale() + " ground " + player.onGround() + " health " + player.getHealth()
 						+ " looking at " + hit + " target " + PixelMining.target(CLIENT) + " items " + items(player)
-						+ " screen " + CLIENT.screen + " fps " + CLIENT.getFps();
+						+ " screen " + CLIENT.screen + " fps " + CLIENT.getFps() + " drawn " + CLIENT.levelRenderer.getSectionStatistics()
+						+ " camera " + CLIENT.gameRenderer.getMainCamera().getPosition();
 				}).join();
 			}
 			case "reload" -> CLIENT.submit(CLIENT::reloadResourcePacks).join().join();
+			// Knocks the sun or the moon out of the sky, or puts both back the way a black hole does.
+			case "gone" -> {
+				MinecraftServer server = CLIENT.getSingleplayerServer();
+				server.submit(() -> {
+					ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
+					for (int i = 0; i < 3; i++) {
+						SkyBodies.loosen(player, words[1].equals("sun"), player.position().add(0.0, 40.0, 0.0));
+					}
+				}).join();
+			}
+			case "bringback" -> CLIENT.getSingleplayerServer().submit(() -> SkyBodies.bringBack(CLIENT.getSingleplayerServer())).join();
 			case "quit" -> CLIENT.execute(CLIENT::stop);
 			default -> {
 				return "what?";
@@ -386,6 +408,7 @@ public class Robot {
 		return switch (name) {
 			case "attack" -> CLIENT.options.keyAttack;
 			case "inventory" -> CLIENT.options.keyInventory;
+			case "drop" -> CLIENT.options.keyDrop;
 			case "use" -> CLIENT.options.keyUse;
 			case "pick" -> CLIENT.options.keyPickItem;
 			case "forward" -> CLIENT.options.keyUp;

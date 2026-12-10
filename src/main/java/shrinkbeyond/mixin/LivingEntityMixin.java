@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.giant.Pace;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
 
@@ -51,8 +53,8 @@ abstract class LivingEntityMixin {
 		method = "jumpFromGround",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;addDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V")
 	)
-	private Vec3 shrinkbeyond$shortenSprintJump(Vec3 push) {
-		return push.scale(TinyMovement.speed((Entity) (Object) this));
+	private Vec3 shrinkbeyond$fitSprintJump(Vec3 push) {
+		return push.scale(TinyMovement.speed((Entity) (Object) this) * GiantSize.pace((Entity) (Object) this));
 	}
 
 	@Inject(method = "getJumpBoostPower", at = @At("RETURN"), cancellable = true)
@@ -79,6 +81,10 @@ abstract class LivingEntityMixin {
 
 	@ModifyVariable(method = "updateWalkAnimation", at = @At("HEAD"), argsOnly = true)
 	private float shrinkbeyond$swingLegs(float distance) {
-		return (float) (distance / TinyMovement.stride((Entity) (Object) this));
+		LivingEntity entity = (LivingEntity) (Object) this;
+		double legs = Math.sqrt(GiantSize.scaleOf(entity));
+		// The long legs of a giant swing just as far, only slower.
+		((Pace) entity.walkAnimation).shrinkbeyond$setPace((float) (1.0 / legs));
+		return (float) (distance / (TinyMovement.stride(entity) * legs));
 	}
 }

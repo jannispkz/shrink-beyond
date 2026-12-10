@@ -48,6 +48,9 @@ public final class ShrinkBeyondClient {
 		DepthEffects.register(modBus);
 		TravelView.register();
 		LivingView.register(modBus);
+		GiantClient.register();
+		OrbitView.register(modBus);
+		Titans.register();
 		MicrobeModels.register(modBus);
 		ToyCarRenderer.register(modBus);
 		modBus.addListener((RegisterKeyMappingsEvent event) -> {
@@ -90,7 +93,7 @@ public final class ShrinkBeyondClient {
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((RenderHandEvent event) -> {
-			if (HoopView.hidesHand()) {
+			if (HoopView.hidesHand() || BlackHoleView.isPulling()) {
 				event.setCanceled(true);
 			}
 		});
