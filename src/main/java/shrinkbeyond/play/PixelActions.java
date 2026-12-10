@@ -659,6 +659,52 @@ public final class PixelActions {
 		}
 	}
 
+	/**
+	 * What is left of a block of pixels that something other than a player broke, like a giant or a creeper: what a player
+	 * would get from it, except that nothing needs a tool, as with any block broken that way.
+	 */
+	public static List<ItemStack> leftBy(ServerLevel level, BlockPos pos, PixelGrid grid) {
+		PixelGrid natural = grid.natural();
+		BlockState trodden = Footprints.before(level, pos, grid);
+		BlockState whole = trodden != null ? trodden : grid.untouched(pos);
+		BlockState block = whole != null ? whole : natural.mainMaterial();
+		List<ItemStack> usual = block.isAir() ? List.of() : Block.getDrops(block, level, pos, null);
+		if (whole == null && DugBlock.isItself(usual, block)) {
+			return List.of(DugBlock.of(level, pos, block, grid));
+		}
+
+		List<ItemStack> items = new ArrayList<>();
+		if (!usual.isEmpty() && (whole != null || level.random.nextFloat() < DugBlock.left(block, natural, pos))) {
+			usual.forEach(stack -> add(items, stack));
+		}
+		Set<BlockState> own = block.isAir() ? Set.of() : DugBlock.whole(block, pos).counts().keySet();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			Pixel pixel = grid.pixel(i);
+			if (pixel.isBuilt()) {
+				ItemStack built = Materials.ofBuilt(pixel.state());
+				if (!built.isEmpty()) {
+					add(items, built);
+				}
+			} else if (whole == null && !pixel.isAir() && !own.contains(pixel.state())) {
+				Item piece = Materials.pieceOf(level, pos, pixel.state(), null, ItemStack.EMPTY);
+				if (piece != null) {
+					add(items, TinyItem.shrink(new ItemStack(piece)));
+				}
+			}
+		}
+		return inStacks(items);
+	}
+
+	private static List<ItemStack> inStacks(List<ItemStack> items) {
+		List<ItemStack> stacks = new ArrayList<>();
+		for (ItemStack item : items) {
+			while (!item.isEmpty()) {
+				stacks.add(item.split(item.getMaxStackSize()));
+			}
+		}
+		return stacks;
+	}
+
 	/** Little blocks built in it come back one by one, and so do natural pixels of the materials asked for. */
 	private static void giveBack(ServerPlayer player, BlockPos pos, PixelGrid grid, Predicate<BlockState> too) {
 		List<ItemStack> items = new ArrayList<>();
@@ -670,11 +716,7 @@ public final class PixelActions {
 			}
 		}
 		Materials.collect(player, parts, new HashMap<>()).forEach(stack -> add(items, stack));
-		for (ItemStack stack : items) {
-			while (!stack.isEmpty()) {
-				Block.popResource(player.level(), pos, stack.split(stack.getMaxStackSize()));
-			}
-		}
+		inStacks(items).forEach(stack -> Block.popResource(player.level(), pos, stack));
 	}
 
 	private static boolean hasSilkTouch(Level level, ItemStack tool) {

@@ -13,6 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -93,15 +94,21 @@ public final class Materials {
 
 	/** Adds the tiny piece one natural pixel of this material gives to what a player is about to get. */
 	static void gather(ServerPlayer player, BlockPos pos, BlockState material, Map<Item, Long> parts) {
-		Item item = ITEMS.get(material.getBlock());
-		if (item == null) {
-			ServerLevel level = player.serverLevel();
-			List<ItemStack> drops = Block.getDrops(madeOf(level, material), level, pos, null, player, TinyItem.grow(player.getMainHandItem()));
-			item = drops.isEmpty() ? null : drops.getFirst().getItem();
-		}
+		Item item = pieceOf(player.serverLevel(), pos, material, player, TinyItem.grow(player.getMainHandItem()));
 		if (item != null) {
 			parts.merge(item, PIECE, Long::sum);
 		}
+	}
+
+	/** The item a pixel of this is a tiny one of, or null when it gives nothing. */
+	@Nullable
+	static Item pieceOf(ServerLevel level, BlockPos pos, BlockState material, @Nullable Entity digger, ItemStack tool) {
+		Item item = ITEMS.get(material.getBlock());
+		if (item != null) {
+			return item;
+		}
+		List<ItemStack> drops = Block.getDrops(madeOf(level, material), level, pos, null, digger, tool);
+		return drops.isEmpty() ? null : drops.getFirst().getItem();
 	}
 
 	/** The item a block of this is nothing but a pile of, or null. */

@@ -63,8 +63,11 @@ import shrinkbeyond.giant.SkyBodies;
 import shrinkbeyond.giant.Stomping;
 import shrinkbeyond.giant.StuckArrows;
 import shrinkbeyond.giant.Weightless;
+import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlock;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.TinyItem;
 
 /** Run these in a development world with "/test runall". They are not part of the finished mod. */
 @GameTestHolder(ShrinkBeyond.ID)
@@ -1117,6 +1120,26 @@ public class GiantTests {
 		var drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, around).stream().map(ItemEntity::getItem).toList();
 		helper.assertTrue(drops.size() == 1 && ItemStack.isSameItemSameComponents(drops.get(0), new ItemStack(Items.SAND)), "plain sand, not " + drops);
 		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void aTinyBuildAGiantFlattensCanBePickedUp(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, GiantSize.HUGE);
+		BlockPos built = new BlockPos(MIDDLE + 1, GROUND, MIDDLE);
+		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();
+		editor.set(PixelGrid.index(3, 0, 3), Pixel.built(Blocks.OAK_PLANKS.defaultBlockState()));
+		editor.set(PixelGrid.index(5, 0, 3), Pixel.built(Blocks.OAK_PLANKS.defaultBlockState()));
+		Pixels.write(helper.getLevel(), helper.absolutePos(built), editor.build());
+		Stomping.land(player, 2.5);
+		helper.succeedWhen(() -> {
+			helper.assertBlockPresent(Blocks.AIR, built);
+			int planks = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(built)).inflate(6.0)).stream()
+				.map(ItemEntity::getItem)
+				.filter(stack -> TinyItem.isTiny(stack) && TinyItem.grow(stack).is(Items.OAK_PLANKS))
+				.mapToInt(ItemStack::getCount)
+				.sum();
+			helper.assertTrue(planks == 2, "two tiny planks, not " + planks);
+		});
 	}
 
 	@GameTest(template = YARD)

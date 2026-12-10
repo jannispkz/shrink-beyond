@@ -1,6 +1,7 @@
 package shrinkbeyond.pixel;
 
 import com.mojang.serialization.MapCodec;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,6 +31,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -220,6 +223,14 @@ public class PixelBlock extends BaseEntityBlock {
 		if (material != state && !material.isAir()) {
 			super.spawnDestroyParticles(level, player, pos, material);
 		}
+	}
+
+	/** Broken by something other than a player, like a giant or a creeper. Players are seen to in playerDestroy. */
+	@Override
+	protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+		return params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PixelBlockEntity pixels
+			? PixelActions.leftBy(params.getLevel(), pixels.getBlockPos(), pixels.grid())
+			: List.of();
 	}
 
 	@Override

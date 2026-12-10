@@ -162,6 +162,39 @@ public class DugTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void whatBreaksWithoutAPlayerLeavesTheSameThings(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();
+		editor.set(PixelGrid.index(3, 0, 3), Pixel.built(Blocks.TORCH.defaultBlockState()));
+		editor.set(PixelGrid.index(5, 0, 3), Pixel.built(Blocks.TORCH.defaultBlockState()));
+		// Needs a pickaxe from a player, but nothing from anything else.
+		editor.set(PixelGrid.index(7, 0, 3), Pixel.built(Blocks.IRON_BLOCK.defaultBlockState()));
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), editor.build());
+		helper.getLevel().destroyBlock(helper.absolutePos(BLOCK), true);
+		helper.assertTrue(picked(helper).isEmpty() && lying(helper).stream().allMatch(TinyItem::isTiny), "little things: " + lying(helper));
+		helper.assertValueEqual(lying(helper).stream().mapToInt(ItemStack::getCount).sum(), 3, "little things lying there");
+
+		clear(helper);
+		helper.setBlock(BLOCK, Blocks.OAK_PLANKS);
+		scratch(helper, Blocks.OAK_PLANKS, false);
+		CompoundTag dug = pixels(helper);
+		helper.getLevel().destroyBlock(helper.absolutePos(BLOCK), true);
+		helper.assertValueEqual(lying(helper).size(), 1, "things lying there");
+		helper.assertValueEqual(picked(helper).getFirst().getHoverName(), named(Blocks.OAK_PLANKS), "name");
+		ItemStack planks = picked(helper).getFirst().copy();
+		clear(helper);
+		putDown(helper, big(helper, Items.AIR), planks);
+		helper.assertTrue(pixels(helper).equals(dug), "put down with the same hole");
+
+		clear(helper);
+		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
+		scratch(helper, Blocks.COBBLESTONE, true);
+		helper.getLevel().destroyBlock(helper.absolutePos(BLOCK), true);
+		helper.assertTrue(lying(helper).isEmpty(), "nothing left of it, nothing to get: " + lying(helper));
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void littleBuildsNeedSilkTouchToBeCarried(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();
