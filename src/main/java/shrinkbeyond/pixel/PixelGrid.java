@@ -268,19 +268,27 @@ public final class PixelGrid {
 		return Block.isShapeFullBlock(top.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) ? top : null;
 	}
 
-	/**
-	 * The block that all of its own pixels are still there of, or null when some are missing. What tiny players built in
-	 * the space around them does not count.
-	 */
-	@Nullable
-	public BlockState untouched(BlockPos pos) {
+	/** Without what tiny players built in here. */
+	public PixelGrid natural() {
+		if (!this.hasBuildings()) {
+			return this;
+		}
 		Editor editor = this.edit();
 		for (int i = 0; i < VOLUME; i++) {
 			if (this.pixel(i).isBuilt()) {
 				editor.set(i, Pixel.AIR);
 			}
 		}
-		PixelGrid natural = editor.build();
+		return editor.build();
+	}
+
+	/**
+	 * The block that all of its own pixels are still there of, or null when some are missing. What tiny players built in
+	 * the space around them does not count.
+	 */
+	@Nullable
+	public BlockState untouched(BlockPos pos) {
+		PixelGrid natural = this.natural();
 		if (natural.count == 0) {
 			return null;
 		}

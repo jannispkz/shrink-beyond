@@ -1,20 +1,16 @@
 package shrinkbeyond.dev;
 
-import static shrinkbeyond.dev.Testing.EMPTY;
-import static shrinkbeyond.dev.Testing.pixel;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -24,9 +20,11 @@ import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.PixelActions;
-import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import static shrinkbeyond.dev.Testing.EMPTY;
+import static shrinkbeyond.dev.Testing.pixel;
 
 @GameTestHolder(ShrinkBeyond.ID)
 public class RoomTests {
@@ -103,7 +101,7 @@ public class RoomTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void aDugPumpkinIsOnlyPiecesForBigPlayers(GameTestHelper helper) {
+	public static void aDugPumpkinKeepsItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK, pumpkin(Direction.NORTH));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 11), Items.AIR);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 5, 14), 1));
@@ -111,9 +109,9 @@ public class RoomTests {
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		helper.assertItemEntityCountIs(Items.CARVED_PUMPKIN, BLOCK, 2.0, 0);
-		int pieces = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).stream()
-			.filter(entity -> TinyItem.isTiny(entity.getItem()) && TinyItem.grow(entity.getItem()).is(Items.CARVED_PUMPKIN)).mapToInt(entity -> entity.getItem().getCount()).sum();
-		helper.assertTrue(pieces > 50, "tiny pumpkin from what is left: " + pieces);
+		long pumpkins = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).stream()
+			.filter(entity -> entity.getItem().is(DugBlock.ITEM.get())).count();
+		helper.assertValueEqual(pumpkins, 1L, "pumpkins with holes");
 		helper.succeed();
 	}
 }

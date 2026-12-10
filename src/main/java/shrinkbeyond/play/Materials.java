@@ -22,17 +22,12 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
-import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
-import shrinkbeyond.interact.Shells;
-import shrinkbeyond.interact.TinyShapes;
-import shrinkbeyond.pixel.PixelGrid;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
@@ -183,24 +178,5 @@ public final class Materials {
 		CompoundTag left = kept.getCompound(SAVED);
 		kept.put(SAVED, left);
 		return left;
-	}
-
-	/**
-	 * What a chest, sign or the like with holes in it drops when it breaks: tiny pieces of its walls, instead of itself.
-	 * Returns null for everything else. Shulker boxes stay themselves, since digging into them gives nothing.
-	 */
-	@Nullable
-	public static List<ItemStack> remainsOf(BlockState state, @Nullable BlockEntity entity) {
-		if (!Shells.isCarvable(state) || Shells.dug(entity).isEmpty() || state.getBlock() instanceof ShulkerBoxBlock) {
-			return null;
-		}
-		PixelGrid walls = PixelGrid.of(Shells.material(state), TinyShapes.of(state));
-		long left = walls.count() - Shells.dug(entity).stream().filter(walls::isFilled).count();
-		ItemStack pieces = TinyItem.shrink(new ItemStack(Shells.material(state).getBlock()));
-		List<ItemStack> remains = new ArrayList<>();
-		for (int count = (int) left; count > 0; count -= pieces.getMaxStackSize()) {
-			remains.add(pieces.copyWithCount(Math.min(count, pieces.getMaxStackSize())));
-		}
-		return remains;
 	}
 }

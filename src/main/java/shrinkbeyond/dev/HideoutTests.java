@@ -1,33 +1,30 @@
 package shrinkbeyond.dev;
 
-import shrinkbeyond.depth.Journey;
-import net.minecraft.world.Container;
-import static shrinkbeyond.dev.Testing.EMPTY;
-import static shrinkbeyond.dev.Testing.pixel;
-
+import java.util.BitSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.BarrelBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -35,16 +32,20 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.depth.Journey;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.Shells;
-import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyClipContext;
+import static shrinkbeyond.dev.Testing.EMPTY;
+import static shrinkbeyond.dev.Testing.pixel;
 
 @GameTestHolder(ShrinkBeyond.ID)
 public class HideoutTests {
@@ -263,20 +264,28 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	/** Whatever way a chest breaks, what was dug out of it does not come back. */
 	@GameTest(template = EMPTY)
-	public static void aBarrelThatWasDugIntoDoesNotComeBack(GameTestHelper helper) {
+	public static void aBarrelThatWasDugIntoKeepsItsHoles(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 1, 0), 1));
+		BitSet holes = (BitSet) Shells.dug(helper.getBlockEntity(BLOCK)).clone();
+		helper.assertTrue(!holes.isEmpty(), "dug");
 		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 0, -8), Items.IRON_AXE);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		helper.assertItemEntityCountIs(Items.BARREL, BLOCK, 3.0, 0);
-		int planks = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(3.0)).stream()
-			.filter(entity -> TinyItem.isTiny(entity.getItem()) && TinyItem.grow(entity.getItem()).is(Items.SPRUCE_PLANKS)).mapToInt(entity -> entity.getItem().getCount()).sum();
-		helper.assertTrue(planks > 1000 && planks < 1400, "tiny planks from the walls that are left: " + planks);
+		List<ItemStack> barrels = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(3.0)).stream()
+			.map(ItemEntity::getItem).filter(stack -> stack.is(DugBlock.ITEM.get())).toList();
+		helper.assertValueEqual(barrels.size(), 1, "barrels with holes");
 
+		big.setItemInHand(InteractionHand.MAIN_HAND, barrels.getFirst().copy());
+		Testing.rightClick(big, Testing.hit(helper, BLOCK.below(), Direction.UP, 8, 16, 8));
+		helper.assertBlockPresent(Blocks.BARREL, BLOCK);
+		helper.assertTrue(Shells.dug(helper.getBlockEntity(BLOCK)).equals(holes), "with the same hole");
+
+		helper.setBlock(BLOCK, Blocks.AIR);
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
 		helper.assertItemEntityCountIs(Items.BARREL, BLOCK, 3.0, 1);

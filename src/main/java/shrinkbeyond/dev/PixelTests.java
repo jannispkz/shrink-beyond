@@ -470,18 +470,13 @@ public class PixelTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void bigPlayersGetOnlyTheTinyRest(GameTestHelper helper) {
+	public static void bigPlayersGetNoPiecesFromADugBlock(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		PixelActions.dig(tiny(helper, Items.IRON_PICKAXE), region(helper, 4, 15, 4, 1));
 		ServerPlayer big = survivor(helper, Items.IRON_PICKAXE);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
-		// A block that was dug into is not a block any more, only what is left of it.
-		helper.assertItemEntityCountIs(Items.COBBLESTONE, BLOCK, 2.0, 0);
-		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 4096, "tiny cobblestone from the dug pixel and the rest");
-		Testing.pickUp(big);
-		helper.assertValueEqual(big.getInventory().countItem(Items.COBBLESTONE), 0, "normal cobblestone");
-		helper.assertTrue(big.getInventory().items.stream().anyMatch(TinyItem::isTiny), "a big player can pick the pieces up");
+		helper.assertValueEqual(dropped(helper, Items.COBBLESTONE), 1, "tiny cobblestone, only the dug pixel");
 		helper.succeed();
 	}
 

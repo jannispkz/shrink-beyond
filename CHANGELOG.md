@@ -35,7 +35,9 @@ Changes that players notice, newest first.
 - Digging makes you hungry, and only tools wear out from it.
 - Fixed the view in bed floating far above you, and things you drop or throw starting under the floor.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
-- A block you dug into no longer drops as a whole block, only tiny pieces of what is left.
+- Break a block you dug into at normal size and you get it back holes and all, to put down again. Stone, ore and the like need Silk Touch for that. Without it they give their usual drop, less often the more is missing.
+- A block of iron with holes, a log with holes and the like can be crafted into what is still in them.
+- Silk Touch picks up what you built while tiny, all in one piece.
 - Little blocks you built come back as what you put there.
 - Anvils can be taken apart.
 - Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.

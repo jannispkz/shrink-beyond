@@ -37,6 +37,7 @@ import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.DepthBlocks;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.Brush;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
@@ -91,6 +92,8 @@ public final class ShrinkBeyondClient {
 				ModelResourceLocation location = BlockModelShaper.stateToModelLocation(state);
 				event.getModels().put(location, new PixelModel(event.getModels().get(location)));
 			}
+			ModelResourceLocation dug = ModelResourceLocation.inventory(DugBlock.ITEM.getId());
+			event.getModels().put(dug, new DugModel(event.getModels().get(dug)));
 		});
 		MinecraftForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered event) -> {
 			if (event.isAttack() && PixelMining.onAttack(Minecraft.getInstance()) || event.isPickBlock() && PixelMining.onPick(Minecraft.getInstance())) {

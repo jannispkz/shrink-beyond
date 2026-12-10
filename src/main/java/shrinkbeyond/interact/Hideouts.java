@@ -1,5 +1,6 @@
 package shrinkbeyond.interact;
 
+import java.util.BitSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -241,18 +242,33 @@ public final class Hideouts {
 			return gone;
 		}
 		BlockPos pos = entity.getBlockPos();
+		if (Shells.isSign(entity.getBlockState()) && Shells.pixels(level, pos, entity.getBlockState()).count() == 0) {
+			level.removeBlock(pos, false);
+		} else {
+			publish(level, entity);
+		}
+		return gone;
+	}
+
+	/** Gives one of these the holes it was picked up with. */
+	public static void restore(Level level, BlockEntity entity, BitSet dug) {
+		((Shells.Holder) entity).shrinkbeyond$setDug(dug);
+		entity.setChanged();
+		publish(level, entity);
+	}
+
+	/** Tells everyone where the holes are. */
+	private static void publish(Level level, BlockEntity entity) {
+		BlockPos pos = entity.getBlockPos();
 		BlockState state = entity.getBlockState();
-		if (!Shells.isSign(state)) {
+		if (Shells.isSign(state)) {
+			level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
+		} else {
 			Hideout view = view(level, pos);
 			if (view != null) {
 				view.publish();
 			}
-		} else if (Shells.pixels(level, pos, state).count() == 0) {
-			level.removeBlock(pos, false);
-		} else {
-			level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
 		}
-		return gone;
 	}
 
 	/** Makes sure there is something to see in there, and that it knows who is looking. */

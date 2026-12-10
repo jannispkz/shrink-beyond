@@ -7,12 +7,16 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -23,6 +27,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -495,28 +501,52 @@ public final class PixelActions {
 	}
 
 	/**
-	 * A normal sized player broke a block of pixels. Only one with nothing missing comes back as itself. From one that was
-	 * dug into they get what is left of it in tiny pieces, the same as for digging it out. Little blocks built in it come
-	 * back one by one.
+	 * A normal sized player broke a block of pixels. One with nothing missing comes back as itself. One that was dug into
+	 * comes back with its holes, when the whole block would have come back as itself. Otherwise it gives its usual drop,
+	 * less often the more is missing. What is only little things gives those back, or with silk touch all of it at once.
 	 */
 	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, ItemStack tool) {
+		ServerLevel level = player.serverLevel();
+		PixelGrid natural = grid.natural();
 		BlockState whole = grid.untouched(pos);
-		if (whole != null && canCollect(player, whole)) {
-			Block.dropResources(whole, player.level(), pos, null, player, tool);
+		BlockState block = whole != null ? whole : natural.mainMaterial();
+		boolean collects = !block.isAir() && canCollect(player, block);
+		if (whole != null) {
+			if (collects) {
+				Block.dropResources(whole, level, pos, null, player, tool);
+			}
+			giveBack(player, pos, grid, material -> false);
+		} else if (block.isAir() ? hasSilkTouch(level, tool) : collects && DugBlock.isItself(Block.getDrops(block, level, pos, null, player, tool), block)) {
+			Block.popResource(level, pos, DugBlock.of(level, pos, block, grid));
+		} else {
+			if (collects && level.random.nextFloat() < DugBlock.left(block, natural, pos)) {
+				Block.dropResources(block, level, pos, null, player, tool);
+			}
+			// Pieces of something else that somebody put in there are not part of the block.
+			Set<BlockState> own = block.isAir() ? Set.of() : DugBlock.whole(block, pos).counts().keySet();
+			giveBack(player, pos, grid, material -> !own.contains(material));
 		}
-		List<ItemStack> crumbs = new ArrayList<>();
+	}
+
+	/** Little blocks built in it come back one by one, and so do natural pixels of the materials asked for. */
+	private static void giveBack(ServerPlayer player, BlockPos pos, PixelGrid grid, Predicate<BlockState> too) {
+		List<ItemStack> items = new ArrayList<>();
 		Map<Item, Long> parts = new LinkedHashMap<>();
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			Pixel pixel = grid.pixel(i);
-			if (!pixel.isAir() && (pixel.isBuilt() || whole == null)) {
-				gather(player, pos, pixel, parts, crumbs);
+			if (!pixel.isAir() && (pixel.isBuilt() || too.test(pixel.state()))) {
+				gather(player, pos, pixel, parts, items);
 			}
 		}
-		Materials.collect(player, parts, new HashMap<>()).forEach(stack -> add(crumbs, stack));
-		for (ItemStack stack : crumbs) {
+		Materials.collect(player, parts, new HashMap<>()).forEach(stack -> add(items, stack));
+		for (ItemStack stack : items) {
 			while (!stack.isEmpty()) {
 				Block.popResource(player.level(), pos, stack.split(stack.getMaxStackSize()));
 			}
 		}
+	}
+
+	private static boolean hasSilkTouch(Level level, ItemStack tool) {
+		return EnchantmentHelper.getItemEnchantmentLevel(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH), tool) > 0;
 	}
 }

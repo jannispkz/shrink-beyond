@@ -22,6 +22,7 @@ import shrinkbeyond.interact.Rooms;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
@@ -39,7 +40,7 @@ public class ShrinkBeyond {
 			.title(Component.translatable("itemGroup.shrinkbeyond"))
 			.icon(() -> new ItemStack(ToyCars.ITEM.get()))
 			.displayItems((parameters, output) -> BuiltInRegistries.ITEM.entrySet().stream()
-				.filter(entry -> entry.getKey().location().getNamespace().equals(ID) && !(entry.getValue() instanceof TinyItem))
+				.filter(entry -> entry.getKey().location().getNamespace().equals(ID) && !(entry.getValue() instanceof TinyItem) && !(entry.getValue() instanceof DugBlock))
 				.forEach(entry -> output.accept(entry.getValue())))
 			.build());
 	}
@@ -51,6 +52,7 @@ public class ShrinkBeyond {
 		ToyCars.register(context.getModEventBus());
 		Network.register();
 		TinyItem.register(context.getModEventBus());
+		DugBlock.register(context.getModEventBus());
 		TinyFurnace.register(context.getModEventBus());
 		TinySize.register();
 		Mushrooms.register();

@@ -1,0 +1,315 @@
+package shrinkbeyond.play;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import it.unimi.dsi.fastutil.objects.Reference2IntMap;
+import java.util.BitSet;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CustomRecipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.client.DugIcons;
+import shrinkbeyond.interact.Hideouts;
+import shrinkbeyond.interact.Shells;
+import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.Ores;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinySize;
+
+/** A block somebody dug into, picked up as one item with all its holes. Putting it down puts back what was there. */
+public final class DugBlock extends Item {
+	private static final String HOLES = "holes";
+
+	/**
+	 * What was picked up.
+	 *
+	 * @param block what it was, air when it is only things tiny players built
+	 * @param pixels all of its pixels, or for a chest, sign and the like only where the holes are
+	 * @param into what it can be crafted back into, which for most is nothing, written as air
+	 */
+	public record Contents(BlockState block, CompoundTag pixels, Item into, int amount) {
+		private static final Codec<Contents> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+			BlockState.CODEC.fieldOf("block").forGetter(Contents::block),
+			CompoundTag.CODEC.fieldOf("pixels").forGetter(Contents::pixels),
+			BuiltInRegistries.ITEM.byNameCodec().optionalFieldOf("into", Items.AIR).forGetter(Contents::into),
+			Codec.INT.optionalFieldOf("amount", 0).forGetter(Contents::amount)
+		).apply(instance, Contents::new));
+	}
+
+	private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ShrinkBeyond.ID);
+	private static final DeferredRegister<DataComponentType<?>> COMPONENTS = DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, ShrinkBeyond.ID);
+	private static final DeferredRegister<RecipeSerializer<?>> RECIPES = DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS, ShrinkBeyond.ID);
+
+	public static final RegistryObject<DugBlock> ITEM = ITEMS.register("dug", DugBlock::new);
+	private static final RegistryObject<DataComponentType<Contents>> CONTENTS = COMPONENTS.register(
+		"dug", () -> DataComponentType.<Contents>builder()
+			.persistent(Contents.CODEC)
+			.networkSynchronized(ByteBufCodecs.fromCodecWithRegistries(Contents.CODEC))
+			.build()
+	);
+	private static final RegistryObject<SimpleCraftingRecipeSerializer<Uncrafting>> UNCRAFTING = RECIPES.register(
+		"dug", () -> new SimpleCraftingRecipeSerializer<>(Uncrafting::new)
+	);
+
+	private DugBlock() {
+		super(new Properties());
+	}
+
+	public static void register(IEventBus bus) {
+		ITEMS.register(bus);
+		COMPONENTS.register(bus);
+		RECIPES.register(bus);
+	}
+
+	@Nullable
+	public static Contents contents(ItemStack stack) {
+		return stack.get(CONTENTS.get());
+	}
+
+	/** A block of pixels as one item. */
+	static ItemStack of(ServerLevel level, BlockPos pos, BlockState block, PixelGrid grid) {
+		return stack(level, block, grid.save(), block.isAir() ? 0.0F : left(block, grid.natural(), pos));
+	}
+
+	private static ItemStack stack(ServerLevel level, BlockState block, CompoundTag pixels, float left) {
+		ItemStack crafted = craftedBack(level, block);
+		int amount = (int) (crafted.getCount() * left);
+		ItemStack stack = new ItemStack(ITEM.get());
+		stack.set(CONTENTS.get(), new Contents(block, pixels, amount > 0 ? crafted.getItem() : Items.AIR, amount));
+		return stack;
+	}
+
+	/** What the whole block can be crafted into on its own, such as nine ingots. */
+	private static ItemStack craftedBack(ServerLevel level, BlockState block) {
+		if (block.getBlock().asItem() == Items.AIR) {
+			return ItemStack.EMPTY;
+		}
+		CraftingInput input = CraftingInput.of(1, 1, List.of(new ItemStack(block.getBlock())));
+		return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level)
+			.map(recipe -> recipe.value().assemble(input, level.registryAccess()))
+			.orElse(ItemStack.EMPTY);
+	}
+
+	/** Whether breaking the whole block with this would give that very block. */
+	static boolean isItself(List<ItemStack> drops, BlockState block) {
+		return drops.size() == 1 && drops.getFirst().is(block.getBlock().asItem());
+	}
+
+	/** All the pixels of this block before anything was taken out of it. */
+	static PixelGrid whole(BlockState block, BlockPos pos) {
+		PixelGrid hollow = TinyShapes.pixels(block);
+		return hollow != null ? hollow : PixelGrid.of(block, TinyShapes.normal(block), pos);
+	}
+
+	/** How much of this block is still there, from 0 to 1. Of ore only the ore counts. */
+	static float left(BlockState block, PixelGrid natural, BlockPos pos) {
+		PixelGrid whole = whole(block, pos);
+		if (Ores.has(block)) {
+			return Math.min(1.0F, (float) natural.count(block) / Math.max(1, whole.count(block)));
+		}
+		int found = 0;
+		for (Reference2IntMap.Entry<BlockState> part : whole.counts().reference2IntEntrySet()) {
+			found += Math.min(natural.count(part.getKey()), part.getIntValue());
+		}
+		return (float) found / Math.max(1, whole.count());
+	}
+
+	/** What a chest, sign or the like with holes in it drops when it breaks. Returns null for everything else. */
+	@Nullable
+	public static List<ItemStack> remainsOf(BlockState state, LootParams.Builder params) {
+		BitSet dug = Shells.dug(params.getOptionalParameter(LootContextParams.BLOCK_ENTITY));
+		// A shulker box stays itself, since digging into it gives nothing.
+		if (dug.isEmpty() || !Shells.isCarvable(state) || state.getBlock() instanceof ShulkerBoxBlock) {
+			return null;
+		}
+		ServerLevel level = params.getLevel();
+		BlockPos pos = BlockPos.containing(params.getParameter(LootContextParams.ORIGIN));
+		ItemStack tool = params.getOptionalParameter(LootContextParams.TOOL);
+		// Asked without what is stored in it, the game says what one without holes drops.
+		List<ItemStack> usual = Block.getDrops(
+			state, level, pos, null, params.getOptionalParameter(LootContextParams.THIS_ENTITY), tool == null ? ItemStack.EMPTY : tool
+		);
+		if (isItself(usual, state)) {
+			CompoundTag holes = new CompoundTag();
+			holes.putIntArray(HOLES, dug.stream().toArray());
+			return List.of(stack(level, onItsOwn(state), holes, 0.0F));
+		}
+		PixelGrid walls = walls(state);
+		long left = walls.count() - dug.stream().filter(walls::isFilled).count();
+		return level.random.nextInt(walls.count()) < left ? usual : List.of();
+	}
+
+	/** Without what came from where it stood. */
+	private static BlockState onItsOwn(BlockState state) {
+		if (state.hasProperty(BlockStateProperties.CHEST_TYPE)) {
+			state = state.setValue(BlockStateProperties.CHEST_TYPE, ChestType.SINGLE);
+		}
+		if (state.hasProperty(BlockStateProperties.OPEN)) {
+			state = state.setValue(BlockStateProperties.OPEN, false);
+		}
+		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
+			state = state.setValue(BlockStateProperties.WATERLOGGED, false);
+		}
+		return state;
+	}
+
+	private static PixelGrid walls(BlockState state) {
+		return PixelGrid.of(Shells.material(state), TinyShapes.of(state));
+	}
+
+	/** The pixels there are to see in this. Barrels and crafters are drawn as themselves, other hollow blocks only count. */
+	public static PixelGrid pixels(Contents contents) {
+		if (!Shells.isCarvable(contents.block())) {
+			return PixelGrid.load(contents.pixels(), BuiltInRegistries.BLOCK.asLookup());
+		}
+		PixelGrid.Editor editor = PixelGrid.of(contents.block(), TinyShapes.of(contents.block())).edit();
+		Shells.unpack(contents.pixels().getIntArray(HOLES)).stream().forEach(index -> editor.set(index, Pixel.AIR));
+		return editor.build();
+	}
+
+	@Override
+	public Component getName(ItemStack stack) {
+		Contents contents = contents(stack);
+		if (contents == null) {
+			return super.getName(stack);
+		}
+		return contents.block().isAir()
+			? Component.translatable("item.shrinkbeyond.dug.build")
+			: Component.translatable("item.shrinkbeyond.dug.name", contents.block().getBlock().getName());
+	}
+
+	@Override
+	public void initializeClient(Consumer<IClientItemExtensions> consumer) {
+		consumer.accept(new DugIcons());
+	}
+
+	@Override
+	public InteractionResult useOn(UseOnContext context) {
+		Contents contents = contents(context.getItemInHand());
+		if (contents == null) {
+			return InteractionResult.PASS;
+		}
+		Player player = context.getPlayer();
+		if (player != null && TinySize.isTiny(player)) {
+			if (player instanceof ServerPlayer) {
+				player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_big_to_place"), true);
+			}
+			return InteractionResult.FAIL;
+		}
+		BlockPlaceContext placing = new BlockPlaceContext(context);
+		Level level = placing.getLevel();
+		BlockPos pos = placing.getClickedPos();
+		if (!placing.canPlace() || !(Shells.isCarvable(contents.block()) ? putBackHollow(level, pos, contents) : putBack(level, pos, contents))) {
+			return InteractionResult.FAIL;
+		}
+		SoundType sound = pixels(contents).mainMaterial().getSoundType();
+		level.playSound(player, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		context.getItemInHand().consume(1, player);
+		return InteractionResult.sidedSuccess(level.isClientSide);
+	}
+
+	private static boolean putBack(Level level, BlockPos pos, Contents contents) {
+		PixelGrid grid = pixels(contents);
+		if (grid.count() == 0 || !level.isUnobstructed(null, grid.collision().move(pos.getX(), pos.getY(), pos.getZ()))) {
+			return false;
+		}
+		Pixels.write(level, pos, grid);
+		return true;
+	}
+
+	/** It goes down facing the way it did, since the holes are where they are. */
+	private static boolean putBackHollow(Level level, BlockPos pos, Contents contents) {
+		BlockState state = contents.block();
+		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
+			state = state.setValue(BlockStateProperties.WATERLOGGED, level.getFluidState(pos).getType() == Fluids.WATER);
+		}
+		if (!state.canSurvive(level, pos) || !level.isUnobstructed(state, pos, CollisionContext.empty())) {
+			return false;
+		}
+		level.setBlock(pos, state, Block.UPDATE_ALL);
+		BlockEntity entity = level.getBlockEntity(pos);
+		if (entity != null) {
+			Hideouts.restore(level, entity, Shells.unpack(contents.pixels().getIntArray(HOLES)));
+		}
+		return true;
+	}
+
+	/** Crafts a holed block of iron, a log or the like into what is still in it. */
+	private static final class Uncrafting extends CustomRecipe {
+		Uncrafting(CraftingBookCategory category) {
+			super(category);
+		}
+
+		@Override
+		public boolean matches(CraftingInput input, Level level) {
+			return !this.assemble(input, level.registryAccess()).isEmpty();
+		}
+
+		@Override
+		public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
+			if (input.ingredientCount() != 1) {
+				return ItemStack.EMPTY;
+			}
+			for (ItemStack stack : input.items()) {
+				Contents contents = contents(stack);
+				if (contents != null && contents.into() != Items.AIR) {
+					return new ItemStack(contents.into(), contents.amount());
+				}
+			}
+			return ItemStack.EMPTY;
+		}
+
+		@Override
+		public boolean canCraftInDimensions(int width, int height) {
+			return true;
+		}
+
+		@Override
+		public RecipeSerializer<?> getSerializer() {
+			return UNCRAFTING.get();
+		}
+	}
+}
