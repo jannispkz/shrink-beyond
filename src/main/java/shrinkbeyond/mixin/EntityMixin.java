@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.size.TinyMovement;
@@ -54,10 +55,11 @@ abstract class EntityMixin {
 		return shortest * Math.pow(TinySize.scaleOf((Entity) (Object) this), 2);
 	}
 
-	/** Footsteps and the bobbing view follow the distance walked. */
+	/** Footsteps and the bobbing view follow the distance walked, counted in steps of the player's own size. */
 	@ModifyConstant(method = "move", constant = @Constant(floatValue = 0.6F))
 	private float shrinkbeyond$takeSmallerSteps(float stepLength) {
-		return (float) (stepLength / TinyMovement.stride((Entity) (Object) this));
+		Entity entity = (Entity) (Object) this;
+		return (float) (stepLength / (TinyMovement.stride(entity) * GiantSize.scaleOf(entity)));
 	}
 
 	/**

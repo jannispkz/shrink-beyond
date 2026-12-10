@@ -22,6 +22,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import shrinkbeyond.depth.Depth;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -168,10 +169,14 @@ public final class Carrying {
 	public static Vec3 seat(Player carrier, Entity rider) {
 		Vec3 forward = Vec3.directionFromRotation(0.0F, carrier.yBodyRot);
 		Vec3 left = new Vec3(forward.z, 0.0, -forward.x);
+		// A giant's shoulder is that much further out. The biggest only bump into the world with their middle, and are
+		// far taller than that.
+		double size = carrier.getScale();
+		double height = carrier.getBbHeight() * GiantSize.scaleOf(carrier) / GiantSize.bodyScale(carrier);
 		return carrier.position()
-			.add(left.scale(SIDE))
-			.add(forward.scale(FRONT))
-			.add(0.0, carrier.getBbHeight() * HEIGHT, 0.0)
+			.add(left.scale(SIDE * size))
+			.add(forward.scale(FRONT * size))
+			.add(0.0, height * HEIGHT, 0.0)
 			.subtract(rider.getVehicleAttachmentPoint(carrier));
 	}
 

@@ -69,6 +69,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.giant.Footprints;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
@@ -636,7 +637,9 @@ public final class PixelActions {
 	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, ItemStack tool) {
 		ServerLevel level = player.serverLevel();
 		PixelGrid natural = grid.natural();
-		BlockState whole = grid.untouched(pos);
+		// A giant's footprint is only pressed down, nothing is missing from it.
+		BlockState trodden = Footprints.before(level, pos, grid);
+		BlockState whole = trodden != null ? trodden : grid.untouched(pos);
 		BlockState block = whole != null ? whole : natural.mainMaterial();
 		boolean collects = !block.isAir() && canCollect(player, block);
 		if (whole != null) {

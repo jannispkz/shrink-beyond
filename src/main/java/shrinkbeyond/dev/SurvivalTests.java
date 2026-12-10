@@ -112,7 +112,8 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 400)
+	// Long enough for a giant tested next door to tread on it, so it runs apart from them.
+	@GameTest(template = EMPTY, timeoutTicks = 400, batch = "slow")
 	public static void tinyFurnaceSmelts(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		putOnFloor(helper, player, tiny(Items.FURNACE, 1));

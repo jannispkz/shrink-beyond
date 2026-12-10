@@ -18,6 +18,7 @@
   "message.shrinkbeyond.popped_up": "That was too much. You popped back up one size",
   "message.shrinkbeyond.hip_needs_red": "Eat a red mushroom first",
   "message.shrinkbeyond.hip_needs_brown": "Eat a brown mushroom to get big again",
+  "message.shrinkbeyond.hip_needs_brown_first": "Eat a brown mushroom first",
   "message.shrinkbeyond.no_room": "Not enough room to grow here",
   "message.shrinkbeyond.nothing_to_undo": "Nothing to undo",
   "entity.shrinkbeyond.hideout": "Hiding Place",
@@ -68,5 +69,17 @@
   "message.shrinkbeyond.size_limited": "You build %s pixels wide, but this tool only digs %s",
   "message.shrinkbeyond.not_enough": "Not enough tiny blocks",
   "message.shrinkbeyond.not_yet": "This cannot be placed tiny yet",
-  "message.shrinkbeyond.too_small_to_place": "Too small to place. Eat a red mushroom first"
+  "message.shrinkbeyond.too_small_to_place": "Too small to place. Eat a red mushroom first",
+  "block.shrinkbeyond.stolen_sun": "The Sun",
+  "block.shrinkbeyond.stolen_moon": "The Moon",
+  "gamerule.giantStomping": "Giants break things",
+  "gamerule.giantStomping.description": "Giants knock down buildings, leave footprints, squash what is under their feet and take what is not theirs",
+  "death.attack.shrinkbeyond.stomp": "%1$s was stomped flat",
+  "death.attack.shrinkbeyond.stomp.player": "%1$s was stomped by %2$s",
+  "message.shrinkbeyond.sun_taken": "%s took the sun",
+  "message.shrinkbeyond.sun_back": "%s put the sun back",
+  "message.shrinkbeyond.sun_returned": "The sun found its way back",
+  "message.shrinkbeyond.moon_taken": "%s took the moon",
+  "message.shrinkbeyond.moon_back": "%s put the moon back",
+  "message.shrinkbeyond.moon_returned": "The moon found its way back"
 }

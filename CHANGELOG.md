@@ -4,6 +4,8 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- You can get huge too. Eat a brown mushroom at your normal size to grow, keep eating to grow further, and eat red mushrooms to come back down. How far it goes is for you to find out.
+- Giants are heavy: mind your landings near anything you like. `/gamerule giantStomping false` turns the damage off.
 - Tiny players can climb inside blocks with holes in them: carved pumpkins, bookshelves, sponges, looms, furnaces, bee hives, flower pots and more.
 - Some of them do something while you are inside. A lit furnace burns, and a dispenser shoots you out.
 - Fit through fences, iron bars, leaves and doors with windows, climb chains, and walk along string.

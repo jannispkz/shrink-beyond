@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import shrinkbeyond.client.PixelShader;
+import shrinkbeyond.client.WorldBend;
 
 @Mixin(Program.class)
 abstract class ProgramMixin {
@@ -33,7 +34,7 @@ abstract class ProgramMixin {
 		String source = IOUtils.toString(file, charset);
 		String shader = name.replace("minecraft:", "");
 		if (!SHRINKBEYOND_BLOCK_SHADERS.contains(shader)) {
-			return source;
+			return type == Program.Type.VERTEX ? WorldBend.patch(shader, source) : source;
 		}
 		// The vertex half always comes first. When another mod replaced it, the other half has to stay the way it is.
 		if (type == Program.Type.VERTEX) {
@@ -43,7 +44,7 @@ abstract class ProgramMixin {
 			} else {
 				SHRINKBEYOND_PATCHED.remove(shader);
 			}
-			return possible ? PixelShader.patchVertices(source) : source;
+			return WorldBend.patch(shader, possible ? PixelShader.patchVertices(source) : source);
 		}
 		return SHRINKBEYOND_PATCHED.contains(shader)
 			? PixelShader.patch(source, "texture(Sampler0, texCoord0)", "Sampler0", "texCoord0", !shader.equals("rendertype_translucent"))

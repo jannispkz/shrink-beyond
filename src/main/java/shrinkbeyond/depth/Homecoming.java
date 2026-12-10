@@ -54,7 +54,12 @@ final class Homecoming {
 
 	static void start(ServerPlayer player) {
 		ServerLevel level = sky(player);
-		BlockPos ground = findGround(level, BlockPos.containing(spot(player, level)));
+		drop(player, level, spot(player, level));
+	}
+
+	/** Big again, high up in the sky above this spot. */
+	static void drop(ServerPlayer player, ServerLevel level, Vec3 spot) {
+		BlockPos ground = findGround(level, BlockPos.containing(spot));
 		int height = Math.min(HIGHEST, player.requestedViewDistance() * HEIGHT_PER_CHUNK_IN_SIGHT);
 
 		TinySize.setScale(player, 1.0);

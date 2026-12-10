@@ -43,6 +43,8 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
+import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.giant.Orbit;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.size.TinySize;
 
@@ -170,12 +172,20 @@ public final class Journey {
 	}
 
 	/** Whether this player is between two sizes right now. */
-	static boolean isBusy(ServerPlayer player) {
+	public static boolean isBusy(ServerPlayer player) {
 		return ARRIVING.containsKey(player.getUUID()) || TinySize.isChanging(player) || !player.isAlive();
 	}
 
 	public static void smaller(ServerPlayer player) {
 		if (isBusy(player)) {
+			return;
+		}
+		if (Orbit.isIn(player.level())) {
+			Orbit.leave(player);
+			return;
+		}
+		if (GiantSize.isGiant(player)) {
+			GiantSize.shrink(player);
 			return;
 		}
 		Depth depth = Depth.of(player.level());
@@ -196,15 +206,17 @@ public final class Journey {
 
 	/** Returns false when there is no room to be bigger here. */
 	public static boolean bigger(ServerPlayer player) {
-		if (isBusy(player)) {
+		// Whoever stands on the planet is as big as it gets.
+		if (isBusy(player) || Orbit.isIn(player.level())) {
 			return true;
 		}
 		Depth depth = Depth.of(player.level());
 		if (depth == null) {
-			if (!TinySize.isSpeck(player)) {
+			// Someone tiny inside a container bursts it on the way up.
+			if (TinySize.isTiny(player) && !TinySize.isSpeck(player)) {
 				Hideouts.burst(player);
 			}
-			return !TinySize.isTiny(player) || TinySize.grow(player);
+			return TinySize.isTiny(player) ? TinySize.grow(player) : GiantSize.grow(player);
 		}
 		goBackTo(player, depth.bigger());
 		return true;
@@ -321,7 +333,13 @@ public final class Journey {
 		player.getPersistentData().put(WAY_BACK, all);
 	}
 
-	static void travel(ServerPlayer player, ServerLevel level, Vec3 spot, Trip trip) {
+	/** Home the way the smallest world ends: normal size, falling out of the sky above this spot. */
+	public static void fallHome(ServerPlayer player, ServerLevel level, Vec3 spot) {
+		Homecoming.drop(player, level, spot);
+	}
+
+	/** Moves the player to another world without them seeing a loading screen. */
+	public static void travel(ServerPlayer player, ServerLevel level, Vec3 spot, Trip trip) {
 		Component hint = player.getVehicle() instanceof ToyCar ? Component.translatable("message.shrinkbeyond.too_far") : hint(Depth.of(level));
 		player.stopRiding();
 		Network.sendTo(player, new Network.Travel(trip));

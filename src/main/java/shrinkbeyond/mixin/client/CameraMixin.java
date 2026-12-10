@@ -9,9 +9,11 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.client.TravelView;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(Camera.class)
@@ -44,6 +46,13 @@ abstract class CameraMixin {
 		if (height != 0.0) {
 			this.setPosition(this.getPosition().add(0.0, height, 0.0));
 		}
+	}
+
+	/** The game keeps the camera four body sizes behind, which puts a giant's far off in the distance. */
+	@ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
+	private float shrinkbeyond$stayCloser(float distance) {
+		double scale = GiantSize.scaleOf(this.entity);
+		return scale > 1.0 ? (float) (4.0 + 2.2 * (scale - 1.0)) : distance;
 	}
 
 	/** How much room the camera behind a player needs. */

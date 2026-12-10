@@ -1,0 +1,7 @@
+{
+  "type": "shrinkbeyond:orbit",
+  "generator": {
+    "type": "shrinkbeyond:orbit",
+    "biome": "shrinkbeyond:orbit"
+  }
+}
