@@ -60,6 +60,18 @@ abstract class EntityMixin {
 		return (float) (stepLength / TinyMovement.stride((Entity) (Object) this));
 	}
 
+	/**
+	 * The game looks a few pixels below the feet for the block that is walked on. Under a tiny player that reaches
+	 * through the floor of a grate or the top of a little block, and footsteps would sound like the grass underneath.
+	 */
+	@Inject(method = "getOnPos(F)Lnet/minecraft/core/BlockPos;", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$standOnWhatHolds(float below, CallbackInfoReturnable<BlockPos> info) {
+		Entity self = (Entity) (Object) this;
+		if (TinySize.isTiny(self) && self.mainSupportingBlockPos.isPresent()) {
+			info.setReturnValue(self.mainSupportingBlockPos.get());
+		}
+	}
+
 	/** Flowing water would sweep tiny players away before they can swim anywhere. */
 	@ModifyArg(
 		method = "updateFluidHeightAndDoFluidPushing(Ljava/util/function/Predicate;)V",

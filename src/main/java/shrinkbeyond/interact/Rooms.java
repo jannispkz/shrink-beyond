@@ -74,7 +74,7 @@ public final class Rooms {
 		"################",
 	};
 
-	/** One wall of a monster spawner as its texture shows it. Dots are the gaps. */
+	/** The walls of the cages as their textures show them. Dots are the gaps. */
 	private static final String[] CAGE = {
 		"################",
 		"#.#..##..##..#.#",
@@ -94,7 +94,7 @@ public final class Rooms {
 		"################",
 	};
 
-	/** The holes of a copper grate, with two of them near the floor opened up into doorways. */
+	/** A copper grate, which looks like this on all six sides. */
 	private static final String[] GRATE = {
 		"################",
 		"###.##.##.##.###",
@@ -108,13 +108,12 @@ public final class Rooms {
 		"###.##.##.##.###",
 		"##...###...###.#",
 		"###.##.##.##.###",
-		"#.......###...##",
-		"##...#.##.#...##",
-		"##...###.......#",
+		"#.###...###...##",
+		"###.##.##.##.###",
+		"##...###...###.#",
 		"################",
 	};
 
-	/** The gaps near the floor are only a pixel high, so the bars above and below two of them give way. */
 	private static final String[] TRIAL_CAGE = {
 		"################",
 		"################",
@@ -128,13 +127,12 @@ public final class Rooms {
 		"################",
 		"##..#.####.#..##",
 		"#.#....##....#.#",
-		"#####..##..#####",
+		"################",
 		"#...#..##..#...#",
-		"#####..##..#####",
+		"################",
 		"################",
 	};
 
-	/** A vault stands on a base of three pixels. The lowest gaps reach down to the floor of its cage. */
 	private static final String[] VAULT_FRONT = {
 		"################",
 		"################",
@@ -148,7 +146,7 @@ public final class Rooms {
 		"################",
 		"##...######...##",
 		"##...######...##",
-		"##...######...##",
+		"################",
 		"################",
 		"################",
 		"################",
@@ -167,7 +165,7 @@ public final class Rooms {
 		"################",
 		"##...######...##",
 		"##...######...##",
-		"##...######...##",
+		"################",
 		"################",
 		"################",
 		"################",
@@ -186,7 +184,7 @@ public final class Rooms {
 		"################",
 		"###..#....#..###",
 		"###..#....#..###",
-		"###..#....#..###",
+		"################",
 		"################",
 		"################",
 		"################",
@@ -207,7 +205,7 @@ public final class Rooms {
 		// Cages look the part already.
 		TinyShapes.gaps(state -> state.is(Blocks.SPAWNER), state -> cage(CAGE, CAGE, 1));
 		// The only blocks of this class are the copper grates.
-		TinyShapes.gaps(state -> state.getBlock() instanceof WaterloggedTransparentBlock, state -> cage(GRATE, GRATE, 1));
+		TinyShapes.gaps(state -> state.getBlock() instanceof WaterloggedTransparentBlock, state -> grate());
 		TinyShapes.gaps(state -> state.getBlock() instanceof TrialSpawnerBlock, state -> cage(TRIAL_CAGE, TRIAL_CAGE, 1));
 		TinyShapes.gaps(state -> state.getBlock() instanceof VaultBlock, Rooms::vault);
 		Bunks.register();
@@ -295,6 +293,30 @@ public final class Rooms {
 			inside, gaps(front),
 			TinyShapes.turn(sideGaps, Direction.SOUTH), TinyShapes.turn(sideGaps, Direction.EAST), TinyShapes.turn(sideGaps, Direction.WEST)
 		);
+	}
+
+	/**
+	 * Holed on every side, the floor and the top as well. Opposite sides line up, so one can see, walk and fall straight
+	 * from one grate into the next.
+	 */
+	private static VoxelShape grate() {
+		List<VoxelShape> holes = new ArrayList<>();
+		holes.add(TinyShapes.box(1, 1, 1, 15, 15, 15));
+		for (int row = 0; row < 16; row++) {
+			for (int column = 0; column < 16; column++) {
+				if (GRATE[row].charAt(column) == '.') {
+					int x = 15 - column;
+					int y = 15 - row;
+					// North and south, west and east, bottom and top.
+					for (int side : new int[] {0, 15}) {
+						holes.add(TinyShapes.box(x, y, side, x + 1, y + 1, side + 1));
+						holes.add(TinyShapes.box(side, y, column, side + 1, y + 1, column + 1));
+						holes.add(TinyShapes.box(column, side, row, column + 1, side + 1, row + 1));
+					}
+				}
+			}
+		}
+		return TinyShapes.carve(all(holes));
 	}
 
 	/** The gaps in the north wall. */

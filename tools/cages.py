@@ -1,5 +1,5 @@
-"""Builds the spawner, vault and copper grate models out of little cubes, one for every pixel of the cage, with a floor
-inside.
+"""Builds the spawner, vault, copper grate and iron bar models out of little cubes, one for every pixel you see. Spawners
+and vaults have a floor inside, grates are holed on every side.
 Run with: uv run --with pillow tools/cages.py <minecraft client jar>
 
 The walls have the same gaps that tiny players walk through, read from Rooms.java."""
@@ -26,8 +26,20 @@ PLACES = {
     "up": lambda c, r: (c, 15, r),
     "down": lambda c, r: (c, 0, 15 - r),
 }
+# A grate looks the same on all sides, and opposite sides line up so one can see straight through grates in a row.
+THROUGH = PLACES | {
+    "south": lambda c, r: (15 - c, 15 - r, 15),
+    "east": lambda c, r: (15, 15 - r, c),
+    "down": lambda c, r: (c, 0, r),
+}
 # For every way a cube can face: the axis it faces along and which direction.
 FACES = {"west": (0, -1), "east": (0, 1), "down": (1, -1), "up": (1, 1), "north": (2, -1), "south": (2, 1)}
+# Which way the texture runs across a face: right and then down, as positions in the block.
+ACROSS = {
+    "north": lambda x, y, z: (-x, -y), "south": lambda x, y, z: (x, -y),
+    "west": lambda x, y, z: (z, -y), "east": lambda x, y, z: (-z, -y),
+    "up": lambda x, y, z: (x, z), "down": lambda x, y, z: (x, -z),
+}
 
 
 def pattern(name):
@@ -66,68 +78,122 @@ def voxels(textures, front, side, floor_height):
     return filled
 
 
+def lattice(texture):
+    """Every filled cube of a grate."""
+    return {place(*at): (texture, at, colour) for place in THROUGH.values() for at, colour in pixels(texture).items() if colour[3]}
+
+
 def rectangles(cells):
-    """Covers a set of flat cells with as few rectangles as it easily can."""
-    left = set(cells)
+    """Covers the faces on one plane with rectangles in which every face keeps its own texture pixel. Tiny players see
+    a fine grain in every pixel of a texture, which would be pulled long if one pixel covered several."""
+    left = dict(cells)
     while left:
         u, v = min(left, key=lambda cell: (cell[1], cell[0]))
-        width = 1
-        while (u + width, v) in left:
-            width += 1
-        height = 1
-        while all((u + i, v + height) in left for i in range(width)):
-            height += 1
-        left -= {(u + i, v + j) for i in range(width) for j in range(height)}
-        yield u, v, width, height
+        c, r = left[u, v]
+        best = None
+        # The texture may run either way across the rectangle.
+        for right, down in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            fits = lambda i, j: left.get((u + i, v + j)) == (c + right * i, r + down * j)
+            width = 1
+            while fits(width, 0):
+                width += 1
+            height = 1
+            while all(fits(i, height) for i in range(width)):
+                height += 1
+            if best is None or width * height > best[0] * best[1]:
+                best = width, height, right, down
+        width, height, right, down = best
+        for i in range(width):
+            for j in range(height):
+                del left[u + i, v + j]
+        uv = [c + (right < 0), r + (down < 0)]
+        yield u, v, width, height, uv + [uv[0] + right * width, uv[1] + down * height]
 
 
-def elements(filled, names, cull):
-    # Faces that show, grouped by where they are and what colour they have.
+def bars(texture):
+    """The pieces of iron bars: the post in the middle that is always there, and the arms to the north and to the south
+    of it. Turned, those are the arms to the east and to the west. The same cubes tiny players walk between."""
+    colours = pixels(texture)
+    post = {(x, y, z): (texture, (x, 15 - y), None) for x in (7, 8) for y in range(16) for z in (7, 8)}
+    north, south = (
+        {(x, y, z): (texture, (15 - z, 15 - y), None) for x in (7, 8) for y in range(16) for z in along if colours[15 - z, 15 - y][3]}
+        for along in (range(7), range(9, 16))
+    )
+    return post, north, south
+
+
+def elements(filled, names, cull, around):
+    # Faces that show, grouped by the plane they are on and their texture.
     groups = {}
-    for position, (texture, source, colour) in filled.items():
+    for position, (texture, source, _) in filled.items():
         for face, (axis, step) in FACES.items():
             next_to = list(position)
             next_to[axis] += step
-            if tuple(next_to) not in filled:
-                flat = tuple(position[i] for i in range(3) if i != axis)
-                group = groups.setdefault((face, position[axis], texture, colour), {})
-                group[flat] = source
-    for (face, layer, texture, _), cells in sorted(groups.items()):
+            if tuple(next_to) not in filled and tuple(next_to) not in around:
+                groups.setdefault((face, position[axis], texture), {})[ACROSS[face](*position)] = source
+    for (face, layer, texture), cells in sorted(groups.items()):
         axis, step = FACES[face]
-        plane = layer + (step > 0)
-        c, r = min(cells.values())
-        for u, v, width, height in rectangles(cells):
-            start, end = [u, v], [u + width, v + height]
-            start.insert(axis, plane)
-            end.insert(axis, plane)
-            side = {"uv": [c, r, c + 1, r + 1], "texture": f"#{names[texture]}"}
-            if cull and plane in (0, 16):
+        for u, v, width, height, uv in rectangles(cells):
+            # The two corners of the rectangle, back as positions in the block.
+            corners = []
+            for across, down in ((u, v), (u + width - 1, v + height - 1)):
+                corner = [0, 0, 0]
+                corner[axis] = layer
+                for i in (0, 1, 2):
+                    if i != axis:
+                        unit = [int(j == i) for j in range(3)]
+                        right, below = ACROSS[face](*unit)
+                        corner[i] = across * right + down * below
+                corners.append(corner)
+            start = [min(a, b) for a, b in zip(*corners)]
+            end = [max(a, b) + 1 for a, b in zip(*corners)]
+            start[axis] = end[axis] = layer + (step > 0)
+            side = {"uv": uv, "texture": f"#{names[texture]}"}
+            if face in cull and start[axis] in (0, 16):
                 side["cullface"] = face
             yield {"from": start, "to": end, "faces": {face: side}}
 
 
-def model(name, textures, front, side=None, floor_height=1, cull=True):
+def model(name, textures, filled, cull=tuple(FACES), around=()):
     names = {texture: key for key, texture in textures.items()}
     shared = {key: f"minecraft:block/{texture}" for key, texture in textures.items() if names[texture] == key}
     shared["particle"] = f"minecraft:block/{textures['side']}"
-    result = {"parent": "minecraft:block/block", "textures": shared, "elements": list(elements(voxels(textures, front, side or front, floor_height), names, cull))}
+    result = {"parent": "minecraft:block/block", "textures": shared, "elements": list(elements(filled, names, cull, around))}
     (OUT / f"{name}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
     print(name, len(result["elements"]), "faces")
 
 
 OUT.mkdir(parents=True, exist_ok=True)
-model("spawner", {"side": "spawner", "top": "spawner", "bottom": "spawner"}, pattern("CAGE"))
+spawner = {"side": "spawner", "top": "spawner", "bottom": "spawner"}
+model("spawner", spawner, voxels(spawner, pattern("CAGE"), pattern("CAGE"), 1))
 for path in JAR.namelist():
     found = re.fullmatch(r"assets/minecraft/models/block/(trial_spawner\w*)\.json", path)
     if found:
         textures = json.loads(JAR.read(path))["textures"]
-        model(found[1], {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom")}, pattern("TRIAL_CAGE"))
+        textures = {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom")}
+        model(found[1], textures, voxels(textures, pattern("TRIAL_CAGE"), pattern("TRIAL_CAGE"), 1))
     found = re.fullmatch(r"assets/minecraft/models/block/(vault\w*)\.json", path)
     if found:
         textures = json.loads(JAR.read(path))["textures"]
         front = pattern("OMINOUS_VAULT_FRONT" if found[1].endswith("ominous") else "VAULT_FRONT")
-        model(found[1], {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom", "front")}, front, pattern("VAULT_SIDE"), 3)
+        textures = {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom", "front")}
+        model(found[1], textures, voxels(textures, front, pattern("VAULT_SIDE"), 3))
 for stage in ("", "exposed_", "weathered_", "oxidized_"):
     grate = f"{stage}copper_grate"
     # Grates do not draw the faces they share with each other, and here the two walls do not cover the same pixels.
-    model(grate, {"side": grate, "top": grate, "bottom": grate}, pattern("GRATE"), cull=False)
+    model(grate, {"side": grate, "top": grate, "bottom": grate}, lattice(grate), cull=())
+
+post, north, south = bars("iron_bars")
+iron = {"side": "iron_bars"}
+# Only the ends of an arm are hidden by what it meets: bars above or below need not cover them.
+model("iron_bars_post_ends", iron, post, cull=())
+model("iron_bars_side", iron, north, cull=("north",), around=post)
+model("iron_bars_side_alt", iron, south, cull=("south",), around=post)
+# The post is always there, so the game's extra pieces for lone posts and the ends of rows are left out.
+parts = [{"apply": {"model": "minecraft:block/iron_bars_post_ends"}}]
+for side, name, turn in (("north", "side", 0), ("east", "side", 90), ("south", "side_alt", 0), ("west", "side_alt", 90)):
+    apply = {"model": f"minecraft:block/iron_bars_{name}"} | ({"y": turn} if turn else {})
+    parts.append({"when": {side: "true"}, "apply": apply})
+states = ROOT / "src/main/resources/assets/minecraft/blockstates"
+states.mkdir(parents=True, exist_ok=True)
+(states / "iron_bars.json").write_text(json.dumps({"multipart": parts}, indent=2) + "\n")

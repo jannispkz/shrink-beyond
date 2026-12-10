@@ -17,6 +17,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -335,10 +336,11 @@ public class HideawayTests {
 	@GameTest(template = EMPTY)
 	public static void spawnersAndGratesAreCages(GameTestHelper helper) {
 		floor(helper);
-		for (Block cage : List.of(Blocks.SPAWNER, Blocks.TRIAL_SPAWNER, Blocks.COPPER_GRATE, Blocks.WAXED_OXIDIZED_COPPER_GRATE)) {
+		for (Block cage : List.of(Blocks.SPAWNER, Blocks.COPPER_GRATE, Blocks.WAXED_OXIDIZED_COPPER_GRATE)) {
 			helper.setBlock(BLOCK, cage);
 			for (Direction side : Direction.Plane.HORIZONTAL) {
-				assertReached(helper, walk(helper, outside(side, 6)), spot(BLOCK, 8, 1, 8), "into " + cage + " from the " + side);
+				Set<BlockPos> reached = walk(helper, outside(side, 6));
+				assertReached(helper, reached, spot(BLOCK, 8, 1, 8), "into " + cage + " from the " + side);
 			}
 			ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 1, 8), Items.AIR);
 			helper.assertFalse(helper.getLevel().noCollision(big), "big players should still bump into " + cage);
@@ -348,11 +350,44 @@ public class HideawayTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void gratesAreHoledOnEverySideAndLineUp(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.COPPER_GRATE);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 1, 8), Items.AIR);
+		helper.assertTrue(fits(helper, player, BLOCK, 5.5, 0, 8.5), "the floor should have holes to step into");
+		helper.assertTrue(fits(helper, player, BLOCK, 5.5, 15, 8.5), "the top should have holes to drop through");
+		helper.setBlock(BLOCK.south(), Blocks.COPPER_GRATE);
+		assertReached(helper, walk(helper, outside(Direction.NORTH, 6)), spot(BLOCK.south(), 8, 1, 8), "on into a second grate");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void footstepsSoundLikeWhatHoldsYou(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK.below(), Blocks.GRASS_BLOCK);
+		helper.setBlock(BLOCK, Blocks.COPPER_GRATE);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 1, 8.5), Items.AIR);
+		player.move(MoverType.SELF, new Vec3(0.0, -0.01, 0.0));
+		helper.assertTrue(helper.getLevel().getBlockState(player.getOnPosLegacy()).is(Blocks.COPPER_GRATE), "should hear the grate, not the grass under it");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void trialSpawnersOnlyHaveGapsHighUp(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.TRIAL_SPAWNER);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 12.5, 4, 0.5), Items.AIR);
+		helper.assertTrue(fits(helper, player, BLOCK, 12.5, 4, 0.5), "its own gaps should be open");
+		helper.assertFalse(walk(helper, outside(Direction.NORTH, 12)).contains(spot(BLOCK, 8, 1, 8)), "there should be no way in from the ground");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void vaultsHaveGapsAboveTheirBase(GameTestHelper helper) {
 		floor(helper);
 		for (boolean ominous : new boolean[] {false, true}) {
 			helper.setBlock(BLOCK, Blocks.VAULT.defaultBlockState().setValue(VaultBlock.OMINOUS, ominous));
-			steps(helper, 3);
+			steps(helper, 4);
 			assertReached(helper, walk(helper, spot(BLOCK.north(), 7, 0, 1)), spot(BLOCK, 8, 3, 8), "into the vault, up little stairs");
 		}
 		helper.succeed();

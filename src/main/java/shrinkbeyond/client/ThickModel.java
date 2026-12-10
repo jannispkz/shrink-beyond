@@ -49,33 +49,27 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 	private final Map<BakedQuad, List<BakedQuad>> made = new ConcurrentHashMap<>();
 	/** How thick a sheet gets, or 0 for a panel, which is thick already and only needs sides in its holes. */
 	private final double thickness;
-	/** Iron bars: their upright sheets say all there is, and the little faces closing them off would only be in the way. */
-	private final boolean bars;
 
-	private ThickModel(BakedModel original, double pixels, boolean bars) {
+	private ThickModel(BakedModel original, double pixels) {
 		super(original);
 		this.thickness = pixels / 16;
-		this.bars = bars;
 	}
 
 	/** The model to use for a block: a thick one when it has flat parts, otherwise the model as it is. */
 	static BakedModel of(BlockState state, BakedModel model) {
 		Block block = state.getBlock();
-		if (block == Blocks.IRON_BARS) {
-			return new ThickModel(model, 2, true);
-		}
 		if (Windows.hasWindows(state)) {
-			return new ThickModel(model, 0, false);
+			return new ThickModel(model, 0);
 		}
 		if (block instanceof TripWireBlock || block instanceof TripWireHookBlock) {
-			return new ThickModel(model, 0.5, false);
+			return new ThickModel(model, 0.5);
 		}
 		boolean sheets = block instanceof LadderBlock || block instanceof ChainBlock || block instanceof LanternBlock || block instanceof ScaffoldingBlock
 			|| block instanceof WebBlock || block instanceof VineBlock || block instanceof GlowLichenBlock || block instanceof SculkVeinBlock
 			|| block instanceof BaseRailBlock || block instanceof PointedDripstoneBlock || block instanceof AmethystClusterBlock
 			|| block == Blocks.CAVE_VINES || block == Blocks.CAVE_VINES_PLANT || block == Blocks.TWISTING_VINES || block == Blocks.TWISTING_VINES_PLANT
 			|| block == Blocks.WEEPING_VINES || block == Blocks.WEEPING_VINES_PLANT;
-		return sheets ? new ThickModel(model, 1, false) : model;
+		return sheets ? new ThickModel(model, 1) : model;
 	}
 
 	@Override
@@ -87,22 +81,65 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			all.addAll(this.originalModel.getQuads(state, each, RandomSource.create(seed), data, type));
 		}
 		List<BakedQuad> result = new ArrayList<>();
-		if (!this.bars) {
-			for (BakedQuad quad : this.originalModel.getQuads(state, side, RandomSource.create(seed), data, type)) {
-				// A sheet is drawn again below, a panel keeps its faces.
-				if (this.thickness == 0 || partner(quad, all) == null) {
-					result.add(quad);
-				}
+		for (BakedQuad quad : this.originalModel.getQuads(state, side, RandomSource.create(seed), data, type)) {
+			// A sheet is drawn again below, a panel keeps its faces.
+			if (this.thickness == 0 || partner(quad, all) == null) {
+				result.add(quad);
 			}
 		}
 		if (side == null) {
+			List<BakedQuad> solid = all.stream().filter(quad -> partner(quad, all) == null).toList();
 			for (BakedQuad quad : all) {
-				if (isFirst(quad) && partner(quad, all) != null && !(this.bars && quad.getDirection().getAxis() == Direction.Axis.Y)) {
-					result.addAll(this.made.computeIfAbsent(quad, this::build));
+				if (isFirst(quad) && partner(quad, all) != null) {
+					for (BakedQuad part : this.made.computeIfAbsent(quad, this::build)) {
+						if (!isCovered(part, solid)) {
+							result.add(part);
+						}
+					}
 				}
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Whether the solid parts of the model already show all of this face, as the frame of scaffolding does for the sides of
+	 * its lid. Two faces in one spot flicker.
+	 */
+	private static boolean isCovered(BakedQuad part, List<BakedQuad> solid) {
+		if (solid.isEmpty()) {
+			return false;
+		}
+		Vec3 normal = normal(part);
+		Vec3 start = corner(part, 0);
+		Vec3 one = corner(part, 1).subtract(start);
+		Vec3 three = corner(part, 3).subtract(start);
+		// A spot in the middle of every pixel the face could span, since several faces may cover it between them.
+		for (int i = 0; i < 16; i++) {
+			for (int j = 0; j < 16; j++) {
+				Vec3 spot = start.add(one.scale((i + 0.5) / 16)).add(three.scale((j + 0.5) / 16));
+				if (solid.stream().noneMatch(face -> shows(face, spot, normal))) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** Whether a face looks the given way and has this spot on it. */
+	private static boolean shows(BakedQuad face, Vec3 spot, Vec3 normal) {
+		Vec3 start = corner(face, 0);
+		Vec3 away = spot.subtract(start);
+		if (Math.abs(away.dot(normal)) > NEAR || normal(face).dot(normal) < 1 - NEAR) {
+			return false;
+		}
+		for (Vec3 edge : new Vec3[] {corner(face, 1).subtract(start), corner(face, 3).subtract(start)}) {
+			double along = away.dot(edge) / edge.lengthSqr();
+			if (along < -NEAR || along > 1 + NEAR) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Which of two faces that look opposite ways stands for both. */
@@ -163,9 +200,12 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			Direction.Axis axis = quad.getDirection().getAxis();
 			double facing = axis.choose(normal.x, normal.y, normal.z);
 			if (Math.abs(facing) > 1 - NEAR) {
-				// A sheet lying against the side of its block stays inside it.
+				// A sheet lying against the side of its block stays inside it, and a pixel thick one on the edge between two
+				// pixels, like the second floor of scaffolding, goes behind that edge instead of straddling it.
 				double at = axis.choose(corner(quad, 0).x, corner(quad, 0).y, corner(quad, 0).z);
-				double low = at <= 1.0 / 16 + NEAR ? 0 : at >= 15.0 / 16 - NEAR ? 1 - this.thickness : at - this.thickness / 2;
+				boolean onEdge = this.thickness == 1.0 / 16 && Math.abs(at * 16 - Math.round(at * 16)) < NEAR;
+				double low = at <= 1.0 / 16 + NEAR ? 0 : at >= 15.0 / 16 - NEAR ? 1 - this.thickness
+					: at - (!onEdge ? this.thickness / 2 : facing > 0 ? this.thickness : 0);
 				double high = low + this.thickness;
 				front = normal.scale(((facing > 0 ? high : low) - at) * facing);
 				back = normal.scale(((facing > 0 ? low : high) - at) * facing);
@@ -265,20 +305,23 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		Vec3 here = spot(quad, texels, across, edge, from);
 		Vec3 there = spot(quad, texels, across, edge, to);
 		Vec3 outward = spot(quad, texels, across, edge + step, from).subtract(here).normalize();
-		// The colour is taken from the middle of the texel that the wall belongs to.
-		double colour = (Math.max(line, low[across]) + Math.min(line + 1, high[across])) / 2;
+		// Every slice of depth shows the texel that the wall belongs to, as wide as the slice is deep. Tiny players see a
+		// fine grain in every texel, which would be pulled long if the wall showed less of it.
+		double texel = Math.max(line, low[across]);
+		double depth = Math.min(front.distanceTo(back) * 16 / slices, Math.min(line + 1, high[across]) - texel);
 		for (int slice = 0; slice < slices; slice++) {
 			Vec3 near = back.lerp(front, (double) slice / slices);
 			Vec3 far = back.lerp(front, (slice + 1.0) / slices);
 			Vec3[] spots = {here.add(near), there.add(near), there.add(far), here.add(far)};
 			double[] runs = {from, to, to, from};
+			double[] colours = {texel, texel, texel + depth, texel + depth};
 			boolean flip = spots[1].subtract(spots[0]).cross(spots[2].subtract(spots[0])).dot(outward) < 0;
 			int[] vertices = quad.getVertices().clone();
 			for (int i = 0; i < 4; i++) {
 				int source = flip ? (4 - i) % 4 : i;
 				place(vertices, i, spots[source]);
-				double u = across == 0 ? colour : runs[source];
-				double v = across == 0 ? runs[source] : colour;
+				double u = across == 0 ? colours[source] : runs[source];
+				double v = across == 0 ? runs[source] : colours[source];
 				vertices[i * CORNER + 4] = Float.floatToRawIntBits(sprite.getU((float) (u / sprite.contents().width())));
 				vertices[i * CORNER + 5] = Float.floatToRawIntBits(sprite.getV((float) (v / sprite.contents().height())));
 				vertices[i * CORNER + NORMAL] = 0;
