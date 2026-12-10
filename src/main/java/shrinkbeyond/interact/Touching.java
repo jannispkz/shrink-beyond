@@ -5,7 +5,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.NoteBlock;
@@ -40,9 +39,6 @@ public final class Touching {
 	public static void landed(Entity entity, BlockState state, BlockPos pos) {
 		if (!(entity instanceof Player player) || player.level().isClientSide || !TinySize.isTiny(player) || player.isSpectator()) {
 			return;
-		}
-		if (state.is(Blocks.SLIME_BLOCK) && !player.isSuppressingBounce()) {
-			Bounces.launched(player);
 		}
 		// Half a pixel, so that only a real jump or step down counts.
 		if (state.getBlock() instanceof NoteBlock && !player.isShiftKeyDown() && player.fallDistance > 0.5 * TinySize.scaleOf(player)) {

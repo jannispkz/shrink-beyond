@@ -7,9 +7,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingFallEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -28,33 +25,7 @@ public final class Bounces {
 	/** The part of a honey block you can bump into. */
 	private static final AABB HONEY = new AABB(1.0 / 16, 0.0, 1.0 / 16, 15.0 / 16, 15.0 / 16, 15.0 / 16);
 
-	/** Coming down after being thrown up does not hurt for this far, which is about as high as that gets. */
-	private static final float SOFT_LANDING = 1.5F;
-	private static final int LAUNCH_TICKS = 100;
-	private static final String LAUNCHED_UNTIL = "shrinkbeyond.launched_until";
-
 	private Bounces() {
-	}
-
-	static void register() {
-		// Before the fall is made bigger for tiny players.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (LivingFallEvent event) -> {
-			// Slime itself asks with no damage, which must not use up the soft landing.
-			if (event.getEntity() instanceof Player player && event.getDamageMultiplier() > 0.0F && TinySize.isTiny(player)) {
-				long left = player.getPersistentData().getLong(LAUNCHED_UNTIL) - player.level().getGameTime();
-				if (left > 0 && left <= LAUNCH_TICKS) {
-					event.setDistance(Math.max(0.0F, event.getDistance() - SOFT_LANDING));
-					player.getPersistentData().remove(LAUNCHED_UNTIL);
-				}
-			}
-		});
-	}
-
-	/** Remembers on the server that someone was thrown up, for the landing. */
-	public static void launched(Player player) {
-		if (!player.level().isClientSide) {
-			player.getPersistentData().putLong(LAUNCHED_UNTIL, player.level().getGameTime() + LAUNCH_TICKS);
-		}
 	}
 
 	/** Bounces a tiny player who landed on slime. False when slime should do what it always does. */
@@ -120,6 +91,5 @@ public final class Bounces {
 		}
 		// The ground would otherwise slow them down before they leave it.
 		player.setOnGround(false);
-		launched(player);
 	}
 }

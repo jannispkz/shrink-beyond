@@ -2,9 +2,8 @@ package shrinkbeyond.interact;
 
 import java.util.BitSet;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -58,8 +57,8 @@ public final class Holes {
 
 	/** Blocks that broke this tick, because the game only works out what they drop once they are gone. */
 	private static final Map<ServerLevel, Map<Long, Dug>> GONE = new WeakHashMap<>();
-	/** Cauldrons with holes that were filled this tick, to be let run out once the filling is done. */
-	private static final Map<ServerLevel, Set<BlockPos>> FILLED = new WeakHashMap<>();
+	/** Cauldrons with holes that may be running out, and for how many ticks each has been. */
+	private static final Map<ServerLevel, Map<BlockPos, Integer>> POURING = new WeakHashMap<>();
 
 	private Holes() {
 	}
@@ -87,10 +86,30 @@ public final class Holes {
 		});
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
 			GONE.clear();
-			Map<ServerLevel, Set<BlockPos>> filled = new HashMap<>(FILLED);
-			FILLED.clear();
-			filled.forEach((level, spots) -> spots.forEach(pos -> Fixtures.drain(level, pos)));
+			pour();
 		});
+	}
+
+	private static void mayPour(ServerLevel level, BlockPos pos) {
+		POURING.computeIfAbsent(level, key -> new HashMap<>()).putIfAbsent(pos.immutable(), 0);
+	}
+
+	/** Lets the cauldrons run. Copies, since a block that changes can add to what is being gone through. */
+	private static void pour() {
+		for (ServerLevel level : List.copyOf(POURING.keySet())) {
+			Map<BlockPos, Integer> spots = POURING.get(level);
+			for (BlockPos pos : List.copyOf(spots.keySet())) {
+				if (!level.isLoaded(pos)) {
+					continue;
+				}
+				int ticks = Fixtures.pour(level, pos, spots.get(pos));
+				if (ticks < 0) {
+					spots.remove(pos);
+				} else {
+					spots.put(pos, ticks);
+				}
+			}
+		}
 	}
 
 	/** The block holes are kept for: a cauldron stays the same cauldron whatever is in it. */
@@ -133,6 +152,9 @@ public final class Holes {
 		}
 		saved(level).setDirty();
 		tell(level, pos, dug);
+		if (dug.block() == Blocks.CAULDRON) {
+			mayPour(level, pos);
+		}
 	}
 
 	/** Called before a block changes. Holes belong to the block they are in, and go with it. */
@@ -143,7 +165,7 @@ public final class Holes {
 		}
 		Dug dug = holes.get(pos.asLong());
 		if (dug != null && to.getBlock() instanceof AbstractCauldronBlock && to.getBlock() != Blocks.CAULDRON) {
-			FILLED.computeIfAbsent(level, key -> new HashSet<>()).add(pos.immutable());
+			mayPour(level, pos);
 		}
 		if (dug != null && dug.block() != kind(to.getBlock())) {
 			holes.remove(pos.asLong());
@@ -177,6 +199,12 @@ public final class Holes {
 
 	private static void load(ServerLevel level) {
 		saved(level);
+		// Whatever was still running out when the world was left.
+		all(level).forEach((pos, dug) -> {
+			if (dug.block() == Blocks.CAULDRON) {
+				mayPour(level, BlockPos.of(pos));
+			}
+		});
 	}
 
 	private static SavedData.Factory<Saved> factory(ServerLevel level) {

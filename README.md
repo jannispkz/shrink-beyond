@@ -12,7 +12,7 @@ Made for survival with friends: everything uses normal items, the normal invento
 
 **Get tiny**
 - Eat a red mushroom to shrink to 1/16 of a block. Eat a brown mushroom to grow back, or nibble one that grows in the world, so you are never stuck.
-- Falls hurt like they would at your new size.
+- Falls do not hurt while you are tiny.
 
 **Build tiny**
 - Dig and build with single pixels. Press **V** to change how wide you dig and build, and **Z** to undo.

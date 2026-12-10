@@ -198,14 +198,6 @@ public class BodyTests {
 			highest = Math.max(highest, height(helper, player));
 		}
 		helper.assertTrue(highest > 0.9 && highest < 1.6, "should bounce about a block high, not " + highest);
-
-		float fall = ForgeEventFactory.onLivingFall(player, 1.2F, 1.0F).getDistance();
-		helper.assertTrue(fall > 5.0F, "without a bounce reported by their game, falls count as usual");
-		Testing.move(helper, player, pixel(BLOCK, 8, 0, 8));
-		land(player, 1.2F);
-		Testing.move(helper, player, new Vec3(1.5, 2, 1.5));
-		fall = ForgeEventFactory.onLivingFall(player, 1.2F, 1.0F).getDistance();
-		helper.assertTrue(fall == 0.0F, "coming down after a bounce is soft, not " + fall);
 		helper.succeed();
 	}
 

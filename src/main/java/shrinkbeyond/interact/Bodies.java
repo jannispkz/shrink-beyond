@@ -13,7 +13,6 @@ public final class Bodies {
 	public static void register(IEventBus bus) {
 		Carrying.register();
 		Webs.register();
-		Bounces.register();
 		Touching.register();
 		Solids.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {

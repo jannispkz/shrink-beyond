@@ -270,21 +270,29 @@ public class FixtureTests {
 		return Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, level);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 100)
+	@GameTest(template = EMPTY, timeoutTicks = 200)
 	public static void aCauldronRunsOutDownToItsLowestHole(GameTestHelper helper) {
 		helper.setBlock(BLOCK, water(3));
-		cut(helper, BLOCK, (x, y, z, material) -> x == 1 && y == 10 && z == 8);
-		helper.assertTrue(state(helper, BLOCK) == water(3), "half way into a wall is not enough");
-		cut(helper, BLOCK, (x, y, z, material) -> x == 0 && y == 10 && z == 8);
-		helper.assertTrue(state(helper, BLOCK) == water(1), "down to below the hole: " + state(helper, BLOCK));
-		cut(helper, BLOCK, (x, y, z, material) -> x == 8 && y == 3 && z == 8);
-		helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
-		helper.assertValueEqual(missing(helper, BLOCK), 3, "holes that stayed with it");
-
-		helper.setBlock(BLOCK, Blocks.LAVA_CAULDRON);
-		helper.runAfterDelay(2, () -> {
+		// Four pixels wide, so that each level takes 25 ticks.
+		cut(helper, BLOCK, (x, y, z, material) -> x == 1 && y == 10 && z >= 6 && z < 10);
+		helper.runAfterDelay(30, () -> {
+			helper.assertTrue(state(helper, BLOCK) == water(3), "half way into a wall is not enough");
+			cut(helper, BLOCK, (x, y, z, material) -> x == 0 && y == 10 && z >= 6 && z < 10);
+			helper.assertTrue(state(helper, BLOCK) == water(3), "it takes a while");
+		});
+		helper.runAfterDelay(65, () -> helper.assertTrue(state(helper, BLOCK) == water(2), "pouring: " + state(helper, BLOCK)));
+		helper.runAfterDelay(110, () -> {
+			helper.assertTrue(state(helper, BLOCK) == water(1), "down to below the hole: " + state(helper, BLOCK));
+			cut(helper, BLOCK, (x, y, z, material) -> x >= 7 && x < 9 && y == 3 && z >= 7 && z < 9);
+		});
+		helper.runAfterDelay(145, () -> {
 			helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
-			helper.assertValueEqual(missing(helper, BLOCK), 3, "holes after pouring");
+			helper.assertValueEqual(missing(helper, BLOCK), 12, "holes that stayed with it");
+			helper.setBlock(BLOCK, Blocks.LAVA_CAULDRON);
+		});
+		helper.runAfterDelay(170, () -> {
+			helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
+			helper.assertValueEqual(missing(helper, BLOCK), 12, "holes after pouring");
 			helper.succeed();
 		});
 	}

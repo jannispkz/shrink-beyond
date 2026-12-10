@@ -242,18 +242,20 @@ public class SurvivalTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void shrinkingInMidAirDoesNotMakeTheFallLonger(GameTestHelper helper) {
+	public static void fallsNeverHurtTheTiny(GameTestHelper helper) {
+		helper.setBlock(FLOOR, Blocks.STONE);
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		player.setOnGround(false);
-		TinySize.shrink(player);
-		// As in a real game: the server sees the ground while the fall is not counted yet.
+		Testing.move(helper, player, Vec3.atBottomCenterOf(FLOOR.above()));
+		helper.assertTrue(!ForgeEventFactory.onLivingFall(player, 30.0F, 1.0F).isCanceled(), "a big fall hurts");
+		TinySize.setScale(player, TinySize.TINY_SCALE);
+		player.refreshDimensions();
+		helper.assertTrue(ForgeEventFactory.onLivingFall(player, 30.0F, 1.0F).isCanceled(), "a tiny fall does not");
+
+		// Growing back on the way down only counts what comes after.
+		player.fallDistance = 30.0F;
+		helper.assertTrue(TinySize.grow(player), "room to grow");
 		helper.runAfterDelay(15, () -> {
-			player.setOnGround(true);
-			player.fallDistance = 1.25F;
-		});
-		helper.runAfterDelay(18, () -> {
-			helper.assertValueEqual(ForgeEventFactory.onLivingFall(player, 1.25F, 1.0F).getDistance(), 1.25F, "a jump from before shrinking");
-			helper.assertTrue(ForgeEventFactory.onLivingFall(player, 1.25F, 1.0F).getDistance() > 10.0F, "the next fall is a tiny one");
+			helper.assertValueEqual(player.fallDistance, 0.0F, "fallen after growing");
 			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
 		});

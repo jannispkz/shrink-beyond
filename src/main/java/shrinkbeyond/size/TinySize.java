@@ -47,8 +47,6 @@ public final class TinySize {
 
 	private static final ResourceLocation MODIFIER = ShrinkBeyond.id("tiny");
 	private static final int CHANGE_TICKS = 10;
-	/** A full block is a 16 pixel drop, and those are everywhere. This makes one hurt and three deadly. */
-	private static final double FALL_WEIGHT = 0.6;
 
 	/** Everything that has to shrink together for jumping, falling and reaching to feel normal. */
 	private static final List<Holder<Attribute>> SCALED = List.of(
@@ -61,8 +59,6 @@ public final class TinySize {
 	);
 
 	private static final Map<UUID, Change> CHANGING = new HashMap<>();
-	/** Players who shrank in mid air, with the size they were, until they are down again. */
-	private static final Map<UUID, Double> SHRANK_IN_AIR = new HashMap<>();
 
 	private record Change(double from, double to, int tick) {
 		double scale() {
@@ -92,20 +88,13 @@ public final class TinySize {
 				setScale(event.getEntity(), scaleOf(event.getOriginal()));
 			}
 		});
+		// The air slows someone this small long before they are fast enough to get hurt.
 		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
-			if (isSpeck(event.getEntity())) {
-				// Dust does not get hurt by falling.
+			if (isTiny(event.getEntity())) {
 				event.setCanceled(true);
-			} else if (isTiny(event.getEntity())) {
-				// A jump taken before shrinking is still only as far as it was for someone that size. Only the server knows.
-				Double before = event.getEntity() instanceof ServerPlayer player ? SHRANK_IN_AIR.remove(player.getUUID()) : null;
-				double scale = before != null ? before : scaleOf(event.getEntity());
-				if (scale < 1.0) {
-					event.setDistance((float) (event.getDistance() / scale * FALL_WEIGHT));
-				}
 			}
 		});
-		// A hit throws a tiny player as far for their size as anyone else, not high enough to die from the landing.
+		// A hit throws a tiny player as far for their size as anyone else, not across the room.
 		MinecraftForge.EVENT_BUS.addListener((LivingKnockBackEvent event) -> event.setStrength((float) (event.getStrength() * scaleOf(event.getEntity()))));
 		// Arrows and thrown things start just under the eyes, and that much lower than a tiny player's eyes is the floor.
 		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
@@ -216,11 +205,6 @@ public final class TinySize {
 	}
 
 	private static void tickChanges(MinecraftServer server) {
-		// The server can see the ground a moment before the fall is counted, which is when the fall distance goes back to 0.
-		SHRANK_IN_AIR.keySet().removeIf(id -> {
-			ServerPlayer player = server.getPlayerList().getPlayer(id);
-			return player == null || !player.isAlive() || player.onGround() && player.fallDistance == 0.0F || player.isInWater() || player.onClimbable();
-		});
 		Iterator<Map.Entry<UUID, Change>> changes = CHANGING.entrySet().iterator();
 		while (changes.hasNext()) {
 			Map.Entry<UUID, Change> entry = changes.next();
@@ -231,8 +215,9 @@ public final class TinySize {
 			}
 
 			Change change = entry.getValue().next();
-			if (change.to < change.from && (!player.onGround() || player.fallDistance > 0.0F)) {
-				SHRANK_IN_AIR.putIfAbsent(entry.getKey(), change.from);
+			// Someone who grows in mid air was slow until now, so only the rest of the way down counts.
+			if (change.to > change.from) {
+				player.resetFallDistance();
 			}
 			if (change.tick >= CHANGE_TICKS) {
 				setScale(player, change.to);

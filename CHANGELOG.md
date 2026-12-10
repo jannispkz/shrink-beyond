@@ -41,9 +41,9 @@ Changes that players notice, newest first.
 - Dig into levers, buttons, pressure plates, doors, trapdoors, fence gates and rails. They keep working until the part that does the work is gone: take the handle off a lever and it stays the way it was.
 - Climb through holes in doors. Cut away the whole hinge side of a door, trapdoor or gate and it falls off, and a rail cut all the way across stops minecarts.
 - Fit matching tiny pieces back into the holes to mend them.
-- Dig into cauldrons too, with a pickaxe for tiny iron. A hole through the side or floor lets out whatever is above it.
+- Dig into cauldrons too, with a pickaxe for tiny iron. A hole through the side or floor lets whatever is above it pour out, faster through a bigger hole.
 - While you are tiny, normal sized crafting tables, furnaces, anvils and other workstations are too big to use.
-- Shrinking in mid-jump no longer hurts you when you land.
+- Falls no longer hurt while you are tiny, from any height.
 - Little blocks you built come back as what you put there.
 - Anvils can be taken apart.
 - Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.

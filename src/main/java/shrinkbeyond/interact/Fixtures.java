@@ -5,12 +5,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -246,64 +251,84 @@ public final class Fixtures {
 		return dug == null ? new BitSet() : (BitSet) dug.pixels().clone();
 	}
 
-	/** Lets what is in a cauldron run out through its holes, down to the lowest one that goes right through. */
-	static void drain(ServerLevel level, BlockPos pos) {
+	/**
+	 * Lets what is in a cauldron run out through its holes for one tick. The level drops a step at a time, down to the
+	 * lowest hole that goes right through.
+	 *
+	 * @param ticks how long it has been running out
+	 * @return how long it has been now, or -1 when nothing runs out
+	 */
+	static int pour(ServerLevel level, BlockPos pos, int ticks) {
 		BlockState state = level.getBlockState(pos);
 		Holes.Dug dug = Holes.at(level, pos, state);
 		if (dug == null || !(state.getBlock() instanceof AbstractCauldronBlock) || state.is(Blocks.CAULDRON)) {
-			return;
+			return -1;
 		}
 		boolean layered = state.hasProperty(LayeredCauldronBlock.LEVEL);
 		// Lava only comes full or not at all.
 		int full = layered ? state.getValue(LayeredCauldronBlock.LEVEL) : 3;
-		int stays = full;
 		// Its surface is this many pixels up.
-		while (stays > 0 && leaks(parts(state), dug.pixels(), 6 + 3 * stays)) {
-			stays--;
+		List<Vec3i> ways = waysOut(parts(state), dug.pixels(), 6 + 3 * full);
+		if (ways.isEmpty()) {
+			return -1;
 		}
-		if (stays == full) {
-			return;
+		boolean lava = state.is(Blocks.LAVA_CAULDRON);
+		boolean snow = state.is(Blocks.POWDER_SNOW_CAULDRON);
+		if (ticks == 0) {
+			SoundEvent sound = lava ? SoundEvents.BUCKET_EMPTY_LAVA : snow ? SoundEvents.BUCKET_EMPTY_POWDER_SNOW : SoundEvents.BUCKET_EMPTY;
+			level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 		}
-		SoundEvent sound = state.is(Blocks.LAVA_CAULDRON) ? SoundEvents.BUCKET_EMPTY_LAVA
-			: state.is(Blocks.POWDER_SNOW_CAULDRON) ? SoundEvents.BUCKET_EMPTY_POWDER_SNOW : SoundEvents.BUCKET_EMPTY;
-		level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
-		level.setBlockAndUpdate(pos, layered && stays > 0 ? state.setValue(LayeredCauldronBlock.LEVEL, stays) : Blocks.CAULDRON.defaultBlockState());
+		ParticleOptions drop = lava ? ParticleTypes.FALLING_LAVA : snow ? ParticleTypes.SNOWFLAKE : ParticleTypes.FALLING_WATER;
+		for (int i = Math.min(4, ways.size()); i > 0; i--) {
+			Vec3i way = ways.get(level.random.nextInt(ways.size()));
+			level.sendParticles(drop, pos.getX() + (way.getX() + 0.5) / 16, pos.getY() + (way.getY() + 0.5) / 16, pos.getZ() + (way.getZ() + 0.5) / 16, 1, 0.01, 0.01, 0.01, 0.0);
+		}
+		// The bigger the way out, the faster.
+		if (ticks < Math.max(10, 100 / ways.size())) {
+			return ticks + 1;
+		}
+		level.setBlockAndUpdate(pos, layered && full > 1 ? state.setValue(LayeredCauldronBlock.LEVEL, full - 1) : Blocks.CAULDRON.defaultBlockState());
+		return 1;
 	}
 
-	/** Whether there is a way out of a cauldron for something filled in up to this height. */
-	private static boolean leaks(Parts parts, BitSet dug, int surface) {
-		BitSet reached = new BitSet();
-		Deque<int[]> next = new ArrayDeque<>();
+	/** The pixels just outside a cauldron where something filled in up to this height gets out. */
+	private static List<Vec3i> waysOut(Parts parts, BitSet dug, int surface) {
+		List<Vec3i> ways = new ArrayList<>();
+		Set<Vec3i> seen = new HashSet<>();
+		Deque<Vec3i> next = new ArrayDeque<>();
 		for (int y = 4; y < surface; y++) {
 			for (int z = 2; z < 14; z++) {
 				for (int x = 2; x < 14; x++) {
-					next.add(new int[] {x, y, z});
+					next.add(new Vec3i(x, y, z));
 				}
 			}
 		}
 		while (!next.isEmpty()) {
-			int[] at = next.poll();
-			int x = at[0];
-			int y = at[1];
-			int z = at[2];
+			Vec3i at = next.poll();
+			int x = at.getX();
+			int y = at.getY();
+			int z = at.getZ();
+			if (y >= surface || !seen.add(at)) {
+				continue;
+			}
 			if (x < 0 || x > 15 || y < 0 || z < 0 || z > 15) {
-				return true;
+				ways.add(at);
+				continue;
 			}
 			int index = PixelGrid.index(x, y, z);
-			boolean basin = x >= 2 && x < 14 && y >= 4 && z >= 2 && z < 14;
-			if (y >= surface || reached.get(index) || parts.looks[index] != null && !dug.get(index)) {
+			if (parts.looks[index] != null && !dug.get(index)) {
 				continue;
 			}
 			// Open space that is not the basin is outside, like the room under the floor.
-			if (!basin && parts.looks[index] == null) {
-				return true;
+			if (parts.looks[index] == null && !(x >= 2 && x < 14 && y >= 4 && z >= 2 && z < 14)) {
+				ways.add(at);
+				continue;
 			}
-			reached.set(index);
 			for (Direction side : Direction.values()) {
-				next.add(new int[] {x + side.getStepX(), y + side.getStepY(), z + side.getStepZ()});
+				next.add(at.relative(side));
 			}
 		}
-		return false;
+		return ways;
 	}
 
 	/** Lets redstone notice that a working part is gone or back. */
@@ -312,8 +337,6 @@ public final class Fixtures {
 			level.scheduleTick(pos, state.getBlock(), 1);
 		} else if (state.getBlock() instanceof PoweredRailBlock) {
 			level.neighborChanged(pos, state.getBlock(), pos);
-		} else if (state.getBlock() instanceof AbstractCauldronBlock) {
-			drain(level, pos);
 		}
 	}
 
