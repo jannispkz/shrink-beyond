@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
@@ -238,5 +239,23 @@ public class SurvivalTests {
 		putOnFloor(helper, player, tiny(ToyCars.ITEM.get(), 1));
 		helper.assertValueEqual(helper.getLevel().getEntitiesOfClass(ToyCar.class, player.getBoundingBox().inflate(2.0)).size(), 1, "cars on the floor");
 		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void shrinkingInMidAirDoesNotMakeTheFallLonger(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setOnGround(false);
+		TinySize.shrink(player);
+		// As in a real game: the server sees the ground while the fall is not counted yet.
+		helper.runAfterDelay(15, () -> {
+			player.setOnGround(true);
+			player.fallDistance = 1.25F;
+		});
+		helper.runAfterDelay(18, () -> {
+			helper.assertValueEqual(ForgeEventFactory.onLivingFall(player, 1.25F, 1.0F).getDistance(), 1.25F, "a jump from before shrinking");
+			helper.assertTrue(ForgeEventFactory.onLivingFall(player, 1.25F, 1.0F).getDistance() > 10.0F, "the next fall is a tiny one");
+			helper.getLevel().getServer().getPlayerList().remove(player);
+			helper.succeed();
+		});
 	}
 }

@@ -38,6 +38,7 @@ Changes that players notice, newest first.
 - Break a block you dug into at normal size and you get it back holes and all, to put down again. Stone, ore and the like need Silk Touch for that. Without it they give their usual drop, less often the more is missing.
 - A block of iron with holes, a log with holes and the like can be crafted into what is still in them.
 - Silk Touch picks up what you built while tiny, all in one piece.
+- Shrinking in mid-jump no longer hurts you when you land.
 - Little blocks you built come back as what you put there.
 - Anvils can be taken apart.
 - Dig pixels out of signs, writing and all, and get tiny blocks for what you dig out of signs and containers.

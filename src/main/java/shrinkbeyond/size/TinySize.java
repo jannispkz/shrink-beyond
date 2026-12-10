@@ -61,6 +61,8 @@ public final class TinySize {
 	);
 
 	private static final Map<UUID, Change> CHANGING = new HashMap<>();
+	/** Players who shrank in mid air, with the size they were, until they are down again. */
+	private static final Map<UUID, Double> SHRANK_IN_AIR = new HashMap<>();
 
 	private record Change(double from, double to, int tick) {
 		double scale() {
@@ -95,7 +97,12 @@ public final class TinySize {
 				// Dust does not get hurt by falling.
 				event.setCanceled(true);
 			} else if (isTiny(event.getEntity())) {
-				event.setDistance((float) (event.getDistance() / scaleOf(event.getEntity()) * FALL_WEIGHT));
+				// A jump taken before shrinking is still only as far as it was for someone that size. Only the server knows.
+				Double before = event.getEntity() instanceof ServerPlayer player ? SHRANK_IN_AIR.remove(player.getUUID()) : null;
+				double scale = before != null ? before : scaleOf(event.getEntity());
+				if (scale < 1.0) {
+					event.setDistance((float) (event.getDistance() / scale * FALL_WEIGHT));
+				}
 			}
 		});
 		// A hit throws a tiny player as far for their size as anyone else, not high enough to die from the landing.
@@ -209,6 +216,11 @@ public final class TinySize {
 	}
 
 	private static void tickChanges(MinecraftServer server) {
+		// The server can see the ground a moment before the fall is counted, which is when the fall distance goes back to 0.
+		SHRANK_IN_AIR.keySet().removeIf(id -> {
+			ServerPlayer player = server.getPlayerList().getPlayer(id);
+			return player == null || !player.isAlive() || player.onGround() && player.fallDistance == 0.0F || player.isInWater() || player.onClimbable();
+		});
 		Iterator<Map.Entry<UUID, Change>> changes = CHANGING.entrySet().iterator();
 		while (changes.hasNext()) {
 			Map.Entry<UUID, Change> entry = changes.next();
@@ -219,6 +231,9 @@ public final class TinySize {
 			}
 
 			Change change = entry.getValue().next();
+			if (change.to < change.from && (!player.onGround() || player.fallDistance > 0.0F)) {
+				SHRANK_IN_AIR.putIfAbsent(entry.getKey(), change.from);
+			}
 			if (change.tick >= CHANGE_TICKS) {
 				setScale(player, change.to);
 				changes.remove();
