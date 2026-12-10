@@ -23,6 +23,7 @@ Changes that players notice, newest first.
 - While tiny you only pick up what is right next to you, and experience only flies to you from close by.
 - A potion bottle that lands on someone tiny hurts.
 - A giant or a creeper that wrecks a tiny build leaves the pieces lying there.
+- Rock near ore has a few flecks of it inside, more the closer you get, so you can dig your way to it while tiny.
 - The pixels you see on a block now line up exactly with the pixels you dig.
 - Every fleck of ore you dig gives what the ore gives at normal size, such as a tiny diamond or tiny raw iron. Silk touch takes the ore itself.
 - Build a tiny furnace to smelt and cook tiny things.

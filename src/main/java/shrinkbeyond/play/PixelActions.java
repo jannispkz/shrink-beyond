@@ -64,6 +64,7 @@ import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.Shells;
+import shrinkbeyond.pixel.OreTrails;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -174,6 +175,7 @@ public final class PixelActions {
 			return takeApart(player, state, region);
 		}
 		if (!Shells.isCarvable(state)) {
+			OreTrails.leave(level, region.pos());
 			return remove(player, region);
 		}
 		BlockEntity entity = level.getBlockEntity(region.pos());

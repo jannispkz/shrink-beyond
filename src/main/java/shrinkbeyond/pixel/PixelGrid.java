@@ -33,19 +33,23 @@ public final class PixelGrid {
 	private static final int MAX_MATERIALS = 255;
 	/** Pixels saved without this are from when blocks of grass were still green all the way through. */
 	private static final String GRASS_ON_TOP = "grass_on_top";
+	private static final String SEEDED = "seeded";
 
-	public static final PixelGrid EMPTY = new PixelGrid(new byte[VOLUME], List.of(Pixel.AIR));
+	public static final PixelGrid EMPTY = new PixelGrid(new byte[VOLUME], List.of(Pixel.AIR), false);
 
 	/** Index into the palette for every pixel. Palette entry 0 is always air. */
 	private final byte[] cells;
 	private final List<Pixel> palette;
 	private final int count;
+	/** Flecks of ore from nearby were put in it. It stays pixels, or it could be filled up and given new ones. */
+	private final boolean seeded;
 	private VoxelShape shape;
 	private VoxelShape collision;
 
-	private PixelGrid(byte[] cells, List<Pixel> palette) {
+	private PixelGrid(byte[] cells, List<Pixel> palette, boolean seeded) {
 		this.cells = cells;
 		this.palette = palette;
+		this.seeded = seeded;
 		int filled = 0;
 		for (byte cell : cells) {
 			if (cell != 0) {
@@ -232,7 +236,7 @@ public final class PixelGrid {
 
 	/** The normal block this grid is identical to at this spot, or null when it has been changed. */
 	public BlockState wholeBlock(BlockPos pos) {
-		if (this.hasBuildings()) {
+		if (this.hasBuildings() || this.seeded) {
 			return null;
 		}
 		// A block with holes in it is whole again when exactly those holes are left.
@@ -340,6 +344,9 @@ public final class PixelGrid {
 		tag.put("materials", materials);
 		tag.putByteArray("pixels", this.cells);
 		tag.putBoolean(GRASS_ON_TOP, true);
+		if (this.seeded) {
+			tag.putBoolean(SEEDED, true);
+		}
 		return tag;
 	}
 
@@ -365,7 +372,7 @@ public final class PixelGrid {
 				safe[i] = 0;
 			}
 		}
-		PixelGrid grid = new PixelGrid(safe, palette);
+		PixelGrid grid = new PixelGrid(safe, palette, tag.getBoolean(SEEDED));
 		if (tag.contains(GRASS_ON_TOP)) {
 			return grid;
 		}
@@ -379,10 +386,17 @@ public final class PixelGrid {
 	public static final class Editor {
 		private final byte[] cells;
 		private final List<Pixel> palette;
+		private boolean seeded;
 
 		private Editor(PixelGrid grid) {
 			this.cells = grid.cells.clone();
 			this.palette = new ArrayList<>(grid.palette);
+			this.seeded = grid.seeded;
+		}
+
+		Editor seeded() {
+			this.seeded = true;
+			return this;
 		}
 
 		public boolean set(int index, BlockState material) {
@@ -426,7 +440,7 @@ public final class PixelGrid {
 			for (int i = 0; i < VOLUME; i++) {
 				packed[i] = moved[packed[i] & 255];
 			}
-			return new PixelGrid(packed, List.copyOf(kept));
+			return new PixelGrid(packed, List.copyOf(kept), this.seeded);
 		}
 	}
 }

@@ -194,6 +194,51 @@ public class DugTests {
 		helper.succeed();
 	}
 
+	private static int ore(GameTestHelper helper, Block ore) {
+		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).counts().getInt(ore.defaultBlockState());
+	}
+
+	private static void digTop(GameTestHelper helper, ServerPlayer player, int x) {
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(x, 15, 4), 1));
+	}
+
+	@GameTest(template = EMPTY)
+	public static void stoneNextToOreHasFlecksOfItInside(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.DEEPSLATE_IRON_ORE);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		ServerPlayer player = Testing.tiny(helper, Vec3.atBottomCenterOf(BLOCK.above()), Items.IRON_PICKAXE);
+		digTop(helper, player, 4);
+		int flecks = ore(helper, Blocks.IRON_ORE);
+		helper.assertValueEqual(flecks, 4, "flecks of iron, as they are in stone");
+		PixelGrid grid = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK));
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			int x = i & 15;
+			int y = i >> 8;
+			int z = i >> 4 & 15;
+			boolean deep = x > 1 && x < 14 && y > 1 && y < 14 && z > 1 && z < 14;
+			helper.assertTrue(deep || !grid.get(i).is(Blocks.IRON_ORE), "a fleck near the outside");
+		}
+
+		digTop(helper, player, 5);
+		helper.assertValueEqual(ore(helper, Blocks.IRON_ORE), flecks, "no more of them with the second dig");
+
+		// With the flecks and holes made up with stone it is still not new stone, which would get flecks again.
+		PixelGrid.Editor editor = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).edit();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			editor.set(i, Blocks.STONE.defaultBlockState());
+		}
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), editor.build());
+		helper.assertTrue(!helper.getBlockState(BLOCK).is(Blocks.STONE), "it turned back into stone");
+		digTop(helper, player, 4);
+		helper.assertValueEqual(ore(helper, Blocks.IRON_ORE), 0, "flecks in the filled up block");
+
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		digTop(helper, player, 4);
+		helper.assertTrue(Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).counts().keySet().stream().noneMatch(state -> state.getBlock().getDescriptionId().endsWith("_ore")), "ore without any around");
+		helper.succeed();
+	}
+
 	@GameTest(template = EMPTY)
 	public static void littleBuildsNeedSilkTouchToBeCarried(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
