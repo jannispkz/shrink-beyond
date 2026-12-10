@@ -2,7 +2,9 @@ package shrinkbeyond.interact;
 
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -16,7 +18,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -30,8 +34,8 @@ import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.PixelGrid;
 
 /**
- * Where the holes are in blocks that have nowhere of their own to keep them, like levers, doors and rails. Both the
- * server and every game keep them with their world. See {@link Fixtures} for what the holes mean.
+ * Where the holes are in blocks that have nowhere of their own to keep them, like levers, doors, rails and cauldrons.
+ * Both the server and every game keep them with their world. See {@link Fixtures} for what the holes mean.
  */
 public final class Holes {
 	private static final String NAME = "shrinkbeyond_holes";
@@ -54,6 +58,8 @@ public final class Holes {
 
 	/** Blocks that broke this tick, because the game only works out what they drop once they are gone. */
 	private static final Map<ServerLevel, Map<Long, Dug>> GONE = new WeakHashMap<>();
+	/** Cauldrons with holes that were filled this tick, to be let run out once the filling is done. */
+	private static final Map<ServerLevel, Set<BlockPos>> FILLED = new WeakHashMap<>();
 
 	private Holes() {
 	}
@@ -79,7 +85,17 @@ public final class Holes {
 				all(level).keySet().removeIf(pos -> chunk.equals(new ChunkPos(BlockPos.of(pos))));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> GONE.clear());
+		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
+			GONE.clear();
+			Map<ServerLevel, Set<BlockPos>> filled = new HashMap<>(FILLED);
+			FILLED.clear();
+			filled.forEach((level, spots) -> spots.forEach(pos -> Fixtures.drain(level, pos)));
+		});
+	}
+
+	/** The block holes are kept for: a cauldron stays the same cauldron whatever is in it. */
+	public static Block kind(Block block) {
+		return block instanceof AbstractCauldronBlock ? Blocks.CAULDRON : block;
 	}
 
 	private static Map<Long, Dug> all(Level level) {
@@ -94,7 +110,7 @@ public final class Holes {
 			return null;
 		}
 		Dug dug = all(world).get(pos.asLong());
-		return dug != null && dug.block() == state.getBlock() ? dug : null;
+		return dug != null && dug.block() == kind(state.getBlock()) ? dug : null;
 	}
 
 	/** Like {@link #at}, also for a block that just broke. */
@@ -104,12 +120,12 @@ public final class Holes {
 		if (dug == null) {
 			dug = GONE.getOrDefault(level, Map.of()).get(pos.asLong());
 		}
-		return dug != null && dug.block() == state.getBlock() ? dug : null;
+		return dug != null && dug.block() == kind(state.getBlock()) ? dug : null;
 	}
 
 	/** Gives the block at this spot these holes, and tells everyone who can see it. */
 	public static void set(ServerLevel level, BlockPos pos, Block block, BitSet pixels) {
-		Dug dug = new Dug(block, pixels);
+		Dug dug = new Dug(kind(block), pixels);
 		if (pixels.isEmpty()) {
 			all(level).remove(pos.asLong());
 		} else {
@@ -126,7 +142,10 @@ public final class Holes {
 			return;
 		}
 		Dug dug = holes.get(pos.asLong());
-		if (dug != null && dug.block() != to.getBlock()) {
+		if (dug != null && to.getBlock() instanceof AbstractCauldronBlock && to.getBlock() != Blocks.CAULDRON) {
+			FILLED.computeIfAbsent(level, key -> new HashSet<>()).add(pos.immutable());
+		}
+		if (dug != null && dug.block() != kind(to.getBlock())) {
 			holes.remove(pos.asLong());
 			GONE.computeIfAbsent(level, key -> new HashMap<>()).put(pos.asLong(), dug);
 			saved(level).setDirty();

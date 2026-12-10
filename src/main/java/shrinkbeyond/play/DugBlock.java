@@ -193,7 +193,7 @@ public final class DugBlock extends Item {
 		return level.random.nextInt(walls.count()) < left ? usual : List.of();
 	}
 
-	/** A lever, door, rail or the like comes back as itself, with its holes. */
+	/** A lever, door, rail, cauldron or the like comes back as itself, with its holes. */
 	@Nullable
 	private static List<ItemStack> remainsOfFixture(BlockState state, LootParams.Builder params) {
 		boolean door = state.getBlock() instanceof DoorBlock;
@@ -215,7 +215,7 @@ public final class DugBlock extends Item {
 		if (upper != null) {
 			holes.putIntArray(UPPER, upper.pixels().stream().toArray());
 		}
-		return List.of(stack(level, state.getBlock().defaultBlockState(), holes, 0.0F));
+		return List.of(stack(level, Holes.kind(state.getBlock()).defaultBlockState(), holes, 0.0F));
 	}
 
 	/** Without what came from where it stood. */

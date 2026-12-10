@@ -63,7 +63,8 @@ public final class Materials {
 		Map.entry(Blocks.ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.CHIPPED_ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.DAMAGED_ANVIL, Items.IRON_INGOT),
-		Map.entry(Blocks.IRON_BARS, Items.IRON_INGOT)
+		Map.entry(Blocks.IRON_BARS, Items.IRON_INGOT),
+		Map.entry(Blocks.CAULDRON, Items.IRON_INGOT)
 	);
 
 	/** Which block stairs, slabs and the like are cut from. */

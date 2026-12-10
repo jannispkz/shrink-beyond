@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.PressurePlateBlock;
@@ -262,6 +263,63 @@ public class FixtureTests {
 			}
 		}
 		helper.assertValueEqual(Testing.tinyCount(player, Items.STICK), 1, "tiny sticks from the handle");
+		helper.succeed();
+	}
+
+	private static BlockState water(int level) {
+		return Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, level);
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 100)
+	public static void aCauldronRunsOutDownToItsLowestHole(GameTestHelper helper) {
+		helper.setBlock(BLOCK, water(3));
+		cut(helper, BLOCK, (x, y, z, material) -> x == 1 && y == 10 && z == 8);
+		helper.assertTrue(state(helper, BLOCK) == water(3), "half way into a wall is not enough");
+		cut(helper, BLOCK, (x, y, z, material) -> x == 0 && y == 10 && z == 8);
+		helper.assertTrue(state(helper, BLOCK) == water(1), "down to below the hole: " + state(helper, BLOCK));
+		cut(helper, BLOCK, (x, y, z, material) -> x == 8 && y == 3 && z == 8);
+		helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
+		helper.assertValueEqual(missing(helper, BLOCK), 3, "holes that stayed with it");
+
+		helper.setBlock(BLOCK, Blocks.LAVA_CAULDRON);
+		helper.runAfterDelay(2, () -> {
+			helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
+			helper.assertValueEqual(missing(helper, BLOCK), 3, "holes after pouring");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aCauldronGivesIronAndCanBeMended(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.CAULDRON);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4, 4, 8), Items.AIR);
+		Testing.hold(player, Items.IRON_PICKAXE, 1);
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(1, 4, 8), 1));
+		helper.assertValueEqual(missing(helper, BLOCK), 1, "pixels missing");
+		helper.assertValueEqual(Testing.tinyCount(player, Items.IRON_INGOT), 1, "tiny iron");
+
+		Testing.hold(player, Items.IRON_INGOT, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.EAST, 1, 4.5, 8.5));
+		helper.assertValueEqual(missing(helper, BLOCK), 0, "pixels missing after mending");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aHoledCauldronComesBackWithItsHoles(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, water(3));
+		cut(helper, BLOCK, (x, y, z, material) -> x == 0 && y == 15 && z == 8);
+		helper.assertTrue(state(helper, BLOCK) == water(3), "a nick in the rim lets nothing out");
+		ServerPlayer big = Testing.survivor(helper, Vec3.atBottomCenterOf(BLOCK.west()), Items.IRON_PICKAXE);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		List<ItemStack> lying = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).stream()
+			.map(ItemEntity::getItem).toList();
+		helper.assertTrue(lying.size() == 1 && lying.getFirst().is(DugBlock.ITEM.get()), "one dug cauldron: " + lying);
+
+		big.setItemInHand(InteractionHand.MAIN_HAND, lying.getFirst().copy());
+		Testing.rightClick(big, Testing.hit(helper, BLOCK.below(), Direction.UP, 8, 16, 8));
+		helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
+		helper.assertValueEqual(missing(helper, BLOCK), 1, "holes after putting it down");
 		helper.succeed();
 	}
 

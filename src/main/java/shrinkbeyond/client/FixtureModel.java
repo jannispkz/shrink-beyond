@@ -3,6 +3,7 @@ package shrinkbeyond.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
@@ -36,6 +37,7 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 	/** Position, colour, texture, light and normal of one corner. */
 	private static final int CORNER = 8;
 	private static final ModelProperty<Cut> CUT = new ModelProperty<>();
+	private static final Set<String> CONTENTS = Set.of("block/water_still", "block/lava_still", "block/powder_snow");
 	/** The corners of each side of a cube, in the order the game draws them: down, up, north, south, west, east. */
 	private static final int[][][] CORNERS = {
 		{{0, 0, 1}, {0, 0, 0}, {1, 0, 0}, {1, 0, 1}},
@@ -114,7 +116,11 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 		if (type == null || state == null || this.originalModel.getRenderTypes(state, RandomSource.create(0), data).contains(type)) {
 			TextureAtlasSprite stick = null;
 			for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
-				if (!quad.getSprite().contents().name().getPath().equals("block/lever")) {
+				String texture = quad.getSprite().contents().name().getPath();
+				if (CONTENTS.contains(texture)) {
+					// What is in a cauldron has no pixels to lose.
+					quads.add(quad);
+				} else if (!texture.equals("block/lever")) {
 					cut(quad, cut, quads);
 				} else if (cut.stick() == null) {
 					quads.add(quad);

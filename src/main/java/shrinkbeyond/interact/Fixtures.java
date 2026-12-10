@@ -14,8 +14,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
@@ -24,6 +28,7 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DetectorRailBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
@@ -40,8 +45,9 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 
 /**
- * Levers, buttons, pressure plates, doors, trapdoors, fence gates and rails as pixels. Tiny players dig into them while
- * they stay what they are and keep working, until the part that does the work is gone.
+ * Levers, buttons, pressure plates, doors, trapdoors, fence gates, rails and cauldrons as pixels. Tiny players dig into
+ * them while they stay what they are and keep working, until the part that does the work is gone. A cauldron lets out
+ * whatever is above a hole through it.
  *
  * <p>Which pixels are gone is kept for the block turned one standard way and switched off, so that holes move along when
  * a door swings or a lever flips. {@link Holes} keeps them.
@@ -110,7 +116,7 @@ public final class Fixtures {
 	public static boolean is(BlockState state) {
 		Block block = state.getBlock();
 		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof BasePressurePlateBlock || block instanceof DoorBlock
-			|| block instanceof TrapDoorBlock || block instanceof FenceGateBlock || block instanceof BaseRailBlock;
+			|| block instanceof TrapDoorBlock || block instanceof FenceGateBlock || block instanceof BaseRailBlock || block instanceof AbstractCauldronBlock;
 	}
 
 	/** What is left of it. */
@@ -240,12 +246,74 @@ public final class Fixtures {
 		return dug == null ? new BitSet() : (BitSet) dug.pixels().clone();
 	}
 
+	/** Lets what is in a cauldron run out through its holes, down to the lowest one that goes right through. */
+	static void drain(ServerLevel level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		Holes.Dug dug = Holes.at(level, pos, state);
+		if (dug == null || !(state.getBlock() instanceof AbstractCauldronBlock) || state.is(Blocks.CAULDRON)) {
+			return;
+		}
+		boolean layered = state.hasProperty(LayeredCauldronBlock.LEVEL);
+		// Lava only comes full or not at all.
+		int full = layered ? state.getValue(LayeredCauldronBlock.LEVEL) : 3;
+		int stays = full;
+		// Its surface is this many pixels up.
+		while (stays > 0 && leaks(parts(state), dug.pixels(), 6 + 3 * stays)) {
+			stays--;
+		}
+		if (stays == full) {
+			return;
+		}
+		SoundEvent sound = state.is(Blocks.LAVA_CAULDRON) ? SoundEvents.BUCKET_EMPTY_LAVA
+			: state.is(Blocks.POWDER_SNOW_CAULDRON) ? SoundEvents.BUCKET_EMPTY_POWDER_SNOW : SoundEvents.BUCKET_EMPTY;
+		level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
+		level.setBlockAndUpdate(pos, layered && stays > 0 ? state.setValue(LayeredCauldronBlock.LEVEL, stays) : Blocks.CAULDRON.defaultBlockState());
+	}
+
+	/** Whether there is a way out of a cauldron for something filled in up to this height. */
+	private static boolean leaks(Parts parts, BitSet dug, int surface) {
+		BitSet reached = new BitSet();
+		Deque<int[]> next = new ArrayDeque<>();
+		for (int y = 4; y < surface; y++) {
+			for (int z = 2; z < 14; z++) {
+				for (int x = 2; x < 14; x++) {
+					next.add(new int[] {x, y, z});
+				}
+			}
+		}
+		while (!next.isEmpty()) {
+			int[] at = next.poll();
+			int x = at[0];
+			int y = at[1];
+			int z = at[2];
+			if (x < 0 || x > 15 || y < 0 || z < 0 || z > 15) {
+				return true;
+			}
+			int index = PixelGrid.index(x, y, z);
+			boolean basin = x >= 2 && x < 14 && y >= 4 && z >= 2 && z < 14;
+			if (y >= surface || reached.get(index) || parts.looks[index] != null && !dug.get(index)) {
+				continue;
+			}
+			// Open space that is not the basin is outside, like the room under the floor.
+			if (!basin && parts.looks[index] == null) {
+				return true;
+			}
+			reached.set(index);
+			for (Direction side : Direction.values()) {
+				next.add(new int[] {x + side.getStepX(), y + side.getStepY(), z + side.getStepZ()});
+			}
+		}
+		return false;
+	}
+
 	/** Lets redstone notice that a working part is gone or back. */
 	private static void update(ServerLevel level, BlockPos pos, BlockState state) {
 		if (state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof DetectorRailBlock) {
 			level.scheduleTick(pos, state.getBlock(), 1);
 		} else if (state.getBlock() instanceof PoweredRailBlock) {
 			level.neighborChanged(pos, state.getBlock(), pos);
+		} else if (state.getBlock() instanceof AbstractCauldronBlock) {
+			drain(level, pos);
 		}
 	}
 
@@ -386,6 +454,13 @@ public final class Fixtures {
 			forBox(1, 0, 1, 15, 1, 15, (x, y, z) -> parts.looks[PixelGrid.index(x, y, z)] = material);
 		} else if (block instanceof BaseRailBlock) {
 			rail(state, parts);
+		} else if (block instanceof AbstractCauldronBlock) {
+			PixelGrid shape = PixelGrid.of(Blocks.CAULDRON.defaultBlockState(), TinyShapes.normal(Blocks.CAULDRON.defaultBlockState()));
+			for (int i = 0; i < PixelGrid.VOLUME; i++) {
+				if (shape.isFilled(i)) {
+					parts.looks[i] = Blocks.CAULDRON.defaultBlockState();
+				}
+			}
 		} else {
 			panel(state, parts);
 		}
