@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
@@ -315,6 +316,12 @@ public final class LittleMachines {
 					spit(level, region, facing, full);
 				}
 			}
+		} else if (item == Items.CARVED_PUMPKIN && pixels.canChange(front) && pixels.pixel(front).isAir()
+			&& ((CarvedPumpkinBlock) Blocks.CARVED_PUMPKIN).canSpawnGolem(pixels, front)) {
+			pixels.set(front, Pixel.built(Blocks.CARVED_PUMPKIN.defaultBlockState()));
+			pixels.write();
+			inside.removeItem(slot, 1);
+			LittleGolems.build(level, front);
 		} else if (item == Items.BONE_MEAL) {
 			if (Circuits.bonemeal(level, block, index)) {
 				inside.removeItem(slot, 1);

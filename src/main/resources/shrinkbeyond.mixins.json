@@ -170,7 +170,14 @@
     "OcelotTrustAccessor",
     "TinyFootfallMixin",
     "TinyFrostWalkerMixin",
-    "TinyWornHeadMixin"
+    "TinyWornHeadMixin",
+    "CircuitDripstoneMixin",
+    "CircuitFrogspawnMixin",
+    "CircuitGolemMixin",
+    "CircuitSnifferEggMixin",
+    "LittleGolemPumpkinAccessor",
+    "LittleIronGolemMixin",
+    "LittleSnowGolemMixin"
   ],
   "client": [
     "client.BentEntityPickMixin",

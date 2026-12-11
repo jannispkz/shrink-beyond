@@ -36,6 +36,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
+import net.minecraft.world.level.block.entity.HangingSignBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.TrappedChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -145,7 +148,9 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 	private SignBlockEntity sign(BlockPos at, LittleSigns.Writing writing, BlockState state, Level level) {
 		Map<BlockState, SignBlockEntity> turned = this.signs.computeIfAbsent(writing, key -> new HashMap<>());
 		return turned.computeIfAbsent(state, key -> {
-			SignBlockEntity sign = new SignBlockEntity(at, key);
+			SignBlockEntity sign = key.getBlock() instanceof CeilingHangingSignBlock || key.getBlock() instanceof WallHangingSignBlock
+				? new HangingSignBlockEntity(at, key)
+				: new SignBlockEntity(at, key);
 			sign.loadWithComponents(writing.save(level.registryAccess()), level.registryAccess());
 			return sign;
 		});

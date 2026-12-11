@@ -145,6 +145,9 @@ public final class Pixels {
 			|| state.is(Blocks.CRAFTER)
 			// Signs keep what is written on them.
 			|| LittleSigns.isOne(state)
+			// Sculk sensors listen.
+			|| state.is(Blocks.SCULK_SENSOR)
+			|| state.is(Blocks.CALIBRATED_SCULK_SENSOR)
 			// Bells ring.
 			|| state.is(Blocks.BELL)
 			// Banners, heads, pots, hives, lecterns and bookshelves keep what makes them what they are.

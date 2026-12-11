@@ -12,6 +12,12 @@ Changes that players notice, newest first.
 - Tiny animals ride along in little boats and minecarts.
 - Jumping on little farmland tramples it, and tiny Frost Walker boots freeze water at your size.
 - Nobody can pick up a toy car while someone drives it, and its glove compartment closes when you can no longer reach it.
+- Little cakes can be eaten bite by bite, with a candle on top if you like.
+- Little cobwebs hold you, little big dripleaf tips under you, and little bubble columns carry you up and down.
+- Little hanging signs can be put up and written on.
+- Little sculk sensors work, and hear what goes on right around them.
+- Stack little snow or iron blocks and top them with a little carved pumpkin for a golem your own size.
+- Little chorus and pointed dripstone grow, dripstone drips into little cauldrons, and bone meal works on little nylium, netherrack, fungus, dripleaf, sea pickles and rooted dirt.
 - Little banners, mob heads, decorated pots, beehives, lecterns and chiseled bookshelves can be put down and used.
 - Tiny books, brushes, dye, totems, gold armour and turtle shells work, and tiny food feeds and breeds tiny animals.
 - Normal armour, elytra, weapons and shields are too big to use while tiny. A normal tool still digs, and you can ride along, perched on the edge of a normal boat or minecart or up on a mount, but not steer it.

@@ -157,7 +157,7 @@ public final class TinySize {
 	 * of it when that is no bigger than they are. Giants see to that themselves, see {@link GiantSize#softness}.
 	 */
 	public static double force(@Nullable Entity attacker, LivingEntity struck) {
-		if (attacker == null || !isTiny(attacker) || GiantSize.isGiant(struck)) {
+		if (attacker == null || !isTiny(attacker) && !TinyAnimals.is(attacker) || GiantSize.isGiant(struck)) {
 			return 1.0;
 		}
 		return Math.min(1.0, EntityType.PLAYER.getHeight() * scaleOf(attacker) / struck.getDimensions(Pose.STANDING).height());

@@ -11,6 +11,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.BlockGetter;
@@ -19,6 +21,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BubbleColumnBlock;
+import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.FarmBlock;
@@ -310,6 +314,9 @@ public final class PixelContact {
 		AABB in = body.deflate(1.0E-7);
 		// Each thing once, however many of its pixels they are in, as a big block would.
 		Set<Block> felt = new HashSet<>();
+		// A column of bubbles, and whether this is the top of it.
+		BlockState column = null;
+		boolean top = false;
 		for (BlockPos at : pixelsIn(near)) {
 			if (!PixelLevel.blockOf(at).equals(pos)) {
 				continue;
@@ -321,8 +328,13 @@ public final class PixelContact {
 				slide(at, entity);
 				continue;
 			}
+			if (block instanceof BubbleColumnBlock && pixel.isBuilt() && in.intersects(inWorld(Shapes.block().bounds(), at))) {
+				column = state;
+				top |= new PixelLevel(level).pixel(at.above()).isAir();
+				continue;
+			}
 			if (!(block instanceof CactusBlock || block instanceof CampfireBlock || block instanceof WitherRoseBlock
-				|| block instanceof SweetBerryBushBlock || block instanceof PowderSnowBlock)) {
+				|| block instanceof SweetBerryBushBlock || block instanceof PowderSnowBlock || block instanceof WebBlock && pixel.isBuilt())) {
 				continue;
 			}
 			// A cactus only has to be touched, the others have to be stood in.
@@ -330,7 +342,11 @@ public final class PixelContact {
 			if (!reach.intersects(inWorld(Shapes.block().bounds(), at)) || !felt.add(block)) {
 				continue;
 			}
-			if (block instanceof SweetBerryBushBlock) {
+			if (block instanceof WebBlock) {
+				// Not the way a big web holds someone tiny, but the way it holds someone of its size.
+				boolean weaving = entity instanceof LivingEntity living && living.hasEffect(MobEffects.WEAVING);
+				entity.makeStuckInBlock(state, weaving ? new Vec3(0.5, 0.25, 0.5) : new Vec3(0.25, 0.05F, 0.25));
+			} else if (block instanceof SweetBerryBushBlock) {
 				prick(level, state, entity);
 			} else if (block instanceof PowderSnowBlock) {
 				sink(level, at, state, entity);
@@ -338,6 +354,29 @@ public final class PixelContact {
 				state.entityInside(level, pos, entity);
 			}
 		}
+		if (column != null) {
+			bubble(entity, column.getValue(BubbleColumnBlock.DRAG_DOWN), top);
+		}
+	}
+
+	/** Carried up or down by a column of little bubbles, as fast for its size as by a big one. */
+	private static void bubble(Entity entity, boolean down, boolean top) {
+		// The game's own way knows how small someone tiny is, but takes a tiny item for a normal one.
+		if (!(entity instanceof ItemEntity)) {
+			if (top) {
+				entity.onAboveBubbleCol(down);
+			} else {
+				entity.onInsideBubbleColumn(down);
+			}
+			return;
+		}
+		double size = TinySize.TINY_SCALE;
+		Vec3 movement = entity.getDeltaMovement();
+		double speed = down
+			? Math.max((top ? -0.9 : -0.3) * size, movement.y - 0.03 * size)
+			: Math.min((top ? 1.8 : 0.7) * size, movement.y + (top ? 0.1 : 0.06) * size);
+		entity.setDeltaMovement(movement.x, speed, movement.z);
+		entity.resetFallDistance();
 	}
 
 	/** The game's slow slide down the side of honey, for a pixel of it. */

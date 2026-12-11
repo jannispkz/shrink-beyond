@@ -5,6 +5,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.animal.Parrot;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.player.Player;
@@ -27,9 +28,12 @@ public final class TinyFood {
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
 			Player player = event.getEntity();
 			ItemStack held = player.getItemInHand(event.getHand());
-			if (!player.isSpectator() && event.getTarget() instanceof Animal animal && TinyItem.isTiny(held) && TinyAnimals.is(animal)
-				&& isFor(animal, TinyItem.grow(held))) {
-				event.setCancellationResult(give(player, event.getHand(), animal));
+			Entity target = event.getTarget();
+			if (!player.isSpectator() && TinyItem.isTiny(held) && TinyAnimals.is(target)
+				&& (target instanceof Animal animal && isFor(animal, TinyItem.grow(held))
+					// And a tiny ingot mends a little iron golem.
+					|| target instanceof IronGolem && TinyItem.grow(held).is(Items.IRON_INGOT))) {
+				event.setCancellationResult(give(player, event.getHand(), target));
 				event.setCanceled(true);
 			}
 		});
@@ -48,7 +52,7 @@ public final class TinyFood {
 	}
 
 	/** Lets the game do all of it with the normal food, and what is left is tiny again. */
-	private static InteractionResult give(Player player, InteractionHand hand, Animal animal) {
+	private static InteractionResult give(Player player, InteractionHand hand, Entity animal) {
 		ItemStack tiny = player.getItemInHand(hand);
 		ItemStack normal = TinyItem.grow(tiny).copy();
 		ItemStack untouched = normal.copy();

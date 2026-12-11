@@ -9,10 +9,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DirtPathBlock;
 import net.minecraft.world.level.block.FarmBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -91,7 +91,7 @@ public final class Support {
 		}
 		pixels.before().forEach((at, pixel) -> {
 			BlockState now = pixels.after().get(at).state();
-			if (pixel.isBuilt() && !(pixel.state().getBlock() instanceof LiquidBlock) && (now.isAir() || now.getBlock() instanceof LiquidBlock)) {
+			if (pixel.isBuilt() && !TinyWater.isLiquid(pixel.state()) && (now.isAir() || TinyWater.isLiquid(now))) {
 				drop(level, PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), pixel.state());
 			}
 		});

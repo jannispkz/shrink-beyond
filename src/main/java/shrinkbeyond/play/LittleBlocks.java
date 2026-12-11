@@ -19,6 +19,9 @@ import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.CalibratedSculkSensorBlock;
+import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DispenserBlock;
@@ -49,9 +52,12 @@ import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -111,11 +117,13 @@ public final class LittleBlocks {
 		if (kept != null) {
 			return kept;
 		}
-		BlockState state = (onWall ? block instanceof StandingSignBlock ? LittleSigns.onWall(block) : ON_WALLS.getOrDefault(block, block) : block)
+		boolean sign = block instanceof StandingSignBlock || block instanceof CeilingHangingSignBlock;
+		BlockState state = (onWall ? sign ? LittleSigns.onWall(block) : ON_WALLS.getOrDefault(block, block) : block)
 			.defaultBlockState();
 		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock
 			|| block instanceof TripWireHookBlock;
-		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof BedBlock;
+		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof BedBlock
+			|| block instanceof CalibratedSculkSensorBlock;
 		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
 		boolean secondDoor = pixels.getBlockState(at.relative(ahead.getCounterClockWise())).is(block);
 		// Wet where it goes into a little source, as big ones are. Sea pickles and coral are wet unless told otherwise.
@@ -177,6 +185,9 @@ public final class LittleBlocks {
 		if (block instanceof StandingSignBlock) {
 			return state.setValue(WallSignBlock.FACING, face);
 		}
+		if (block instanceof CeilingHangingSignBlock) {
+			return onWall ? LittleSigns.sticking(state, player, face, pixels, at) : LittleSigns.hanging(state, player, pixels, at);
+		}
 		if (block instanceof BellBlock) {
 			return LittleBells.turned(state, face, ahead, pixels, at);
 		}
@@ -229,7 +240,8 @@ public final class LittleBlocks {
 			}
 			pixels.set(head, Pixel.built(state.setValue(BedBlock.PART, BedPart.HEAD)));
 		}
-		if (!state.canSurvive(pixels, at)) {
+		// A hanging sign on a wall needs something beside it, which the game only asks as it goes up.
+		if (!state.canSurvive(pixels, at) || state.getBlock() instanceof WallHangingSignBlock hanging && !hanging.canPlace(state, pixels, at)) {
 			return false;
 		}
 		pixels.set(at, Pixel.built(Block.updateFromNeighbourShapes(state, pixels, at)));
@@ -325,6 +337,9 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
+		if (pixel.isBuilt() && (state.getBlock() instanceof CakeBlock || state.getBlock() instanceof CandleCakeBlock)) {
+			return LittleCakes.use(player, hit, region, state);
+		}
 		if (pixel.isBuilt() && worksByHand(state) && !LittleKeepsakes.goesOnTop(player, state, hit.getDirection())) {
 			// The server works it in the hidden world, and what comes of it is sent here.
 			return level instanceof ServerLevel server
@@ -346,6 +361,7 @@ public final class LittleBlocks {
 		pixels.write();
 		Vec3 at = region.box().getCenter();
 		level.playSound(player, at.x, at.y, at.z, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, 1.4F + level.random.nextFloat() * 0.1F);
+		Circuits.hear(level, at, open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, GameEvent.Context.of(player));
 		return true;
 	}
 

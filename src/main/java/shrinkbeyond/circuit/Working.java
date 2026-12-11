@@ -10,9 +10,12 @@ import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.BellBlock;
+import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.ChorusFlowerBlock;
+import net.minecraft.world.level.block.ChorusPlantBlock;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CopperBulbBlock;
@@ -41,6 +44,7 @@ import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.PoweredBlock;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
@@ -48,6 +52,7 @@ import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.SculkSensorBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
@@ -86,7 +91,9 @@ public final class Working {
 			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock || block instanceof TrappedChestBlock
 			|| block instanceof CrafterBlock
 			// A turned page gives a pulse.
-			|| block instanceof LecternBlock;
+			|| block instanceof LecternBlock
+			// Calibrated ones too.
+			|| block instanceof SculkSensorBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {
@@ -100,7 +107,9 @@ public final class Working {
 		Block block = state.getBlock();
 		return isCrop(state) || block instanceof FarmBlock || block instanceof SaplingBlock || block instanceof SugarCaneBlock
 			|| block instanceof CactusBlock || block instanceof BambooStalkBlock || block instanceof BambooSaplingBlock
-			|| block instanceof MushroomBlock || block instanceof VineBlock
+			|| block instanceof MushroomBlock || block instanceof VineBlock || block instanceof ChorusFlowerBlock
+			// Drips, fills cauldrons and slowly gets longer.
+			|| block instanceof PointedDripstoneBlock
 			// Cave, weeping and twisting vines and kelp, and the part of them under the growing end.
 			|| block instanceof GrowingPlantHeadBlock || block instanceof GrowingPlantBodyBlock
 			|| block instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
@@ -115,7 +124,11 @@ public final class Working {
 			// A bed that blows up does so in there, where it only breaks little things.
 			|| block instanceof BedBlock
 			// A bell is rung in there, by hand, redstone or what flies into it.
-			|| block instanceof BellBlock;
+			|| block instanceof BellBlock
+			// Tilts in there when someone stands on it.
+			|| block instanceof BigDripleafBlock
+			// Chorus plants come down when what held them is gone.
+			|| block instanceof ChorusPlantBlock;
 	}
 
 	/** Whether the hidden world has to look after this pixel. */
@@ -141,6 +154,8 @@ public final class Working {
 		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR)
 			&& !LittleContainer.isOne(state) && !(state.getBlock() instanceof BedBlock) && !(state.getBlock() instanceof BellBlock)
 			&& !(state.getBlock() instanceof LecternBlock)
+			// Sensors listen in there.
+			&& !(state.getBlock() instanceof SculkSensorBlock)
 			// Pistons would break a little pot in there, and what is in it is out here.
 			|| LittleKeepsakes.hasNoScreen(state);
 		return keeps ? Blocks.OBSIDIAN.defaultBlockState() : state;

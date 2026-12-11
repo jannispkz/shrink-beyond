@@ -4,8 +4,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.HangingSignEditScreen;
 import net.minecraft.client.gui.screens.inventory.SignEditScreen;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
+import net.minecraft.world.level.block.entity.HangingSignBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import shrinkbeyond.net.Network;
@@ -36,22 +40,53 @@ public final class LittleSignScreen extends SignEditScreen {
 			return;
 		}
 		// The screen closes by itself when its sign is out of reach, which a stand in never is.
-		SignBlockEntity standIn = new SignBlockEntity(region.pos(), state) {
-			@Override
-			public boolean playerIsTooFarAwayToEdit(UUID player) {
-				return false;
+		boolean hanging = state.getBlock() instanceof CeilingHangingSignBlock || state.getBlock() instanceof WallHangingSignBlock;
+		SignBlockEntity standIn = hanging
+			? new HangingSignBlockEntity(region.pos(), state) {
+				@Override
+				public boolean playerIsTooFarAwayToEdit(UUID player) {
+					return false;
+				}
 			}
-		};
+			: new SignBlockEntity(region.pos(), state) {
+				@Override
+				public boolean playerIsTooFarAwayToEdit(UUID player) {
+					return false;
+				}
+			};
 		standIn.setLevel(level);
 		standIn.loadWithComponents(pixels.writing(region.corner()).save(level.registryAccess()), level.registryAccess());
-		Minecraft.getInstance().setScreen(new LittleSignScreen(region, front, standIn));
+		Minecraft.getInstance().setScreen(hanging ? new Hanging(region, front, standIn) : new LittleSignScreen(region, front, standIn));
 	}
 
 	/** Sends what was written. The game would send it for the block the stand in claims to be at. */
 	@Override
 	public void removed() {
+		send(this.region, this.front, this.standIn);
+	}
+
+	private static void send(PixelRegion region, boolean front, SignBlockEntity standIn) {
 		boolean filtered = Minecraft.getInstance().isTextFilteringEnabled();
-		List<String> lines = IntStream.range(0, 4).mapToObj(i -> this.standIn.getText(this.front).getMessage(i, filtered).getString()).toList();
-		Network.sendToServer(new Network.WriteSign(this.region, this.front, lines));
+		List<String> lines = IntStream.range(0, 4).mapToObj(i -> standIn.getText(front).getMessage(i, filtered).getString()).toList();
+		Network.sendToServer(new Network.WriteSign(region, front, lines));
+	}
+
+	/** The same for a hanging sign, which the game has a screen of its own for. */
+	private static final class Hanging extends HangingSignEditScreen {
+		private final PixelRegion region;
+		private final boolean front;
+		private final SignBlockEntity standIn;
+
+		private Hanging(PixelRegion region, boolean front, SignBlockEntity standIn) {
+			super(standIn, front, Minecraft.getInstance().isTextFilteringEnabled());
+			this.region = region;
+			this.front = front;
+			this.standIn = standIn;
+		}
+
+		@Override
+		public void removed() {
+			send(this.region, this.front, this.standIn);
+		}
 	}
 }

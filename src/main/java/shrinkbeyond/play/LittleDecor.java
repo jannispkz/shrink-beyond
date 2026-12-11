@@ -58,7 +58,7 @@ public final class LittleDecor {
 		}
 		BlockState state = pixel.state();
 		if (LittleSigns.isOne(state)) {
-			return LittleSigns.use(player, hand, region, state);
+			return LittleSigns.use(player, hand, hit.getDirection(), region, state);
 		}
 		if (LittleKeepsakes.use(player, hand, hit, region, state)) {
 			return true;

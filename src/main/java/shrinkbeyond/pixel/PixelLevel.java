@@ -315,6 +315,11 @@ public final class PixelLevel implements LevelAccessor {
 	}
 
 	@Override
+	public boolean hasChunk(int x, int z) {
+		return this.level.hasChunk(x >> 4, z >> 4);
+	}
+
+	@Override
 	public int getSkyDarken() {
 		return this.level.getSkyDarken();
 	}
