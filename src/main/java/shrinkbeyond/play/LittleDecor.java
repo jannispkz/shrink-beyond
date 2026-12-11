@@ -30,16 +30,20 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
-/** Little flower pots and jukeboxes, which take what is held out to them, by the rules of the big ones. */
+/** What a tiny player holds out to a little flower pot or jukebox, or sets up, by the rules of the big ones. */
 public final class LittleDecor {
 	private LittleDecor() {
 	}
 
-	/** Someone tiny uses what they hold on a little thing that takes it. */
+	/** Someone tiny uses what they hold on a little thing that takes it, or sets up a little armour stand. */
 	static boolean use(Player player, InteractionHand hand, BlockHitResult hit) {
 		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
 		if (TinySize.isSpeck(player) || player.isSecondaryUseActive() && holding) {
 			return false;
+		}
+		ItemStack inHand = player.getItemInHand(hand);
+		if (LittleStands.isOne(inHand)) {
+			return LittleStands.setUp(player, inHand, hit);
 		}
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
 		Pixel pixel = new PixelLevel(player.level()).pixel(region.first());

@@ -11,6 +11,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -237,5 +239,70 @@ public class DecorTests {
 				helper.assertValueEqual(found(helper, player, Items.BELL), 1, "bells");
 			})
 			.thenSucceed();
+	}
+
+	private static List<ArmorStand> stands(GameTestHelper helper) {
+		return helper.getLevel().getEntitiesOfClass(ArmorStand.class, new AABB(helper.absolutePos(BLOCK)).inflate(0.5));
+	}
+
+	private static ArmorStand stand(GameTestHelper helper, ServerPlayer player) {
+		place(helper, player, Items.ARMOR_STAND, 4);
+		helper.assertValueEqual(stands(helper).size(), 1, "stands");
+		return stands(helper).getFirst();
+	}
+
+	/** Clicks the stand this many pixels of a big stand above its feet, as the game tells the server. */
+	private static void use(ServerPlayer player, ArmorStand stand, ItemStack held, double height) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, held);
+		stand.interactAt(player, new Vec3(0.0, height * stand.getScale(), 0.0), InteractionHand.MAIN_HAND);
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittleArmourStandWearsTinyThings(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		ArmorStand stand = stand(helper, player);
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "stand still in hand");
+		helper.assertTrue(stand.getBbHeight() < 0.13F, "too tall: " + stand.getBbHeight());
+
+		use(player, stand, new ItemStack(Items.IRON_CHESTPLATE), 1.2);
+		helper.assertTrue(stand.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "put on a normal one");
+		use(player, stand, tiny(Items.IRON_CHESTPLATE, 1), 1.2);
+		helper.assertTrue(stand.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE), "not wearing it");
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "still in hand");
+		use(player, stand, tiny(Items.CARVED_PUMPKIN, 3), 1.8);
+		helper.assertTrue(stand.getItemBySlot(EquipmentSlot.HEAD).is(Items.CARVED_PUMPKIN), "no pumpkin head");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "pumpkins left");
+
+		use(player, stand, ItemStack.EMPTY, 1.2);
+		helper.assertTrue(stand.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "not taken off");
+		helper.assertTrue(ItemStack.isSameItemSameComponents(player.getMainHandItem(), tiny(Items.IRON_CHESTPLATE, 1)), "not tiny again");
+
+		player.getInventory().clearContent();
+		// Two punches take it down.
+		stand.hurt(player.damageSources().playerAttack(player), 1.0F);
+		stand.hurt(player.damageSources().playerAttack(player), 1.0F);
+		helper.assertTrue(stand.isRemoved(), "still standing");
+		helper.assertValueEqual(found(helper, player, Items.ARMOR_STAND), 1, "stands back");
+		helper.assertValueEqual(found(helper, player, Items.CARVED_PUMPKIN), 1, "pumpkins back");
+		helper.assertTrue(
+			helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.5)).stream()
+				.allMatch(item -> TinyItem.isTiny(item.getItem())),
+			"something normal fell out"
+		);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void anExplosionLeavesTinyThingsOfALittleArmourStand(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		ArmorStand stand = stand(helper, player);
+		use(player, stand, tiny(Items.GOLDEN_BOOTS, 1), 0.2);
+		player.getInventory().clearContent();
+		stand.hurt(player.damageSources().explosion(null, null), 10.0F);
+		helper.assertTrue(stand.isRemoved(), "still standing");
+		helper.assertValueEqual(found(helper, player, Items.GOLDEN_BOOTS), 1, "boots");
+		helper.succeed();
 	}
 }

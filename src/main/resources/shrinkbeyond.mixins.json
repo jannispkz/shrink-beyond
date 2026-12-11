@@ -60,6 +60,7 @@
     "LittleBoxInBoxEntityMixin",
     "LittleBoxInBoxMixin",
     "LittleShulkerDropMixin",
+    "LittleStandMixin",
     "LittleTrappedChestMixin",
     "LevelStorageSourceMixin",
     "LivingEntityMixin",
