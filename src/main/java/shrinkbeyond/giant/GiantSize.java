@@ -119,6 +119,10 @@ public final class GiantSize {
 				if (change.buried && event.getEntity() instanceof ServerPlayer player) {
 					Bursting.open(player, change.to, true);
 				}
+				if (change.to < change.from && event.getEntity() instanceof ServerPlayer player) {
+					player.refreshDimensions();
+					GiantTravel.stepClear(player);
+				}
 			}
 		});
 		// Leaving the End makes a new player object without modifiers, which would reset the size.
@@ -331,6 +335,10 @@ public final class GiantSize {
 			Orbit.enter(player);
 			return true;
 		}
+		// Off a friend's shoulder first: room is looked for where they will be standing, not up there.
+		if (player.getVehicle() instanceof Player) {
+			player.stopRiding();
+		}
 		Optional<Vec3> room = roomToGrow(player);
 		if (room.isEmpty()) {
 			return false;
@@ -365,8 +373,11 @@ public final class GiantSize {
 
 	/** One size smaller again. */
 	public static void shrink(ServerPlayer player) {
-		double now = target(player);
-		start(player, scaleOf(player), now > HUGE * 1.01 ? HUGE : now > BIG * 1.01 ? BIG : 1.0, false);
+		start(player, scaleOf(player), previousSize(target(player)), false);
+	}
+
+	static double previousSize(double from) {
+		return from > HUGE * 1.01 ? HUGE : from > BIG * 1.01 ? BIG : 1.0;
 	}
 
 	private static void toNormal(ServerPlayer player) {
@@ -434,6 +445,10 @@ public final class GiantSize {
 		CHANGING.remove(player.getUUID());
 		if (change.buried) {
 			Bursting.open(player, change.to, true);
+		}
+		if (change.to < change.from) {
+			player.refreshDimensions();
+			GiantTravel.stepClear(player);
 		}
 		// Whatever the last bit of growing ran into goes too.
 		if (change.to > change.from && Stomping.isBreaking(player)) {

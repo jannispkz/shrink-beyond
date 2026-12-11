@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(Entity.class)
@@ -18,6 +19,10 @@ abstract class TinyBodyPickMixin {
 		Entity self = (Entity) (Object) this;
 		if (me != null && TinySize.isTiny(self) && !TinySize.isSpeck(self) && !TinySize.isTiny(me) && me.getMainHandItem().isEmpty()) {
 			info.setReturnValue(0.1F);
+		} else if (me != null && self instanceof Player && GiantSize.isHuge(me) && !GiantSize.isGiant(self) && !TinySize.isTiny(self)
+			&& me.getMainHandItem().isEmpty()) {
+			// Seen from as high up as a house, a friend of normal size is just as hard to click.
+			info.setReturnValue((float) (GiantSize.scaleOf(me) / 32.0));
 		}
 	}
 }

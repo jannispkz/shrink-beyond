@@ -39,6 +39,7 @@ Changes that players notice, newest first.
 - While tiny, an iron golem or a normal fishing rod no longer sends you flying.
 - Names over players and pets are as big as they are, so a tiny friend no longer carries a huge name tag. Friends see a giant's shadow at their size and hear a deep voice.
 - Giants leave protected land alone.
+- Shrink from a huge size right over a house and you step aside to open ground instead of flattening it.
 - Build little chests, barrels, ender chests, shulker boxes, beds you can sleep in, signs, flower pots, jukeboxes, crafters, bells, item frames, paintings and armour stands.
 - Tiny tools work: a tiny flint and steel lights little TNT, candles and campfires, a tiny shovel makes paths, a tiny axe strips and scrapes, honeycomb waxes, shears carve pumpkins, and Fortune counts on ore.
 - With tiny hands you can snip a bit of wool, milk cows and goats, fill bottles with water or honey, and get stew from a mooshroom.

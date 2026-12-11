@@ -11,7 +11,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
-import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.giant.Orbit;
 
 /**
  * Whoever sits on a shoulder goes through portals with their friend. The game drops every rider on the way out of a
@@ -30,7 +30,9 @@ public final class ShoulderTravel {
 	static void register() {
 		// After everything that may stop the trip.
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (EntityTravelToDimensionEvent event) -> {
-			if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer carrier && event.getDimension() != carrier.level().dimension()) {
+			// Nobody is taken along to space.
+			if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer carrier && event.getDimension() != carrier.level().dimension()
+				&& event.getDimension() != Orbit.LEVEL) {
 				setOff(carrier);
 			}
 		});
@@ -47,8 +49,7 @@ public final class ShoulderTravel {
 
 	/** Called before the carrier leaves, while the rider is still up there. */
 	public static void setOff(ServerPlayer carrier) {
-		// Giants do not fit through portals, and nobody is taken along to space.
-		if (carrier.getFirstPassenger() instanceof ServerPlayer rider && !GiantSize.isGiant(carrier)) {
+		if (carrier.getFirstPassenger() instanceof ServerPlayer rider) {
 			TRIPS.removeIf(trip -> trip.rider == rider);
 			TRIPS.add(new Trip(rider, carrier, carrier, carrier.serverLevel()));
 		}
