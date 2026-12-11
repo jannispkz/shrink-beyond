@@ -3,6 +3,8 @@ package shrinkbeyond.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
@@ -58,7 +60,18 @@ public final class OldPlace {
 		return biome;
 	}
 
-	static void remember(Minecraft client) {
+	/** What the server still knows about the place, for a game that was started or joined anew. */
+	public static void recall(ResourceLocation id, float brightness) {
+		Minecraft client = Minecraft.getInstance();
+		if (pictures != null || client.level == null) {
+			return;
+		}
+		light = new Vec3(brightness, brightness, brightness);
+		biome = client.level.registryAccess().registryOrThrow(Registries.BIOME).get(id);
+	}
+
+	/** On leaving the world, whose places the next one knows nothing about. */
+	static void forget() {
 		if (pictures != null) {
 			pictures.close();
 		}
@@ -67,6 +80,13 @@ public final class OldPlace {
 		}
 		pictures = null;
 		living = null;
+		horizon = Vec3.ZERO;
+		light = new Vec3(1.0, 1.0, 1.0);
+		biome = null;
+	}
+
+	static void remember(Minecraft client) {
+		forget();
 		pictures = Panorama.take(client);
 		horizon = pictures.horizon();
 		PixelShades.remember(client);

@@ -50,6 +50,7 @@ import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.depth.Depth;
 import shrinkbeyond.play.TinyItem;
 
 /**
@@ -99,6 +100,9 @@ public final class TinySize {
 			Change change = CHANGING.remove(event.getEntity().getUUID());
 			if (change != null) {
 				setScale(event.getEntity(), change.to);
+				if (change.to == 1.0 && event.getEntity() instanceof ServerPlayer player) {
+					TinyItem.takeOffArmour(player);
+				}
 			}
 		});
 		// Leaving the End makes a new player object without modifiers, which would reset the size.
@@ -178,6 +182,14 @@ public final class TinySize {
 		return entity instanceof Player player && player.getAttributes() != null && player.getAttribute(Attributes.SCALE).hasModifier(MODIFIER);
 	}
 
+	/**
+	 * Whether tiny gear, food and the like are this one's size. Further down players are only drawn big, and count as
+	 * tiny for all of that.
+	 */
+	public static boolean usesTinyThings(Entity entity) {
+		return isTiny(entity) || entity instanceof Player player && Depth.of(player.level()) != null;
+	}
+
 	/** A tiny player, animal or item, which fit into the same places. */
 	public static boolean fitsInTinyPlaces(Entity entity) {
 		return isTiny(entity) || TinyAnimals.is(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem());
@@ -194,11 +206,21 @@ public final class TinySize {
 	}
 
 	public static void shrink(ServerPlayer player) {
+		// A speck is too small to sit on anything.
+		if (isTiny(player)) {
+			player.stopRiding();
+		}
 		start(player, scaleOf(player), isTiny(player) ? SPECK_SCALE : TINY_SCALE);
 	}
 
 	public static boolean isChanging(Player player) {
 		return CHANGING.containsKey(player.getUUID());
+	}
+
+	/** How big a player is going to be once they are done changing, as {@link #scaleOf} says it. */
+	public static double scaleAfterChanging(Player player) {
+		Change change = CHANGING.get(player.getUUID());
+		return change == null ? scaleOf(player) : change.to;
 	}
 
 	/** Grows the player back, moving them to the nearest spot they fit. Does nothing and returns false without one. */
@@ -210,6 +232,8 @@ public final class TinySize {
 		}
 
 		Vec3 spot = room.get();
+		// Whatever they sit on would pull them back to its seat, wherever there is room to grow or not.
+		player.stopRiding();
 		player.teleportTo(spot.x, spot.y, spot.z);
 		start(player, scaleOf(player), scale);
 		return true;

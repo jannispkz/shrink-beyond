@@ -17,7 +17,7 @@ abstract class ClientLevelMixin {
 	/** The grass between the pixels is as green as the grass the player came from. */
 	@Inject(method = "getBlockTint", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$sameGrass(BlockPos pos, ColorResolver resolver, CallbackInfoReturnable<Integer> result) {
-		if (OldPlace.isKnown() && Depth.of((ClientLevel) (Object) this) == Depth.GAP) {
+		if (OldPlace.biome() != null && Depth.of((ClientLevel) (Object) this) == Depth.GAP) {
 			result.setReturnValue(resolver.getColor(OldPlace.biome(), pos.getX(), pos.getZ()));
 		}
 	}

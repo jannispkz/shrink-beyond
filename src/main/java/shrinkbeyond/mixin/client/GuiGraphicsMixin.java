@@ -31,7 +31,7 @@ public class GuiGraphicsMixin {
 	private void shrinkbeyond$markNormalItems(Font font, ItemStack stack, int x, int y, String text, CallbackInfo info) {
 		Minecraft minecraft = Minecraft.getInstance();
 		// The creative list is nothing but normal items, so marking them there says nothing.
-		if (stack.isEmpty() || TinyItem.isTiny(stack) || minecraft.player == null || !TinySize.isTiny(minecraft.player) || minecraft.screen instanceof CreativeModeInventoryScreen) {
+		if (stack.isEmpty() || TinyItem.isTiny(stack) || minecraft.player == null || !TinySize.usesTinyThings(minecraft.player) || minecraft.screen instanceof CreativeModeInventoryScreen) {
 			return;
 		}
 		GuiGraphics graphics = (GuiGraphics) (Object) this;

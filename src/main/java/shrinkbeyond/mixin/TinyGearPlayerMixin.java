@@ -22,7 +22,7 @@ abstract class TinyGearPlayerMixin {
 	@Unique
 	private boolean shrinkbeyond$holdsSomethingTooBig() {
 		Player self = (Player) (Object) this;
-		return TinySize.isTiny(self) && !self.getMainHandItem().isEmpty() && !TinyItem.isTiny(self.getMainHandItem());
+		return TinySize.usesTinyThings(self) && !self.getMainHandItem().isEmpty() && !TinyItem.isTiny(self.getMainHandItem());
 	}
 
 	/** It hits like an empty hand: no sweep, no smash, none of its enchantments. Digging is something else. */
@@ -43,7 +43,7 @@ abstract class TinyGearPlayerMixin {
 	/** Keeps dispensers from dressing someone tiny in normal armour. */
 	@Inject(method = "canTakeItem", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$tooBigToWear(ItemStack stack, CallbackInfoReturnable<Boolean> info) {
-		if (TinySize.isTiny((Player) (Object) this) && TinyGear.isTooBigToWear(stack)) {
+		if (TinySize.usesTinyThings((Player) (Object) this) && TinyGear.isTooBigToWear(stack)) {
 			info.setReturnValue(false);
 		}
 	}

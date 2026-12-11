@@ -1,14 +1,23 @@
 package shrinkbeyond.play;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -26,8 +35,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.SleepingLocationCheckEvent;
 import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
@@ -40,18 +51,29 @@ import shrinkbeyond.size.TinySize;
 
 /**
  * A bed made of two pixels. Someone tiny sleeps in it and wakes up by it again, by the rules of a big one. Where one
- * sleeps is the block the head of the bed is in.
+ * sleeps is the block the head of the bed is in. Whoever dies with such a home wakes up tiny beside it, as nobody
+ * bigger fits into a house that has one.
  */
 public final class LittleBeds {
 	/** How high a sleeper lies, in pixels, as high as on a big bed in blocks. */
 	private static final double LYING = 0.6875;
 	/** The power of the blast where beds do not work, in the hidden world where a pixel is a block. */
 	private static final float BLAST = 5.0F;
+	/** The pixels around a bed where someone can wake up, the sides first. */
+	private static final int[][] AROUND = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+	/** Who is coming back by a little home right now, and is made tiny once they are there. */
+	private static final Set<UUID> WAKING = new HashSet<>();
 
 	private LittleBeds() {
 	}
 
 	static void register() {
+		// Before tiny armour comes off anyone who is not tiny, see TinyGear.
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (PlayerEvent.PlayerRespawnEvent event) -> {
+			if (event.getEntity() instanceof ServerPlayer player && WAKING.remove(player.getUUID())) {
+				wakeTiny(player);
+			}
+		});
 		MinecraftForge.EVENT_BUS.addListener((SleepingLocationCheckEvent event) -> {
 			if (bedUnder(event.getEntity(), event.getSleepingLocation()) != null) {
 				event.setResult(Event.Result.ALLOW);
@@ -128,7 +150,7 @@ public final class LittleBeds {
 			state = there;
 		}
 		if (!BedBlock.canSetSpawn(level)) {
-			blowUp(level, head, state);
+			blowUp(level, head, head.first().relative(state.getValue(BedBlock.FACING).getOpposite()));
 			return;
 		}
 		if (state.getValue(BedBlock.OCCUPIED)) {
@@ -207,23 +229,27 @@ public final class LittleBeds {
 		pixels.write();
 	}
 
-	/** Where beds do not work they blow up, as small as the bed is. */
-	private static void blowUp(ServerLevel level, PixelRegion head, BlockState state) {
-		ServerLevel hidden = Circuits.ready(level, head.pos(), head.corner());
-		Direction toFoot = state.getValue(BedBlock.FACING).getOpposite();
-		Vec3 at = head.box().getCenter();
+	/**
+	 * Where beds or respawn anchors do not work they blow up, as small as they are.
+	 *
+	 * @param more the other pixels it is made of
+	 */
+	static void blowUp(ServerLevel level, PixelRegion region, BlockPos... more) {
+		ServerLevel hidden = Circuits.ready(level, region.pos(), region.corner());
+		Vec3 at = region.box().getCenter();
+		List<BlockPos> gone = new ArrayList<>(List.of(more));
+		gone.add(region.first());
 		if (hidden == null) {
 			PixelLevel pixels = new PixelLevel(level);
-			pixels.set(head.first(), Pixel.AIR);
-			pixels.set(head.first().relative(toFoot), Pixel.AIR);
+			gone.forEach(pixel -> pixels.set(pixel, Pixel.AIR));
 			pixels.write();
 			level.explode(null, at.x, at.y, at.z, 0.25F, Level.ExplosionInteraction.NONE);
 			return;
 		}
-		// The bed goes first, so that nothing is left of it to drop. The copy tells the real one what is gone.
-		BlockPos there = Hidden.of(level.dimension(), head.pos(), head.corner());
-		for (BlockPos half : new BlockPos[] {there, there.relative(toFoot)}) {
-			hidden.setBlock(half, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		// It goes first, so that nothing is left of it to drop. The copy tells the real one what is gone.
+		BlockPos there = Hidden.of(level.dimension(), region.pos(), region.corner());
+		for (BlockPos pixel : gone) {
+			hidden.setBlock(there.offset(pixel.subtract(region.first())), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 		}
 		hidden.explode(
 			null, level.damageSources().badRespawnPointExplosion(at), null, Vec3.atCenterOf(there), BLAST, false, Level.ExplosionInteraction.BLOCK
@@ -232,25 +258,99 @@ public final class LittleBeds {
 
 	// Waking up again
 
-	/** Where someone whose home is a little bed comes back, or null when it is not one, or no longer there. */
+	/**
+	 * Where someone whose home is a little bed or respawn anchor comes back, or null when it is not one, or no longer
+	 * there, or there is no room by it.
+	 *
+	 * @param alive whether they are not coming back from dying, but from the End
+	 */
 	@Nullable
-	public static DimensionTransition respawn(ServerPlayer player, DimensionTransition.PostDimensionTransition then) {
+	public static DimensionTransition respawn(ServerPlayer player, boolean alive, DimensionTransition.PostDimensionTransition then) {
+		WAKING.remove(player.getUUID());
 		BlockPos pos = player.getRespawnPosition();
 		ServerLevel level = player.server.getLevel(player.getRespawnDimension());
-		if (pos == null || level == null || !BedBlock.canSetSpawn(level)) {
+		if (pos == null || level == null) {
 			return null;
 		}
-		PixelRegion head = head(level, pos, Vec3.atCenterOf(pos));
+		PixelRegion head = BedBlock.canSetSpawn(level) ? head(level, pos, Vec3.atCenterOf(pos)) : null;
 		if (head == null) {
-			return null;
+			return LittleAnchors.respawn(player, level, pos, alive, then);
 		}
 		Direction facing = state(level, head).getValue(BedBlock.FACING);
-		return BedBlock.findStandUpPosition(EntityType.PLAYER, level, pos, facing, player.getRespawnAngle())
-			.map(spot -> {
-				Vec3 to = Vec3.atBottomCenterOf(pos).subtract(spot).normalize();
-				float yaw = (float) Mth.wrapDegrees(Mth.atan2(to.z, to.x) * 180.0F / (float) Math.PI - 90.0);
-				return new DimensionTransition(level, spot, Vec3.ZERO, yaw, 0.0F, then);
-			})
-			.orElse(null);
+		// Coming back from the End is not waking up, so whoever is big stays big while there is room.
+		if (alive && !TinySize.isTiny(player)) {
+			Optional<Vec3> room = BedBlock.findStandUpPosition(EntityType.PLAYER, level, pos, facing, player.getRespawnAngle());
+			if (room.isPresent()) {
+				return transition(level, pos, room.get(), then);
+			}
+		}
+		return wakeBy(player, level, pos, List.of(head.first(), head.first().relative(facing.getOpposite())), then);
+	}
+
+	/** Comes back tiny beside the little thing in these pixels, or null when there is no room by it. */
+	@Nullable
+	static DimensionTransition wakeBy(
+		ServerPlayer player, ServerLevel level, BlockPos pos, List<BlockPos> thing, DimensionTransition.PostDimensionTransition then
+	) {
+		Vec3 spot = beside(player, level, thing);
+		if (spot == null) {
+			return null;
+		}
+		WAKING.add(player.getUUID());
+		return transition(level, pos, spot, then);
+	}
+
+	/** Facing what they came back to. */
+	private static DimensionTransition transition(ServerLevel level, BlockPos pos, Vec3 spot, DimensionTransition.PostDimensionTransition then) {
+		Vec3 to = Vec3.atBottomCenterOf(pos).subtract(spot).normalize();
+		float yaw = (float) Mth.wrapDegrees(Mth.atan2(to.z, to.x) * 180.0F / (float) Math.PI - 90.0);
+		return new DimensionTransition(level, spot, Vec3.ZERO, yaw, 0.0F, then);
+	}
+
+	/** Room for someone tiny to stand around these pixels, a little lower or higher if need be, or else on top. */
+	@Nullable
+	private static Vec3 beside(ServerPlayer player, ServerLevel level, List<BlockPos> thing) {
+		EntityDimensions size = player.getDefaultDimensions(Pose.STANDING).scale((float) TinySize.TINY_SCALE);
+		PixelLevel pixels = new PixelLevel(level);
+		for (int up : new int[] {0, -1, 1}) {
+			for (BlockPos part : thing) {
+				for (int[] side : AROUND) {
+					BlockPos at = part.offset(side[0], up, side[1]);
+					if (!thing.contains(at) && canStand(level, pixels, size, at, 0.0)) {
+						return spot(at, 0.0);
+					}
+				}
+			}
+		}
+		for (BlockPos part : thing) {
+			double height = pixels.pixel(part).collision().max(Direction.Axis.Y);
+			if (canStand(level, pixels, size, part, height)) {
+				return spot(part, height);
+			}
+		}
+		return null;
+	}
+
+	private static Vec3 spot(BlockPos pixel, double up) {
+		return new Vec3(pixel.getX() + 0.5, pixel.getY() + up, pixel.getZ() + 0.5).scale(1.0 / PixelGrid.SIZE);
+	}
+
+	/** Whether there is room, something to stand on and nothing that burns. */
+	private static boolean canStand(ServerLevel level, PixelLevel pixels, EntityDimensions size, BlockPos pixel, double up) {
+		Vec3 spot = spot(pixel, up);
+		// What is not loaded yet would count as empty.
+		level.getChunk(BlockPos.containing(spot));
+		AABB body = size.makeBoundingBox(spot).deflate(1.0E-6);
+		BlockState there = pixels.getBlockState(pixel);
+		return level.noCollision(body) && !level.noCollision(body.move(0.0, -0.5 / PixelGrid.SIZE, 0.0))
+			&& !there.is(BlockTags.FIRE) && !there.getFluidState().is(FluidTags.LAVA);
+	}
+
+	private static void wakeTiny(ServerPlayer player) {
+		TinySize.setScale(player, TinySize.TINY_SCALE);
+		player.refreshDimensions();
+		// Their game would only hear of the size a bit later, and push someone big out of the little house.
+		player.connection.send(new ClientboundUpdateAttributesPacket(player.getId(), player.getAttributes().getSyncableAttributes()));
+		player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
 	}
 }

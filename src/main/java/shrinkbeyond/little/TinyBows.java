@@ -27,6 +27,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import shrinkbeyond.depth.Depth;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -165,22 +166,23 @@ final class TinyBows {
 		float step = drawn.size() == 1 ? 0.0F : 2.0F * spread / (drawn.size() - 1);
 		float first = (drawn.size() - 1) % 2 * step / 2.0F;
 		float side = 1.0F;
+		float size = Depth.of(level) != null ? 1.0F : SCALE;
 		for (int i = 0; i < drawn.size() && !weapon.isEmpty(); i++) {
 			ItemStack ammo = drawn.get(i);
 			float angle = first + side * ((i + 1) / 2) * step;
 			side = -side;
 			boolean rocket = isRocket(ammo);
 			if (rocket) {
-				LittleThrown.shootRocket(level, player, TinyItem.grow(ammo), aim(player, angle), 1.6F * SCALE);
+				LittleThrown.shootRocket(level, player, TinyItem.grow(ammo), aim(player, angle), 1.6F * size);
 			} else {
-				LittleArrow arrow = arrow(level, player, weapon, ammo);
+				AbstractArrow arrow = arrow(level, player, weapon, ammo);
 				if (crossbow) {
 					Vec3 way = aim(player, angle);
-					arrow.shoot(way.x, way.y, way.z, 3.15F * SCALE, 1.0F);
+					arrow.shoot(way.x, way.y, way.z, 3.15F * size, 1.0F);
 					arrow.setSoundEvent(SoundEvents.CROSSBOW_HIT);
 					sound(level, player, SoundEvents.CROSSBOW_SHOOT, 1.6F);
 				} else {
-					arrow.shootFromRotation(player, player.getXRot(), player.getYRot() + angle, 0.0F, 3.0F * pull * SCALE, 1.0F);
+					arrow.shootFromRotation(player, player.getXRot(), player.getYRot() + angle, 0.0F, 3.0F * pull * size, 1.0F);
 				}
 				arrow.setCritArrow(pull == 1.0F);
 				level.addFreshEntity(arrow);
@@ -198,8 +200,12 @@ final class TinyBows {
 	}
 
 	/** The game's own arrow, with everything the bow gives it, handed on to a little one. */
-	private static LittleArrow arrow(ServerLevel level, Player player, ItemStack weapon, ItemStack ammo) {
+	private static AbstractArrow arrow(ServerLevel level, Player player, ItemStack weapon, ItemStack ammo) {
 		AbstractArrow big = ((ArrowItem) TinyItem.grow(ammo).getItem()).createArrow(level, ammo, player, weapon);
+		// Further down it is the player's own size, and still the tiny arrow to pick up.
+		if (Depth.of(level) != null) {
+			return big;
+		}
 		LittleArrow arrow = new LittleArrow(Littles.ARROW.get(), level);
 		arrow.load(big.saveWithoutId(new CompoundTag()));
 		arrow.setOwner(player);

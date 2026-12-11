@@ -29,19 +29,19 @@ public final class TinyGear {
 	static void register() {
 		// However it got there, whether they shrank in it or something put it on them.
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && player.isAlive() && TinySize.isTiny(player)) {
+			if (event.player instanceof ServerPlayer player && player.isAlive() && TinySize.usesTinyThings(player)) {
 				takeOff(player);
 			}
 		});
 		// Dying makes you normal sized again, and with keepInventory on you would still be wearing the tiny things.
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {
-			if (event.getEntity() instanceof ServerPlayer player && !TinySize.isTiny(player)) {
+			if (event.getEntity() instanceof ServerPlayer player && !TinySize.usesTinyThings(player)) {
 				TinyItem.takeOffArmour(player);
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
 			ItemStack held = event.getItemStack();
-			if (TinySize.isTiny(event.getEntity()) && (isTooBigToWear(held) || held.getItem() instanceof ShieldItem)) {
+			if (TinySize.usesTinyThings(event.getEntity()) && (isTooBigToWear(held) || held.getItem() instanceof ShieldItem)) {
 				event.setCancellationResult(InteractionResult.FAIL);
 				event.setCanceled(true);
 			}

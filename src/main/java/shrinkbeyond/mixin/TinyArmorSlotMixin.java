@@ -20,7 +20,7 @@ abstract class TinyArmorSlotMixin {
 
 	@Inject(method = "mayPlace", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$tooBigToWear(ItemStack stack, CallbackInfoReturnable<Boolean> info) {
-		if (TinySize.isTiny(this.owner) && TinyGear.isTooBigToWear(stack)) {
+		if (TinySize.usesTinyThings(this.owner) && TinyGear.isTooBigToWear(stack)) {
 			info.setReturnValue(false);
 		}
 	}

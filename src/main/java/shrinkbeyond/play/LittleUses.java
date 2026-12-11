@@ -42,7 +42,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
-/** Tiny things used on a little campfire, composter, cauldron, lodestone or banner. */
+/** Tiny things used on a little campfire, composter, cauldron, lodestone, banner or respawn anchor. */
 public final class LittleUses {
 	private LittleUses() {
 	}
@@ -68,6 +68,9 @@ public final class LittleUses {
 		}
 		if (state.getBlock() instanceof AbstractBannerBlock && item == Items.FILLED_MAP) {
 			return mark(held, player, region);
+		}
+		if (state.is(Blocks.RESPAWN_ANCHOR)) {
+			return LittleAnchors.charge(held, player, region, state);
 		}
 		if (state.getBlock() instanceof CampfireBlock) {
 			return cook(held, player, region, state);
