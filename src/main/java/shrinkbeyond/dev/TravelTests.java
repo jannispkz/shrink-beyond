@@ -263,6 +263,9 @@ public class TravelTests {
 		use(player);
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "rocket not used up");
 		FireworkRocketEntity boost = only(helper, FireworkRocketEntity.class);
+		boost.tick();
+		double push = player.getDeltaMovement().length();
+		helper.assertTrue(push > 0.5 * SCALE && push < 1.5 * SCALE, "boosted to " + push);
 		fly(boost, 80);
 		helper.assertTrue(boost.isRemoved(), "never went off");
 		helper.assertValueEqual(cow.getHealth(), cow.getMaxHealth(), "a cow a block away");
