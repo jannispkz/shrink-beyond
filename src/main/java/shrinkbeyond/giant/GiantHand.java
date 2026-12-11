@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.GameMasterBlock;
 import net.minecraft.world.level.block.IceBlock;
@@ -388,12 +390,22 @@ public final class GiantHand {
 		return victim.getBbHeight() < giant.getBbHeight() * 0.9F;
 	}
 
+	/** Whatever is on the weapon counts for everyone caught, as it does for the sweep of a sword. */
 	private static void hit(ServerPlayer giant, LivingEntity victim, Vec3 from) {
-		float damage = (float) giant.getAttributeValue(Attributes.ATTACK_DAMAGE);
-		if (victim.hurt(giant.damageSources().playerAttack(giant), damage)) {
+		ServerLevel level = giant.serverLevel();
+		ItemStack weapon = giant.getWeaponItem();
+		DamageSource source = giant.damageSources().playerAttack(giant);
+		float damage = EnchantmentHelper.modifyDamage(level, weapon, victim, source, (float) giant.getAttributeValue(Attributes.ATTACK_DAMAGE));
+		if (victim.hurt(source, damage)) {
 			Vec3 away = victim.position().subtract(from);
-			victim.knockback(0.4 + 0.1 * Math.sqrt(width(giant)), -away.x, -away.z);
+			float knockback = EnchantmentHelper.modifyKnockback(level, weapon, victim, source, (float) giant.getAttributeValue(Attributes.ATTACK_KNOCKBACK));
+			victim.knockback(0.4 + 0.1 * Math.sqrt(width(giant)) + 0.5 * knockback, -away.x, -away.z);
 			victim.hurtMarked = true;
+			// Being caught in it is no smash, or Wind Burst would go off once for every one of them.
+			float fall = giant.fallDistance;
+			giant.fallDistance = 0.0F;
+			EnchantmentHelper.doPostAttackEffects(level, victim, source);
+			giant.fallDistance = fall;
 		}
 	}
 }

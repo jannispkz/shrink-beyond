@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,6 +30,7 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.ToolAction;
 import net.minecraftforge.event.GrindstoneEvent;
@@ -76,6 +78,7 @@ public final class TinyItem extends Item {
 		ITEMS.register(bus);
 		COMPONENTS.register(bus);
 		TinyGear.register();
+		Hits.register();
 		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) -> {
 			if (event.getSource().getDirectEntity() instanceof Player player && isTooBigFor(player)) {
 				event.setAmount(event.getAmount() * WEAK);
@@ -294,6 +297,20 @@ public final class TinyItem extends Item {
 	@Override
 	public void postHurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
 		grow(stack).getItem().postHurtEnemy(stack, target, attacker);
+	}
+
+	/** A tiny mace smashes too. The game does not say which stack it asks for, but the blow does. */
+	@Override
+	public float getAttackDamageBonus(Entity target, float damage, DamageSource source) {
+		ItemStack weapon = source.getWeaponItem();
+		return weapon != null && isTiny(weapon) ? grow(weapon).getItem().getAttackDamageBonus(target, damage, source) : 0.0F;
+	}
+
+	/** A tiny sword catches only what is as close to the target as the sword is long. */
+	@Override
+	public AABB getSweepHitBox(ItemStack stack, Player player, Entity target) {
+		double scale = TinySize.scaleOf(player);
+		return target.getBoundingBox().inflate(scale, 0.25 * scale, scale);
 	}
 
 	@Override

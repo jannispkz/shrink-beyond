@@ -18,6 +18,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.Wolf;
@@ -188,7 +189,10 @@ public class GearTests {
 			player.tick();
 		}
 		Testing.move(helper, player, new Vec3(2.5, 2.0, 2.1));
-		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 2.0, 3.0));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 2.0, 2.2));
+		// A blow from someone bigger would go straight past the shield.
+		zombie.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
+		zombie.refreshDimensions();
 		zombie.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.SHIELD));
 		use(player);
