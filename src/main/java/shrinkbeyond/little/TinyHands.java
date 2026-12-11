@@ -109,7 +109,7 @@ public final class TinyHands {
 		if (item == Items.MAP) {
 			return startMap(level, player, stack);
 		}
-		if (item == Items.SPYGLASS) {
+		if (item == Items.SPYGLASS || item == Items.WRITABLE_BOOK || item == Items.WRITTEN_BOOK) {
 			return item.use(level, player, hand);
 		}
 		if (item instanceof ElytraItem elytra) {
@@ -131,8 +131,8 @@ public final class TinyHands {
 		}
 		ItemStack stack = context.getItemInHand();
 		Item item = TinyItem.grow(stack).getItem();
-		// Ties what is on the lead to a fence.
-		if (item == Items.LEAD) {
+		// Ties what is on the lead to a fence, or starts brushing what is looked at.
+		if (item == Items.LEAD || item == Items.BRUSH) {
 			return item.useOn(context);
 		}
 		if (item != Items.FIREWORK_ROCKET) {
@@ -165,8 +165,14 @@ public final class TinyHands {
 	}
 
 	public static void useTick(Level level, LivingEntity user, ItemStack stack, int left) {
-		if (TinySize.isTiny(user) && TinyItem.grow(stack).getItem() instanceof CrossbowItem) {
+		if (!TinySize.isTiny(user)) {
+			return;
+		}
+		Item item = TinyItem.grow(stack).getItem();
+		if (item instanceof CrossbowItem) {
 			TinyBows.windCrossbow(stack, level, user, left);
+		} else if (item == Items.BRUSH) {
+			item.onUseTick(level, user, stack, left);
 		}
 	}
 

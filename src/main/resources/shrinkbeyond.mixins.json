@@ -122,7 +122,14 @@
     "GrindstoneMenuMixin",
     "SingleItemRecipeMixin",
     "StonecutterMenuMixin",
-    "StonecutterRecipeMixin"
+    "StonecutterRecipeMixin",
+    "TinyArmorSlotMixin",
+    "TinyBookMixin",
+    "TinyBookWritingMixin",
+    "TinyCatAccessor",
+    "TinyGearPlayerMixin",
+    "TinyTotemMixin",
+    "TinyWolfAccessor"
   ],
   "client": [
     "client.BentFrustumMixin",
@@ -173,7 +180,8 @@
     "client.TinyDrawFovMixin",
     "client.TinyElytraLayerMixin",
     "client.TinyInHandMixin",
-    "client.TinySpyglassArmMixin"
+    "client.TinySpyglassArmMixin",
+    "client.TinyBookScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -12,6 +12,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.animal.Cat;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.armadillo.Armadillo;
+import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.MushroomCow;
 import net.minecraft.world.entity.animal.Sheep;
@@ -28,9 +33,12 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.ToolActions;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import shrinkbeyond.mixin.MushroomCowAccessor;
+import shrinkbeyond.mixin.TinyCatAccessor;
+import shrinkbeyond.mixin.TinyWolfAccessor;
+import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
-/** Tiny shears, buckets and bowls on big animals. The game only knows the normal ones. */
+/** Tiny shears, buckets, bowls, brushes and dyes on animals. The game only knows the normal ones. */
 final class HandAnimals {
 	/** A fleece is one to three blocks of wool, which is this many snips of one to three tiny ones. */
 	private static final int SNIPS_PER_FLEECE = 64;
@@ -54,6 +62,14 @@ final class HandAnimals {
 			return false;
 		}
 		Item item = TinyItem.grow(held).getItem();
+		// A tiny dye is only enough for an animal its own size.
+		if (item instanceof DyeItem dye) {
+			return TinyAnimals.is(target) && dye(player, hand, dye, (LivingEntity) target);
+		}
+		if (item == Items.BRUSH && target instanceof Armadillo armadillo && !armadillo.isBaby()) {
+			brush(player, hand, armadillo);
+			return true;
+		}
 		if (target instanceof Sheep sheep && sheep.readyForShearing() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
 			snip(player, hand, sheep);
 			return true;
@@ -73,6 +89,45 @@ final class HandAnimals {
 		return false;
 	}
 
+	/** A sheep, or the collar of one's own wolf or cat. */
+	private static boolean dye(Player player, InteractionHand hand, DyeItem dye, LivingEntity animal) {
+		ItemStack held = player.getItemInHand(hand);
+		if (animal instanceof Sheep) {
+			return dye.interactLivingEntity(held, player, animal, hand).consumesAction();
+		}
+		if (!(animal instanceof TamableAnimal pet) || !pet.isTame() || !player.getUUID().equals(pet.getOwnerUUID())
+			|| !(pet instanceof Wolf wolf && wolf.getCollarColor() != dye.getDyeColor() || pet instanceof Cat cat && cat.getCollarColor() != dye.getDyeColor())) {
+			return false;
+		}
+		if (!player.level().isClientSide) {
+			if (pet instanceof Wolf) {
+				((TinyWolfAccessor) pet).shrinkbeyond$setCollarColor(dye.getDyeColor());
+			} else {
+				((TinyCatAccessor) pet).shrinkbeyond$setCollarColor(dye.getDyeColor());
+				pet.setPersistenceRequired();
+			}
+			held.consume(1, player);
+		}
+		return true;
+	}
+
+	/** A tiny brush gets a tiny flake off. */
+	private static void brush(Player player, InteractionHand hand, Armadillo armadillo) {
+		player.level().playSound(player, armadillo.getX(), armadillo.getY(), armadillo.getZ(), SoundEvents.ARMADILLO_BRUSH, SoundSource.PLAYERS, 0.35F, 1.6F);
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		PixelActions.dropTiny(level, near(player, armadillo), new ItemStack(Items.ARMADILLO_SCUTE));
+		player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+	}
+
+	/** Where on a big animal someone tiny is working. */
+	private static Vec3 near(Player player, Entity animal) {
+		AABB body = animal.getBoundingBox();
+		Vec3 eye = player.getEyePosition();
+		return new Vec3(Mth.clamp(eye.x, body.minX, body.maxX), Mth.clamp(eye.y, body.minY, body.maxY), Mth.clamp(eye.z, body.minZ, body.maxZ));
+	}
+
 	/** Takes a little off. The fleece is only gone once as much came off as a normal pair of shears would take. */
 	private static void snip(Player player, InteractionHand hand, Sheep sheep) {
 		player.level().playSound(player, sheep.getX(), sheep.getY(), sheep.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
@@ -81,10 +136,7 @@ final class HandAnimals {
 		}
 		Item wool = BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(sheep.getColor().getName() + "_wool"));
 		// It falls from where the shears are, not from the top of the sheep.
-		AABB body = sheep.getBoundingBox();
-		Vec3 eye = player.getEyePosition();
-		Vec3 at = new Vec3(Mth.clamp(eye.x, body.minX, body.maxX), Mth.clamp(eye.y, body.minY, body.maxY), Mth.clamp(eye.z, body.minZ, body.maxZ));
-		PixelActions.dropTiny(level, at, new ItemStack(wool, 1 + level.random.nextInt(3)));
+		PixelActions.dropTiny(level, near(player, sheep), new ItemStack(wool, 1 + level.random.nextInt(3)));
 		int snips = sheep.getPersistentData().getInt(SNIPS) + 1;
 		if (snips >= SNIPS_PER_FLEECE) {
 			sheep.setSheared(true);
