@@ -93,6 +93,7 @@ public final class ShrinkBeyondClient {
 				holder != null && holder.isUsingItem() && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.SHIELD)) ? 1.0F : 0.0F);
 		}));
 		TurfModels.register(modBus);
+		FallingPixelsRenderer.register(modBus);
 		modBus.addListener((RegisterColorHandlersEvent.Block event) -> event.register(
 			(state, level, pos, layer) -> level == null || pos == null ? FoliageColor.getDefaultColor() : BiomeColors.getAverageFoliageColor(level, pos),
 			DepthBlocks.LEAF.get()

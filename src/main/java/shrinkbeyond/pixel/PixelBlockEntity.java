@@ -16,10 +16,12 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -32,6 +34,10 @@ public class PixelBlockEntity extends BlockEntity {
 	private static final String FURNACES = "furnaces";
 	private static final String CONTAINERS = "containers";
 	private static final String SIGNALS = "signals";
+	private static final String LOG_DISTANCE = "log_distance";
+	private static final int ALL_SIDES = 63;
+	/** The time the game gives sand to start falling. */
+	private static final int LOOK_DELAY = 2;
 
 	/** Also read by the model while it builds the chunk on another thread. */
 	private volatile PixelGrid grid = PixelGrid.EMPTY;
@@ -43,6 +49,10 @@ public class PixelBlockEntity extends BlockEntity {
 	private final Map<Integer, LittleContainer> containers = new HashMap<>();
 	/** Whether each of those has its insides, so that a hopper works before anyone has looked into it. */
 	private boolean furnished;
+	/** The sides where something changed that has not been looked at, see {@link #disturb}. */
+	private int disturbed;
+	/** How far dug leaves are from a log, or 0 when that has not been counted since they were whole. */
+	private int logDistance;
 
 	public PixelBlockEntity(BlockPos pos, BlockState state) {
 		super(Pixels.BLOCK_ENTITY.get(), pos, state);
@@ -185,9 +195,96 @@ public class PixelBlockEntity extends BlockEntity {
 		if (this.level != null && !this.level.isClientSide) {
 			this.spill(false);
 			Circuits.changed(this.level, this.worldPosition);
+			if (grid.falls() || grid.isDugLeaves()) {
+				this.lookLater();
+			}
 		}
 		this.setChanged();
 		this.redraw();
+	}
+
+	/**
+	 * Something changed on these sides, one bit a direction. The block may have to fall, little things in it may have
+	 * lost their hold, or leaves their log.
+	 */
+	void disturb(int sides) {
+		if (this.grid.falls() || this.grid.isDugLeaves() || this.grid.hasBuildings()) {
+			this.disturbed |= sides;
+			this.lookLater();
+		}
+	}
+
+	private void lookLater() {
+		this.level.scheduleTick(this.worldPosition, Pixels.BLOCK.get(), LOOK_DELAY);
+	}
+
+	/** The sides to look at now. All of them when that was forgotten because the world was closed in between. */
+	int takeDisturbed() {
+		int sides = this.disturbed == 0 ? ALL_SIDES : this.disturbed;
+		this.disturbed = 0;
+		return sides;
+	}
+
+	int leafDistance() {
+		if (this.logDistance > 0) {
+			return this.logDistance;
+		}
+		BlockState material = this.grid.material();
+		return material.hasProperty(LeavesBlock.DISTANCE) ? material.getValue(LeavesBlock.DISTANCE) : LeavesBlock.DECAY_DISTANCE;
+	}
+
+	/** Counts how far dug leaves are from a log, as whole ones do, and tells the leaves around when that changed. */
+	void countLeaves(ServerLevel level) {
+		if (!this.grid.isDugLeaves()) {
+			return;
+		}
+		int distance = LeavesBlock.DECAY_DISTANCE;
+		for (Direction side : Direction.values()) {
+			BlockPos next = this.worldPosition.relative(side);
+			BlockState state = Pixels.asLeavesSee(level, next, level.getBlockState(next));
+			distance = Math.min(distance, LeavesBlock.getOptionalDistanceAt(state).orElse(LeavesBlock.DECAY_DISTANCE) + 1);
+		}
+		if (distance != this.leafDistance()) {
+			this.logDistance = distance;
+			this.setChanged();
+			this.getBlockState().updateNeighbourShapes(level, this.worldPosition, Block.UPDATE_ALL);
+		}
+	}
+
+	boolean isWithering() {
+		return this.grid.isDugLeaves() && !this.grid.material().getValue(LeavesBlock.PERSISTENT)
+			&& this.leafDistance() == LeavesBlock.DECAY_DISTANCE;
+	}
+
+	/** Everything in here, for a block that starts to fall. Nothing spills out when the block is removed after this. */
+	CompoundTag takeAll(HolderLookup.Provider registries) {
+		CompoundTag all = this.saveWithoutMetadata(registries);
+		all.remove(SIGNALS);
+		this.furnaces.clear();
+		this.containers.clear();
+		return all;
+	}
+
+	/** Puts back what {@link #takeAll} took, where the block came down. */
+	void putAll(CompoundTag all, HolderLookup.Provider registries) {
+		this.loadWithComponents(all, registries);
+		this.setGrid(this.grid);
+		this.disturb(ALL_SIDES);
+	}
+
+	/** Empties what a falling block was holding, when it could not come down in one piece. */
+	static void spill(ServerLevel level, BlockPos pos, CompoundTag all) {
+		PixelBlockEntity pixels = new PixelBlockEntity(pos, Pixels.BLOCK.get().defaultBlockState());
+		pixels.setLevel(level);
+		pixels.loadWithComponents(all, level.registryAccess());
+		pixels.spill(true);
+	}
+
+	/** Has a look at a block of pixels that was just put somewhere as a whole, from an item. */
+	public static void settle(Level level, BlockPos pos) {
+		if (!level.isClientSide && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			pixels.disturb(ALL_SIDES);
+		}
 	}
 
 	/** On the server this sends the pixels to everyone nearby, on the client it draws them again. */
@@ -222,6 +319,9 @@ public class PixelBlockEntity extends BlockEntity {
 		if (this.grid.isWired()) {
 			tag.putByteArray(SIGNALS, this.signals);
 		}
+		if (this.logDistance > 0) {
+			tag.putInt(LOG_DISTANCE, this.logDistance);
+		}
 	}
 
 	@Override
@@ -230,6 +330,7 @@ public class PixelBlockEntity extends BlockEntity {
 		this.grid = PixelGrid.load(tag, registries.lookupOrThrow(Registries.BLOCK));
 		byte[] signals = tag.getByteArray(SIGNALS);
 		this.signals = signals.length == 24 ? signals : new byte[24];
+		this.logDistance = tag.getInt(LOG_DISTANCE);
 		this.furnaces.clear();
 		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
 			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);

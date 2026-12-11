@@ -4,6 +4,7 @@
   "package": "shrinkbeyond.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AnimalSpawnMixin",
     "BlockItemMixin",
     "BlockStateBaseMixin",
     "BushBlockMixin",

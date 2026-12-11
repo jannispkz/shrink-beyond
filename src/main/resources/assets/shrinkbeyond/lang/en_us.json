@@ -47,6 +47,7 @@
   "entity.shrinkbeyond.toy_car": "Toy Car",
   "entity.shrinkbeyond.little_cart": "Tiny Minecart",
   "entity.shrinkbeyond.little_arrow": "Tiny Arrow",
+  "entity.shrinkbeyond.falling_pixels": "Falling Block",
   "container.shrinkbeyond.glove_compartment": "Glove compartment",
   "message.shrinkbeyond.too_far": "That was a tad too far",
   "block.shrinkbeyond.leaf": "Leaf",

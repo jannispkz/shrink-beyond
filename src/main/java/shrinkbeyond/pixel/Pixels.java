@@ -3,12 +3,16 @@ package shrinkbeyond.pixel;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -51,8 +55,11 @@ public final class Pixels {
 			.noLootTable()
 			.lightLevel(state -> state.getValue(PixelBlock.LIGHT))
 			.pushReaction(PushReaction.BLOCK)
-			.isValidSpawn((state, level, pos, type) -> false)
-			.isRedstoneConductor((state, level, pos) -> false)
+			// A dug block is still stone, wood or sand, see PixelBlock.
+			.isValidSpawn((state, level, pos, type) -> canSpawnOn(level, pos, type))
+			.isRedstoneConductor((state, level, pos) -> conducts(level, pos))
+			.ignitedByLava()
+			.randomTicks()
 			.isSuffocating((state, level, pos) -> false)
 			.isViewBlocking((state, level, pos) -> false)
 	));
@@ -60,12 +67,47 @@ public final class Pixels {
 		"pixels", () -> BlockEntityType.Builder.of(PixelBlockEntity::new, BLOCK.get()).build(null)
 	);
 
+	private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ShrinkBeyond.ID);
+	public static final RegistryObject<EntityType<FallingPixels>> FALLING = ENTITIES.register("falling_pixels", () -> EntityType.Builder
+		.<FallingPixels>of(FallingPixels::new, MobCategory.MISC).sized(0.98F, 0.98F).clientTrackingRange(10).updateInterval(20).build("falling_pixels"));
+
 	private Pixels() {
 	}
 
 	public static void register(IEventBus bus) {
 		BLOCKS.register(bus);
 		BLOCK_ENTITIES.register(bus);
+		ENTITIES.register(bus);
+	}
+
+	/** What a block of pixels behaves like, see {@link PixelGrid#material}. Air for anything else. */
+	public static BlockState material(BlockGetter level, BlockPos pos) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().material() : Blocks.AIR.defaultBlockState();
+	}
+
+	/** Mobs appear on a dug block that is still mostly there, top and all, if they would on what it is made of. */
+	public static boolean canSpawnOn(BlockGetter level, BlockPos pos, EntityType<?> type) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().isMostlyThere() && pixels.grid().hasTop()
+			&& pixels.grid().material().isValidSpawn(level, pos, type);
+	}
+
+	private static boolean conducts(BlockGetter level, BlockPos pos) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().isMostlyThere()
+			&& pixels.grid().material().isRedstoneConductor(level, pos);
+	}
+
+	/** What leaves see when they look for a log: a dug trunk still holds them, and dug leaves still pass it on. */
+	public static BlockState asLeavesSee(BlockGetter level, BlockPos pos, BlockState state) {
+		if (!(state.getBlock() instanceof PixelBlock) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			return state;
+		}
+		BlockState material = pixels.grid().material();
+		if (material.is(BlockTags.LOGS)) {
+			return material;
+		}
+		return material.getBlock() instanceof LeavesBlock && pixels.grid().isMostlyThere()
+			? material.setValue(LeavesBlock.DISTANCE, pixels.leafDistance())
+			: state;
 	}
 
 	/** Whether this kind of block can be taken apart into pixels. */

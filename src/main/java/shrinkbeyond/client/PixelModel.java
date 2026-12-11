@@ -107,11 +107,16 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 	/** Everything there is to see of these pixels on their own, by side and then what is on none. */
 	static List<List<BakedQuad>> alone(BlockAndTintGetter nowhere, PixelGrid grid) {
+		return alone(nowhere, grid, BlockPos.ZERO);
+	}
+
+	/** The same, but with the look they have at a place, where blocks like sand lie turned one way or another. */
+	static List<List<BakedQuad>> alone(BlockAndTintGetter nowhere, PixelGrid grid, BlockPos pos) {
 		List<List<BakedQuad>> all = new ArrayList<>();
 		for (int i = 0; i <= INSIDE; i++) {
 			all.add(new ArrayList<>());
 		}
-		Map<RenderType, List<BakedQuad>[]> quads = new Faces(nowhere, BlockPos.ZERO, grid, null, null).quads();
+		Map<RenderType, List<BakedQuad>[]> quads = new Faces(nowhere, pos, grid, null, null).quads();
 		// What lies over something else, like the grass on the side of dirt, has to be drawn after it.
 		quads.keySet().stream().sorted((first, second) -> Boolean.compare(first != RenderType.solid(), second != RenderType.solid())).forEach(type -> {
 			for (int i = 0; i <= INSIDE; i++) {

@@ -292,6 +292,12 @@ public final class Circuits {
 		return listener == pixels;
 	}
 
+	/** Whether the hidden world runs this block, and so looks after what is in it. */
+	public static boolean runs(Level level, BlockPos pos) {
+		Circuitry circuits = WORLDS.get(level.dimension());
+		return circuits != null && circuits.live.contains(pos);
+	}
+
 	private static CircuitWireAccessor wire() {
 		return (CircuitWireAccessor) Blocks.REDSTONE_WIRE;
 	}
