@@ -19,6 +19,7 @@ public final class Bodies {
 		Predators.register();
 		Stepping.register();
 		TinyFood.register();
+		TinyFrost.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			BodiesClient.register();
 		}

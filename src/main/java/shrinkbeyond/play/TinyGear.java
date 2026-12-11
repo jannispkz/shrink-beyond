@@ -7,8 +7,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ElytraItem;
+import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
@@ -20,8 +19,8 @@ import shrinkbeyond.depth.Depth;
 import shrinkbeyond.size.TinySize;
 
 /**
- * What someone wears or fights with has to be their size. Normal armour comes off someone tiny and stays off, a normal
- * weapon is no better than their fist, and a normal shield is too heavy to lift.
+ * What someone wears or fights with has to be their size. Normal armour, pumpkins and heads come off someone tiny and
+ * stay off, a normal weapon is no better than their fist, and a normal shield is too heavy to lift.
  */
 public final class TinyGear {
 	private TinyGear() {
@@ -49,9 +48,10 @@ public final class TinyGear {
 		});
 	}
 
-	/** Normal armour and wings. The tiny ones are an item of their own, so they never count. */
+	/** Whatever normal sized thing is worn. The tiny ones are an item of their own, so they never count. */
 	public static boolean isTooBigToWear(ItemStack stack) {
-		return stack.getItem() instanceof ArmorItem || stack.getItem() instanceof ElytraItem;
+		Equipable worn = Equipable.get(stack);
+		return worn != null && worn.getEquipmentSlot().isArmor();
 	}
 
 	private static void takeOff(ServerPlayer player) {

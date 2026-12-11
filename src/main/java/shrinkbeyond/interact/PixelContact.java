@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.HoneyBlock;
 import net.minecraft.world.level.block.MagmaBlock;
 import net.minecraft.world.level.block.PowderSnowBlock;
@@ -35,6 +36,7 @@ import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
@@ -117,9 +119,16 @@ public final class PixelContact {
 	/** The pixel that holds someone tiny up, the one nearest their middle when there are several. Null for none. */
 	@Nullable
 	private static Pixel holding(BlockGetter level, Entity entity) {
+		BlockPos at = holdingAt(level, entity);
+		return at == null ? null : pixel(level, at);
+	}
+
+	/** Where that pixel is. */
+	@Nullable
+	private static BlockPos holdingAt(BlockGetter level, Entity entity) {
 		AABB body = entity.getBoundingBox();
 		AABB under = new AABB(body.minX, body.minY - UNDER, body.minZ, body.maxX, body.minY, body.maxZ);
-		Pixel nearest = null;
+		BlockPos nearest = null;
 		double best = Double.MAX_VALUE;
 		for (BlockPos at : pixelsIn(under)) {
 			Pixel pixel = pixel(level, at);
@@ -132,7 +141,7 @@ public final class PixelContact {
 			if (distance < best && pixel.collision().toAabbs().stream()
 				.map(box -> inWorld(box, at))
 				.anyMatch(box -> box.maxY <= body.minY + 1.0E-5 && box.intersects(under))) {
-				nearest = pixel;
+				nearest = at.immutable();
 				best = distance;
 			}
 		}
@@ -223,14 +232,46 @@ public final class PixelContact {
 		}
 	}
 
-	/** Slime and honey take the harm out of a fall. False for everything else. */
+	/** Slime and honey take the harm out of a fall. False for everything else, after little farmland got trampled. */
 	public static boolean fallOn(Level level, BlockPos pos, Entity entity, float distance) {
 		BlockState on = under(level, pos, entity);
+		if (on.getBlock() instanceof FarmBlock && level instanceof ServerLevel server && TinySize.fitsInTinyPlaces(entity)) {
+			trample(server, entity, distance);
+		}
 		if (!(on.getBlock() instanceof SlimeBlock || on.getBlock() instanceof HoneyBlock)) {
 			return false;
 		}
 		on.getBlock().fallOn(level, on, pos, entity, distance);
 		return true;
+	}
+
+	/**
+	 * The game's trampling at the size of whoever lands: the same odds for a fall as far for their size, and only by what
+	 * is as bulky for its size as it takes at normal size.
+	 */
+	private static void trample(ServerLevel level, Entity entity, float distance) {
+		double scale = TinySize.scaleOf(entity);
+		double width = entity.getBbWidth() / scale;
+		if (TinySize.isSpeck(entity) || !(entity instanceof LivingEntity) || width * width * entity.getBbHeight() / scale <= 0.512F
+			|| !(entity instanceof Player || ForgeEventFactory.getMobGriefingEvent(level, entity))
+			|| level.random.nextFloat() >= distance / scale - 0.5) {
+			return;
+		}
+		BlockPos at = holdingAt(level, entity);
+		if (at == null) {
+			return;
+		}
+		PixelLevel pixels = new PixelLevel(level);
+		pixels.set(at, Pixel.built(Blocks.DIRT.defaultBlockState()));
+		pixels.updateNeighbours();
+		if (!pixels.write()) {
+			return;
+		}
+		// Dirt is a little taller than farmland, so whoever stands there has to come up.
+		AABB dirt = inWorld(Shapes.block().bounds(), at);
+		for (Entity there : level.getEntities((Entity) null, dirt, other -> true)) {
+			there.teleportRelative(0.0, dirt.maxY - there.getY(), 0.0);
+		}
 	}
 
 	/** Bounces whoever landed on slime. False when nothing special happens. */

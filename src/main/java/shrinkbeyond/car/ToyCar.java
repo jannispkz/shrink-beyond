@@ -1,5 +1,6 @@
 package shrinkbeyond.car;
 
+import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -13,6 +14,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -34,7 +36,14 @@ public class ToyCar extends Mob {
 	private static final float TURNING = 4.5F;
 	private static final int GLOVE_COMPARTMENT = 9;
 
-	private final SimpleContainer gloveCompartment = new SimpleContainer(GLOVE_COMPARTMENT);
+	/** It closes when the car is gone or out of reach, or whoever looks in it is no longer tiny. */
+	private final SimpleContainer gloveCompartment = new SimpleContainer(GLOVE_COMPARTMENT) {
+		@Override
+		public boolean stillValid(Player user) {
+			return ToyCar.this.isAlive() && user.level() == ToyCar.this.level() && TinySize.isTiny(user) && !TinySize.isSpeck(user)
+				&& user.canInteractWithEntity(ToyCar.this.getBoundingBox(), 4.0 * TinySize.TINY_SCALE);
+		}
+	};
 	/** How hard the car pushes forward, which builds up slowly. */
 	private float drive;
 
@@ -51,6 +60,19 @@ public class ToyCar extends Mob {
 	}
 
 	// Driving
+
+	/** Someone who grew out of the driver's seat, or became too small for it, gets out. */
+	@Override
+	public void tick() {
+		if (!this.level().isClientSide) {
+			for (Entity rider : List.copyOf(this.getPassengers())) {
+				if (!TinySize.isTiny(rider) || TinySize.isSpeck(rider)) {
+					rider.stopRiding();
+				}
+			}
+		}
+		super.tick();
+	}
 
 	@Nullable
 	@Override
@@ -86,7 +108,8 @@ public class ToyCar extends Mob {
 
 	@Override
 	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-		if (TinySize.isSpeck(player)) {
+		// Nobody pulls the car out from under its driver by picking it up.
+		if (TinySize.isSpeck(player) || !TinySize.isTiny(player) && this.isVehicle()) {
 			return InteractionResult.PASS;
 		}
 		if (this.level().isClientSide) {

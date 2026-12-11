@@ -18,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -25,6 +26,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.piglin.PiglinAi;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -178,9 +180,20 @@ public final class PixelActions {
 			return;
 		}
 		PixelGrid grid = canWorkOn(player, region) && region.size() <= Brush.digLimit(player) ? Shells.diggable(player.level(), region.pos()) : null;
+		// Asked before it is gone.
+		boolean guarded = grid != null && isGuarded(player.level().getBlockState(region.pos()), grid, region);
 		if (grid == null || !isFastEnough(player, digTicks(player, grid, region)) || !takeOut(player, grid, region)) {
 			resend(player, region.pos());
+		} else if (guarded) {
+			PiglinAi.angerNearbyPiglins(player, false);
 		}
+	}
+
+	/** Whether piglins mind this being dug: a piece of a block they guard, or of gold in one. */
+	private static boolean isGuarded(BlockState block, PixelGrid grid, PixelRegion region) {
+		boolean[] guarded = {block.is(BlockTags.GUARDED_BY_PIGLINS)};
+		region.forEach(index -> guarded[0] |= grid.get(index).is(BlockTags.GUARDED_BY_PIGLINS));
+		return guarded[0];
 	}
 
 	/** Chests, signs and the like keep being what they are, with a hole in them. */

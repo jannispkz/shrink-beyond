@@ -13,6 +13,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.entity.animal.Fox;
+import net.minecraft.world.entity.animal.Ocelot;
 import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -20,11 +21,12 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.mixin.FoxTrustAccessor;
+import shrinkbeyond.mixin.OcelotTrustAccessor;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Frogs, wild cats and foxes take a tiny player for something to catch. A frog gets them with its tongue and spits them
- * out again, a cat or fox pounces once. Either way it never takes the last of their health, and everyone leaves them
+ * Frogs, wild cats, ocelots and foxes take a tiny player for something to catch. A frog gets them with its tongue and
+ * spits them out again, the others pounce once. Either way it never takes the last of their health, and everyone leaves them
  * alone for a while afterwards.
  */
 public final class Predators {
@@ -46,7 +48,7 @@ public final class Predators {
 			}
 			if (event.getEntity() instanceof Frog frog) {
 				frog.goalSelector.addGoal(0, new Tongue(frog));
-			} else if (event.getEntity() instanceof Cat || event.getEntity() instanceof Fox) {
+			} else if (event.getEntity() instanceof Cat || event.getEntity() instanceof Ocelot || event.getEntity() instanceof Fox) {
 				// Ahead of running away from players, which wild ones do the rest of the time.
 				Animal hunter = (Animal) event.getEntity();
 				hunter.goalSelector.addGoal(3, new Pounce(hunter));
@@ -242,7 +244,7 @@ public final class Predators {
 		}
 	}
 
-	/** A cat or fox creeps up, jumps the last bit and gets one swipe in. */
+	/** A cat, ocelot or fox creeps up, jumps the last bit and gets one swipe in. */
 	private static final class Pounce extends Hunt {
 		private static final int CREEP_TICKS = 20;
 
@@ -255,11 +257,15 @@ public final class Predators {
 			this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK, Goal.Flag.JUMP));
 		}
 
-		/** Tame cats and foxes leave their friends be, and sleepers are left asleep. */
+		/** Tame cats and trusting ocelots leave their friends be, and sleepers are left asleep. */
 		@Override
 		boolean isUpToIt() {
 			if (this.hunter instanceof Cat cat) {
 				return !cat.isBaby() && !cat.isTame();
+			}
+			// An ocelot that has come to trust people trusts all of them.
+			if (this.hunter instanceof Ocelot ocelot) {
+				return !ocelot.isBaby() && !((OcelotTrustAccessor) ocelot).shrinkbeyond$isTrusting();
 			}
 			Fox fox = (Fox) this.hunter;
 			return !fox.isBaby() && !fox.isSleeping() && !fox.isFaceplanted() && fox.getTarget() == null;
@@ -287,7 +293,7 @@ public final class Predators {
 			this.ticks++;
 			this.hunter.getLookControl().setLookAt(prey, 30.0F, 30.0F);
 			if (this.ticks >= CREEP_TICKS && this.hunter.isWithinMeleeAttackRange(prey)) {
-				this.hunter.playSound(this.hunter instanceof Cat ? SoundEvents.CAT_HISS : SoundEvents.FOX_BITE, 1.0F, 1.0F);
+				this.hunter.playSound(this.hunter instanceof Fox ? SoundEvents.FOX_BITE : SoundEvents.CAT_HISS, 1.0F, 1.0F);
 				nip(this.hunter, prey, 2.0F);
 				this.caught = true;
 			} else if (this.ticks >= CREEP_TICKS && !this.leapt && this.hunter.onGround() && this.hunter.distanceToSqr(prey) < 6.25) {
