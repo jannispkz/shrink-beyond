@@ -16,6 +16,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -32,7 +34,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 
-/** Hoeing, watering and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
+/** Hoeing, watering, bottling and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
 final class Gardening {
 	/** How finely a look is followed to find water, in steps for every block. */
 	private static final int STEPS = PixelGrid.SIZE * 4;
@@ -44,7 +46,7 @@ final class Gardening {
 	static boolean isTool(Player player, ItemStack held) {
 		Item item = TinyItem.grow(held).getItem();
 		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials())
-			&& (item instanceof HoeItem || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL);
+			&& (item instanceof HoeItem || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL || item == Items.GLASS_BOTTLE);
 	}
 
 	/** Uses a garden tool on what is looked at. Returns false when there is nothing for it to do. */
@@ -56,7 +58,7 @@ final class Gardening {
 		if (item == Items.WATER_BUCKET) {
 			return pour(player, hand, hit);
 		}
-		return item == Items.BUCKET ? scoop(player, hand) : feed(player, hand, hit);
+		return item == Items.BUCKET || item == Items.GLASS_BOTTLE ? scoop(player, hand) : feed(player, hand, hit);
 	}
 
 	private static boolean till(Player player, InteractionHand hand, BlockHitResult hit) {
@@ -137,7 +139,8 @@ final class Gardening {
 				PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), 1
 			);
 			if (isScoopable(pixel)) {
-				if (!PixelActions.canWorkOn(player, region) || !change(pixels, at, Pixel.AIR)) {
+				// A bottle dips into water without taking it, as at normal size.
+				if (!PixelActions.canWorkOn(player, region) || !isBottle(player, hand) && !change(pixels, at, Pixel.AIR)) {
 					return false;
 				}
 				fill(player, hand, region);
@@ -157,9 +160,14 @@ final class Gardening {
 	}
 
 	private static void fill(Player player, InteractionHand hand, PixelRegion region) {
-		ItemStack full = TinyItem.shrink(new ItemStack(Items.WATER_BUCKET));
+		boolean bottle = isBottle(player, hand);
+		ItemStack full = TinyItem.shrink(bottle ? PotionContents.createItemStack(Items.POTION, Potions.WATER) : new ItemStack(Items.WATER_BUCKET));
 		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, full));
-		sound(player, region, SoundEvents.BUCKET_FILL);
+		sound(player, region, bottle ? SoundEvents.BOTTLE_FILL : SoundEvents.BUCKET_FILL);
+	}
+
+	private static boolean isBottle(Player player, InteractionHand hand) {
+		return TinyItem.grow(player.getItemInHand(hand)).is(Items.GLASS_BOTTLE);
 	}
 
 	/** Bone meal on a little plant. */

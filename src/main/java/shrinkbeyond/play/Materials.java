@@ -23,6 +23,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -96,9 +97,14 @@ public final class Materials {
 
 	/** Adds the tiny piece one natural pixel of this material gives to what a player is about to get. */
 	static void gather(ServerPlayer player, BlockPos pos, BlockState material, Map<Item, Long> parts) {
-		Item item = pieceOf(player.serverLevel(), pos, material, player, TinyItem.grow(player.getMainHandItem()));
+		ItemStack tool = TinyItem.grow(player.getMainHandItem());
+		Item item = pieceOf(player.serverLevel(), pos, material, player, tool);
 		if (item != null) {
-			parts.merge(item, PIECE, Long::sum);
+			// Fortune does nothing for storage blocks and other things made of an item, as at normal size.
+			double times = ITEMS.containsKey(material.getBlock())
+				? 1.0
+				: Fortune.times(player.serverLevel(), pos, madeOf(player.serverLevel(), material), player, tool, item);
+			parts.merge(item, Math.round(PIECE * times), Long::sum);
 		}
 	}
 
@@ -154,7 +160,8 @@ public final class Materials {
 	 */
 	static List<ItemStack> ofBuilt(ServerLevel level, BlockPos pos, BlockState state, @Nullable Entity digger, ItemStack tool) {
 		boolean grown = Working.isCrop(state) || state.is(Blocks.MELON) || state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
-		if (grown) {
+		// A cake with a candle in it only gives the candle back, as at normal size.
+		if (grown || state.getBlock() instanceof CandleCakeBlock) {
 			return Block.getDrops(state, level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
 		}
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
@@ -163,7 +170,7 @@ public final class Materials {
 		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW)) {
 			return List.of();
 		}
-		Block block = state.is(Blocks.FARMLAND) ? Blocks.DIRT : state.getBlock();
+		Block block = state.is(Blocks.FARMLAND) || state.is(Blocks.DIRT_PATH) ? Blocks.DIRT : state.getBlock();
 		ItemStack stack = new ItemStack(block, LittleBlocks.itemsIn(state));
 		// Water and the like are not items.
 		return stack.isEmpty() ? List.of() : List.of(TinyItem.shrink(stack));
