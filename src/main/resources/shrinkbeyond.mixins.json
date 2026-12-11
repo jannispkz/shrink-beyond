@@ -80,7 +80,11 @@
     "TinyBodyWebMixin",
     "TinyWaterMixin",
     "TransientCraftingContainerMixin",
-    "WalkAnimationStateMixin"
+    "WalkAnimationStateMixin",
+    "GrindstoneMenuMixin",
+    "SingleItemRecipeMixin",
+    "StonecutterMenuMixin",
+    "StonecutterRecipeMixin"
   ],
   "client": [
     "client.BentFrustumMixin",

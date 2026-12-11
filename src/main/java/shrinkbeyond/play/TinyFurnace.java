@@ -282,7 +282,8 @@ public final class TinyFurnace extends SimpleContainer {
 		return slot;
 	}
 
-	private static boolean isStillThere(Player player, Block block, @Nullable PixelRegion pixel) {
+	/** Whether the screen of a little block may stay open. The client knows no pixel and takes the server's word. */
+	static boolean isStillThere(Player player, Block block, @Nullable PixelRegion pixel) {
 		if (pixel == null) {
 			return true;
 		}

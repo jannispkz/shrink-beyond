@@ -2,15 +2,24 @@ package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -18,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.LittleStations;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
@@ -115,5 +125,93 @@ public class StationTests {
 			helper.assertValueEqual(Testing.tinyCount(player, Items.GOLD_INGOT), 2, "ingots in the pockets");
 			helper.succeed();
 		});
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyGrindstoneMendsAndTakesOffEnchantments(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.GRINDSTONE, 4, 4);
+		AbstractContainerMenu menu = open(helper, player, 4, 0, 4);
+		helper.assertTrue(menu instanceof GrindstoneMenu && menu.stillValid(player), "the grindstone screen, still open");
+		ItemStack sword = tiny(Items.IRON_SWORD, 1);
+		sword.enchant(enchantment(helper, Enchantments.SHARPNESS), 2);
+		give(player, menu, sword);
+		ItemStack plain = menu.getSlot(2).getItem();
+		helper.assertTrue(TinyItem.grow(plain).is(Items.IRON_SWORD) && TinyItem.isTiny(plain) && !plain.isEnchanted(), "a plain tiny sword, not " + plain);
+		menu.quickMoveStack(player, 2);
+		helper.assertTrue(menu.getSlot(0).getItem().isEmpty(), "the enchanted one is gone");
+
+		player.getInventory().clearContent();
+		ItemStack book = tiny(Items.ENCHANTED_BOOK, 1);
+		EnchantmentHelper.updateEnchantments(book, stored -> stored.set(enchantment(helper, Enchantments.SHARPNESS), 1));
+		give(player, menu, book);
+		ItemStack empty = menu.getSlot(2).getItem();
+		helper.assertTrue(TinyItem.isTiny(empty) && TinyItem.grow(empty).is(Items.BOOK), "a tiny book, not " + empty);
+		player.closeContainer();
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyStonecutterCutsTinyStone(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.STONECUTTER, 4, 4);
+		StonecutterMenu menu = (StonecutterMenu) open(helper, player, 4, 0, 4);
+		give(player, menu, tiny(Items.STONE, 1));
+		helper.assertTrue(menu.getNumRecipes() > 0, "cuts for tiny stone");
+		menu.clickMenuButton(player, 0);
+		ItemStack cut = menu.getSlot(1).getItem();
+		helper.assertTrue(TinyItem.isTiny(cut), "what comes out is tiny, not " + cut);
+		int forStone = menu.getNumRecipes();
+		// Swapping it for another tiny thing gives the cuts of that one.
+		menu.getSlot(0).set(tiny(Items.SANDSTONE, 1));
+		helper.assertTrue(menu.getRecipes().stream().allMatch(recipe -> recipe.value().getIngredients().getFirst().test(new ItemStack(Items.SANDSTONE))), "sandstone cuts, not the " + forStone + " stone ones");
+		menu.clickMenuButton(player, 0);
+		menu.quickMoveStack(player, 1);
+		helper.assertTrue(player.getInventory().items.stream().anyMatch(stack -> TinyItem.isTiny(stack)), "taken");
+		player.closeContainer();
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinySmithingTableUpgradesAndTrims(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.SMITHING_TABLE, 4, 4);
+		AbstractContainerMenu menu = open(helper, player, 4, 0, 4);
+		helper.assertTrue(menu.getType() == LittleStations.SMITHING_MENU.get(), "the smithing screen");
+		give(player, menu, tiny(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1));
+		give(player, menu, tiny(Items.DIAMOND_PICKAXE, 1));
+		give(player, menu, new ItemStack(Items.NETHERITE_INGOT));
+		helper.assertTrue(menu.getSlot(3).getItem().isEmpty(), "a normal ingot does not upgrade a tiny pickaxe");
+		menu.quickMoveStack(player, 2);
+		player.getInventory().clearContent();
+		give(player, menu, tiny(Items.NETHERITE_INGOT, 1));
+		ItemStack upgraded = menu.getSlot(3).getItem();
+		helper.assertTrue(ItemStack.isSameItem(TinyItem.grow(upgraded), new ItemStack(Items.NETHERITE_PICKAXE)) && TinyItem.isTiny(upgraded), "a tiny netherite pickaxe, not " + upgraded);
+		helper.assertValueEqual(upgraded.getMaxDamage(), new ItemStack(Items.NETHERITE_PICKAXE).getMaxDamage(), "as strong as netherite");
+		menu.quickMoveStack(player, 3);
+		helper.assertTrue(menu.getSlot(0).getItem().isEmpty() && menu.getSlot(1).getItem().isEmpty() && menu.getSlot(2).getItem().isEmpty(), "used up");
+
+		player.getInventory().clearContent();
+		give(player, menu, tiny(Items.COAST_ARMOR_TRIM_SMITHING_TEMPLATE, 1));
+		give(player, menu, tiny(Items.IRON_CHESTPLATE, 1));
+		give(player, menu, tiny(Items.GOLD_INGOT, 1));
+		ItemStack trimmed = menu.getSlot(3).getItem();
+		helper.assertTrue(TinyItem.isTiny(trimmed) && trimmed.has(DataComponents.TRIM), "a trimmed tiny chestplate, not " + trimmed);
+		player.closeContainer();
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void bigCartographyTableIsTooBig(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		helper.setBlock(FLOOR.above(), Blocks.CARTOGRAPHY_TABLE);
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		Testing.rightClick(player, Testing.hit(helper, FLOOR.above(), Direction.UP, 4.5, 16, 4.5));
+		helper.assertTrue(player.containerMenu == player.inventoryMenu, "it does not open for someone tiny");
+		helper.succeed();
+	}
+
+	private static Holder<Enchantment> enchantment(GameTestHelper helper, ResourceKey<Enchantment> key) {
+		return helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key);
 	}
 }

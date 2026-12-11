@@ -49,6 +49,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.Brush;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleStations;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
@@ -89,6 +90,7 @@ public final class ShrinkBeyondClient {
 			MenuScreens.register(TinyFurnace.MENU.get(), FurnaceScreen::new);
 			MenuScreens.register(TinyFurnace.SMOKER_MENU.get(), SmokerScreen::new);
 			MenuScreens.register(TinyFurnace.BLAST_MENU.get(), BlastFurnaceScreen::new);
+			MenuScreens.register(LittleStations.SMITHING_MENU.get(), TinySmithingScreen::new);
 			MenuScreens.register(LittleContainer.DISPENSER_MENU.get(), DispenserScreen::new);
 			MenuScreens.register(LittleContainer.HOPPER_MENU.get(), HopperScreen::new);
 			MenuScreens.register(LittleContainer.CHEST_MENU.get(), ContainerScreen::new);
