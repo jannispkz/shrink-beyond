@@ -1,8 +1,12 @@
 package shrinkbeyond.giant;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -52,7 +56,7 @@ public final class Plowing {
 	public static void shove(ServerPlayer giant, double x, double z) {
 		Vec3 way = new Vec3(x, 0.0, z).normalize();
 		if (!GiantSize.isHuge(giant) || GiantSize.isChanging(giant) || !giant.isAlive() || giant.isSpectator()
-			|| !Stomping.isBreaking(giant) || !(way.lengthSqr() > 0.5)) {
+			|| !Stomping.isBreaking(giant) || !(way.lengthSqr() > 0.5) || Earthworks.isPlowing(giant)) {
 			return;
 		}
 		int now = giant.server.getTickCount();
@@ -80,50 +84,72 @@ public final class Plowing {
 		double rough = Math.sqrt(scale / GiantSize.HUGE);
 		double furthest = Math.max(front, wide) + RAGGED * rough + spread;
 
-		int gone = 0;
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		for (int column = Mth.floor(giant.getX() - furthest); column <= Mth.floor(giant.getX() + furthest); column++) {
-			for (int row = Mth.floor(giant.getZ() - furthest); row <= Mth.floor(giant.getZ() + furthest); row++) {
-				double coarse = BUMPS.getValue(column * 0.13 / rough, row * 0.13 / rough);
-				double fine = BUMPS.getValue(column * 0.45 / rough + 40.0, row * 0.45 / rough);
-				double x1 = column + 0.5 - giant.getX();
-				double z1 = row + 0.5 - giant.getZ();
-				double along = x1 * way.x + z1 * way.z;
-				double edge = Mth.clamp(2.0 + 3.5 * coarse + 1.5 * fine, 0.0, RAGGED) * rough;
-				// How far to the side of the broken edge this column is.
-				double past = Math.max(0.0, Math.abs(x1 * way.z - z1 * way.x) - CORNER - wide - edge);
-				// Ahead the break is uneven but never slanted: what is left there has to stay too tall to step onto.
-				if (along < -wide - CORNER || along > front + edge || past > spread || past > 0.0 && along > front) {
-					continue;
+		double at = giant.getX();
+		double over = giant.getZ();
+		float step = giant.maxUpStep();
+		boolean[] gone = {false};
+		List<int[]> within = new ArrayList<>();
+		for (int column = Mth.floor(at - furthest); column <= Mth.floor(at + furthest); column++) {
+			for (int row = Mth.floor(over - furthest); row <= Mth.floor(over + furthest); row++) {
+				within.add(new int[] {column, row});
+			}
+		}
+		// The nearest first, so that the way ahead of their feet opens at once.
+		within.sort(Comparator.comparingDouble(spot -> Mth.square(spot[0] + 0.5 - at) + Mth.square(spot[1] + 0.5 - over)));
+
+		List<IntSupplier> columns = new ArrayList<>();
+		for (int[] spot : within) {
+			int column = spot[0];
+			int row = spot[1];
+			double coarse = BUMPS.getValue(column * 0.13 / rough, row * 0.13 / rough);
+			double fine = BUMPS.getValue(column * 0.45 / rough + 40.0, row * 0.45 / rough);
+			double x1 = column + 0.5 - at;
+			double z1 = row + 0.5 - over;
+			double along = x1 * way.x + z1 * way.z;
+			double edge = Mth.clamp(2.0 + 3.5 * coarse + 1.5 * fine, 0.0, RAGGED) * rough;
+			// How far to the side of the broken edge this column is.
+			double past = Math.max(0.0, Math.abs(x1 * way.z - z1 * way.x) - CORNER - wide - edge);
+			// Ahead the break is uneven but never slanted: what is left there has to stay too tall to step onto.
+			if (along < -wide - CORNER || along > front + edge || past > spread || past > 0.0 && along > front) {
+				continue;
+			}
+			columns.add(() -> {
+				BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(column, 0, row);
+				if (!level.isLoaded(pos)) {
+					return 1;
 				}
 				int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING, column, row);
-				if (!isInTheWay(giant, pos.set(column, 0, row), floor, Math.min(surface, floor + tall))) {
-					continue;
+				if (!isInTheWay(level, pos, floor, Math.min(surface, floor + tall), feet, step)) {
+					return Math.max(1, Math.min(surface, floor + tall) - floor);
 				}
 				int slope = past > 0.0 ? Math.max(0, (int) Math.round(past * past * SLOPE + (4.0 * fine + 3.0 * coarse) * rough)) : 0;
 				boolean open = surface - floor <= reach;
 				// The sides never come down to something they could step onto, or the path would climb up there.
-				int from = open && past > 0.0 ? floor + Mth.ceil(giant.maxUpStep()) + 1 + slope : floor;
+				int from = open && past > 0.0 ? floor + Mth.ceil(step) + 1 + slope : floor;
 				int to = open ? surface : floor + tall + (int) Math.round(2.0 + 2.0 * coarse) - slope;
 
 				// From the top down, so that sand does not fall into what has just been cleared.
 				int lowest = Integer.MAX_VALUE;
+				int work = Math.max(1, to - from);
 				for (int y = to - 1; y >= from; y--) {
 					pos.set(column, y, row);
 					BlockState state = level.getBlockState(pos);
 					if (!isBreakable(level, pos, state) || top(level, pos, state) <= feet + 0.01 || !Crushing.mayBreak(giant, pos)) {
 						continue;
 					}
-					gone++;
+					gone[0] = true;
 					lowest = y;
+					work += Earthworks.TAKEN;
 					remove(giant, pos, state);
 				}
 				if (lowest != Integer.MAX_VALUE) {
 					crumble(giant, pos.set(column, lowest - 1, row));
 				}
-			}
+				return work;
+			});
 		}
-		if (gone > 0) {
+		Earthworks.start(giant, true, columns);
+		if (gone[0]) {
 			// Loud enough to reach their own ears, far above.
 			level.playSound(null, giant.getX() + way.x * half, feet + 1.0, giant.getZ() + way.z * half, SoundEvents.STONE_BREAK,
 				SoundSource.BLOCKS, (float) Math.max(4.0, scale / 6.0), 0.5F);
@@ -149,25 +175,24 @@ public final class Plowing {
 		ServerLevel level = giant.serverLevel();
 		BlockState state = level.getBlockState(pos);
 		int roll = level.random.nextInt(10);
-		if (roll >= 4 || !Crushing.mayBreak(giant, pos)) {
+		if (roll >= 4) {
 			return;
 		}
 		Block loose = state.is(Blocks.DEEPSLATE) ? Blocks.COBBLED_DEEPSLATE
 			: state.is(BlockTags.BASE_STONE_OVERWORLD) ? roll == 0 ? Blocks.GRAVEL : Blocks.COBBLESTONE
 			: state.is(Blocks.DIRT) ? Blocks.COARSE_DIRT : null;
-		if (loose != null) {
+		if (loose != null && Crushing.mayBreak(giant, pos)) {
 			level.setBlock(pos, loose.defaultBlockState(), Block.UPDATE_ALL);
 		}
 	}
 
 	/** Whether the ground or rock in this column reaches too high to step onto. Anything else they walk through anyway. */
-	private static boolean isInTheWay(ServerPlayer giant, BlockPos.MutableBlockPos pos, int floor, int ceiling) {
-		ServerLevel level = giant.serverLevel();
+	private static boolean isInTheWay(ServerLevel level, BlockPos.MutableBlockPos pos, int floor, int ceiling, double feet, float step) {
 		for (int y = ceiling - 1; y >= floor; y--) {
 			pos.setY(y);
 			BlockState state = level.getBlockState(pos);
 			if (isBreakable(level, pos, state) && !Crushing.isPassable(state, level, pos) && !state.getCollisionShape(level, pos).isEmpty()) {
-				return top(level, pos, state) - giant.getY() > giant.maxUpStep();
+				return top(level, pos, state) - feet > step;
 			}
 		}
 		return false;

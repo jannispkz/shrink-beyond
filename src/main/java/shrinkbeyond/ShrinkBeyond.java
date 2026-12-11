@@ -19,6 +19,7 @@ import shrinkbeyond.depth.Depths;
 import shrinkbeyond.giant.Beds;
 import shrinkbeyond.giant.FarSight;
 import shrinkbeyond.giant.GiantContent;
+import shrinkbeyond.giant.GiantHand;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Orbit;
 import shrinkbeyond.giant.SkyBodies;
@@ -94,6 +95,7 @@ public class ShrinkBeyond {
 		Bodies.register(context.getModEventBus());
 		GiantContent.register(context.getModEventBus());
 		GiantSize.register();
+		GiantHand.register();
 		Stomping.register();
 		Beds.register();
 		Orbit.register();

@@ -66,6 +66,7 @@
     "GiantEntityMixin",
     "GiantExperienceMixin",
     "GiantGlideMixin",
+    "GiantHandMixin",
     "GiantMoveCheckMixin",
     "GiantTouchMixin",
     "GiantTrapFreezeMixin",
