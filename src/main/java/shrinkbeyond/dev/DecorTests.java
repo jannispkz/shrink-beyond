@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,6 +12,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -32,6 +34,9 @@ import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.little.Hangings;
+import shrinkbeyond.little.LittleFrame;
+import shrinkbeyond.little.LittlePainting;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -303,6 +308,97 @@ public class DecorTests {
 		stand.hurt(player.damageSources().explosion(null, null), 10.0F);
 		helper.assertTrue(stand.isRemoved(), "still standing");
 		helper.assertValueEqual(found(helper, player, Items.GOLDEN_BOOTS), 1, "boots");
+		helper.succeed();
+	}
+
+	private static <T extends Entity> List<T> hanging(GameTestHelper helper, Class<T> kind) {
+		return helper.getLevel().getEntitiesOfClass(kind, new AABB(helper.absolutePos(BLOCK)).inflate(0.5));
+	}
+
+	/** A little wall of stone, a pixel thick, facing north. */
+	private static void wall(GameTestHelper helper, int width, int height) {
+		for (int x = 2; x < 2 + width; x++) {
+			for (int y = 0; y < height; y++) {
+				build(helper, x, y, 9, Blocks.STONE.defaultBlockState());
+			}
+		}
+	}
+
+	/** Hangs what is held on the north face of the wall at this pixel. */
+	private static void hang(GameTestHelper helper, ServerPlayer player, Item item, int x, int y) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(item, 1));
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, x + 0.5, y + 0.5, 9));
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleItemFrameShowsAndGivesBackATinyThing(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		wall(helper, 5, 3);
+		hang(helper, player, Items.ITEM_FRAME, 4, 1);
+		helper.assertValueEqual(hanging(helper, LittleFrame.class).size(), 1, "frames");
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "frame still in hand");
+		LittleFrame frame = hanging(helper, LittleFrame.class).getFirst();
+		AABB box = frame.getBoundingBox();
+		helper.assertTrue(box.getXsize() < 1.0 / 16 && box.getYsize() < 1.0 / 16, "too big: " + box);
+		Vec3 inPixels = box.getCenter().subtract(Vec3.atLowerCornerOf(helper.absolutePos(BLOCK))).scale(16);
+		helper.assertTrue(Math.abs(inPixels.x - 4.5) < 0.01 && Math.abs(inPixels.y - 1.5) < 0.01 && inPixels.z > 8.9 && inPixels.z < 9, "at " + inPixels);
+		helper.assertTrue(frame.survives(), "does not hold");
+
+		hang(helper, player, Items.ITEM_FRAME, 4, 1);
+		helper.assertValueEqual(hanging(helper, LittleFrame.class).size(), 1, "two in one place");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND));
+		frame.interact(player, InteractionHand.MAIN_HAND);
+		helper.assertTrue(frame.getItem().isEmpty(), "took a normal diamond");
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.DIAMOND, 2));
+		frame.interact(player, InteractionHand.MAIN_HAND);
+		helper.assertTrue(frame.getItem().is(Items.DIAMOND), "nothing in it");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "diamonds left");
+		frame.interact(player, InteractionHand.MAIN_HAND);
+		helper.assertValueEqual(frame.getRotation(), 1, "turned");
+
+		// What is saved comes back where it was.
+		CompoundTag saved = frame.saveWithoutId(new CompoundTag());
+		LittleFrame again = new LittleFrame(Hangings.FRAME.get(), helper.getLevel());
+		again.load(saved);
+		helper.assertTrue(again.getBoundingBox().getCenter().distanceTo(box.getCenter()) < 1.0E-6, "moved on loading");
+
+		player.getInventory().clearContent();
+		// With the wall gone it falls down, frame and diamond.
+		helper.startSequence()
+			.thenExecute(() -> player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE)))
+			.thenExecute(() -> PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(4, 1, 9), 1)))
+			.thenWaitUntil(() -> helper.assertTrue(frame.isRemoved(), "still hanging"))
+			.thenExecute(() -> {
+				helper.assertValueEqual(found(helper, player, Items.ITEM_FRAME), 1, "frames back");
+				helper.assertValueEqual(found(helper, player, Items.DIAMOND), 1, "diamonds back");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittlePaintingFillsTheWallItHasAndComesBackTiny(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		wall(helper, 4, 2);
+		hang(helper, player, Items.PAINTING, 3, 0);
+		helper.assertValueEqual(hanging(helper, LittlePainting.class).size(), 1, "paintings");
+		LittlePainting painting = hanging(helper, LittlePainting.class).getFirst();
+		int width = painting.getVariant().value().width();
+		int height = painting.getVariant().value().height();
+		helper.assertTrue(width <= 4 && height <= 2 && width * height >= 2, "picture " + width + " by " + height);
+		AABB box = painting.getBoundingBox();
+		helper.assertTrue(Math.abs(box.getXsize() * 16 - width) < 0.01 && Math.abs(box.getYsize() * 16 - height) < 0.01, "box " + box);
+		helper.assertTrue(painting.survives(), "does not hold");
+		LittlePainting again = new LittlePainting(Hangings.PAINTING.get(), helper.getLevel());
+		again.load(painting.saveWithoutId(new CompoundTag()));
+		helper.assertTrue(again.getBoundingBox().getCenter().distanceTo(box.getCenter()) < 1.0E-6, "moved on loading");
+
+		player.getInventory().clearContent();
+		painting.hurt(player.damageSources().playerAttack(player), 0.0F);
+		helper.assertTrue(painting.isRemoved(), "still hanging");
+		helper.assertValueEqual(found(helper, player, Items.PAINTING), 1, "paintings back");
 		helper.succeed();
 	}
 }

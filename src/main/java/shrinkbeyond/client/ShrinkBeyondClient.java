@@ -72,6 +72,7 @@ public final class ShrinkBeyondClient {
 		MicrobeModels.register(modBus);
 		ToyCarRenderer.register(modBus);
 		LittleRenderers.register(modBus);
+		HangingRenderers.register(modBus);
 		RoomView.register(modBus);
 		CloseUp.register();
 		ButtonView.register(modBus);

@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.little.Hangings;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelLevel;
@@ -35,7 +36,7 @@ public final class LittleDecor {
 	private LittleDecor() {
 	}
 
-	/** Someone tiny uses what they hold on a little thing that takes it, or sets up a little armour stand. */
+	/** Someone tiny uses what they hold on a little thing that takes it, or stands or hangs something up. */
 	static boolean use(Player player, InteractionHand hand, BlockHitResult hit) {
 		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
 		if (TinySize.isSpeck(player) || player.isSecondaryUseActive() && holding) {
@@ -44,6 +45,9 @@ public final class LittleDecor {
 		ItemStack inHand = player.getItemInHand(hand);
 		if (LittleStands.isOne(inHand)) {
 			return LittleStands.setUp(player, inHand, hit);
+		}
+		if (Hangings.isOne(inHand)) {
+			return Hangings.hang(player, inHand, hit);
 		}
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
 		Pixel pixel = new PixelLevel(player.level()).pixel(region.first());
