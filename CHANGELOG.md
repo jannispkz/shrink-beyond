@@ -32,6 +32,12 @@ Changes that players notice, newest first.
 - While tiny you only pick up what is right next to you, and experience only flies to you from close by.
 - A potion bottle that lands on someone tiny hurts.
 - Tiny potions, milk and honey can be drunk.
+- Running no longer leaves dust hanging in the air when you jump while tiny, and the dust flies out behind you.
+- Animals follow food you hold while you are tiny, and you can no longer shove them around.
+- Arrows and thrown things only hit you while tiny when they really reach you.
+- The name of a tiny player sits just above their head.
+- A normal food placed as a little block no longer gives tiny ones back.
+- Little cocoa, tripwire and scaffolding, and sea pickles and coral, can be placed.
 - A giant or a creeper that wrecks a tiny build leaves the pieces lying there.
 - Rock near ore has a few flecks of it inside, more the closer you get, so you can dig your way to it while tiny.
 - Leaves and plants close to you have real depth while you are tiny.

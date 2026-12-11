@@ -162,6 +162,17 @@ public class SurvivalTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void noRunningDustInTheAir(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.setSprinting(true);
+		player.setOnGround(true);
+		helper.assertTrue(player.canSpawnSprintParticle(), "no dust on the ground");
+		player.setOnGround(false);
+		helper.assertFalse(player.canSpawnSprintParticle(), "dust in the middle of a jump");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void tinyPlayersDrinkTinyDrinks(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.MILK_BUCKET, 1));

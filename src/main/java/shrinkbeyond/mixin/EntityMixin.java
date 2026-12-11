@@ -88,6 +88,21 @@ abstract class EntityMixin {
 		return height * TinySize.scaleOf((Entity) (Object) this);
 	}
 
+	/** The dust flies back as fast as the runner is for their size, or it would only go up, into their own face. */
+	@ModifyConstant(method = "spawnSprintParticle", constant = @Constant(doubleValue = -4.0))
+	private double shrinkbeyond$kickDustBack(double back) {
+		return back / TinySize.scaleOf((Entity) (Object) this);
+	}
+
+	/** The game finds the ground from higher up than a tiny jump goes, and would leave dust hanging in the air. */
+	@Inject(method = "canSpawnSprintParticle", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$noDustInTheAir(CallbackInfoReturnable<Boolean> info) {
+		Entity self = (Entity) (Object) this;
+		if (TinySize.isTiny(self) && !self.onGround()) {
+			info.setReturnValue(false);
+		}
+	}
+
 	/**
 	 * The game's own check, but with the tiny shape of blocks that have one. A tiny player chokes only where a block
 	 * would choke anyone and there really is something around their head, also at the edge of an opening.
