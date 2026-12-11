@@ -40,7 +40,7 @@ final class DugModel extends BakedModelWrapper<BakedModel> {
 	private static final int PLAIN_WATER = 0x3F76E4;
 
 	/** No place at all: air all around, and grass and leaves in their usual colour. */
-	private static final BlockAndTintGetter NOWHERE = new BlockAndTintGetter() {
+	static final BlockAndTintGetter NOWHERE = new BlockAndTintGetter() {
 		@Override
 		public float getShade(Direction side, boolean shade) {
 			return 1.0F;

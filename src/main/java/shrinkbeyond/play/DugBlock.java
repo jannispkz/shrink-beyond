@@ -61,6 +61,7 @@ import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.size.TinySize;
@@ -322,6 +323,7 @@ public final class DugBlock extends Item {
 			return false;
 		}
 		Pixels.write(level, pos, grid);
+		PixelBlockEntity.settle(level, pos);
 		return true;
 	}
 

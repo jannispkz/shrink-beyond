@@ -295,6 +295,12 @@ public final class Circuits {
 		return listener == pixels;
 	}
 
+	/** Whether the hidden world runs this block, and so looks after what is in it. */
+	public static boolean runs(Level level, BlockPos pos) {
+		Circuitry circuits = WORLDS.get(level.dimension());
+		return circuits != null && circuits.live.contains(pos);
+	}
+
 	private static CircuitWireAccessor wire() {
 		return (CircuitWireAccessor) Blocks.REDSTONE_WIRE;
 	}
@@ -912,12 +918,17 @@ public final class Circuits {
 	private static void apply(ServerLevel hidden, List<Change> changes) {
 		// A piston head that goes first takes its piston along and drops it, also when that is being taken away anyway.
 		changes.sort(Comparator.<Change>comparingInt(change -> {
-			boolean full = isFull(hidden.getBlockState(change.at()));
+			boolean full = isFull(landed(hidden, change.at()));
 			return change.state().isAir() && !full ? 0 : full || isFull(change.state()) ? 1 : 2;
-		}).thenComparing(change -> hidden.getBlockState(change.at()).getBlock() instanceof PistonHeadBlock));
+		}).thenComparing(change -> landed(hidden, change.at()).getBlock() instanceof PistonHeadBlock));
 		List<Change> noticed = new ArrayList<>();
 		for (Change change : changes) {
-			BlockState old = hidden.getBlockState(change.at());
+			// A piston may still be on its way here, while the world already shows what it carries. That is put down
+			// first, or taking a head away would leave its piston behind.
+			BlockState old = landed(hidden, change.at());
+			if (old != hidden.getBlockState(change.at())) {
+				hidden.setBlock(change.at(), old, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			}
 			if (change.first() && !stirs(change.state()) && !old.hasBlockEntity()) {
 				// A newly copied block is mostly thousands of pixels doing nothing.
 				LevelChunk chunk = hidden.getChunkAt(change.at());
@@ -939,6 +950,12 @@ public final class Circuits {
 				hidden.scheduleTick(change.at(), now.getBlock(), 1);
 			}
 		}
+	}
+
+	/** What is at a spot of the hidden world, or what a piston is about to put there. */
+	private static BlockState landed(ServerLevel hidden, BlockPos at) {
+		BlockState state = hidden.getBlockState(at);
+		return state.is(Blocks.MOVING_PISTON) && hidden.getBlockEntity(at) instanceof PistonMovingBlockEntity piston ? piston.getMovedState() : state;
 	}
 
 	/** Random ticks for little gardens, as often as big ones get them. */

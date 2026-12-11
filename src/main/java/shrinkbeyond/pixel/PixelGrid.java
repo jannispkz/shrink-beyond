@@ -19,11 +19,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -56,6 +59,18 @@ public final class PixelGrid {
 	private VoxelShape collision;
 	/** What you bump into depending on where you are, when there is scaffolding in it. */
 	private final Map<Integer, VoxelShape> scaffolded = new ConcurrentHashMap<>();
+	/** Worked out when first asked, which may be from more than one thread. */
+	private volatile Makeup makeup;
+
+	/**
+	 * What a block of these pixels behaves like.
+	 *
+	 * @param material air when it behaves like nothing in particular
+	 * @param mostly whether at least half of it is there, which yes or no things like carrying redstone power need
+	 * @param dug whether it is what is left of a real block, and not only things tiny players built
+	 */
+	private record Makeup(BlockState material, boolean mostly, boolean dug) {
+	}
 
 	private PixelGrid(byte[] cells, List<Pixel> palette, boolean seeded) {
 		this.cells = cells;
@@ -175,6 +190,102 @@ public final class PixelGrid {
 			}
 		}
 		return main;
+	}
+
+	/**
+	 * What it blows up, burns, falls and the like as. A dug block stays what it was made of, however little is left of it.
+	 * Little things built in empty space are only a block of something once they fill half of it.
+	 */
+	public BlockState material() {
+		return this.makeup().material;
+	}
+
+	/** Whether at least half of the {@link #material} is there. */
+	public boolean isMostlyThere() {
+		return this.makeup().mostly;
+	}
+
+	/** Whether this is what is left of a block that falls, like sand. */
+	public boolean falls() {
+		return this.material().getBlock() instanceof FallingBlock;
+	}
+
+	/**
+	 * Whether this is what is left of leaves, which wither without a log. Little leaves tiny players put down or grew
+	 * live by the little rules instead.
+	 */
+	public boolean isDugLeaves() {
+		return this.makeup().dug && this.material().getBlock() instanceof LeavesBlock;
+	}
+
+	/** Whether at least half of the top is there to stand on. */
+	public boolean hasTop() {
+		int filled = 0;
+		for (int i = index(0, SIZE - 1, 0); i < VOLUME; i++) {
+			if (this.pixel(i).isWhole()) {
+				filled++;
+			}
+		}
+		return filled >= SIZE * SIZE / 2;
+	}
+
+	private Makeup makeup() {
+		Makeup makeup = this.makeup;
+		if (makeup == null) {
+			this.makeup = makeup = this.findMakeup();
+		}
+		return makeup;
+	}
+
+	private Makeup findMakeup() {
+		int[] counts = new int[this.palette.size()];
+		for (byte cell : this.cells) {
+			counts[cell & 255]++;
+		}
+		boolean dug = false;
+		int whole = 0;
+		for (int i = 1; i < counts.length; i++) {
+			dug |= counts[i] > 0 && !this.palette.get(i).isBuilt();
+			whole += this.palette.get(i).isWhole() ? counts[i] : 0;
+		}
+		if (!dug && whole < VOLUME / 2) {
+			return new Makeup(Blocks.AIR.defaultBlockState(), false, false);
+		}
+
+		BlockState material = Blocks.AIR.defaultBlockState();
+		int most = 0;
+		for (int i = 1; i < counts.length; i++) {
+			Pixel pixel = this.palette.get(i);
+			if (counts[i] > most && (dug ? !pixel.isBuilt() : pixel.isWhole())) {
+				most = counts[i];
+				material = pixel.state();
+			}
+		}
+		if (!dug) {
+			return new Makeup(material, true, false);
+		}
+		// Dirt with grass on top is grass, and rock with ore in it ore. Flecks that only point the way to ore are not enough.
+		for (Pixel pixel : this.palette) {
+			if (!pixel.isBuilt() && !pixel.isAir() && pixel.state() != material
+				&& (Pixels.below(pixel.state()) == material || !this.seeded && Ores.rock(pixel.state()) == material)) {
+				material = pixel.state();
+				break;
+			}
+		}
+		return new Makeup(material, whole >= sizeOf(material) / 2, true);
+	}
+
+	/** How many pixels a block of this has before anyone digs into it. */
+	private static int sizeOf(BlockState material) {
+		PixelGrid hollow = TinyShapes.pixels(material);
+		if (hollow != null) {
+			return hollow.count;
+		}
+		double volume = 0.0;
+		for (AABB box : TinyShapes.normal(material).toAabbs()) {
+			volume += box.getXsize() * box.getYsize() * box.getZsize();
+		}
+		return volume > 0.0 ? (int) Math.round(volume * VOLUME) : VOLUME;
 	}
 
 	/** Whether one side of the block is completely covered, so light and sight cannot pass through it. */

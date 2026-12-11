@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -16,11 +17,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
@@ -44,6 +48,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.play.Support;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -102,6 +107,80 @@ public class PixelBlock extends BaseEntityBlock {
 			pixels.spill(true);
 		}
 		super.onRemove(state, level, pos, newState, moved);
+	}
+
+	// A dug block goes on behaving like what it is made of
+
+	@Override
+	public float getExplosionResistance(BlockState state, BlockGetter level, BlockPos pos, Explosion explosion) {
+		BlockState material = Pixels.material(level, pos);
+		return material.isAir() ? super.getExplosionResistance(state, level, pos, explosion) : material.getExplosionResistance(level, pos, explosion);
+	}
+
+	@Override
+	public int getFlammability(BlockState state, BlockGetter level, BlockPos pos, Direction side) {
+		BlockState material = Pixels.material(level, pos);
+		return material.isAir() ? 0 : material.getFlammability(level, pos, side);
+	}
+
+	@Override
+	public int getFireSpreadSpeed(BlockState state, BlockGetter level, BlockPos pos, Direction side) {
+		BlockState material = Pixels.material(level, pos);
+		return material.isAir() ? 0 : material.getFireSpreadSpeed(level, pos, side);
+	}
+
+	@Override
+	public boolean isFireSource(BlockState state, LevelReader level, BlockPos pos, Direction side) {
+		BlockState material = Pixels.material(level, pos);
+		return !material.isAir() && material.isFireSource(level, pos, side);
+	}
+
+	/** Fire is about to take the block. */
+	@Override
+	public void onCaughtFire(BlockState state, Level level, BlockPos pos, @Nullable Direction side, @Nullable LivingEntity igniter) {
+		if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			PixelGrid grid = pixels.grid();
+			Support.burnt(server, pos, grid);
+			// TNT goes off.
+			if (grid.isMostlyThere()) {
+				grid.material().onCaughtFire(level, pos, side, igniter);
+			}
+		}
+	}
+
+	/** Something next to it changed. */
+	@Override
+	protected BlockState updateShape(BlockState state, Direction side, BlockState neighbour, LevelAccessor level, BlockPos pos, BlockPos from) {
+		if (level instanceof ServerLevel && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			pixels.disturb(1 << side.ordinal());
+		}
+		return state;
+	}
+
+	@Override
+	protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity disturbed)) {
+			return;
+		}
+		Support.check(level, pos, disturbed.takeDisturbed());
+		// Nothing may be left after that.
+		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			return;
+		}
+		if (pixels.grid().falls() && pos.getY() >= level.getMinBuildHeight() && FallingBlock.isFree(level.getBlockState(pos.below()))) {
+			FallingPixels.fall(level, pos, pixels);
+		} else {
+			pixels.countLeaves(level);
+		}
+	}
+
+	/** Dug leaves wither like whole ones. */
+	@Override
+	protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.isWithering()) {
+			dropResources(state, level, pos, pixels);
+			level.removeBlock(pos, false);
+		}
 	}
 
 	/** Little drops of water cannot be looked at, and can be built over like water. */
