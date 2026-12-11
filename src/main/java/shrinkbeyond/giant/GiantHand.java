@@ -384,7 +384,7 @@ public final class GiantHand {
 			return false;
 		}
 		// Someone as big as them is not just caught up in it.
-		return victim.getBbHeight() < giant.getBbHeight() * 0.9F;
+		return GiantSize.height(victim) < GiantSize.height(giant) * 0.9;
 	}
 
 	private static void hit(ServerPlayer giant, LivingEntity victim, Vec3 from) {

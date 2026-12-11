@@ -30,6 +30,8 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.level.Level;
@@ -133,8 +135,11 @@ public final class GiantSize {
 			}
 		});
 		// Whoever is taller than the clouds does not even notice what something down on the ground does to their ankles.
+		// A warden or a wither is something else.
 		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
-			if (isColossal(event.getEntity()) && softness(event.getEntity(), event.getSource()) > HUGE * 1.01) {
+			Entity attacker = event.getSource().getEntity();
+			if (isColossal(event.getEntity()) && softness(event.getEntity(), event.getSource()) > HUGE * 1.01
+				&& !(attacker instanceof Warden || attacker instanceof WitherBoss)) {
 				event.setCanceled(true);
 			}
 		});
@@ -202,6 +207,11 @@ public final class GiantSize {
 		return scaleOf(entity) > HUGE * 1.01;
 	}
 
+	/** How tall someone is as they look, which for the biggest is far more than the part that bumps into the world. */
+	public static double height(Entity entity) {
+		return entity.getBbHeight() * scaleOf(entity) / bodyScale(entity);
+	}
+
 	/** How big the part of this giant is that bumps into the world. */
 	public static double bodyScale(Entity entity) {
 		return Math.min(scaleOf(entity), HUGE);
@@ -224,7 +234,7 @@ public final class GiantSize {
 
 	/** How deep a giant can stand in water before it counts as being in it. */
 	public static double wadingDepth(Entity giant) {
-		return giant.getBbHeight() * scaleOf(giant) / bodyScale(giant) * 0.4;
+		return height(giant) * 0.4;
 	}
 
 	public static boolean isWading(Entity entity) {

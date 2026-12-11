@@ -1,6 +1,7 @@
 package shrinkbeyond.giant;
 
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
@@ -16,6 +17,9 @@ import net.minecraftforge.eventbus.api.Event;
 
 /** How giants get on with everyone else: the night, creatures, and what normal potions do to someone that big. */
 public final class Company {
+	/** Who is getting something this very moment that works on them in full, whatever their size. */
+	private static LivingEntity inFull;
+
 	private Company() {
 	}
 
@@ -45,10 +49,29 @@ public final class Company {
 		return entity instanceof Player player && GiantSize.isGiant(player) && player.isShiftKeyDown() && !player.getAbilities().flying;
 	}
 
+	/** Around giving someone what a totem or something they wear gives, which is not a sip of anything. */
+	public static void giveInFull(LivingEntity target, boolean now) {
+		if (!target.level().isClientSide) {
+			inFull = now ? target : null;
+		}
+	}
+
+	/**
+	 * What the world keeps renewing, like the light of a beacon or the dark around a warden. Cut short, it would only
+	 * blink.
+	 */
+	private static boolean isKeptUp(MobEffectInstance effect) {
+		// Beacons and conduits mark theirs as ambient. The others have no potion of their own.
+		return effect.isAmbient()
+			|| effect.is(MobEffects.DARKNESS)
+			|| effect.is(MobEffects.DIG_SLOWDOWN)
+			|| effect.is(MobEffects.DOLPHINS_GRACE);
+	}
+
 	/** What a normal sip, bite or splash does to a giant: shorter and weaker, the bigger they are. */
 	public static MobEffectInstance dose(LivingEntity target, MobEffectInstance effect) {
 		double scale = GiantSize.scaleOf(target);
-		if (target.level().isClientSide || scale <= 1.0) {
+		if (target.level().isClientSide || scale <= 1.0 || target == inFull || isKeptUp(effect)) {
 			return effect;
 		}
 		// One level less for every size.

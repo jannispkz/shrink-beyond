@@ -47,7 +47,7 @@ public final class ShoulderTravel {
 
 	/** Called before the carrier leaves, while the rider is still up there. */
 	public static void setOff(ServerPlayer carrier) {
-		// Giants do not fit through portals, and nobody is taken along to space.
+		// Giants do not fit through portals. Whoever grows into space sets their rider down first.
 		if (carrier.getFirstPassenger() instanceof ServerPlayer rider && !GiantSize.isGiant(carrier)) {
 			TRIPS.removeIf(trip -> trip.rider == rider);
 			TRIPS.add(new Trip(rider, carrier, carrier, carrier.serverLevel()));

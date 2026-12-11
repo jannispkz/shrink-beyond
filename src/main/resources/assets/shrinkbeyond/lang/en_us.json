@@ -16,6 +16,7 @@
   "key.shrinkbeyond.right_hip": "Press right hip (hold): bigger",
   "message.shrinkbeyond.smallest": "You cannot get any smaller than this",
   "message.shrinkbeyond.popped_up": "That was too much. You popped back up one size",
+  "message.shrinkbeyond.popped_down": "That was too much. You came back down one size",
   "message.shrinkbeyond.hip_needs_red": "Eat a red mushroom first",
   "message.shrinkbeyond.hip_needs_brown": "Eat a brown mushroom to get big again",
   "message.shrinkbeyond.hip_needs_brown_first": "Eat a brown mushroom first",

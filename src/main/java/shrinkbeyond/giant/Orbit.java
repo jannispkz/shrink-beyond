@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -28,6 +29,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerSetSpawnEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -99,6 +101,7 @@ public final class Orbit {
 				forget(player);
 			}
 		});
+		MinecraftForge.EVENT_BUS.addListener(Orbit::onDeath);
 		MinecraftForge.EVENT_BUS.addListener((PlayerSetSpawnEvent event) -> {
 			if (event.getSpawnLevel() == LEVEL) {
 				event.setCanceled(true);
@@ -162,6 +165,8 @@ public final class Orbit {
 		ARRIVED.put(player.getUUID(), player.server.getTickCount());
 		thud(player.serverLevel(), origin);
 
+		// Nobody is taken along to space.
+		player.ejectPassengers();
 		// Giants do not fit through to other worlds, so on the way they are none.
 		GiantSize.setScale(player, 1.0);
 		player.resetFallDistance();
@@ -178,12 +183,37 @@ public final class Orbit {
 		CompoundTag state = state(player);
 		HOLES.remove(player.getUUID());
 		LANDING.put(player.getUUID(), player.server.getTickCount());
+		// Written down, for whoever leaves the game before they are down.
+		state.putBoolean("landing", true);
 		hover(player);
 		send(player, state, false);
 		player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PUFFER_FISH_BLOW_OUT, SoundSource.PLAYERS, 2.0F, 0.5F);
 		// The world down there has to be back by the time they touch it.
 		BlockPos origin = BlockPos.containing(origin(state));
 		player.server.overworld().getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(origin), LOADED_CHUNKS, origin);
+	}
+
+	/**
+	 * Nobody loses their things up here either: whoever is beaten comes back down one size, alive. What kills no matter
+	 * what still does.
+	 */
+	private static void onDeath(LivingDeathEvent event) {
+		if (!(event.getEntity() instanceof ServerPlayer player) || !isIn(player.level())) {
+			return;
+		}
+		if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+			// None of this waits for their next visit.
+			LANDING.remove(player.getUUID());
+			ARRIVED.remove(player.getUUID());
+			HOLES.remove(player.getUUID());
+			return;
+		}
+		event.setCanceled(true);
+		player.setHealth(6.0F);
+		player.clearFire();
+		player.level().playSound(null, player.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.5F, 1.5F);
+		player.displayClientMessage(Component.translatable("message.shrinkbeyond.popped_down"), true);
+		descend(player, GiantSize.COLOSSAL);
 	}
 
 	private static void descend(ServerPlayer player, double scale) {
@@ -317,6 +347,11 @@ public final class Orbit {
 	/** Logging back in while up there. */
 	private static void resume(ServerPlayer player) {
 		CompoundTag state = state(player);
+		// They were nearly down.
+		if (state.getBoolean("landing")) {
+			descend(player, GiantSize.COLOSSAL);
+			return;
+		}
 		if (state.getBoolean("drifting")) {
 			hover(player);
 		}

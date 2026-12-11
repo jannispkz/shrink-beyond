@@ -24,6 +24,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -441,10 +442,17 @@ public final class Stomping {
 		if (!Crushing.isAllowed(giant.level()) || victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof Player player && player.isCreative()) {
 			return false;
 		}
+		if (victim instanceof ArmorStand || giant.hasIndirectPassenger(victim)) {
+			return false;
+		}
+		// Friends nobody can hurt are not thrown around either.
+		if (victim instanceof Player friend && (!giant.canHarmPlayer(friend) || !giant.server.isPvpAllowed())) {
+			return false;
+		}
 		if (victim instanceof OwnableEntity pet && giant.getUUID().equals(pet.getOwnerUUID())) {
 			return false;
 		}
-		return victim.getBbHeight() < giant.getBbHeight() * 0.3;
+		return GiantSize.height(victim) < GiantSize.height(giant) * 0.3;
 	}
 
 	private static void hurt(ServerPlayer giant, LivingEntity victim, float strength, double scale) {

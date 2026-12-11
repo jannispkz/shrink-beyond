@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -57,9 +58,31 @@ public class SkyItem extends BlockItem {
 		return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
 	}
 
+	boolean isSun() {
+		return this.sun;
+	}
+
+	/** Neither goes into a shulker box or a bundle. */
+	@Override
+	public boolean canFitInsideContainerItems() {
+		return false;
+	}
+
+	/** A copy that someone still had somewhere is gone the moment it turns up. */
+	@Override
+	public void inventoryTick(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
+		if (level instanceof ServerLevel server && SkyBodies.isStale(server.getServer(), stack, this.sun)) {
+			stack.setCount(0);
+		}
+	}
+
 	/** It never disappears, and cannot be lost for good. */
 	@Override
 	public boolean onEntityItemUpdate(ItemStack stack, ItemEntity entity) {
+		if (entity.level() instanceof ServerLevel server && SkyBodies.isStale(server.getServer(), stack, this.sun)) {
+			entity.discard();
+			return true;
+		}
 		entity.setUnlimitedLifetime();
 		entity.setInvulnerable(true);
 		if (entity.level() instanceof ServerLevel level && entity.getY() < level.getMinBuildHeight() - 8) {

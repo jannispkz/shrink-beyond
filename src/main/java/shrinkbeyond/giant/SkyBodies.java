@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -13,17 +14,26 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.allay.Allay;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.DecoratedPotBlock;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.Event;
 import shrinkbeyond.net.Network;
 
 /**
@@ -31,6 +41,9 @@ import shrinkbeyond.net.Network;
  * everywhere, as it would be: the day sky is only sunlight in the air. The moon goes dark with it, and after a while it
  * gets so cold that it snows. Whoever puts the sun back, or lets go of it anywhere, or falls into a black hole, ends all
  * of that. With giant stomping turned off, neither comes loose.
+ *
+ * <p>There is only ever one of each. It stays with whoever took it until they let go: containers and frames do not take
+ * it, it goes home when its holder leaves the game, and any copy left over from before vanishes.
  */
 public final class SkyBodies {
 	private static final int PUNCHES = 3;
@@ -42,6 +55,8 @@ public final class SkyBodies {
 	private static final int SNOWFALL = 20 * 60 * 10;
 	/** How long a crack lasts before it has healed again. */
 	private static final int PUNCH_WINDOW = 80;
+	/** Written on each one that is taken: which time that was. */
+	private static final String THEFT = "shrinkbeyond:theft";
 
 	private static final SavedData.Factory<Gone> FACTORY = new SavedData.Factory<>(Gone::new, Gone::load, null);
 	private static final String NAME = "shrinkbeyond_sky";
@@ -115,6 +130,60 @@ public final class SkyBodies {
 				tell(player);
 			}
 		});
+		// Nobody takes either one out of the game with them.
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+			if (event.getEntity() instanceof ServerPlayer player) {
+				sendHome(player);
+			}
+		});
+		// Frames, stands and little helpers do not get to hold them.
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> keepHold(event));
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteractSpecific event) -> keepHold(event));
+		// Nor does a decorated pot. A click on one puts it down like anywhere else.
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+			if (event.getItemStack().getItem() instanceof SkyItem && event.getLevel().getBlockState(event.getPos()).getBlock() instanceof DecoratedPotBlock) {
+				event.setUseBlock(Event.Result.DENY);
+			}
+		});
+	}
+
+	private static void keepHold(PlayerInteractEvent event) {
+		Entity target = event instanceof PlayerInteractEvent.EntityInteract interact ? interact.getTarget()
+			: ((PlayerInteractEvent.EntityInteractSpecific) event).getTarget();
+		if (event.getItemStack().getItem() instanceof SkyItem && (target instanceof ItemFrame || target instanceof ArmorStand || target instanceof Allay)) {
+			event.setCanceled(true);
+			event.setCancellationResult(InteractionResult.FAIL);
+		}
+	}
+
+	/** Whatever of the sun and moon this player has with them. */
+	private static void sendHome(ServerPlayer player) {
+		Inventory inventory = player.getInventory();
+		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+			if (sendHome(player.server, inventory.getItem(slot))) {
+				inventory.setItem(slot, ItemStack.EMPTY);
+			}
+		}
+		if (sendHome(player.server, player.containerMenu.getCarried())) {
+			player.containerMenu.setCarried(ItemStack.EMPTY);
+		}
+	}
+
+	/** Returns whether this was the sun or the moon, or what was once one, and has to go. */
+	private static boolean sendHome(MinecraftServer server, ItemStack stack) {
+		if (!(stack.getItem() instanceof SkyItem item)) {
+			return false;
+		}
+		if (!isStale(server, stack, item.isSun())) {
+			fellOut(server, item.isSun());
+		}
+		return true;
+	}
+
+	/** Whether this is left over from an earlier time: the real one is back in the sky, or has been taken again since. */
+	static boolean isStale(MinecraftServer server, ItemStack stack, boolean sun) {
+		int theft = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt(THEFT);
+		return !isGone(sun) || theft != gone(server).thefts(sun);
 	}
 
 	public static boolean isGone(boolean sun) {
@@ -210,8 +279,16 @@ public final class SkyBodies {
 		}
 
 		PUNCHING.remove(player.getUUID());
+		Gone gone = gone(player.server);
+		int theft = gone.thefts(sun) + 1;
+		if (sun) {
+			gone.sunThefts = theft;
+		} else {
+			gone.moonThefts = theft;
+		}
 		setGone(player.server, sun, true);
 		ItemStack taken = new ItemStack(sun ? GiantContent.SUN_ITEM.get() : GiantContent.MOON_ITEM.get());
+		CustomData.update(DataComponents.CUSTOM_DATA, taken, data -> data.putInt(THEFT, theft));
 		if (!player.getInventory().add(taken)) {
 			player.drop(taken, false);
 		}
@@ -298,12 +375,20 @@ public final class SkyBodies {
 		private boolean sun;
 		private boolean moon;
 		private long sunSince;
+		private int sunThefts;
+		private int moonThefts;
+
+		private int thefts(boolean sun) {
+			return sun ? this.sunThefts : this.moonThefts;
+		}
 
 		private static Gone load(CompoundTag tag, HolderLookup.Provider registries) {
 			Gone gone = new Gone();
 			gone.sun = tag.getBoolean("sun");
 			gone.moon = tag.getBoolean("moon");
 			gone.sunSince = tag.getLong("sun_since");
+			gone.sunThefts = tag.getInt("sun_thefts");
+			gone.moonThefts = tag.getInt("moon_thefts");
 			return gone;
 		}
 
@@ -312,6 +397,8 @@ public final class SkyBodies {
 			tag.putBoolean("sun", this.sun);
 			tag.putBoolean("moon", this.moon);
 			tag.putLong("sun_since", this.sunSince);
+			tag.putInt("sun_thefts", this.sunThefts);
+			tag.putInt("moon_thefts", this.moonThefts);
 			return tag;
 		}
 	}
