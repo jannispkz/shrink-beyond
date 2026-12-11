@@ -122,6 +122,7 @@ public class GiantDigTests {
 		BlockPos at = helper.absolutePos(middle);
 		// One click, all the way from the player's game.
 		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxBuildHeight(), 1);
+		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxBuildHeight(), 2);
 		int gone = missing(helper, middle);
 		helper.assertTrue(gone > 50 && gone < 125, "a rounded lump five across, got " + gone);
 		helper.assertValueEqual(count(items(helper, middle, Items.COBBLESTONE)), gone, "cobblestone");
@@ -146,8 +147,8 @@ public class GiantDigTests {
 		ServerPlayer normal = giant(helper, 1.0);
 		BlockState stone = Blocks.STONE.defaultBlockState();
 		helper.assertTrue(player.hasCorrectToolForDrops(stone), "a giant gets stone");
-		helper.assertTrue(player.hasCorrectToolForDrops(Blocks.IRON_ORE.defaultBlockState()), "and iron ore, as a stone pickaxe does");
-		helper.assertFalse(player.hasCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState()), "but not diamonds");
+		helper.assertTrue(player.hasCorrectToolForDrops(Blocks.COAL_ORE.defaultBlockState()), "and coal, as a wooden pickaxe does");
+		helper.assertFalse(player.hasCorrectToolForDrops(Blocks.IRON_ORE.defaultBlockState()), "but not iron ore");
 		helper.assertFalse(player.hasCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState()), "or obsidian");
 		helper.assertFalse(normal.hasCorrectToolForDrops(stone), "a normal hand still gets nothing from stone");
 		BlockPos at = helper.absolutePos(new BlockPos(MIDDLE, 0, MIDDLE));

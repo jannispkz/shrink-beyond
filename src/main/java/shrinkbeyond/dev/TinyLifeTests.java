@@ -129,6 +129,15 @@ public class TinyLifeTests {
 		return around(helper, Chicken.class);
 	}
 
+	/** The test area may not be awake in its first ticks, and what is thrown or spat out then just hangs there. */
+	private static void assertAwake(GameTestHelper helper) {
+		for (int x = 0; x < 5; x += 4) {
+			for (int z = 0; z < 5; z += 4) {
+				helper.assertTrue(helper.getLevel().isPositionEntityTicking(helper.absolutePos(new BlockPos(x, 2, z))), "not awake yet");
+			}
+		}
+	}
+
 	/** Walls all around, so that nothing gets lost. */
 	private static void pen(GameTestHelper helper) {
 		floor(helper);
@@ -147,19 +156,22 @@ public class TinyLifeTests {
 		helper.assertTrue(Math.abs(chick.getBbHeight() - height / 16) < 1.0E-4, "a tiny chicken should be " + height / 16 + " high, not " + chick.getBbHeight());
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(template = EMPTY, timeoutTicks = 300)
 	public static void tinyEggsThrownByHandHatchTinyChicks(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
 		player.setXRot(90.0F);
-		for (int i = 0; i < 640; i++) {
-			// Each from a spot of its own, or the chicks would crush each other as too many in one place do.
-			Testing.move(helper, player, new Vec3(1.15 + i % 26 * 0.1, 2, 1.15 + i / 26 * 0.1));
-			Testing.hold(player, Items.EGG, 1);
-			player.gameMode.useItem(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND);
-		}
 		helper.startSequence()
+			.thenWaitUntil(() -> assertAwake(helper))
+			.thenExecute(() -> {
+				for (int i = 0; i < 640; i++) {
+					// Each from a spot of its own, or the chicks would crush each other as too many in one place do.
+					Testing.move(helper, player, new Vec3(1.15 + i % 26 * 0.1, 2, 1.15 + i / 26 * 0.1));
+					Testing.hold(player, Items.EGG, 1);
+					player.gameMode.useItem(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND);
+				}
+			})
 			.thenExecuteAfter(40, () -> {
 				List<Chicken> chicks = chicks(helper);
 				// One egg in eight has a chick, and one of those in 32 has four: about 88 out of 640.
@@ -199,7 +211,7 @@ public class TinyLifeTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(template = EMPTY, timeoutTicks = 300)
 	public static void aDispenserHatchesTinyChicksFromTinyEggs(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();
@@ -207,12 +219,15 @@ public class TinyLifeTests {
 		BlockState dispenser = Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.EAST);
 		helper.setBlock(at, dispenser);
 		DispenserBlockEntity inside = helper.getBlockEntity(at);
-		// Not too many, as the chicks all land in the same place and would crush each other.
-		for (int i = 0; i < 200; i++) {
-			inside.setItem(0, TinyItem.shrink(new ItemStack(Items.EGG)));
-			helper.getBlockState(at).tick(level, helper.absolutePos(at), level.random);
-		}
 		helper.startSequence()
+			.thenWaitUntil(() -> assertAwake(helper))
+			.thenExecute(() -> {
+				// Not too many, as the chicks all land in the same place and would crush each other.
+				for (int i = 0; i < 200; i++) {
+					inside.setItem(0, TinyItem.shrink(new ItemStack(Items.EGG)));
+					helper.getBlockState(at).tick(level, helper.absolutePos(at), level.random);
+				}
+			})
 			.thenExecuteAfter(10, () -> {
 				List<Chicken> chicks = chicks(helper);
 				// About 27 out of 200.
