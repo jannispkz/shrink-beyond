@@ -1,0 +1,240 @@
+package shrinkbeyond.dev;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.RedstoneLampBlock;
+import net.minecraft.world.level.block.TripWireBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.gametest.GameTestHolder;
+import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlock;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.PixelActions;
+
+/** Smaller things tiny play was still missing next to normal play. */
+@GameTestHolder(ShrinkBeyond.ID)
+public class GapTests {
+	private static final String EMPTY = Testing.EMPTY;
+	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
+	private static final int TIMEOUT = 300;
+
+	private static void floor(GameTestHelper helper) {
+		for (int x = 0; x < 5; x++) {
+			helper.setBlock(new BlockPos(x, 1, 2), Blocks.STONE);
+		}
+	}
+
+	/** Sets pixels, given as spots counted from the corner of the block above the floor. */
+	private static void build(GameTestHelper helper, Object... at) {
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		BlockPos origin = helper.absolutePos(BLOCK);
+		BlockPos first = new BlockPos(origin.getX() * 16, origin.getY() * 16, origin.getZ() * 16);
+		for (int i = 0; i < at.length; i += 2) {
+			pixels.set(first.offset((BlockPos) at[i]), Pixel.built((BlockState) at[i + 1]));
+		}
+		pixels.updateNeighbours();
+		helper.assertTrue(pixels.write(), "could not build");
+	}
+
+	private static BlockState at(GameTestHelper helper, int x, int y, int z) {
+		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(x, y, z);
+	}
+
+	private static ServerPlayer builder(GameTestHelper helper) {
+		return Testing.tiny(helper, Testing.pixel(BLOCK, 7.0, 0, 5.5), Items.AIR);
+	}
+
+	/** Clicks the side of the pixel at this spot of the block above the floor. */
+	private static void onSide(GameTestHelper helper, ServerPlayer player, Direction side, int x, int y, int z) {
+		Testing.rightClick(player, Testing.hit(
+			helper, BLOCK, side, x + 0.5 + side.getStepX() * 0.5, y + 0.5 + side.getStepY() * 0.5, z + 0.5 + side.getStepZ() * 0.5
+		));
+	}
+
+	private static void dig(GameTestHelper helper, ServerPlayer player, int x, int y, int z) {
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(x, y, z), 1));
+	}
+
+	/** Takes the bottom corner out of a whole block. */
+	private static void nick(GameTestHelper helper, BlockState material) {
+		helper.setBlock(BLOCK, material);
+		BlockPos pos = helper.absolutePos(BLOCK);
+		PixelGrid.Editor editor = Pixels.read(helper.getLevel(), pos).edit();
+		editor.set(0, Pixel.AIR);
+		Pixels.write(helper.getLevel(), pos, editor.build());
+		helper.assertTrue(helper.getBlockState(BLOCK).getBlock() instanceof PixelBlock, "digging should have made pixels");
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void shearsCutLittleStringQuietly(GameTestHelper helper) {
+		floor(helper);
+		// Two lines of string, each between two hooks with a lamp behind one of them.
+		Object[] lines = new Object[10 * 2];
+		int i = 0;
+		for (int z : new int[] {8, 11}) {
+			lines[i++] = new BlockPos(4, 0, z);
+			lines[i++] = Blocks.REDSTONE_LAMP.defaultBlockState();
+			lines[i++] = new BlockPos(5, 0, z);
+			lines[i++] = Blocks.TRIPWIRE_HOOK.defaultBlockState().setValue(TripWireHookBlock.FACING, Direction.EAST);
+			for (int x = 6; x <= 7; x++) {
+				lines[i++] = new BlockPos(x, 0, z);
+				lines[i++] = Blocks.TRIPWIRE.defaultBlockState().setValue(TripWireBlock.EAST, true).setValue(TripWireBlock.WEST, true);
+			}
+			lines[i++] = new BlockPos(8, 0, z);
+			lines[i++] = Blocks.TRIPWIRE_HOOK.defaultBlockState().setValue(TripWireHookBlock.FACING, Direction.WEST);
+		}
+		build(helper, lines);
+		ServerPlayer player = builder(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> {
+				helper.assertTrue(at(helper, 6, 0, 8).getValue(TripWireBlock.ATTACHED), "first string not attached");
+				helper.assertTrue(at(helper, 6, 0, 11).getValue(TripWireBlock.ATTACHED), "second string not attached");
+			})
+			.thenExecute(() -> {
+				Testing.hold(player, Items.SHEARS, 1);
+				dig(helper, player, 6, 0, 8);
+				helper.assertTrue(at(helper, 6, 0, 8).isAir(), "not cut");
+			})
+			.thenExecuteFor(20, () -> helper.assertFalse(at(helper, 4, 0, 8).getValue(RedstoneLampBlock.LIT), "cutting set it off"))
+			.thenExecute(() -> {
+				player.getInventory().clearContent();
+				dig(helper, player, 6, 0, 11);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 4, 0, 11).getValue(RedstoneLampBlock.LIT), "breaking by hand should set it off"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void clickingLittleScaffoldingBuildsItOn(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = builder(helper);
+		player.setYRot(-90.0F);
+		player.setYHeadRot(-90.0F);
+		Testing.hold(player, Items.SCAFFOLDING, 6);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 8.5, 16, 8.5));
+		// The side of the foot builds the tower up, from however low.
+		onSide(helper, player, Direction.WEST, 8, 0, 8);
+		onSide(helper, player, Direction.WEST, 8, 0, 8);
+		// The top builds out the way you face.
+		onSide(helper, player, Direction.UP, 8, 2, 8);
+		onSide(helper, player, Direction.UP, 8, 2, 8);
+		for (int[] spot : new int[][] {{8, 0}, {8, 1}, {8, 2}, {9, 2}, {10, 2}}) {
+			BlockState state = at(helper, spot[0], spot[1], 8);
+			helper.assertTrue(state.is(Blocks.SCAFFOLDING), "no scaffolding at " + spot[0] + " " + spot[1] + ", but " + state);
+		}
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "left in hand");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void redstoneSetsOffDugTnt(GameTestHelper helper) {
+		floor(helper);
+		nick(helper, Blocks.TNT.defaultBlockState());
+		helper.setBlock(BLOCK.east(), Blocks.REDSTONE_BLOCK);
+		var lit = helper.getLevel().getEntitiesOfClass(PrimedTnt.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.0));
+		// Before it blows up the test.
+		lit.forEach(PrimedTnt::discard);
+		helper.setBlock(BLOCK.east(), Blocks.AIR);
+		helper.assertValueEqual(lit.size(), 1, "lit TNT");
+		helper.assertTrue(helper.getBlockState(BLOCK).isAir(), "the TNT is still there");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void dugConcretePowderSetsInWater(GameTestHelper helper) {
+		floor(helper);
+		nick(helper, Blocks.WHITE_CONCRETE_POWDER.defaultBlockState());
+		helper.setBlock(BLOCK.east(), Blocks.WATER);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(
+				Pixels.material(helper.getLevel(), helper.absolutePos(BLOCK)).is(Blocks.WHITE_CONCRETE), "still powder"
+			))
+			.thenExecute(() -> helper.setBlock(BLOCK.east(), Blocks.AIR))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleCoralDiesWithoutWater(GameTestHelper helper) {
+		floor(helper);
+		build(helper, new BlockPos(8, 0, 8), Blocks.TUBE_CORAL.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, false));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.DEAD_TUBE_CORAL), "still alive: " + at(helper, 8, 0, 8)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleStairsPutIntoWaterAreWet(GameTestHelper helper) {
+		floor(helper);
+		build(helper, new BlockPos(8, 0, 8), Blocks.WATER.defaultBlockState());
+		ServerPlayer player = builder(helper);
+		Testing.hold(player, Items.OAK_STAIRS, 2);
+		for (double x : new double[] {8.5, 10.5}) {
+			Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, x, 16, 8.5));
+		}
+		helper.assertTrue(at(helper, 8, 0, 8).getValue(BlockStateProperties.WATERLOGGED), "the one in the water is dry");
+		helper.assertFalse(at(helper, 10, 0, 8).getValue(BlockStateProperties.WATERLOGGED), "the one in the air is wet");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void undoingADugPistonHeadBringsBackThePiston(GameTestHelper helper) {
+		floor(helper);
+		BlockState west = Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.WEST);
+		build(helper,
+			new BlockPos(8, 0, 8), west, new BlockPos(9, 0, 8), Blocks.REDSTONE_BLOCK.defaultBlockState(),
+			new BlockPos(2, 0, 2), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR));
+		ServerPlayer player = builder(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 7, 0, 8).is(Blocks.PISTON_HEAD), "not out"))
+			.thenIdle(5)
+			.thenExecute(() -> {
+				dig(helper, player, 7, 0, 8);
+				helper.assertTrue(at(helper, 8, 0, 8).isAir(), "the piston stayed");
+			})
+			.thenIdle(5)
+			.thenExecute(() -> PixelActions.undo(player))
+			.thenIdle(5)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, 7, 0, 8).is(Blocks.PISTON_HEAD), "no head: " + at(helper, 7, 0, 8));
+				helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.PISTON), "no piston: " + at(helper, 8, 0, 8));
+				helper.assertValueEqual(Testing.tinyCount(player, Items.PISTON), 0, "tiny pistons after undoing");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyBlowsBarelyHurtBigCreatures(GameTestHelper helper) {
+		floor(helper);
+		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, BLOCK);
+		ServerPlayer tiny = builder(helper);
+		cow.hurt(helper.getLevel().damageSources().playerAttack(tiny), 8.0F);
+		float after = cow.getHealth();
+		helper.assertTrue(after < cow.getMaxHealth() && after > cow.getMaxHealth() - 1.0F, "a tiny blow took " + (cow.getMaxHealth() - after));
+		helper.assertTrue(cow.getDeltaMovement().horizontalDistance() < 0.1, "knocked about: " + cow.getDeltaMovement());
+
+		Cow other = helper.spawnWithNoFreeWill(EntityType.COW, BLOCK.east());
+		other.hurt(helper.getLevel().damageSources().playerAttack(Testing.survivor(helper, Testing.pixel(BLOCK, 0, 0, 0), Items.AIR)), 8.0F);
+		helper.assertValueEqual(other.getHealth(), other.getMaxHealth() - 8.0F, "a normal blow");
+		cow.discard();
+		other.discard();
+		helper.succeed();
+	}
+}

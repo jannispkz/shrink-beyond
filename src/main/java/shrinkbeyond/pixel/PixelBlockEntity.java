@@ -208,7 +208,7 @@ public class PixelBlockEntity extends BlockEntity {
 	 * lost their hold, or leaves their log.
 	 */
 	void disturb(int sides) {
-		if (this.grid.falls() || this.grid.isDugLeaves() || this.grid.hasBuildings()) {
+		if (this.grid.falls() || this.grid.isDugLeaves() || this.grid.isDugTnt() || this.grid.hasBuildings()) {
 			this.disturbed |= sides;
 			this.lookLater();
 		}

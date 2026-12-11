@@ -267,7 +267,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					for (int i = 0; i < PixelGrid.VOLUME; i++) {
 						if (this.grid.pixel(i).isBuilt()) {
 							this.emitLittle(this.grid.get(i), i & 15, i >> 8, i >> 4 & 15, null, NO_SHADE);
-							if (this.grid.get(i).getBlock() instanceof LiquidBlock) {
+							if (this.grid.get(i).getFluidState().is(FluidTags.WATER)) {
 								this.emitWater(i & 15, i >> 8, i >> 4 & 15);
 							}
 						}
@@ -745,6 +745,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				{this.cornerHeight(own, north, west, x - 1, y, z - 1), this.cornerHeight(own, south, west, x - 1, y, z + 1)},
 				{this.cornerHeight(own, north, east, x + 1, y, z - 1), this.cornerHeight(own, south, east, x + 1, y, z + 1)}
 			};
+			// In a wet little block each side stays just behind that block's own side, or the two would flicker.
+			float inset = this.grid.get(x, y, z).getBlock() instanceof LiquidBlock ? 0.0F : 0.02F;
 			for (Direction face : Direction.values()) {
 				int nextX = x + face.getStepX();
 				int nextY = y + face.getStepY();
@@ -760,9 +762,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					int south01 = corner.zFace == Direction.SOUTH.ordinal() ? 1 : 0;
 					float up = corner.yFace == Direction.UP.ordinal() ? top[east01][south01] : 0.0F;
 					int at = i * 8;
-					vertices[at] = Float.floatToRawIntBits((x + east01) * PIXEL);
-					vertices[at + 1] = Float.floatToRawIntBits((y + up) * PIXEL);
-					vertices[at + 2] = Float.floatToRawIntBits((z + south01) * PIXEL);
+					vertices[at] = Float.floatToRawIntBits((x + east01 - face.getStepX() * inset) * PIXEL);
+					// A surface below the top of the pixel meets nothing, and has to stay level with the water around it.
+					vertices[at + 1] = Float.floatToRawIntBits((y + up - (face == Direction.UP && up < 1.0F ? 0.0F : face.getStepY() * inset)) * PIXEL);
+					vertices[at + 2] = Float.floatToRawIntBits((z + south01 - face.getStepZ() * inset) * PIXEL);
 					vertices[at + 3] = color;
 					vertices[at + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
 					vertices[at + 5] = Float.floatToRawIntBits(i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());

@@ -149,8 +149,7 @@ public class ContraptionTests {
 			.thenIdle(5)
 			.thenExecute(() -> inside(helper, 4).setItem(0, tiny(Items.STICK, 1)))
 			.thenExecute(() -> build(helper, 3, Blocks.REDSTONE_BLOCK.defaultBlockState()))
-			.thenIdle(20)
-			.thenExecute(() -> {
+			.thenWaitUntil(() -> {
 				helper.assertTrue(inside(helper, 4).isEmpty(), "still inside");
 				helper.assertTrue(items(helper).stream().anyMatch(item -> TinyItem.isTiny(item.getItem())), "nothing came out");
 			})

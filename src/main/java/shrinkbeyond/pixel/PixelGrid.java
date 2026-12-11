@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -216,6 +217,11 @@ public final class PixelGrid {
 	 */
 	public boolean isDugLeaves() {
 		return this.makeup().dug && this.material().getBlock() instanceof LeavesBlock;
+	}
+
+	/** Whether this is what is left of TNT, and enough of it to still go off. Little TNT goes off one by one instead. */
+	public boolean isDugTnt() {
+		return this.makeup().dug && this.isMostlyThere() && this.material().getBlock() instanceof TntBlock;
 	}
 
 	/** Whether at least half of the top is there to stand on. */

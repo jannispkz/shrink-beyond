@@ -1,16 +1,22 @@
 package shrinkbeyond.pixel;
 
 import com.mojang.serialization.MapCodec;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -24,6 +30,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -163,8 +170,9 @@ public class PixelBlock extends BaseEntityBlock {
 			return;
 		}
 		Support.check(level, pos, disturbed.takeDisturbed());
-		// Nothing may be left after that.
-		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+		ignitePowered(level, pos);
+		// Nothing may be left after that, and what sets in water does not fall.
+		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || harden(level, pos, pixels.grid())) {
 			return;
 		}
 		if (pixels.grid().falls() && pos.getY() >= level.getMinBuildHeight() && FallingBlock.isFree(level.getBlockState(pos.below()))) {
@@ -172,6 +180,66 @@ public class PixelBlock extends BaseEntityBlock {
 		} else {
 			pixels.countLeaves(level);
 		}
+	}
+
+	private static boolean isDugTnt(BlockGetter level, BlockPos pos) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().isDugTnt();
+	}
+
+	/** Dug TNT goes off with redstone, as whole TNT does. */
+	private static void ignitePowered(Level level, BlockPos pos) {
+		if (!level.isClientSide && isDugTnt(level, pos) && level.hasNeighborSignal(pos)) {
+			level.getBlockState(pos).onCaughtFire(level, pos, null, null);
+			level.removeBlock(pos, false);
+		}
+	}
+
+	@Override
+	protected ItemInteractionResult useItemOn(
+		ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit
+	) {
+		return isDugTnt(level, pos)
+			? Blocks.TNT.defaultBlockState().useItemOn(stack, level, player, hand, hit)
+			: super.useItemOn(stack, state, level, pos, player, hand, hit);
+	}
+
+	@Override
+	public void onBlockExploded(BlockState state, Level level, BlockPos pos, Explosion explosion) {
+		boolean tnt = isDugTnt(level, pos);
+		super.onBlockExploded(state, level, pos, explosion);
+		if (tnt) {
+			Blocks.TNT.wasExploded(level, pos, explosion);
+		}
+	}
+
+	/** What a wither or dragon cannot break whole, they cannot break dug into either. */
+	@Override
+	public boolean canEntityDestroy(BlockState state, BlockGetter level, BlockPos pos, Entity entity) {
+		BlockState material = Pixels.material(level, pos);
+		return material.isAir() ? super.canEntityDestroy(state, level, pos, entity) : material.canEntityDestroy(level, pos, entity);
+	}
+
+	/** Dug concrete powder sets in water, as whole concrete powder does. */
+	private static boolean harden(ServerLevel level, BlockPos pos, PixelGrid grid) {
+		if (!(grid.material().getBlock() instanceof ConcretePowderBlock) || !grid.hasWater()
+			&& Arrays.stream(Direction.values()).noneMatch(side -> level.getFluidState(pos.relative(side)).is(FluidTags.WATER))) {
+			return false;
+		}
+		PixelGrid.Editor editor = grid.edit();
+		boolean any = false;
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			Pixel pixel = grid.pixel(i);
+			if (!pixel.isBuilt() && pixel.state().getBlock() instanceof ConcretePowderBlock powder) {
+				ResourceLocation set = BuiltInRegistries.BLOCK.getKey(powder).withPath(path -> path.replace("_concrete_powder", "_concrete"));
+				Block concrete = BuiltInRegistries.BLOCK.get(set);
+				// A powder from another mod may be called something else.
+				any |= concrete != powder && concrete != Blocks.AIR && editor.set(i, concrete.defaultBlockState());
+			}
+		}
+		if (any) {
+			Pixels.write(level, pos, editor.build());
+		}
+		return any;
 	}
 
 	/** Dug leaves wither like whole ones. */
@@ -279,6 +347,7 @@ public class PixelBlock extends BaseEntityBlock {
 	@Override
 	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moved) {
 		Circuits.listen(level, pos);
+		ignitePowered(level, pos);
 	}
 
 	@Override
@@ -370,6 +439,10 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 	@Override
 	protected void onProjectileHit(Level level, BlockState state, BlockHitResult hit, Projectile projectile) {
+		if (isDugTnt(level, hit.getBlockPos())) {
+			BlockState tnt = Blocks.TNT.defaultBlockState();
+			tnt.onProjectileHit(level, tnt, hit, projectile);
+		}
 		if (level instanceof ServerLevel server) {
 			Circuits.struck(server, hit, projectile);
 		}

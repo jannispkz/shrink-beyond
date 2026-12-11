@@ -97,8 +97,8 @@ public final class LittleBlocks {
 		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock;
 		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
 		boolean secondDoor = pixels.getBlockState(at.relative(ahead.getCounterClockWise())).is(block);
-		// Sea pickles and coral are wet unless told otherwise, and are only wet where they go into a little source.
-		if (state.hasProperty(BlockStateProperties.WATERLOGGED) && state.getValue(BlockStateProperties.WATERLOGGED)) {
+		// Wet where it goes into a little source, as big ones are. Sea pickles and coral are wet unless told otherwise.
+		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(pixels.pixel(at)));
 		}
 		if (block instanceof ScaffoldingBlock) {
@@ -164,7 +164,9 @@ public final class LittleBlocks {
 			if (!pixels.canChange(above) || !pixels.pixel(above).isAir()) {
 				return false;
 			}
-			pixels.set(above, Pixel.built(state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)));
+			pixels.set(above, Pixel.built(state
+				.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
+				.trySetValue(BlockStateProperties.WATERLOGGED, false)));
 		}
 		if (!state.canSurvive(pixels, at)) {
 			return false;
@@ -183,7 +185,8 @@ public final class LittleBlocks {
 		if (state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
 			boolean otherHalf = face.getAxis().isVertical()
 				&& state.getValue(BlockStateProperties.SLAB_TYPE) == (face == Direction.UP ? SlabType.BOTTOM : SlabType.TOP);
-			return otherHalf ? state.setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE) : null;
+			// A whole slab holds no water.
+			return otherHalf ? state.setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE).trySetValue(BlockStateProperties.WATERLOGGED, false) : null;
 		}
 		IntegerProperty count = countOf(state);
 		if (count == null || player.isSecondaryUseActive() || state.getValue(count) >= Collections.max(count.getPossibleValues())) {

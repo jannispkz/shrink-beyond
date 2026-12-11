@@ -67,6 +67,10 @@ import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.InnerLadder;
 import shrinkbeyond.interact.Shells;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
+import net.minecraftforge.common.ToolActions;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleCart;
 import shrinkbeyond.pixel.OreTrails;
 import shrinkbeyond.pixel.Pixel;
@@ -295,6 +299,16 @@ public final class PixelActions {
 			return false;
 		}
 		BlockState first = pixels.pixel(dug.getFirst()).state();
+		withPistons(pixels, dug);
+		// Shears cut little string without setting it off, as with big string.
+		if (player.level() instanceof ServerLevel server
+			&& TinyItem.grow(player.getMainHandItem()).canPerformAction(ToolActions.SHEARS_DISARM)) {
+			for (BlockPos at : dug) {
+				if (pixels.pixel(at).isBuilt() && pixels.pixel(at).state().is(Blocks.TRIPWIRE)) {
+					Circuits.disarm(server, PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15));
+				}
+			}
+		}
 		// What was wet leaves its water behind.
 		dug.forEach(at -> pixels.set(at, Pixel.built(pixels.pixel(at).state().getFluidState().createLegacyBlock())));
 		if (!apply(player, region, pixels, List.of(), List.of())) {
@@ -306,6 +320,22 @@ public final class PixelActions {
 			serverPlayer.causeFoodExhaustion(EXHAUSTION);
 		}
 		return true;
+	}
+
+	/** Digging the head of a little piston takes the piston along, as with a big one, and undoing brings back both. */
+	private static void withPistons(PixelLevel pixels, List<BlockPos> dug) {
+		for (BlockPos at : List.copyOf(dug)) {
+			BlockState head = pixels.pixel(at).state();
+			if (pixels.pixel(at).isBuilt() && head.getBlock() instanceof PistonHeadBlock) {
+				Direction facing = head.getValue(PistonHeadBlock.FACING);
+				BlockPos behind = at.relative(facing.getOpposite());
+				BlockState base = pixels.pixel(behind).state();
+				if (pixels.canChange(behind) && pixels.pixel(behind).isBuilt() && base.getBlock() instanceof PistonBaseBlock
+					&& base.getValue(PistonBaseBlock.EXTENDED) && base.getValue(PistonBaseBlock.FACING) == facing && !dug.contains(behind)) {
+					dug.add(behind);
+				}
+			}
+		}
 	}
 
 	/** Whether there was time to dig this since the last one. The client only tells the server once it is done. */
@@ -431,12 +461,22 @@ public final class PixelActions {
 	private static boolean place(Player player, InteractionHand hand, BlockHitResult hit, Block block) {
 		PixelLevel pixels = new PixelLevel(player.level());
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
-		BlockState more = LittleBlocks.withOneMore(pixels.pixel(region.first()), block, hit.getDirection(), player);
-		if (more == null) {
+		Pixel clicked = pixels.pixel(region.first());
+		BlockState more = LittleBlocks.withOneMore(clicked, block, hit.getDirection(), player);
+		// Scaffolding clicked onto scaffolding goes to the end of it, which may be further than you can reach.
+		boolean extending = block == Blocks.SCAFFOLDING && clicked.isBuilt() && clicked.state().is(block);
+		if (more == null && !extending) {
 			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() ? Brush.of(player) : 1);
 		}
 		if (!canWorkOn(player, region)) {
 			return refuse(player, region, null);
+		}
+		if (extending) {
+			BlockPos end = endOfScaffolding(player, hit.getDirection(), pixels, region.first());
+			if (end == null || !player.level().mayInteract(player, PixelLevel.blockOf(end))) {
+				return refuse(player, region, null);
+			}
+			region = new PixelRegion(PixelLevel.blockOf(end), PixelGrid.index(end.getX() & 15, end.getY() & 15, end.getZ() & 15), 1);
 		}
 
 		int needed;
@@ -467,6 +507,26 @@ public final class PixelActions {
 		SoundType sound = block.defaultBlockState().getSoundType();
 		playSound(player, region, sound, sound.getPlaceSound());
 		return true;
+	}
+
+	/**
+	 * Up the tower, or from the top out the way you face, as with big scaffolding. Sneaking goes by the side clicked.
+	 * Null when there is no room at the end.
+	 */
+	@Nullable
+	private static BlockPos endOfScaffolding(Player player, Direction face, PixelLevel pixels, BlockPos from) {
+		Direction way = player.isSecondaryUseActive() ? face : face == Direction.UP ? player.getDirection() : Direction.UP;
+		BlockPos at = from.relative(way);
+		for (int out = 0; out < 7 && pixels.canChange(at); at = at.relative(way)) {
+			Pixel there = pixels.pixel(at);
+			if (!there.isBuilt() || !there.state().is(Blocks.SCAFFOLDING)) {
+				return there.isAir() || isWater(there) ? at : null;
+			}
+			if (way.getAxis().isHorizontal()) {
+				out++;
+			}
+		}
+		return null;
 	}
 
 	/** Hangs a ladder inside a block that stays what it is. */

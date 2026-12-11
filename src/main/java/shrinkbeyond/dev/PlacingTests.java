@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.MoverType;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -91,6 +93,12 @@ public class PlacingTests {
 		helper.assertTrue(state.is(block), "no " + block.getDescriptionId() + " at " + x + " " + y + " " + z + ", but " + state);
 	}
 
+	private static void expectLanded(GameTestHelper helper, int x, int y, int z) {
+		ServerLevel level = helper.getLevel();
+		BlockPos hidden = Hidden.of(level.dimension(), helper.absolutePos(BLOCK), PixelGrid.index(x, y, z));
+		helper.assertFalse(level.getServer().getLevel(Hidden.WORLD).getBlockState(hidden).is(Blocks.MOVING_PISTON), "still moving");
+	}
+
 	private static BlockState lever() {
 		return Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR).setValue(LeverBlock.FACING, Direction.EAST);
 	}
@@ -130,6 +138,11 @@ public class PlacingTests {
 				expectBlock(helper, 7, 0, 8, Blocks.OAK_PLANKS);
 				expectBlock(helper, 7, 0, 10, Blocks.OAK_PLANKS);
 				expectBlock(helper, 6, 0, 10, Blocks.PISTON_HEAD);
+			})
+			.thenWaitUntil(() -> {
+				expectLanded(helper, 7, 0, 8);
+				expectLanded(helper, 7, 0, 10);
+				expectLanded(helper, 6, 0, 10);
 			})
 			.thenIdle(10)
 			.thenExecute(pull)
@@ -250,11 +263,14 @@ public class PlacingTests {
 	private static ServerPlayer tower(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 5.5);
+		// Looking east, which is where clicking the top builds out to.
+		player.setYRot(-90.0F);
+		player.setYHeadRot(-90.0F);
 		Testing.hold(player, Items.SCAFFOLDING, 4);
 		onFloor(helper, player, 8, 8);
-		onSide(helper, player, Direction.UP, 8, 0, 8);
-		onSide(helper, player, Direction.UP, 8, 1, 8);
-		onSide(helper, player, Direction.EAST, 8, 2, 8);
+		onSide(helper, player, Direction.WEST, 8, 0, 8);
+		onSide(helper, player, Direction.WEST, 8, 1, 8);
+		onSide(helper, player, Direction.UP, 8, 2, 8);
 		return player;
 	}
 
@@ -298,8 +314,7 @@ public class PlacingTests {
 				expectBlock(helper, 9, 2, 8, Blocks.SCAFFOLDING);
 				dig(helper, player, BLOCK, 8, 0, 8);
 			})
-			.thenIdle(30)
-			.thenExecute(() -> {
+			.thenWaitUntil(() -> {
 				helper.assertTrue(Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).count() == 0, "some stayed up");
 				helper.assertValueEqual(Testing.tinyCount(player, Items.SCAFFOLDING), 4, "scaffolding back");
 			})

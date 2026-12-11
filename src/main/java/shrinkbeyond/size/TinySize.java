@@ -14,6 +14,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.giant.GiantSize;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -107,7 +112,18 @@ public final class TinySize {
 			}
 		});
 		// A hit throws a tiny player as far for their size as anyone else, not across the room.
-		MinecraftForge.EVENT_BUS.addListener((LivingKnockBackEvent event) -> event.setStrength((float) (event.getStrength() * scaleOf(event.getEntity()))));
+		MinecraftForge.EVENT_BUS.addListener((LivingKnockBackEvent event) -> {
+			LivingEntity struck = event.getEntity();
+			double strength = event.getStrength() * scaleOf(struck);
+			// The game does not say who knocks, but it noted who has just hit.
+			if (struck.getLastHurtByMobTimestamp() == struck.tickCount) {
+				strength *= force(struck.getLastHurtByMob(), struck);
+			}
+			event.setStrength((float) strength);
+		});
+		// Someone tiny barely hurts what is far bigger than them.
+		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) ->
+			event.setAmount((float) (event.getAmount() * force(event.getSource().getDirectEntity(), event.getEntity()))));
 		// Arrows and thrown things start just under the eyes, and that much lower than a tiny player's eyes is the floor.
 		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
 			if (!event.loadedFromDisk() && event.getEntity() instanceof Projectile thrown && thrown.getOwner() instanceof Player player && isTiny(player)
@@ -123,6 +139,17 @@ public final class TinySize {
 				event.modifyVisibility(NOTICED);
 			}
 		});
+	}
+
+	/**
+	 * How much of a blow with the hand gets across: as much as the one striking is big next to what they strike, and all
+	 * of it when that is no bigger than they are. Giants see to that themselves, see {@link GiantSize#softness}.
+	 */
+	private static double force(@Nullable Entity attacker, LivingEntity struck) {
+		if (attacker == null || !isTiny(attacker) || GiantSize.isGiant(struck)) {
+			return 1.0;
+		}
+		return Math.min(1.0, EntityType.PLAYER.getHeight() * scaleOf(attacker) / struck.getDimensions(Pose.STANDING).height());
 	}
 
 	/** A bottle is a lot of glass to have come down on someone tiny. Their own throws are left alone. */

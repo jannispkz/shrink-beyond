@@ -13,6 +13,10 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CopperBulbBlock;
+import net.minecraft.world.level.block.CoralBlock;
+import net.minecraft.world.level.block.CoralFanBlock;
+import net.minecraft.world.level.block.CoralPlantBlock;
+import net.minecraft.world.level.block.CoralWallFanBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
@@ -86,7 +90,10 @@ public final class Working {
 
 	/** Whether this checks for itself, a moment after something near it changed, that it can still stay where it is. */
 	static boolean settles(BlockState state) {
-		return state.getBlock() instanceof ScaffoldingBlock;
+		Block block = state.getBlock();
+		// Living coral looks for water, and dies without it.
+		return block instanceof ScaffoldingBlock || block instanceof CoralBlock || block instanceof CoralPlantBlock
+			|| block instanceof CoralFanBlock || block instanceof CoralWallFanBlock;
 	}
 
 	/** Whether the hidden world has to look after this pixel. */

@@ -453,6 +453,19 @@ public final class Circuits {
 		return true;
 	}
 
+	/** Shears are about to cut little string, which then goes without setting anything off. */
+	public static void disarm(ServerLevel level, BlockPos block, int index) {
+		ServerLevel hidden = ready(level, block, index);
+		if (hidden == null) {
+			return;
+		}
+		BlockPos at = Hidden.of(level.dimension(), block, index);
+		BlockState state = hidden.getBlockState(at);
+		if (state.getBlock() instanceof TripWireBlock) {
+			hidden.setBlock(at, state.setValue(TripWireBlock.DISARMED, true), Block.UPDATE_INVISIBLE);
+		}
+	}
+
 	/** Something flew into a pixel. Little targets and little TNT care. */
 	public static void struck(ServerLevel level, BlockHitResult hit, Projectile projectile) {
 		BlockPos pixel = Littles.pixelHit(hit);

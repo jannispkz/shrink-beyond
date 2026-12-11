@@ -8,7 +8,7 @@ Changes that players notice, newest first.
 - Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours water, and bone meal works.
 - Little hoppers, droppers and dispensers work, and you can open them.
 - Little rails and minecarts: lay a track and ride it. Chest, hopper, furnace and TNT minecarts work too.
-- Little water flows, falls and carries things along, and big water runs into holes you dig next to it.
+- Little water flows, falls and carries things along, and big water runs into holes you dig next to it. Little stairs, slabs and the like put into it are wet.
 - Little dispensers shoot arrows, snowballs, eggs, potions, fire charges, wind charges and fireworks, and you can throw tiny snowballs, eggs and potions yourself. Whatever you load comes out at its own size.
 - Little pistons push the pieces of blocks too.
 - You can swim in water while you are tiny, and tiny items float in it.
@@ -26,7 +26,7 @@ Changes that players notice, newest first.
 - The grey pebbles in dirt are real stone, inside the block too. Bring a pickaxe if you want to collect them.
 - Digging gives you what a block is made of, not the block. Logs, barrels and signs give planks, and an anvil gives iron.
 - Every pixel you dig is a tiny piece.
-- A block you have dug into still acts like what it is made of: sand and gravel fall, wood burns, obsidian stands up to explosions and leaves wither without a log. While at least half of it is there it also carries redstone power and lets creatures appear on it.
+- A block you have dug into still acts like what it is made of: sand and gravel fall, wood burns, obsidian stands up to explosions and leaves wither without a log. While at least half of it is there it also carries redstone power, lets creatures appear on it, and TNT still goes off. Dug concrete powder sets in water, and a wither or dragon cannot break dug obsidian.
 - Little torches, flowers and other things come off when what holds them is gone.
 - Digging a pixel now takes as long as breaking a block does at normal size, so tools matter again.
 - Digging a pixel shows the same cracks and flying bits as breaking a block.
@@ -36,10 +36,11 @@ Changes that players notice, newest first.
 - Tiny potions, milk and honey can be drunk.
 - Running no longer leaves dust hanging in the air when you jump while tiny, and the dust flies out behind you.
 - Animals follow food you hold while you are tiny, and you can no longer shove them around.
+- Hitting something far bigger than you while tiny does very little, and barely moves it.
 - Arrows and thrown things only hit you while tiny when they really reach you.
 - The name of a tiny player sits just above their head.
 - A normal food placed as a little block no longer gives tiny ones back.
-- Little cocoa, tripwire and scaffolding, and sea pickles and coral, can be placed.
+- Little cocoa, tripwire and scaffolding, and sea pickles and coral, can be placed. Shears cut little string quietly, clicking scaffolding with more builds it on, and coral dies out of water.
 - A giant or a creeper that wrecks a tiny build leaves the pieces lying there.
 - Rock near ore has a few flecks of it inside, more the closer you get, so you can dig your way to it while tiny.
 - Leaves and plants close to you have real depth while you are tiny.
