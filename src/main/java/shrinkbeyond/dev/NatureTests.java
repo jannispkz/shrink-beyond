@@ -2,16 +2,23 @@ package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CaveVines;
@@ -19,6 +26,7 @@ import net.minecraft.world.level.block.CaveVinesBlock;
 import net.minecraft.world.level.block.KelpBlock;
 import net.minecraft.world.level.block.PinkPetalsBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -588,5 +596,74 @@ public class NatureTests {
 				expect(helper, 12, 0, Blocks.DIRT);
 			})
 			.thenSucceed();
+	}
+
+	// Weather
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleIceAndSnowMeltInBrightLight(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		ServerPlayer player = builder(helper, 4.5);
+		Testing.hold(player, Items.ICE, 1);
+		onFloor(helper, player, 4);
+		Testing.hold(player, Items.SNOW, 1);
+		onFloor(helper, player, 9);
+		expect(helper, 4, 0, Blocks.ICE);
+		expect(helper, 9, 0, Blocks.SNOW);
+		tickPixels(helper, BLOCK, 1);
+		expect(helper, 4, 0, Blocks.ICE);
+		expect(helper, 9, 0, Blocks.SNOW);
+		helper.setBlock(BLOCK.west(), Blocks.GLOWSTONE);
+		helper.succeedWhen(() -> {
+			tickPixels(helper, BLOCK, 1);
+			expect(helper, 4, 0, Blocks.WATER);
+			expect(helper, 9, 0, Blocks.AIR);
+		});
+	}
+
+	/** Gives the test area another biome, and returns what puts the old one back. */
+	private static Runnable climate(GameTestHelper helper, ResourceKey<Biome> biome) {
+		ServerLevel level = helper.getLevel();
+		BlockPos from = helper.absolutePos(new BlockPos(0, 0, 0));
+		BlockPos to = helper.absolutePos(new BlockPos(4, 5, 4));
+		Holder<Biome> before = level.getBiome(helper.absolutePos(BLOCK));
+		Registry<Biome> biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
+		FillBiomeCommand.fill(level, from, to, biomes.getHolderOrThrow(biome));
+		return () -> FillBiomeCommand.fill(level, from, to, before);
+	}
+
+	/** The weather the game has now and then for a column, done right away and often, with rain or without. */
+	private static void weather(GameTestHelper helper, boolean raining) {
+		ServerLevel level = helper.getLevel();
+		float before = level.getRainLevel(1.0F);
+		level.setRainLevel(raining ? 1.0F : 0.0F);
+		level.tickPrecipitation(helper.absolutePos(BLOCK));
+		level.setRainLevel(before);
+	}
+
+	// Without the sky the test area has a lid of barriers, and no weather gets in.
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, skyAccess = true)
+	public static void littleWaterFreezesAndSnowSettlesWhereItIsCold(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		// A drop in a hole of its own, and a bump to snow on.
+		ServerPlayer player = builder(helper, 4.5);
+		for (int x = 3; x <= 5; x++) {
+			for (int z = 7; z <= 9; z++) {
+				build(helper, new BlockPos(x, 0, z), state(x == 4 && z == 8 ? Blocks.WATER : Blocks.STONE));
+			}
+		}
+		build(helper, p(10, 0), state(Blocks.STONE), p(12, 0), state(Blocks.CAULDRON));
+		weather(helper, true);
+		expect(helper, 4, 0, Blocks.WATER);
+		helper.assertTrue(at(helper, BLOCK, 10, 1).isAir(), "snow where it is warm");
+		Runnable restore = climate(helper, Biomes.SNOWY_PLAINS);
+		helper.succeedWhen(() -> {
+			weather(helper, true);
+			expect(helper, 4, 0, Blocks.ICE);
+			expect(helper, 10, 1, Blocks.SNOW);
+			helper.assertTrue(at(helper, BLOCK, 10, 1).getValue(SnowLayerBlock.LAYERS) == 1, "piled up higher than the game's rule");
+			expect(helper, 12, 0, Blocks.POWDER_SNOW_CAULDRON);
+			restore.run();
+		});
 	}
 }

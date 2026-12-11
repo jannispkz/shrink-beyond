@@ -37,6 +37,7 @@
     "AnvilMenuMixin",
     "FireworkRocketEntityMixin",
     "LivingEntityArmourMixin",
+    "LittleWeatherMixin",
     "GapBlockStateMixin",
     "GapClimbingMixin",
     "HolesChunkMixin",

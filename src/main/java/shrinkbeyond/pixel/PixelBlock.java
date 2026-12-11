@@ -56,6 +56,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.play.LittleGround;
+import shrinkbeyond.play.LittleWeather;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
 import shrinkbeyond.size.TinySize;
@@ -245,7 +246,7 @@ public class PixelBlock extends BaseEntityBlock {
 		return any;
 	}
 
-	/** Dug leaves wither like whole ones, and grass in here spreads and dies. */
+	/** Dug leaves wither like whole ones, grass in here spreads and dies, and ice and snow melt. */
 	@Override
 	protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
 		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.isWithering()) {
@@ -254,6 +255,7 @@ public class PixelBlock extends BaseEntityBlock {
 			return;
 		}
 		LittleGround.randomTick(level, pos, random);
+		LittleWeather.randomTick(level, pos);
 	}
 
 	/** Little drops of water cannot be looked at, and can be built over like water. */
