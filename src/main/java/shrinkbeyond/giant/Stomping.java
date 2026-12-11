@@ -116,6 +116,11 @@ public final class Stomping {
 		});
 	}
 
+	/** Whoever is moved somewhere else did not walk or fall there. */
+	static void forget(ServerPlayer player) {
+		WALKS.remove(player.getUUID());
+	}
+
 	public static void tick(ServerPlayer player) {
 		if (!GiantSize.isGiant(player) || player.isSpectator() || !player.isAlive()) {
 			WALKS.remove(player.getUUID());
