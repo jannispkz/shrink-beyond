@@ -73,12 +73,12 @@ abstract class ItemRendererMixin {
 		info.cancel();
 		float size = switch (context) {
 			// Only someone big needs to be shown that these are not normal items.
-			case GUI -> Minecraft.getInstance().player != null && TinySize.isTiny(Minecraft.getInstance().player) ? 1.0F : 0.7F;
+			case GUI -> Minecraft.getInstance().player != null && TinySize.usesTinyThings(Minecraft.getInstance().player) ? 1.0F : 0.7F;
 			// What lies on the floor is made small as a whole, see ItemEntityRendererMixin.
 			case GROUND -> 1.0F;
 			case FIXED -> 0.25F;
 			// It has the right size in the hands of someone tiny.
-			default -> this.shrinkbeyond$holder != null && TinySize.isTiny(this.shrinkbeyond$holder) ? 1.0F : 0.25F;
+			default -> this.shrinkbeyond$holder != null && TinySize.usesTinyThings(this.shrinkbeyond$holder) ? 1.0F : 0.25F;
 		};
 		pose.pushPose();
 		pose.scale(size, size, size);

@@ -16,17 +16,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import shrinkbeyond.ShrinkBeyond;
 
-/** The world game tests run in leaves out the worlds of mods, and tiny circuits need theirs. */
+/** The world game tests run in leaves out the worlds of mods, and tiny circuits need theirs, as do some tests of further down. */
 @Mixin(GameTestServer.class)
 abstract class CircuitTestServerMixin {
 	@Redirect(method = "*", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/WorldDimensions;bake(Lnet/minecraft/core/Registry;)Lnet/minecraft/world/level/levelgen/WorldDimensions$Complete;"))
 	private static WorldDimensions.Complete shrinkbeyond$withHiddenWorld(
 		WorldDimensions dimensions, Registry<LevelStem> none, LevelSettings settings, WorldLoader.DataLoadContext context
 	) {
-		ResourceKey<LevelStem> key = ResourceKey.create(Registries.LEVEL_STEM, ShrinkBeyond.id("circuits"));
 		MappedRegistry<LevelStem> stems = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable());
-		context.datapackDimensions().registryOrThrow(Registries.LEVEL_STEM).getOptional(key)
-			.ifPresent(stem -> stems.register(key, stem, RegistrationInfo.BUILT_IN));
+		for (String world : new String[] {"circuits", "gap", "microbes"}) {
+			ResourceKey<LevelStem> key = ResourceKey.create(Registries.LEVEL_STEM, ShrinkBeyond.id(world));
+			context.datapackDimensions().registryOrThrow(Registries.LEVEL_STEM).getOptional(key)
+				.ifPresent(stem -> stems.register(key, stem, RegistrationInfo.BUILT_IN));
+		}
 		return dimensions.bake(stems.freeze());
 	}
 }

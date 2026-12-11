@@ -21,6 +21,6 @@ abstract class InventoryMixin {
 	/** The recipe book shows tiny players what they can make out of tiny things. */
 	@Redirect(method = "fillStackedContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/StackedContents;accountSimpleStack(Lnet/minecraft/world/item/ItemStack;)V"))
 	private void shrinkbeyond$countTinyItems(StackedContents contents, ItemStack stack) {
-		contents.accountSimpleStack(TinySize.isTiny(this.player) ? TinyItem.grow(stack) : stack);
+		contents.accountSimpleStack(TinySize.usesTinyThings(this.player) ? TinyItem.grow(stack) : stack);
 	}
 }

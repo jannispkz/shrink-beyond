@@ -14,6 +14,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
+import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** The way out of the last world: big again, high up in the sky above the spot where it all began. */
@@ -63,6 +64,7 @@ final class Homecoming {
 		int height = Math.min(HIGHEST, player.requestedViewDistance() * HEIGHT_PER_CHUNK_IN_SIGHT);
 
 		TinySize.setScale(player, 1.0);
+		TinyItem.takeOffArmour(player);
 		player.getPersistentData().putBoolean(FALLING, true);
 		player.setXRot(LOOK_DOWN);
 		Journey.travel(player, level, ground.above(height).getBottomCenter(), Trip.HOME);

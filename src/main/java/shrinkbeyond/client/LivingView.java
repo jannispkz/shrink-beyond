@@ -112,7 +112,10 @@ final class LivingView {
 				Giants.tick(client.level);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> Giants.clear());
+		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+			Giants.clear();
+			OldPlace.forget();
+		});
 	}
 
 	/** Null unless the player can see the place above. */

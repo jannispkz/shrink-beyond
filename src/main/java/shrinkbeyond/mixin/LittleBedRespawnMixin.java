@@ -15,7 +15,7 @@ abstract class LittleBedRespawnMixin {
 	private void shrinkbeyond$wakeByALittleBed(
 		boolean keepInventory, DimensionTransition.PostDimensionTransition then, CallbackInfoReturnable<DimensionTransition> info
 	) {
-		DimensionTransition byBed = LittleBeds.respawn((ServerPlayer) (Object) this, then);
+		DimensionTransition byBed = LittleBeds.respawn((ServerPlayer) (Object) this, keepInventory, then);
 		if (byBed != null) {
 			info.setReturnValue(byBed);
 		}

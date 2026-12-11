@@ -136,7 +136,7 @@ public class LittleHook extends FishingHook {
 	private boolean stops(Player player) {
 		boolean holds = player.getMainHandItem().canPerformAction(ToolActions.FISHING_ROD_CAST)
 			|| player.getOffhandItem().canPerformAction(ToolActions.FISHING_ROD_CAST);
-		if (player.isRemoved() || !player.isAlive() || !holds || !TinySize.isTiny(player) || this.distanceTo(player) > 32 * SCALE) {
+		if (player.isRemoved() || !player.isAlive() || !holds || !TinySize.usesTinyThings(player) || this.distanceTo(player) > 32 * SCALE) {
 			this.discard();
 			return true;
 		}

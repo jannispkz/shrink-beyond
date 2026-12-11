@@ -28,6 +28,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -61,6 +62,9 @@ public final class Journey {
 	private static final double TOGETHER_AS_SPECKS = 6.0;
 	/** Specks this close to each other can still see each other after they got smaller. */
 	private static final double IN_SIGHT = 0.1;
+	/** Further apart than this in the gap, two who stood that close did not end up near each other after all. */
+	private static final double APART = TOGETHER + GapGenerator.PIXEL;
+	private static final float DARKEST = 0.04F;
 	private static final int LOADED_CHUNKS = 5;
 	private static final int LOADING_INTERVAL = 40;
 	/** Everyone who falls this far down the gap ends up among the microbes. */
@@ -91,8 +95,13 @@ public final class Journey {
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
 			applyWeight(event.getEntity());
 			leaveCrumbs((ServerPlayer) event.getEntity());
+			Trophies.kept((ServerPlayer) event.getEntity());
+			recallPlaceAbove((ServerPlayer) event.getEntity());
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> applyWeight(event.getEntity()));
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+			applyWeight(event.getEntity());
+			recallPlaceAbove((ServerPlayer) event.getEntity());
+		});
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> applyWeight(event.getEntity()));
 		MinecraftForge.EVENT_BUS.addListener(Journey::onDeath);
 
@@ -263,8 +272,14 @@ public final class Journey {
 			CompoundTag before = spots.getCompound(name(depth.bigger()));
 			boolean sameLevel = before.getString("level").equals(player.level().dimension().location().toString());
 			double distance = spot(before).subtract(player.position()).horizontalDistance();
-			if (sameLevel && spots.contains(depth.name()) && distance < together && (depth != Depth.GAP || distance > IN_SIGHT)) {
-				return beside(player, depth, spot(spots.getCompound(depth.name())));
+			if (!sameLevel || !spots.contains(depth.name()) || distance >= together) {
+				continue;
+			}
+			Vec3 there = spot(spots.getCompound(depth.name()));
+			// Right next to each other they usually land that way by themselves. Not on two different materials.
+			if (depth != Depth.GAP || distance > IN_SIGHT
+				|| Arrivals.abovePixel(depth.get(player.server), player).subtract(there).horizontalDistance() > APART) {
+				return beside(player, depth, there);
 			}
 		}
 		return null;
@@ -333,9 +348,32 @@ public final class Journey {
 		saved.putDouble("x", player.getX());
 		saved.putDouble("y", player.getY());
 		saved.putDouble("z", player.getZ());
+		if (name.equals(REAL_WORLD)) {
+			describe(player, saved);
+		}
 		CompoundTag all = player.getPersistentData().getCompound(WAY_BACK);
 		all.put(name, saved);
 		player.getPersistentData().put(WAY_BACK, all);
+	}
+
+	/** How bright it was where the player got too small, and what grew there. */
+	private static void describe(ServerPlayer player, CompoundTag saved) {
+		ServerLevel level = player.serverLevel();
+		BlockPos eyes = BlockPos.containing(player.getEyePosition());
+		int sky = level.getBrightness(LightLayer.SKY, eyes) - level.getSkyDarken();
+		saved.putFloat("light", Math.max(DARKEST, Math.max(sky, level.getBrightness(LightLayer.BLOCK, eyes)) / 15.0F));
+		level.getBiome(eyes).unwrapKey().ifPresent(biome -> saved.putString("biome", biome.location().toString()));
+	}
+
+	/**
+	 * The pictures of the place above are only in the memory of the player's game, which is gone after logging in again.
+	 * This is enough to keep the gap as dark and its grass as green as that place.
+	 */
+	private static void recallPlaceAbove(ServerPlayer player) {
+		CompoundTag saved = realSpot(player);
+		if (Depth.of(player.level()) == Depth.GAP && saved.contains("biome")) {
+			Network.sendTo(player, new Network.PlaceAbove(ResourceLocation.parse(saved.getString("biome")), saved.getFloat("light")));
+		}
 	}
 
 	/** Home the way the smallest world ends: normal size, falling out of the sky above this spot. */

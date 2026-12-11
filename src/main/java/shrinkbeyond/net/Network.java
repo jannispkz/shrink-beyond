@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.network.CustomPayloadEvent;
@@ -22,6 +23,7 @@ import shrinkbeyond.client.GiantClient;
 import shrinkbeyond.client.Giants;
 import shrinkbeyond.client.HoleView;
 import shrinkbeyond.client.LittleSignScreen;
+import shrinkbeyond.client.OldPlace;
 import shrinkbeyond.client.OrbitView;
 import shrinkbeyond.client.Titans;
 import shrinkbeyond.client.TravelView;
@@ -42,7 +44,7 @@ import shrinkbeyond.play.PixelActions;
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(23)
+		.networkProtocolVersion(24)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -87,6 +89,13 @@ public final class Network {
 		.addMain(Trophy.class, ByteBufCodecs.VAR_INT.<RegistryFriendlyByteBuf>cast().map(Trophy::new, Trophy::count), (trophy, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				TrophyShelf.show(trophy.count());
+			}
+		})
+		.addMain(PlaceAbove.class, StreamCodec.composite(
+			ResourceLocation.STREAM_CODEC, PlaceAbove::biome, ByteBufCodecs.FLOAT, PlaceAbove::light, PlaceAbove::new
+		).<RegistryFriendlyByteBuf>cast(), (place, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				OldPlace.recall(place.biome(), place.light());
 			}
 		})
 		.addMain(Creatures.class, Creature.STREAM_CODEC.apply(ByteBufCodecs.list()).map(Creatures::new, Creatures::creatures), (message, context) -> {
@@ -204,6 +213,10 @@ public final class Network {
 
 	/** The answer, with how many trophies the player has now. */
 	public record Trophy(int count) {
+	}
+
+	/** What the place a player in the gap got too small for was like, for a game that has no pictures of it. */
+	public record PlaceAbove(ResourceLocation biome, float light) {
 	}
 
 	/** What lives right now in the place a player got too small for. */

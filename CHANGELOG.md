@@ -41,6 +41,11 @@ Changes that players notice, newest first.
 - Silverfish come out of stone you dig into, tiny eggs can hatch tiny chicks, and tiny feet no longer crack turtle eggs.
 - While tiny you can hop onto a friend yourself, you sound small to them, and frogs, cats and foxes may go for you.
 - A lead you hold while tiny no longer ends under the floor.
+- Dying with a little bed as your home wakes you up tiny beside it, and little respawn anchors work too.
+- Through the cracks and further, tiny tools, armour and food are your size and work, and normal ones are too big.
+- Logging back in down there no longer shows a sky left over from another world, and it stays as dark as where you came from.
+- Friends who shrink side by side no longer land far apart.
+- Keepsakes you have won still count after you die.
 - Redstone works while you are tiny: little dust, torches, repeaters, comparators, levers, buttons, pressure plates, lamps, pistons and more, and little and big redstone can power each other.
 - Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours water, and bone meal works.
 - Little hoppers, droppers and dispensers work, and you can open them.

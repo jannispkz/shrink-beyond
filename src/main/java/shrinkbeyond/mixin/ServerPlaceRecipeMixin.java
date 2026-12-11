@@ -40,7 +40,7 @@ abstract class ServerPlaceRecipeMixin {
 		value = "INVOKE", target = "Lnet/minecraft/world/entity/player/StackedContents;canCraft(Lnet/minecraft/world/item/crafting/Recipe;Lit/unimi/dsi/fastutil/ints/IntList;)Z"
 	))
 	private boolean shrinkbeyond$pickOneSize(StackedContents contents, Recipe<?> recipe, IntList used) {
-		if (!TinySize.isTiny(this.inventory.player) || this.menu instanceof AbstractFurnaceMenu) {
+		if (!TinySize.usesTinyThings(this.inventory.player) || this.menu instanceof AbstractFurnaceMenu) {
 			return contents.canCraft(recipe, used);
 		}
 		List<ItemStack> grid = IntStream.range(0, this.menu.getGridWidth() * this.menu.getGridHeight() + 1)
@@ -66,7 +66,7 @@ abstract class ServerPlaceRecipeMixin {
 	@Redirect(method = "moveItemToGrid", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Inventory;findSlotMatchingUnusedItem(Lnet/minecraft/world/item/ItemStack;)I"))
 	private int shrinkbeyond$useOneSize(Inventory inventory, ItemStack wanted) {
 		boolean tiny = this.menu instanceof TinyFurnace.Little
-			|| TinySize.isTiny(inventory.player) && !(this.menu instanceof AbstractFurnaceMenu) && this.shrinkbeyond$tinyOnes;
+			|| TinySize.usesTinyThings(inventory.player) && !(this.menu instanceof AbstractFurnaceMenu) && this.shrinkbeyond$tinyOnes;
 		return inventory.findSlotMatchingUnusedItem(tiny ? TinyItem.shrink(wanted) : wanted);
 	}
 }

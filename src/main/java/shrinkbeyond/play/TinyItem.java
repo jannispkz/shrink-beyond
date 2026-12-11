@@ -39,12 +39,10 @@ import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCarItem;
-import shrinkbeyond.depth.Depth;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.little.TinyHands;
-import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -99,7 +97,7 @@ public final class TinyItem extends Item {
 
 	private static boolean isTooBigFor(Player player) {
 		ItemStack held = player.getMainHandItem();
-		return isTiny(held) && held.isDamageableItem() && !TinySize.isTiny(player);
+		return isTiny(held) && held.isDamageableItem() && !TinySize.usesTinyThings(player);
 	}
 
 	public static boolean isTiny(ItemStack stack) {
@@ -147,7 +145,7 @@ public final class TinyItem extends Item {
 			return car.useOn(context);
 		}
 		if (context.getPlayer() instanceof ServerPlayer player && blockOf(held) != null && !held.has(DataComponents.FOOD)) {
-			player.displayClientMessage(Component.translatable(TinySize.isTiny(player) ? "message.shrinkbeyond.not_yet" : "message.shrinkbeyond.too_small_to_place"), true);
+			player.displayClientMessage(Component.translatable(TinySize.usesTinyThings(player) ? "message.shrinkbeyond.not_yet" : "message.shrinkbeyond.too_small_to_place"), true);
 		}
 		InteractionResult travel = TinyHands.useOn(context);
 		return travel != null ? travel : InteractionResult.PASS;
@@ -156,8 +154,7 @@ public final class TinyItem extends Item {
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
-		// Further down you are smaller still, and have to be able to eat your way back.
-		if (!TinySize.isTiny(player) && !(Depth.of(level) != null && Mushrooms.isMushroom(stack))) {
+		if (!TinySize.usesTinyThings(player)) {
 			return InteractionResultHolder.pass(stack);
 		}
 		Item content = grow(stack).getItem();
@@ -173,7 +170,7 @@ public final class TinyItem extends Item {
 		if ((content == Items.BUCKET || content == Items.GLASS_BOTTLE) && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
 			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
 		}
-		if (LittleThrown.isThrowable(content) && TinySize.isTiny(player) && !TinySize.isSpeck(player)) {
+		if (LittleThrown.isThrowable(content) && TinySize.usesTinyThings(player) && !TinySize.isSpeck(player)) {
 			level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.35F, 1.6F);
 			if (!level.isClientSide) {
 				LittleThrown.throwBy(player, grow(stack));
@@ -315,12 +312,12 @@ public final class TinyItem extends Item {
 	/** Piglins like tiny gold on someone tiny as much as any. */
 	@Override
 	public boolean makesPiglinsNeutral(ItemStack stack, LivingEntity wearer) {
-		return TinySize.isTiny(wearer) && grow(stack).makesPiglinsNeutral(wearer);
+		return TinySize.usesTinyThings(wearer) && grow(stack).makesPiglinsNeutral(wearer);
 	}
 
 	@Override
 	public boolean canEquip(ItemStack stack, EquipmentSlot slot, Entity wearer) {
-		return TinySize.isTiny(wearer) && super.canEquip(stack, slot, wearer);
+		return TinySize.usesTinyThings(wearer) && super.canEquip(stack, slot, wearer);
 	}
 
 	/** Nobody can keep tiny armour on while they grow. */

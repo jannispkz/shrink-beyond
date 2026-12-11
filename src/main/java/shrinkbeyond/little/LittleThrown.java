@@ -28,6 +28,16 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.projectile.ThrownEgg;
+import net.minecraft.world.entity.projectile.ThrownEnderpearl;
+import net.minecraft.world.entity.projectile.ThrownExperienceBottle;
+import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.windcharge.WindCharge;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -48,6 +58,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraftforge.event.ForgeEventFactory;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.depth.Depth;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -116,6 +127,10 @@ public class LittleThrown extends ThrowableItemProjectile {
 
 	/** A tiny player sets a rocket down, and up it goes. */
 	static void launch(ServerLevel level, Player player, ItemStack normal, Vec3 from) {
+		if (Depth.of(level) != null) {
+			level.addFreshEntity(new FireworkRocketEntity(level, player, from.x, from.y, from.z, normal.copyWithCount(1)));
+			return;
+		}
 		LittleThrown rocket = new LittleThrown(Littles.THROWN.get(), level);
 		rocket.setItem(normal.copyWithCount(1));
 		rocket.setOwner(player);
@@ -130,6 +145,13 @@ public class LittleThrown extends ThrowableItemProjectile {
 
 	/** Shot out of a tiny crossbow, straight to where it was aimed. */
 	static void shootRocket(ServerLevel level, Player player, ItemStack normal, Vec3 way, float speed) {
+		if (Depth.of(level) != null) {
+			FireworkRocketEntity big = new FireworkRocketEntity(level, normal.copyWithCount(1), player, player.getX(), player.getEyeY() - 0.15, player.getZ(), true);
+			big.shoot(way.x, way.y, way.z, speed, 1.0F);
+			level.addFreshEntity(big);
+			level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1.0F, 1.0F);
+			return;
+		}
 		LittleThrown rocket = new LittleThrown(Littles.THROWN.get(), level);
 		rocket.setItem(normal.copyWithCount(1));
 		rocket.setOwner(player);
@@ -143,13 +165,36 @@ public class LittleThrown extends ThrowableItemProjectile {
 	public static void throwBy(Player player, ItemStack normal) {
 		Item item = normal.getItem();
 		boolean bottle = item == Items.SPLASH_POTION || item == Items.LINGERING_POTION || item == Items.EXPERIENCE_BOTTLE;
+		float power = item == Items.EXPERIENCE_BOTTLE ? 0.7F : bottle ? 0.5F : 1.5F;
+		// Further down it is the player's own size, so it is thrown as the normal one is.
+		if (Depth.of(player.level()) != null) {
+			Projectile big = fullSize(player, normal.copyWithCount(1));
+			big.shootFromRotation(player, player.getXRot(), player.getYRot(), bottle ? -20.0F : 0.0F, power, 1.0F);
+			player.level().addFreshEntity(big);
+			return;
+		}
 		LittleThrown thrown = new LittleThrown(Littles.THROWN.get(), player.level());
 		thrown.setItem(normal.copyWithCount(1));
 		thrown.setOwner(player);
 		thrown.setPos(player.getX(), player.getEyeY() - 0.1 * TinySize.scaleOf(player), player.getZ());
-		float power = item == Items.EXPERIENCE_BOTTLE ? 0.7F : bottle ? 0.5F : 1.5F;
 		thrown.shootFromRotation(player, player.getXRot(), player.getYRot(), bottle ? -20.0F : 0.0F, (float) (power * SCALE), 1.0F);
 		player.level().addFreshEntity(thrown);
+	}
+
+	/** The game's own for what someone throws, not on its way yet. */
+	private static Projectile fullSize(Player player, ItemStack normal) {
+		Level level = player.level();
+		Item item = normal.getItem();
+		if (item == Items.WIND_CHARGE) {
+			return new WindCharge(player, level, player.getX(), player.getEyeY(), player.getZ());
+		}
+		ThrowableItemProjectile thrown = item == Items.ENDER_PEARL ? new ThrownEnderpearl(level, player)
+			: item == Items.EGG ? new ThrownEgg(level, player)
+			: item == Items.EXPERIENCE_BOTTLE ? new ThrownExperienceBottle(level, player)
+			: item == Items.SPLASH_POTION || item == Items.LINGERING_POTION ? new ThrownPotion(level, player)
+			: new Snowball(level, player);
+		thrown.setItem(normal);
+		return thrown;
 	}
 
 	@Override
@@ -291,12 +336,50 @@ public class LittleThrown extends ThrowableItemProjectile {
 			double half = player.getBbWidth() / 2 + 1.0E-4;
 			spot = spot.add(face.getStepX() * half, face == Direction.DOWN ? -player.getBbHeight() : 0.0, face.getStepZ() * half);
 		}
+		// Someone who grew while it flew needs room for all of them, and stays where they are without it.
+		double size = TinySize.scaleAfterChanging(player);
+		if (size > TinySize.TINY_SCALE) {
+			EntityDimensions body = TinySize.isChanging(player)
+				? player.getDefaultDimensions(Pose.STANDING).scale((float) size)
+				: player.getDimensions(player.getPose());
+			spot = roomNear(player, body, hit, spot);
+			if (spot == null) {
+				return;
+			}
+		}
 		player.stopRiding();
 		player.teleportTo(spot.x, spot.y, spot.z);
 		player.resetFallDistance();
 		player.hurt(this.damageSources().fall(), 5.0F);
 		level.sendParticles(ParticleTypes.PORTAL, spot.x, spot.y, spot.z, 12, SCALE / 2, SCALE, SCALE / 2, 0.02);
 		level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS, 0.35F, 1.6F);
+	}
+
+	/** The closest spot near where a pearl hit that a body fits in, with nothing in between, or null. */
+	@Nullable
+	private static Vec3 roomNear(ServerPlayer player, EntityDimensions body, HitResult hit, Vec3 spot) {
+		Vec3 from = hit instanceof BlockHitResult wall
+			? hit.getLocation().add(Vec3.atLowerCornerOf(wall.getDirection().getNormal()).scale(1.0E-3))
+			: hit.getLocation();
+		int aside = (int) Math.ceil(body.width() * 4) + 2;
+		int down = (int) Math.ceil(body.height() * 4);
+		Vec3 closest = null;
+		double distance = Double.MAX_VALUE;
+		for (int x = -aside; x <= aside; x++) {
+			for (int y = -down; y <= 4; y++) {
+				for (int z = -aside; z <= aside; z++) {
+					Vec3 offset = new Vec3(x * 0.25, y * 0.25, z * 0.25);
+					Vec3 at = spot.add(offset);
+					if (offset.lengthSqr() < distance && player.level().noCollision(player, body.makeBoundingBox(at).deflate(1.0E-5))
+						&& player.level().clip(new ClipContext(from, at.add(0.0, body.height() / 2, 0.0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
+							.getType() == HitResult.Type.MISS) {
+						closest = at;
+						distance = offset.lengthSqr();
+					}
+				}
+			}
+		}
+		return closest;
 	}
 
 	private void pieces(ServerLevel level) {

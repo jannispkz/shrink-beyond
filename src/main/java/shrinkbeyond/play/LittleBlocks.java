@@ -308,6 +308,9 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
+		if (pixel.isBuilt() && state.is(Blocks.RESPAWN_ANCHOR)) {
+			return LittleAnchors.use(player, region, state);
+		}
 		if (pixel.isBuilt() && LittleStores.isStore(state)) {
 			if (!level.isClientSide) {
 				LittleStores.open(player, region, state);

@@ -11,6 +11,7 @@ import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import shrinkbeyond.depth.Depth;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -28,6 +29,15 @@ public class LittleTrident extends ThrownTrident {
 	static void throwBy(ServerLevel level, Player player, ItemStack stack) {
 		// The game's own, with everything the trident gives it, handed on to a little one.
 		ThrownTrident big = new ThrownTrident(level, player, stack);
+		// Further down it is the player's own size.
+		if (Depth.of(level) != null) {
+			big.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, 2.5F, 1.0F);
+			if (player.hasInfiniteMaterials()) {
+				big.pickup = Pickup.CREATIVE_ONLY;
+			}
+			level.addFreshEntity(big);
+			return;
+		}
 		LittleTrident trident = new LittleTrident(Littles.TRIDENT.get(), level);
 		trident.load(big.saveWithoutId(new CompoundTag()));
 		trident.setOwner(player);

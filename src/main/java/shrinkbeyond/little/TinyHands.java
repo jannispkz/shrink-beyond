@@ -41,7 +41,10 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
-/** What a tiny player does with tiny things that shoot, fly or take them somewhere. {@link TinyItem} asks here. */
+/**
+ * What a tiny player does with tiny things that shoot, fly or take them somewhere. {@link TinyItem} asks here. Further
+ * down these things are the player's own size, so what they shoot and throw there goes as the normal ones do.
+ */
 public final class TinyHands {
 	private static final double SCALE = TinySize.TINY_SCALE;
 
@@ -57,7 +60,7 @@ public final class TinyHands {
 		});
 		// And a normal bow, crossbow or trident, or anything thrown, is far too big and heavy for someone tiny.
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
-			if (TinySize.isTiny(event.getEntity()) && isTooBigToUse(event.getItemStack())) {
+			if (TinySize.usesTinyThings(event.getEntity()) && isTooBigToUse(event.getItemStack())) {
 				event.setCancellationResult(InteractionResult.FAIL);
 				event.setCanceled(true);
 			}
@@ -75,7 +78,7 @@ public final class TinyHands {
 	/** Using what is in the hand. Null for everything this has no say about. */
 	@Nullable
 	public static InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-		if (!TinySize.isTiny(player) || TinySize.isSpeck(player) || player.isSpectator()) {
+		if (!TinySize.usesTinyThings(player) || TinySize.isSpeck(player) || player.isSpectator()) {
 			return null;
 		}
 		ItemStack stack = player.getItemInHand(hand);
@@ -115,7 +118,7 @@ public final class TinyHands {
 		if (item instanceof ElytraItem elytra) {
 			return elytra.swapWithEquipmentSlot(stack.getItem(), level, player, hand);
 		}
-		if (item instanceof BoatItem && LittleBoat.place(level, player, item)) {
+		if (item instanceof BoatItem && TinySize.isTiny(player) && LittleBoat.place(level, player, item)) {
 			stack.consume(1, player);
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
 		}
@@ -126,7 +129,7 @@ public final class TinyHands {
 	@Nullable
 	public static InteractionResult useOn(UseOnContext context) {
 		Player player = context.getPlayer();
-		if (player == null || !TinySize.isTiny(player) || TinySize.isSpeck(player)) {
+		if (player == null || !TinySize.usesTinyThings(player) || TinySize.isSpeck(player)) {
 			return null;
 		}
 		ItemStack stack = context.getItemInHand();
@@ -148,7 +151,7 @@ public final class TinyHands {
 
 	/** Letting go of what was being drawn, raised or looked through. */
 	public static void release(ItemStack stack, Level level, LivingEntity user, int left) {
-		if (!(user instanceof Player player) || !TinySize.isTiny(player)) {
+		if (!(user instanceof Player player) || !TinySize.usesTinyThings(player)) {
 			return;
 		}
 		Item item = TinyItem.grow(stack).getItem();
@@ -165,7 +168,7 @@ public final class TinyHands {
 	}
 
 	public static void useTick(Level level, LivingEntity user, ItemStack stack, int left) {
-		if (!TinySize.isTiny(user)) {
+		if (!TinySize.usesTinyThings(user)) {
 			return;
 		}
 		Item item = TinyItem.grow(stack).getItem();
@@ -177,7 +180,7 @@ public final class TinyHands {
 	}
 
 	public static boolean canGlide(ItemStack stack, LivingEntity wearer) {
-		return TinySize.isTiny(wearer) && TinyItem.grow(stack).getItem() instanceof ElytraItem && ElytraItem.isFlyEnabled(stack);
+		return TinySize.usesTinyThings(wearer) && TinyItem.grow(stack).getItem() instanceof ElytraItem && ElytraItem.isFlyEnabled(stack);
 	}
 
 	/** A tiny map fills in as it is carried about, like any other. */
@@ -244,7 +247,7 @@ public final class TinyHands {
 			player.push(way.x, way.y, way.z);
 			player.startAutoSpinAttack(20, 8.0F, trident);
 			if (player.onGround()) {
-				player.move(MoverType.SELF, new Vec3(0.0, 1.2 * SCALE, 0.0));
+				player.move(MoverType.SELF, new Vec3(0.0, 1.2 * player.getScale(), 0.0));
 			}
 		}
 		sound(level, player, sound);

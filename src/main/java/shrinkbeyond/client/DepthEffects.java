@@ -144,7 +144,7 @@ public final class DepthEffects {
 	private static Vec3 fogColour(Camera camera) {
 		Depth depth = depth();
 		return depth == null ? null : switch (depth) {
-			case GAP -> (OldPlace.isKnown() ? OldPlace.horizon() : DUSTY).lerp(BLACK, gapDepth(camera, 4.0, 30.0)).lerp(DEEP_RED, gapDepth(camera, 130.0, 120.0));
+			case GAP -> (OldPlace.isKnown() ? OldPlace.horizon() : DUSTY.multiply(OldPlace.light())).lerp(BLACK, gapDepth(camera, 4.0, 30.0)).lerp(DEEP_RED, gapDepth(camera, 130.0, 120.0));
 			case MICROBES -> SOUP;
 			case ATOMS -> WARM;
 			case INSIDE -> VOID;

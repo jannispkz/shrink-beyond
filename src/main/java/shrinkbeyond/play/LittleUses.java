@@ -30,7 +30,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 
-/** Tiny things used on a little campfire, composter or cauldron. */
+/** Tiny things used on a little campfire, composter, cauldron or respawn anchor. */
 public final class LittleUses {
 	private LittleUses() {
 	}
@@ -47,6 +47,9 @@ public final class LittleUses {
 			return null;
 		}
 		BlockState state = pixel.state();
+		if (state.is(Blocks.RESPAWN_ANCHOR)) {
+			return LittleAnchors.charge(held, player, region, state);
+		}
 		if (state.getBlock() instanceof CampfireBlock) {
 			return cook(held, player, region, state);
 		}
