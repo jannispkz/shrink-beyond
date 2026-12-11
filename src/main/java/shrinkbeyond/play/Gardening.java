@@ -1,15 +1,20 @@
 package shrinkbeyond.play;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
@@ -36,8 +41,9 @@ import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinySize;
 
-/** Hoeing, buckets, bottling, lighters and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
+/** Hoeing, buckets, bottling, lighters, mud and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
 final class Gardening {
 	/** How finely a look is followed to find water, in steps for every block. */
 	private static final int STEPS = PixelGrid.SIZE * 4;
@@ -50,7 +56,12 @@ final class Gardening {
 		Item item = TinyItem.grow(held).getItem();
 		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials())
 			&& (item instanceof HoeItem || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL
-			|| item == Items.GLASS_BOTTLE || item == Items.LAVA_BUCKET || LittleFire.isLighter(item));
+			|| item == Items.GLASS_BOTTLE || item == Items.LAVA_BUCKET || LittleFire.isLighter(item) || isWaterBottle(held));
+	}
+
+	private static boolean isWaterBottle(ItemStack held) {
+		ItemStack normal = TinyItem.grow(held);
+		return normal.is(Items.POTION) && normal.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER);
 	}
 
 	/** Uses a garden tool on what is looked at. Returns false when there is nothing for it to do. */
@@ -65,7 +76,63 @@ final class Gardening {
 		if (LittleFire.isLighter(item)) {
 			return LittleFire.light(player, hand, hit);
 		}
-		return item == Items.BUCKET || item == Items.GLASS_BOTTLE ? scoop(player, hand) : feed(player, hand, hit);
+		if (item == Items.BUCKET) {
+			return scoop(player, hand) || takeSnow(player, hand, hit);
+		}
+		if (item == Items.POTION) {
+			return muddy(player, hand, hit);
+		}
+		return item == Items.GLASS_BOTTLE ? scoop(player, hand) : feed(player, hand, hit);
+	}
+
+	/** A bucket takes little powder snow back up. */
+	private static boolean takeSnow(Player player, InteractionHand hand, BlockHitResult hit) {
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		PixelLevel pixels = new PixelLevel(player.level());
+		BlockPos at = region.first();
+		Pixel snow = pixels.pixel(at);
+		if (!snow.isBuilt() || !snow.state().is(Blocks.POWDER_SNOW) || !pixels.canChange(at) || !PixelActions.canWorkOn(player, region)
+			|| !change(pixels, at, Pixel.AIR)) {
+			return false;
+		}
+		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(new ItemStack(Items.POWDER_SNOW_BUCKET))));
+		sound(player, region, SoundEvents.BUCKET_FILL_POWDER_SNOW);
+		return true;
+	}
+
+	/** Water out of a bottle turns dirt into mud, as at normal size. */
+	private static boolean muddy(Player player, InteractionHand hand, BlockHitResult hit) {
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		PixelLevel pixels = new PixelLevel(player.level());
+		BlockPos at = region.first();
+		Pixel soil = pixels.pixel(at);
+		BlockState mud = Blocks.MUD.defaultBlockState();
+		if (hit.getDirection() == Direction.DOWN || !soil.state().is(BlockTags.CONVERTABLE_TO_MUD) || !pixels.canChange(at)
+			|| !PixelActions.canWorkOn(player, region) || !change(pixels, at, soil.isBuilt() ? Pixel.built(mud) : Pixel.natural(mud))) {
+			return false;
+		}
+		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(new ItemStack(Items.GLASS_BOTTLE))));
+		sound(player, region, SoundEvents.GENERIC_SPLASH);
+		sound(player, region, SoundEvents.BOTTLE_EMPTY);
+		if (player.level() instanceof ServerLevel level) {
+			Vec3 middle = region.box().getCenter();
+			level.sendParticles(ParticleTypes.SPLASH, middle.x, region.box().maxY, middle.z, 3, 0.02, 0.0, 0.02, 0.1);
+		}
+		return true;
+	}
+
+	/** A bottle held near a dragon's breath catches some of it, as at normal size. */
+	private static boolean catchBreath(Player player, InteractionHand hand) {
+		Level level = player.level();
+		List<AreaEffectCloud> clouds = level.getEntitiesOfClass(AreaEffectCloud.class, player.getBoundingBox().inflate(2.0 * TinySize.TINY_SCALE),
+			cloud -> cloud.isAlive() && cloud.getOwner() instanceof EnderDragon);
+		if (clouds.isEmpty()) {
+			return false;
+		}
+		clouds.getFirst().setRadius(clouds.getFirst().getRadius() - 0.5F);
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL_DRAGONBREATH, SoundSource.NEUTRAL, 0.5F, 1.4F);
+		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(new ItemStack(Items.DRAGON_BREATH))));
+		return true;
 	}
 
 	private static boolean till(Player player, InteractionHand hand, BlockHitResult hit) {
@@ -144,6 +211,9 @@ final class Gardening {
 	/** Takes up a drop of water or lava, or a drop out of a big pool, which does not miss it. */
 	static boolean scoop(Player player, InteractionHand hand) {
 		Level level = player.level();
+		if (isBottle(player, hand) && catchBreath(player, hand)) {
+			return true;
+		}
 		Vec3 from = player.getEyePosition();
 		Vec3 to = from.add(player.getViewVector(1.0F).scale(player.blockInteractionRange()));
 		// Water cannot be looked at, so follow the look through it up to the first thing that can.

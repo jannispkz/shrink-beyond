@@ -230,12 +230,20 @@ public final class TinyItem extends Item {
 		return grow(stack).getItem().elytraFlightTick(stack, wearer, ticks);
 	}
 
-	/** A map in the pockets keeps drawing itself. */
+	/** A map in the pockets keeps drawing itself, and a compass notices that its lodestone is gone. */
 	@Override
 	public void inventoryTick(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
 		if (stack.has(DataComponents.MAP_ID)) {
 			TinyHands.carry(stack, level, holder, slot, selected);
+		} else if (stack.has(DataComponents.LODESTONE_TRACKER)) {
+			grow(stack).getItem().inventoryTick(stack, level, holder, slot, selected);
 		}
+	}
+
+	/** Zooming out or locking a map is only done once it is made. */
+	@Override
+	public void onCraftedPostProcess(ItemStack stack, Level level) {
+		grow(stack).getItem().onCraftedPostProcess(stack, level);
 	}
 
 	/** Food does what the normal one does, and an empty bowl or bottle stays tiny. */

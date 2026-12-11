@@ -25,7 +25,10 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
-/** Tiny things are crafted like normal ones. When anything in the grid is tiny, so is what you get. */
+/**
+ * Tiny things are crafted like normal ones, and what you get of them is tiny. A grid with both sizes in it makes
+ * nothing, or the normal things would be used up for something tiny.
+ */
 public final class TinyCrafting {
 	/** The items each player already learned the recipes for since they joined. */
 	private static final Map<UUID, Set<Item>> KNOWN = new HashMap<>();
@@ -37,9 +40,10 @@ public final class TinyCrafting {
 		return ingredients.stream().anyMatch(TinyItem::isTiny);
 	}
 
-	/** Recipes only know normal items. */
+	/** Recipes only know normal items. A mixed grid is left as it is, which no recipe knows. */
 	public static CraftingInput grow(CraftingInput input) {
-		return isTiny(input.items()) ? CraftingInput.of(input.width(), input.height(), input.items().stream().map(TinyItem::grow).toList()) : input;
+		boolean allTiny = isTiny(input.items()) && input.items().stream().allMatch(stack -> stack.isEmpty() || TinyItem.isTiny(stack));
+		return allTiny ? CraftingInput.of(input.width(), input.height(), input.items().stream().map(TinyItem::grow).toList()) : input;
 	}
 
 	/** Having something tiny unlocks the same recipes as having a normal one. */

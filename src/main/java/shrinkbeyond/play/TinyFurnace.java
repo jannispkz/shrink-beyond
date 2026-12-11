@@ -54,6 +54,8 @@ public final class TinyFurnace extends SimpleContainer {
 	private static final int FUEL = 1;
 	private static final int OUTPUT = 2;
 	private static final int COOKING_TICKS = 200;
+	/** Smelting a tiny thing teaches this much less than smelting a normal one. */
+	private static final float TINY_PER_NORMAL = 64.0F;
 
 	private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ShrinkBeyond.ID);
 	public static final RegistryObject<MenuType<FurnaceMenu>> MENU = MENUS.register(
@@ -209,12 +211,12 @@ public final class TinyFurnace extends SimpleContainer {
 			|| ItemStack.isSameItemSameComponents(output, result) && output.getCount() + result.getCount() <= output.getMaxStackSize();
 	}
 
-	/** Hands out the experience for everything smelted so far, as a big furnace does, and the recipes with it. */
+	/** Hands out the experience for everything smelted so far, a tiny share for each, and the recipes with it. */
 	private void giveExperience(ServerLevel level, Vec3 at, @Nullable ServerPlayer player) {
 		for (String id : this.used.getAllKeys()) {
 			level.getRecipeManager().byKey(ResourceLocation.parse(id)).ifPresent(recipe -> {
 				if (recipe.value() instanceof AbstractCookingRecipe cooking) {
-					float worth = this.used.getInt(id) * cooking.getExperience();
+					float worth = this.used.getInt(id) * cooking.getExperience() / TINY_PER_NORMAL;
 					int whole = Mth.floor(worth);
 					ExperienceOrb.award(level, at, level.random.nextFloat() < worth - whole ? whole + 1 : whole);
 					if (player != null) {

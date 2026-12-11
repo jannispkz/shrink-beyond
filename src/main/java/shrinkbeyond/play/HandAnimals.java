@@ -20,6 +20,7 @@ import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.MushroomCow;
 import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.animal.SnowGolem;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -38,11 +39,13 @@ import shrinkbeyond.mixin.TinyWolfAccessor;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
-/** Tiny shears, buckets, bowls, brushes and dyes on animals. The game only knows the normal ones. */
+/** Tiny shears, buckets, bowls, brushes and dyes on animals and snow golems. The game only knows the normal ones. */
 final class HandAnimals {
 	/** A fleece is one to three blocks of wool, which is this many snips of one to three tiny ones. */
 	private static final int SNIPS_PER_FLEECE = 64;
 	private static final String SNIPS = "shrinkbeyond:snips";
+	/** A mooshroom is five mushrooms, and a snow golem wears one pumpkin, each worth 64 tiny ones. */
+	private static final int MUSHROOMS_PER_SNIP = 5;
 
 	private HandAnimals() {
 	}
@@ -72,6 +75,14 @@ final class HandAnimals {
 		}
 		if (target instanceof Sheep sheep && sheep.readyForShearing() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
 			snip(player, hand, sheep);
+			return true;
+		}
+		if (target instanceof MushroomCow cow && cow.readyForShearing() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+			snip(player, hand, cow);
+			return true;
+		}
+		if (target instanceof SnowGolem golem && golem.hasPumpkin() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+			snip(player, hand, golem);
 			return true;
 		}
 		if (item == Items.BUCKET && target instanceof Cow cow && !cow.isBaby()) {
@@ -135,15 +146,46 @@ final class HandAnimals {
 			return;
 		}
 		Item wool = BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(sheep.getColor().getName() + "_wool"));
-		// It falls from where the shears are, not from the top of the sheep.
-		PixelActions.dropTiny(level, near(player, sheep), new ItemStack(wool, 1 + level.random.nextInt(3)));
-		int snips = sheep.getPersistentData().getInt(SNIPS) + 1;
-		if (snips >= SNIPS_PER_FLEECE) {
+		if (take(player, hand, sheep, new ItemStack(wool, 1 + level.random.nextInt(3)), SNIPS_PER_FLEECE)) {
 			sheep.setSheared(true);
-			snips = 0;
 		}
-		sheep.getPersistentData().putInt(SNIPS, snips);
+	}
+
+	/** Mushrooms come off a few at a time, and once they all did it is a cow. */
+	private static void snip(Player player, InteractionHand hand, MushroomCow cow) {
+		player.level().playSound(player, cow.getX(), cow.getY(), cow.getZ(), SoundEvents.MOOSHROOM_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		Item mushroom = cow.getVariant() == MushroomCow.MushroomType.RED ? Items.RED_MUSHROOM : Items.BROWN_MUSHROOM;
+		ItemStack shears = player.getItemInHand(hand).copy();
+		if (take(player, hand, cow, new ItemStack(mushroom, MUSHROOMS_PER_SNIP), SNIPS_PER_FLEECE)) {
+			// What falls off it now all came off already.
+			cow.onSheared(player, shears, level, cow.blockPosition(), 0);
+		}
+	}
+
+	/** The pumpkin comes off a snow golem bit by bit, and off a golem your own size in one go. */
+	private static void snip(Player player, InteractionHand hand, SnowGolem golem) {
+		player.level().playSound(player, golem.getX(), golem.getY(), golem.getZ(), SoundEvents.SNOW_GOLEM_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		int snips = golem.getScale() <= TinySize.TINY_SCALE ? 1 : SNIPS_PER_FLEECE;
+		if (take(player, hand, golem, new ItemStack(Items.CARVED_PUMPKIN), snips)) {
+			golem.setPumpkin(false);
+		}
+	}
+
+	/** Drops what one snip gets, and says whether that was the last of them. */
+	private static boolean take(Player player, InteractionHand hand, LivingEntity animal, ItemStack piece, int snipsInAll) {
+		// It falls from where the shears are, not from the top of the animal.
+		PixelActions.dropTiny((ServerLevel) player.level(), near(player, animal), piece);
+		int snips = animal.getPersistentData().getInt(SNIPS) + 1;
+		boolean done = snips >= snipsInAll;
+		animal.getPersistentData().putInt(SNIPS, done ? 0 : snips);
 		player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+		return done;
 	}
 
 	private static void fill(Player player, InteractionHand hand, Entity animal, ItemStack full, SoundEvent sound) {

@@ -136,8 +136,8 @@ public class StationTests {
 			helper.assertTrue(ItemStack.matches(menu.getSlot(2).getItem(), tiny(Items.GOLD_INGOT, 2)), "two tiny ingots, not " + menu.getSlot(2).getItem());
 			int before = experienceAround(helper);
 			menu.quickMoveStack(player, 2);
-			// Gold is worth one for every piece.
-			helper.assertValueEqual(experienceAround(helper) - before, 2, "experience");
+			// A tiny piece is worth a sixty-fourth of the one a normal ingot is worth, so two are next to nothing.
+			helper.assertTrue(experienceAround(helper) - before <= 1, "experience");
 			helper.assertValueEqual(Testing.tinyCount(player, Items.GOLD_INGOT), 2, "ingots in the pockets");
 			helper.succeed();
 		});

@@ -13,6 +13,11 @@ Changes that players notice, newest first.
 - A friend on your shoulder comes with you through portals.
 - Tiny in the End with nothing to eat? Hold M to grow back.
 - The recipe book no longer mixes your normal and tiny things.
+- A little stonecutter can cut a normal item into tiny ones: 64 of anything that stacks, or 1 of anything that does not.
+- Crafting with tiny and normal things in one grid makes nothing, instead of using up the normal ones.
+- Mining ore while tiny gives experience, and smelting tiny things gives only a small share of it.
+- Tiny compasses work with lodestones, tiny maps mark banners, and tiny bottles catch dragon's breath.
+- Little cauldrons wash banners and shulker boxes, tiny buckets pick powder snow back up, tiny water bottles make mud, and tiny shears work on mooshrooms and snow golems.
 - Rain and snow fall into holes you dig and onto little builds.
 - Little torches, candles, campfires, fires and furnaces flicker and smoke, little sand smothers you, a cauldron of water is a pool you can swim in, and little copper turns green.
 - Giants reach, climb and glide as their size should, walk through cobwebs, berry bushes and powder snow, and have experience fly to them.

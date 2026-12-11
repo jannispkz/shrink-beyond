@@ -39,6 +39,11 @@ public final class LittleStations {
 		"tiny_smithing", () -> IForgeMenuType.create((id, inventory, data) -> new Smithing(id, inventory, ContainerLevelAccess.NULL, null))
 	);
 
+	/** The normal stonecutter screen, with one more cut: into tiny ones. */
+	public static final RegistryObject<MenuType<StonecutterMenu>> STONECUTTER_MENU = MENUS.register(
+		"tiny_stonecutter", () -> IForgeMenuType.create((id, inventory, data) -> new LittleStonecutter(id, inventory, ContainerLevelAccess.NULL, null))
+	);
+
 	/** The normal enchanting screen, but its slots take tiny things. */
 	public static final RegistryObject<MenuType<EnchantmentMenu>> ENCHANTING_MENU = MENUS.register(
 		"tiny_enchanting", () -> IForgeMenuType.create((id, inventory, data) -> new TinyEnchanting(id, inventory, ContainerLevelAccess.NULL, null))
@@ -85,12 +90,7 @@ public final class LittleStations {
 			};
 		} else if (state.is(Blocks.STONECUTTER)) {
 			title = "container.stonecutter";
-			menu = (id, inventory, opener) -> new StonecutterMenu(id, inventory, access) {
-				@Override
-				public boolean stillValid(Player user) {
-					return TinyFurnace.isStillThere(user, Blocks.STONECUTTER, pixel);
-				}
-			};
+			menu = (id, inventory, opener) -> new LittleStonecutter(id, inventory, access, pixel);
 		} else if (state.is(Blocks.ENCHANTING_TABLE)) {
 			title = "container.enchant";
 			menu = (id, inventory, opener) -> new TinyEnchanting(id, inventory, access, pixel);
