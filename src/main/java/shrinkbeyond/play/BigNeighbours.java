@@ -243,6 +243,15 @@ public final class BigNeighbours {
 				: AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
 			most = most == null ? full : Math.max(most, full);
 		}
+		// Little lecterns and hives hold nothing a hopper could reach, but a comparator reads them.
+		for (int a = 0; a < PixelGrid.SIZE; a++) {
+			for (int b = 0; b < PixelGrid.SIZE; b++) {
+				Integer read = LittleKeepsakes.signal(pixels, onSide(way.getOpposite(), 0, a, b));
+				if (read != null) {
+					most = most == null ? read : Math.max(most, read);
+				}
+			}
+		}
 		return most;
 	}
 
@@ -255,6 +264,11 @@ public final class BigNeighbours {
 			return null;
 		}
 		if (level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
+			// The hidden world only has something in the way where these are, or for a lectern an empty one.
+			Integer read = LittleKeepsakes.signal(pixels, Hidden.index(hidden));
+			if (read != null) {
+				return read;
+			}
 			LittleMachines.Store store = LittleMachines.built(pixels, Hidden.index(hidden));
 			// Little chests, hoppers, composters and the like are read in the hidden world already, see CircuitFillMixin.
 			if (store == null || store.kind() == LittleMachines.Kind.LITTLE || store.container() instanceof LittleComposter.Opening) {

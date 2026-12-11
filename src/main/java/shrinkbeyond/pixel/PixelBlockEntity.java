@@ -20,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -32,9 +33,11 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleDecor;
+import shrinkbeyond.play.LittleKeepsakes;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.LittleStores;
+import shrinkbeyond.play.PixelKeepsakes;
 import shrinkbeyond.play.PixelStations;
 import shrinkbeyond.play.TinyFurnace;
 
@@ -59,6 +62,11 @@ public class PixelBlockEntity extends BlockEntity {
 	private final Map<Integer, LittleContainer> containers = new HashMap<>();
 	/** The little brewing stands, campfires and composters in here. */
 	private final PixelStations stations = new PixelStations(this::setChanged);
+	/** What the little banners, heads, pots, hives and lecterns in here keep. */
+	private final PixelKeepsakes keepsakes = new PixelKeepsakes(() -> {
+		this.setChanged();
+		this.redraw();
+	});
 	/** What is written on the little signs in here, which everyone gets to see. */
 	private final Map<Integer, LittleSigns.Writing> signs = new HashMap<>();
 	/** Whether each of those has its insides, so that a hopper works before anyone has looked into it. */
@@ -137,6 +145,11 @@ public class PixelBlockEntity extends BlockEntity {
 		return this.stations;
 	}
 
+	/** What the little banners, heads, pots, hives and lecterns in here keep. */
+	public PixelKeepsakes keepsakes() {
+		return this.keepsakes;
+	}
+
 	/** The insides of the little furnace at this pixel. */
 	public TinyFurnace furnace(int index) {
 		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(() -> {
@@ -168,6 +181,7 @@ public class PixelBlockEntity extends BlockEntity {
 	/** Gives every little container in here its insides. */
 	private void furnish() {
 		this.furnished = true;
+		this.keepsakes.furnish(this.grid);
 		if (this.grid.hasContainers()) {
 			for (int i = 0; i < PixelGrid.VOLUME; i++) {
 				this.container(i);
@@ -213,6 +227,8 @@ public class PixelBlockEntity extends BlockEntity {
 				LittleMachines.hop(level, new PixelRegion(this.worldPosition, entry.getKey(), 1), state, entry.getValue());
 			} else if (state.getBlock() instanceof JukeboxBlock) {
 				LittleDecor.tickJukebox(level, new PixelRegion(this.worldPosition, entry.getKey(), 1), state, entry.getValue());
+			} else if (state.getBlock() instanceof ChiseledBookShelfBlock) {
+				LittleKeepsakes.tickShelf(level, new PixelRegion(this.worldPosition, entry.getKey(), 1), state, entry.getValue());
 			}
 		}
 	}
@@ -252,6 +268,7 @@ public class PixelBlockEntity extends BlockEntity {
 			this.furnish();
 		}
 		this.stations.spill(all, this.level, this.worldPosition, this.grid);
+		this.keepsakes.spill(all, this.level, this.worldPosition, this.grid);
 		this.containers.entrySet().removeIf(entry -> {
 			if (!all && this.grid.get(entry.getKey()).is(entry.getValue().block())) {
 				return false;
@@ -349,6 +366,7 @@ public class PixelBlockEntity extends BlockEntity {
 		this.furnaces.clear();
 		this.containers.clear();
 		this.stations.clear();
+		this.keepsakes.clear();
 		this.taken = true;
 		return all;
 	}
@@ -405,6 +423,7 @@ public class PixelBlockEntity extends BlockEntity {
 			tag.put(CONTAINERS, inside);
 		}
 		this.stations.save(tag, registries);
+		this.keepsakes.save(tag, registries);
 		ListTag written = new ListTag();
 		this.signs.forEach((index, writing) -> {
 			CompoundTag saved = writing.save(registries);
@@ -448,6 +467,7 @@ public class PixelBlockEntity extends BlockEntity {
 			this.containers.put(index, container);
 		}
 		this.stations.load(tag, registries);
+		this.keepsakes.load(tag, registries);
 		if (this.level != null && this.level.isClientSide) {
 			this.redraw();
 		}
@@ -460,6 +480,7 @@ public class PixelBlockEntity extends BlockEntity {
 		tag.remove(CONTAINERS);
 		tag.remove(SIGNALS);
 		this.stations.forClient(tag);
+		this.keepsakes.forClient(tag);
 		if (this.lids.length > 0) {
 			tag.putIntArray(LIDS, this.lids);
 		}

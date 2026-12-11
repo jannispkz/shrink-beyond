@@ -13,6 +13,15 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.AbstractBannerBlock;
+import net.minecraft.world.level.block.AbstractSkullBlock;
+import net.minecraft.world.level.block.DecoratedPotBlock;
+import net.minecraft.world.level.block.LecternBlock;
+import net.minecraft.world.level.block.entity.BannerBlockEntity;
+import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -54,6 +63,8 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 	private final Map<PixelBlockEntity, Map<Integer, Lid>> lids = new WeakHashMap<>();
 	private final Map<BlockState, BlockEntity> standIns = new HashMap<>();
 	private final Map<LittleSigns.Writing, Map<BlockState, SignBlockEntity>> signs = new WeakHashMap<>();
+	/** Banners, heads and pots, by the item that says how they look. */
+	private final Map<ItemStack, Map<BlockState, BlockEntity>> keepsakes = new WeakHashMap<>();
 	/** How far the lid of the one being drawn is up. */
 	private static float openness;
 
@@ -82,8 +93,10 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 		int light = brightest(level, pixels.getBlockPos(), packedLight);
 		for (int index : here) {
 			BlockState state = grid.get(index);
+			ItemStack kept = pixels.keepsakes().shown(index);
 			BlockEntity standIn = LittleSigns.isOne(state)
 				? this.sign(pixels.getBlockPos(), pixels.writing(index), state, level)
+				: !kept.isEmpty() ? this.keepsake(kept, state)
 				: this.standIns.computeIfAbsent(state, LittleEntityBlocks::standIn);
 			if (standIn != null) {
 				openness = this.openness(pixels, index, level.getGameTime() + (double) partialTick);
@@ -115,6 +128,17 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 			pose.translate(-0.5, -0.5, -0.5);
 		}
 		renderer.render(standIn, partialTick, pose, buffers, light, overlay);
+	}
+
+	/** A stand in with the same patterns, face or sides. */
+	private BlockEntity keepsake(ItemStack item, BlockState state) {
+		return this.keepsakes.computeIfAbsent(item, key -> new HashMap<>()).computeIfAbsent(state, key -> {
+			BlockEntity standIn = standIn(key);
+			if (standIn != null) {
+				standIn.applyComponentsFromItemStack(item);
+			}
+			return standIn;
+		});
 	}
 
 	/** A stand in with the same words on it. It claims to be where the sign is, so glowing words get their edge. */
@@ -175,7 +199,10 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 
 	private static boolean isDrawn(BlockState state) {
 		return state.getBlock() instanceof ChestBlock || state.getBlock() instanceof EnderChestBlock
-			|| state.getBlock() instanceof ShulkerBoxBlock || state.getBlock() instanceof BedBlock || state.getBlock() instanceof BellBlock || LittleSigns.isOne(state);
+			|| state.getBlock() instanceof ShulkerBoxBlock || state.getBlock() instanceof BedBlock || state.getBlock() instanceof BellBlock || LittleSigns.isOne(state)
+			|| state.getBlock() instanceof AbstractBannerBlock || state.getBlock() instanceof AbstractSkullBlock
+			|| state.getBlock() instanceof DecoratedPotBlock
+			|| state.getBlock() instanceof LecternBlock && state.getValue(LecternBlock.HAS_BOOK);
 	}
 
 	@Nullable
@@ -214,6 +241,18 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 		}
 		if (state.getBlock() instanceof BellBlock) {
 			return new BellBlockEntity(NOWHERE, state);
+		}
+		if (state.getBlock() instanceof AbstractBannerBlock) {
+			return new BannerBlockEntity(NOWHERE, state);
+		}
+		if (state.getBlock() instanceof AbstractSkullBlock) {
+			return new SkullBlockEntity(NOWHERE, state);
+		}
+		if (state.getBlock() instanceof DecoratedPotBlock) {
+			return new DecoratedPotBlockEntity(NOWHERE, state);
+		}
+		if (state.getBlock() instanceof LecternBlock) {
+			return new LecternBlockEntity(NOWHERE, state);
 		}
 		return state.getBlock() instanceof BedBlock ? new BedBlockEntity(NOWHERE, state) : null;
 	}

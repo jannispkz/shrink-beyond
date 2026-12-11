@@ -18,6 +18,7 @@ import net.minecraft.world.item.JukeboxSong;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
@@ -58,6 +59,9 @@ public final class LittleDecor {
 		BlockState state = pixel.state();
 		if (LittleSigns.isOne(state)) {
 			return LittleSigns.use(player, hand, region, state);
+		}
+		if (LittleKeepsakes.use(player, hand, hit, region, state)) {
+			return true;
 		}
 		if (state.getBlock() instanceof FlowerPotBlock pot) {
 			return usePot(player, hand, region, pot);
@@ -159,6 +163,10 @@ public final class LittleDecor {
 		}
 		if (inside instanceof LittleContainer little && little.block() instanceof CrafterBlock) {
 			return little.taken();
+		}
+		// A chiseled bookshelf tells which slot was used last.
+		if (inside instanceof LittleContainer little && little.block() instanceof ChiseledBookShelfBlock) {
+			return little.lastSlot + 1;
 		}
 		return AbstractContainerMenu.getRedstoneSignalFromContainer(inside);
 	}
