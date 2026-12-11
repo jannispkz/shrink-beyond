@@ -1,5 +1,8 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.tags.BlockTags;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -221,6 +224,35 @@ public class ContraptionTests {
 		helper.assertTrue(player.containerMenu != player.inventoryMenu, "it did not open");
 		helper.assertTrue(player.containerMenu.getSlot(0).mayPlace(tiny(Items.STICK, 1)), "no tiny things");
 		helper.assertFalse(player.containerMenu.getSlot(0).mayPlace(new ItemStack(Items.STICK)), "took a big thing");
+		helper.succeed();
+	}
+
+	// Anvils
+
+	@GameTest(template = EMPTY)
+	public static void tinyPlayersMendAtALittleAnvil(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 6.0), Items.AIR);
+		Testing.hold(player, Items.ANVIL, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 4.5, 16, 8.5));
+		helper.assertTrue(at(helper, 4).is(BlockTags.ANVIL), "no anvil");
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 0.8, 8.5));
+		helper.assertTrue(player.containerMenu instanceof AnvilMenu && player.containerMenu.stillValid(player), "it did not open");
+
+		player.giveExperienceLevels(30);
+		ItemStack worn = tiny(Items.DIAMOND_PICKAXE, 1);
+		worn.setDamageValue(1000);
+		AnvilMenu anvil = (AnvilMenu) player.containerMenu;
+		anvil.getSlot(0).set(worn.copy());
+		anvil.getSlot(1).set(tiny(Items.DIAMOND, 1));
+		anvil.createResult();
+		anvil.clicked(2, 0, ClickType.PICKUP, player);
+		helper.assertTrue(TinyItem.isTiny(anvil.getCarried()) && anvil.getCarried().getDamageValue() < 1000, "not mended: " + anvil.getCarried());
+
+		anvil.setCarried(ItemStack.EMPTY);
+		anvil.getSlot(0).set(tiny(Items.STICK, 3));
+		player.closeContainer();
+		helper.assertValueEqual(Testing.tinyCount(player, Items.STICK), 3, "what was left in it");
 		helper.succeed();
 	}
 

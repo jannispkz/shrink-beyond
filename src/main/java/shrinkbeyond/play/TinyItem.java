@@ -173,6 +173,11 @@ public final class TinyItem extends Item {
 			stack.consume(1, player);
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
 		}
+		// Potions, milk and honey go down even on a full stomach.
+		if (getUseAnimation(stack) == UseAnim.DRINK) {
+			player.startUsingItem(hand);
+			return InteractionResultHolder.consume(stack);
+		}
 		return content instanceof ArmorItem armour
 			? armour.swapWithEquipmentSlot(this, level, player, hand)
 			: super.use(level, player, hand);

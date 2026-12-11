@@ -197,6 +197,12 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
+		if (pixel.isBuilt() && state.is(BlockTags.ANVIL)) {
+			if (!level.isClientSide) {
+				TinyAnvil.open(player, region);
+			}
+			return true;
+		}
 		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);

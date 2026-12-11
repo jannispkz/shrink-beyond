@@ -31,6 +31,7 @@ Changes that players notice, newest first.
 - What you dig falls on the floor like any item.
 - While tiny you only pick up what is right next to you, and experience only flies to you from close by.
 - A potion bottle that lands on someone tiny hurts.
+- Tiny potions, milk and honey can be drunk.
 - A giant or a creeper that wrecks a tiny build leaves the pieces lying there.
 - Rock near ore has a few flecks of it inside, more the closer you get, so you can dig your way to it while tiny.
 - Leaves and plants close to you have real depth while you are tiny.
@@ -43,7 +44,7 @@ Changes that players notice, newest first.
 - Hits, bumps, levitation, bubble columns and rockets move you by your own size, so a poke no longer sends you flying.
 - Tiny shields block, tiny armour wears out, and tiny food does everything normal food does.
 - Eating a tiny mushroom changes your size, the same as a normal one. Sneak to place it instead.
-- Mend tiny tools in an anvil with tiny materials. Two different tiny tools can no longer be merged.
+- Mend tiny tools in an anvil with tiny materials. Little anvils work too, so you can do it while you are tiny. Two different tiny tools can no longer be merged.
 - Tiny toy cars can be put down.
 - Sprinting while tiny is no longer extra fast for your size.
 - While you are tiny, normal sized items have a small mark in their corner.
@@ -70,7 +71,7 @@ Changes that players notice, newest first.
 - Dig tunnels into a cake and eat your way through.
 - Big players can carry tiny friends on their shoulder: right click them with an empty hand.
 - Cobwebs trap tiny players until a friend frees them or they wriggle out.
-- Slime blocks bounce you, honey blocks can be climbed, and pistons fling you.
+- Slime blocks bounce you, honey blocks can be climbed, and a normal sized piston launches you a long way.
 - Work levers, note blocks and bells with your whole body, and jump on a button to press it.
 - Torches, signs, banners, levers, plants and other thin things are in your way when you are tiny, and standing on a flame burns.
 - The view of the world you came from is no longer frozen. Animals and friends keep moving, huge and slow.

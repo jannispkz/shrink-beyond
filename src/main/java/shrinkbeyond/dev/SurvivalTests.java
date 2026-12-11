@@ -1,5 +1,7 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.effect.MobEffectInstance;
 import java.util.List;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -156,6 +158,26 @@ public class SurvivalTests {
 		player.setDeltaMovement(Vec3.ZERO);
 		player.push(0.05, 0.0, 0.0);
 		helper.assertTrue(player.getDeltaMovement().x < 0.01, "pushed " + player.getDeltaMovement());
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyPlayersDrinkTinyDrinks(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.MILK_BUCKET, 1));
+		player.addEffect(new MobEffectInstance(MobEffects.POISON, 200));
+		player.getMainHandItem().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+		helper.assertTrue(player.isUsingItem(), "did not start drinking");
+		ItemStack left = player.getMainHandItem().finishUsingItem(helper.getLevel(), player);
+		player.stopUsingItem();
+		helper.assertFalse(player.hasEffect(MobEffects.POISON), "milk did nothing");
+		helper.assertTrue(TinyItem.isTiny(left) && TinyItem.grow(left).is(Items.BUCKET), "a tiny bucket is left, not " + left);
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS)));
+		player.getMainHandItem().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+		left = player.getMainHandItem().finishUsingItem(helper.getLevel(), player);
+		helper.assertTrue(player.hasEffect(MobEffects.MOVEMENT_SPEED), "the potion did nothing");
+		helper.assertTrue(TinyItem.isTiny(left) && TinyItem.grow(left).is(Items.GLASS_BOTTLE), "a tiny bottle is left, not " + left);
 		helper.succeed();
 	}
 

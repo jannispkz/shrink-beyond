@@ -11,7 +11,7 @@ import shrinkbeyond.size.TinySize;
 
 /**
  * Slime, honey and pistons. All of these change how someone moves, which their own game decides, so everything here
- * runs on both sides. Speeds are given for a full size player and shrink with whoever it happens to.
+ * runs on both sides. Speeds are given for a full size player and shrink with whoever it happens to, except for pistons.
  */
 public final class Bounces {
 	/** Every bounce on slime goes higher than the one before, up to a bit more than a block. */
@@ -19,9 +19,10 @@ public final class Bounces {
 	private static final double BOUNCE_MOST = 2.0;
 	private static final double HONEY_UP = 0.5;
 	private static final double HONEY_SLIDE = 0.15;
-	private static final double FLING_ALONG = 4.0;
-	private static final double FLING_LIFT = 1.0;
-	private static final double FLING_UP = 2.0;
+	/** To someone tiny a piston is a hammer as big as a house, so how hard it hits does not shrink with them. */
+	private static final double FLING_ALONG = 1.8;
+	private static final double FLING_LIFT = 0.2;
+	private static final double FLING_UP = 0.6;
 	/** The part of a honey block you can bump into. */
 	private static final AABB HONEY = new AABB(1.0 / 16, 0.0, 1.0 / 16, 15.0 / 16, 15.0 / 16, 15.0 / 16);
 
@@ -78,15 +79,14 @@ public final class Bounces {
 		if (!(entity instanceof Player player) || !TinySize.isTiny(player) || player.getAbilities().flying || player.isPassenger()) {
 			return;
 		}
-		double scale = TinySize.scaleOf(player);
 		Vec3 movement = player.getDeltaMovement();
 		if (direction.getAxis() == Direction.Axis.Y) {
-			player.setDeltaMovement(movement.x, direction.getStepY() * FLING_UP * scale, movement.z);
+			player.setDeltaMovement(movement.x, direction.getStepY() * FLING_UP, movement.z);
 		} else {
 			player.setDeltaMovement(
-				direction.getStepX() == 0 ? movement.x : direction.getStepX() * FLING_ALONG * scale,
-				Math.max(movement.y, FLING_LIFT * scale),
-				direction.getStepZ() == 0 ? movement.z : direction.getStepZ() * FLING_ALONG * scale
+				direction.getStepX() == 0 ? movement.x : direction.getStepX() * FLING_ALONG,
+				Math.max(movement.y, FLING_LIFT),
+				direction.getStepZ() == 0 ? movement.z : direction.getStepZ() * FLING_ALONG
 			);
 		}
 		// The ground would otherwise slow them down before they leave it.

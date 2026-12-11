@@ -235,7 +235,7 @@ public class BodyTests {
 		helper.runAfterDelay(8, () -> {
 			Vec3 movement = player.getDeltaMovement();
 			helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
-			helper.assertTrue(movement.z > 0.2 && movement.y > 0.0, "should be flung south and up, not " + movement);
+			helper.assertTrue(movement.z > 1.0 && movement.y > 0.1, "should be flung far south and up, not " + movement);
 			helper.succeed();
 		});
 	}
