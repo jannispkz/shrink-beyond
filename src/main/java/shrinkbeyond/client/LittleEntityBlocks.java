@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.TrappedChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +34,7 @@ import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.play.LittleBells;
+import shrinkbeyond.play.LittleSigns;
 
 /**
  * Little chests, beds and the like have no model, the game draws the big ones itself. So it draws these too, a
@@ -50,6 +52,7 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 	private final Map<PixelGrid, int[]> found = new WeakHashMap<>();
 	private final Map<PixelBlockEntity, Map<Integer, Lid>> lids = new WeakHashMap<>();
 	private final Map<BlockState, BlockEntity> standIns = new HashMap<>();
+	private final Map<LittleSigns.Writing, Map<BlockState, SignBlockEntity>> signs = new WeakHashMap<>();
 	/** How far the lid of the one being drawn is up. */
 	private static float openness;
 
@@ -67,7 +70,9 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 		int light = brightest(level, pixels.getBlockPos(), packedLight);
 		for (int index : here) {
 			BlockState state = grid.get(index);
-			BlockEntity standIn = this.standIns.computeIfAbsent(state, LittleEntityBlocks::standIn);
+			BlockEntity standIn = LittleSigns.isOne(state)
+				? this.sign(pixels.getBlockPos(), pixels.writing(index), state, level)
+				: this.standIns.computeIfAbsent(state, LittleEntityBlocks::standIn);
 			if (standIn != null) {
 				openness = this.openness(pixels, index, level.getGameTime() + (double) partialTick);
 				standIn.setLevel(level);
@@ -98,6 +103,16 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 			pose.translate(-0.5, -0.5, -0.5);
 		}
 		renderer.render(standIn, partialTick, pose, buffers, light, overlay);
+	}
+
+	/** A stand in with the same words on it. It claims to be where the sign is, so glowing words get their edge. */
+	private SignBlockEntity sign(BlockPos at, LittleSigns.Writing writing, BlockState state, Level level) {
+		Map<BlockState, SignBlockEntity> turned = this.signs.computeIfAbsent(writing, key -> new HashMap<>());
+		return turned.computeIfAbsent(state, key -> {
+			SignBlockEntity sign = new SignBlockEntity(at, key);
+			sign.loadWithComponents(writing.save(level.registryAccess()), level.registryAccess());
+			return sign;
+		});
 	}
 
 	/** Puts a stand in as far into a swing as the bell it stands for. */
@@ -148,7 +163,7 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 
 	private static boolean isDrawn(BlockState state) {
 		return state.getBlock() instanceof ChestBlock || state.getBlock() instanceof EnderChestBlock
-			|| state.getBlock() instanceof ShulkerBoxBlock || state.getBlock() instanceof BedBlock || state.getBlock() instanceof BellBlock;
+			|| state.getBlock() instanceof ShulkerBoxBlock || state.getBlock() instanceof BedBlock || state.getBlock() instanceof BellBlock || LittleSigns.isOne(state);
 	}
 
 	@Nullable

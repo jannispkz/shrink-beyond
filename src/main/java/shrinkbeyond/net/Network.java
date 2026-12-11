@@ -21,6 +21,7 @@ import shrinkbeyond.client.GiantArrows;
 import shrinkbeyond.client.GiantClient;
 import shrinkbeyond.client.Giants;
 import shrinkbeyond.client.HoleView;
+import shrinkbeyond.client.LittleSignScreen;
 import shrinkbeyond.client.OrbitView;
 import shrinkbeyond.client.Titans;
 import shrinkbeyond.client.TravelView;
@@ -34,12 +35,13 @@ import shrinkbeyond.giant.SkyBodies;
 import shrinkbeyond.giant.StuckArrows;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.play.Brush;
+import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.PixelActions;
 
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(21)
+		.networkProtocolVersion(22)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -53,7 +55,16 @@ public final class Network {
 		.addMain(Punch.class, ByteBufCodecs.BOOL.<RegistryFriendlyByteBuf>cast().map(Punch::new, Punch::sun), onServer((player, punch) -> SkyBodies.punch(player, punch.sun())))
 		.addMain(Shove.class, StreamCodec.composite(ByteBufCodecs.FLOAT, Shove::x, ByteBufCodecs.FLOAT, Shove::z, Shove::new).<RegistryFriendlyByteBuf>cast(),
 			onServer((player, shove) -> Plowing.shove(player, shove.x(), shove.z())))
+		.addMain(WriteSign.class, StreamCodec.composite(
+			PixelRegion.STREAM_CODEC, WriteSign::region, ByteBufCodecs.BOOL, WriteSign::front,
+			ByteBufCodecs.stringUtf8(LittleSigns.LONGEST_LINE).apply(ByteBufCodecs.list(4)), WriteSign::lines, WriteSign::new
+		), onServer((player, sign) -> LittleSigns.write(player, sign.region(), sign.front(), sign.lines())))
 		.clientbound()
+		.addMain(EditSign.class, StreamCodec.composite(PixelRegion.STREAM_CODEC, EditSign::region, ByteBufCodecs.BOOL, EditSign::front, EditSign::new), (sign, context) -> {
+			if (FMLEnvironment.dist == Dist.CLIENT) {
+				LittleSignScreen.open(sign.region(), sign.front());
+			}
+		})
 		.addMain(Travel.class, ByteBufCodecs.VAR_INT.<RegistryFriendlyByteBuf>cast().map(trip -> new Travel(Trip.values()[trip]), travel -> travel.trip().ordinal()), (travel, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				TravelView.start(travel.trip());
@@ -147,6 +158,14 @@ public final class Network {
 		.build();
 
 	private Network() {
+	}
+
+	/** A little sign is there for this player to write on. */
+	public record EditSign(PixelRegion region, boolean front) {
+	}
+
+	/** What they wrote on it. */
+	public record WriteSign(PixelRegion region, boolean front, List<String> lines) {
 	}
 
 	public record Dig(PixelRegion region) {

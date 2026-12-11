@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.LittleStores;
 
 /** Reads and writes the pixels of any block in the world, whether or not it has been changed before. */
@@ -133,6 +134,8 @@ public final class Pixels {
 			|| LittleStores.isStore(state)
 			// A jukebox keeps its disc.
 			|| state.is(Blocks.JUKEBOX)
+			// Signs keep what is written on them.
+			|| LittleSigns.isOne(state)
 			// Bells ring.
 			|| state.is(Blocks.BELL)
 			// And beds can be slept in.

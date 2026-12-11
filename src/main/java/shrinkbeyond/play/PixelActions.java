@@ -512,6 +512,7 @@ public final class PixelActions {
 			return refuse(player, region, null);
 		}
 		LittleStores.placed(player.level(), region, used);
+		LittleSigns.placed(player, region);
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
 			TinyInventory.handBack(player, hand, emptied);

@@ -30,6 +30,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleMachines;
+import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.LittleStores;
 import shrinkbeyond.play.TinyFurnace;
 
@@ -39,6 +40,7 @@ public class PixelBlockEntity extends BlockEntity {
 	private static final String SIGNALS = "signals";
 	private static final String LOG_DISTANCE = "log_distance";
 	private static final String LIDS = "lids";
+	private static final String SIGNS = "signs";
 	private static final int ALL_SIDES = 63;
 	/** The time the game gives sand to start falling. */
 	private static final int LOOK_DELAY = 2;
@@ -51,6 +53,8 @@ public class PixelBlockEntity extends BlockEntity {
 	private final Map<Integer, TinyFurnace> furnaces = new HashMap<>();
 	/** The same for the little dispensers, droppers, hoppers, chests, barrels and shulker boxes. */
 	private final Map<Integer, LittleContainer> containers = new HashMap<>();
+	/** What is written on the little signs in here, which everyone gets to see. */
+	private final Map<Integer, LittleSigns.Writing> signs = new HashMap<>();
 	/** Whether each of those has its insides, so that a hopper works before anyone has looked into it. */
 	private boolean furnished;
 	/** The sides where something changed that has not been looked at, see {@link #disturb}. */
@@ -149,6 +153,19 @@ public class PixelBlockEntity extends BlockEntity {
 		}
 	}
 
+	/** What is on the little sign at this pixel. */
+	public LittleSigns.Writing writing(int index) {
+		Block block = this.grid.get(index).getBlock();
+		LittleSigns.Writing writing = this.signs.get(index);
+		return writing != null && writing.block() == block ? writing : LittleSigns.blank(block);
+	}
+
+	public void write(int index, LittleSigns.Writing writing) {
+		this.signs.put(index, writing);
+		this.setChanged();
+		this.redraw();
+	}
+
 	/** The pixels of the little chests and the like that stand open. */
 	public int[] lids() {
 		return this.lids;
@@ -234,6 +251,8 @@ public class PixelBlockEntity extends BlockEntity {
 		}
 		this.grid = grid;
 		this.furnished = false;
+		// What was on a sign goes with the sign.
+		this.signs.entrySet().removeIf(sign -> !grid.get(sign.getKey()).is(sign.getValue().block()));
 		if (this.level != null && !this.level.isClientSide) {
 			this.spill(false);
 			Circuits.changed(this.level, this.worldPosition);
@@ -360,6 +379,15 @@ public class PixelBlockEntity extends BlockEntity {
 		if (!inside.isEmpty()) {
 			tag.put(CONTAINERS, inside);
 		}
+		ListTag written = new ListTag();
+		this.signs.forEach((index, writing) -> {
+			CompoundTag saved = writing.save(registries);
+			saved.putInt("at", index);
+			written.add(saved);
+		});
+		if (!written.isEmpty()) {
+			tag.put(SIGNS, written);
+		}
 		if (this.grid.isWired()) {
 			tag.putByteArray(SIGNALS, this.signals);
 		}
@@ -376,6 +404,10 @@ public class PixelBlockEntity extends BlockEntity {
 		this.signals = signals.length == 24 ? signals : new byte[24];
 		this.logDistance = tag.getInt(LOG_DISTANCE);
 		this.lids = tag.getIntArray(LIDS);
+		this.signs.clear();
+		for (Tag saved : tag.getList(SIGNS, Tag.TAG_COMPOUND)) {
+			this.signs.put(((CompoundTag) saved).getInt("at"), LittleSigns.Writing.load((CompoundTag) saved, registries));
+		}
 		this.furnaces.clear();
 		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
 			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);

@@ -17,6 +17,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BellBlock;
@@ -25,6 +26,8 @@ import net.minecraft.world.level.block.ComparatorBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
 import net.minecraft.world.phys.AABB;
@@ -44,6 +47,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
@@ -399,6 +403,71 @@ public class DecorTests {
 		painting.hurt(player.damageSources().playerAttack(player), 0.0F);
 		helper.assertTrue(painting.isRemoved(), "still hanging");
 		helper.assertValueEqual(found(helper, player, Items.PAINTING), 1, "paintings back");
+		helper.succeed();
+	}
+
+	private static PixelBlockEntity pixels(GameTestHelper helper) {
+		return (PixelBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
+	}
+
+	private static String line(LittleSigns.Writing writing, boolean front, int line) {
+		return writing.side(front).getMessage(line, false).getString();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittleSignIsWrittenDyedAndWaxed(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, Items.OAK_SIGN, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.OAK_SIGN), "no sign");
+		helper.assertValueEqual(at(helper, 4).getValue(StandingSignBlock.ROTATION), 8, "turned to the writer");
+		PixelRegion region = new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(4, 0, 8), 1);
+		int index = region.corner();
+
+		// The player stands north of it, in front of it.
+		LittleSigns.write(player, region, true, List.of("Tiny", "\u00a7cHouse", "", ""));
+		helper.assertValueEqual(line(pixels(helper).writing(index), true, 0), "Tiny", "first line");
+		helper.assertValueEqual(line(pixels(helper).writing(index), true, 1), "House", "colour codes taken out");
+		LittleSigns.write(player, region, true, List.of("Again", "", "", ""));
+		helper.assertValueEqual(line(pixels(helper).writing(index), true, 0), "Tiny", "wrote without opening it");
+
+		click(helper, player, ItemStack.EMPTY, 4);
+		LittleSigns.write(player, region, true, List.of("Home", "", "", ""));
+		helper.assertValueEqual(line(pixels(helper).writing(index), true, 0), "Home", "second go");
+
+		ItemStack dye = tiny(Items.RED_DYE, 2);
+		click(helper, player, dye, 4);
+		helper.assertValueEqual(pixels(helper).writing(index).front().getColor(), DyeColor.RED, "colour");
+		helper.assertValueEqual(dye.getCount(), 1, "dye left");
+
+		// Words stay through saving and loading, as they do for whoever comes near.
+		PixelBlockEntity copy = new PixelBlockEntity(helper.absolutePos(BLOCK), Pixels.BLOCK.get().defaultBlockState());
+		copy.loadWithComponents(pixels(helper).getUpdateTag(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+		helper.assertValueEqual(line(copy.writing(index), true, 0), "Home", "words after loading");
+
+		click(helper, player, tiny(Items.HONEYCOMB, 1), 4);
+		helper.assertTrue(pixels(helper).writing(index).waxed(), "not waxed");
+		click(helper, player, ItemStack.EMPTY, 4);
+		LittleSigns.write(player, region, true, List.of("Changed", "", "", ""));
+		helper.assertValueEqual(line(pixels(helper).writing(index), true, 0), "Home", "wrote on a waxed sign");
+
+		player.getInventory().clearContent();
+		dig(helper, player, 4);
+		helper.assertValueEqual(found(helper, player, Items.OAK_SIGN), 1, "signs");
+		build(helper, 4, 0, 8, Blocks.OAK_SIGN.defaultBlockState());
+		helper.assertValueEqual(line(pixels(helper).writing(index), true, 0), "", "a new sign is blank");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittleSignHangsOnALittleWall(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		wall(helper, 4, 2);
+		hang(helper, player, Items.SPRUCE_SIGN, 3, 1);
+		BlockState sign = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(3, 1, 8);
+		helper.assertTrue(sign.is(Blocks.SPRUCE_WALL_SIGN), "no wall sign but " + sign);
+		helper.assertValueEqual(sign.getValue(WallSignBlock.FACING), Direction.NORTH, "facing");
 		helper.succeed();
 	}
 }

@@ -55,6 +55,9 @@ public final class LittleDecor {
 			return false;
 		}
 		BlockState state = pixel.state();
+		if (LittleSigns.isOne(state)) {
+			return LittleSigns.use(player, hand, region, state);
+		}
 		if (state.getBlock() instanceof FlowerPotBlock pot) {
 			return usePot(player, hand, region, pot);
 		}

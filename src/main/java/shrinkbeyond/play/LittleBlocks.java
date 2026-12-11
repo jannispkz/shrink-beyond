@@ -42,6 +42,8 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.VineBlock;
@@ -50,6 +52,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
+import net.minecraft.world.level.block.state.properties.RotationSegment;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -98,7 +101,8 @@ public final class LittleBlocks {
 		Direction face = hit.getDirection();
 		Direction ahead = player.getDirection();
 		boolean onWall = face.getAxis().isHorizontal();
-		BlockState state = (onWall ? ON_WALLS.getOrDefault(block, block) : block).defaultBlockState();
+		BlockState state = (onWall ? block instanceof StandingSignBlock ? LittleSigns.onWall(block) : ON_WALLS.getOrDefault(block, block) : block)
+			.defaultBlockState();
 		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock
 			|| block instanceof TripWireHookBlock;
 		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof BedBlock;
@@ -144,6 +148,13 @@ public final class LittleBlocks {
 			// A rail runs the way you face, until it finds other rails to join.
 			RailShape along = ahead.getAxis() == Direction.Axis.X ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
 			return state.setValue(rail.getShapeProperty(), along);
+		}
+		if (block instanceof StandingSignBlock && !onWall) {
+			// A standing sign turns to face whoever put it up, in sixteen steps.
+			return state.setValue(StandingSignBlock.ROTATION, RotationSegment.convertToSegment(player.getYRot() + 180.0F));
+		}
+		if (block instanceof StandingSignBlock) {
+			return state.setValue(WallSignBlock.FACING, face);
 		}
 		if (block instanceof BellBlock) {
 			return LittleBells.turned(state, face, ahead, pixels, at);
