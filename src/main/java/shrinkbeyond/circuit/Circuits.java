@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -45,12 +46,14 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.SaplingBlock;
@@ -159,6 +162,8 @@ public final class Circuits {
 		final Map<BlockPos, Long> stirred = new HashMap<>();
 		/** Blocks whose water has stood still for a while. They are left out until something near them changes. */
 		final Set<BlockPos> asleep = new HashSet<>();
+		/** Blocks with little flames in them. */
+		final Set<BlockPos> burning = new HashSet<>();
 	}
 
 	private static final class Copy {
@@ -545,12 +550,14 @@ public final class Circuits {
 			settleDown(level, hidden, circuits);
 			settle(level, hidden, circuits);
 			grow(level, hidden, circuits);
+			Burning.rain(level, circuits.burning);
 			if (!circuits.live.isEmpty()) {
 				// A world without players stops moving things after a while.
 				hidden.resetEmptyTime();
 			}
 		});
 		bringBack(server, hidden);
+		Burning.forget();
 		work(server, hidden);
 		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
 		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
@@ -564,6 +571,7 @@ public final class Circuits {
 	/** Brings the hidden world up to date with what happened in this one. */
 	private static void settle(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		for (BlockPos pos : drain(circuits.touched)) {
+			Burning.count(level, circuits.burning, pos);
 			boolean wet = !circuits.asleep.contains(pos) && isWet(level, pos);
 			if (wet) {
 				circuits.stirred.putIfAbsent(pos, level.getGameTime());
@@ -614,6 +622,8 @@ public final class Circuits {
 			BlockState state = hidden.getBlockState(at);
 			if (!state.getFluidState().isEmpty()) {
 				flow(hidden, at);
+			} else if (state.getBlock() instanceof FireBlock) {
+				hidden.scheduleTick(at.immutable(), state.getBlock(), 30 + hidden.random.nextInt(10));
 			} else if (state.isAir()) {
 				for (Direction direction : Direction.values()) {
 					if (direction != Direction.DOWN && !hidden.getFluidState(next.setWithOffset(at, direction)).isEmpty()) {
@@ -745,15 +755,16 @@ public final class Circuits {
 		}
 	}
 
-	/** Takes the water out of a part of the hidden world that is given up, or it would go on running there. */
+	/** Takes water and flames out of a part of the hidden world that is given up, or they would go on there. */
 	private static void dryOut(ServerLevel hidden, BlockPos origin) {
 		LevelChunk chunk = hidden.getChunkAt(origin);
 		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
-		if (!section.maybeHas(state -> !state.getFluidState().isEmpty())) {
+		Predicate<BlockState> goesOn = state -> !state.getFluidState().isEmpty() || state.getBlock() instanceof BaseFireBlock;
+		if (!section.maybeHas(goesOn)) {
 			return;
 		}
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
-			if (!section.getBlockState(i & 15, i >> 8, i >> 4 & 15).getFluidState().isEmpty()) {
+			if (goesOn.test(section.getBlockState(i & 15, i >> 8, i >> 4 & 15))) {
 				section.setBlockState(i & 15, i >> 8, i >> 4 & 15, Blocks.AIR.defaultBlockState(), false);
 			}
 		}
@@ -812,7 +823,7 @@ public final class Circuits {
 		overlay(copy, wanted);
 		BlockPos origin = Hidden.of(level.dimension(), pos);
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
-			if (wanted[i] == copy.states[i]) {
+			if (wanted[i] == copy.states[i] || Burning.isSameFlame(copy.states[i], wanted[i])) {
 				continue;
 			}
 			boolean first = copy.states[i] == null;
@@ -921,7 +932,8 @@ public final class Circuits {
 
 	/** Whether putting this somewhere has to be noticed by anything. */
 	private static boolean stirs(BlockState state) {
-		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || Working.settles(state) || state.hasBlockEntity();
+		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || Working.settles(state) || state.hasBlockEntity()
+			|| state.getBlock() instanceof BaseFireBlock;
 	}
 
 	/**
@@ -1095,7 +1107,13 @@ public final class Circuits {
 			boolean soil = (expected.is(Blocks.FARMLAND) || piece) && now.is(Blocks.DIRT);
 			// A piece of a big block that a piston moved is still that piece.
 			boolean moved = arriving != null && !arriving.isBuilt() && !arriving.isAir();
-			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);
+			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now)
+				: now.getBlock() instanceof FireBlock ? Burning.flame(now) : Pixel.built(now);
+			// A flame that only got older looks the same out here.
+			if (next == old && now.getBlock() instanceof FireBlock) {
+				copy.states[index] = now;
+				continue;
+			}
 			if (editor == null) {
 				editor = grid.edit();
 			}
@@ -1106,7 +1124,7 @@ public final class Circuits {
 			copy.fixed.clear(index);
 			copy.natural.set(index, moved || soil);
 			// Not for what only went elsewhere, or what a piston crushed, which has left its drops already.
-			if (!old.isAir() && !old.isBuilt() && next.isAir() && !carried.from().contains(at)
+			if (!old.isAir() && !old.isBuilt() && next.isAir() && !carried.from().contains(at) && !Burning.wasBurnt(at)
 				&& old.state().getPistonPushReaction() != PushReaction.DESTROY) {
 				PixelActions.dropPiece(level, new PixelRegion(block, index, 1), old.state());
 			}

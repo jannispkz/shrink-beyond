@@ -3,6 +3,7 @@ package shrinkbeyond.mixin.client;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -67,11 +68,13 @@ abstract class CameraMixin {
 		return scale > 1.0 ? (float) (4.0 + 2.2 * (scale - 1.0)) : distance;
 	}
 
-	/** Looking out from inside a drop of water looks like being under water. */
+	/** Looking out from inside a drop of water looks like being under water, and the same goes for lava. */
 	@Inject(method = "getFluidInCamera", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$seeUnderDrops(CallbackInfoReturnable<FogType> info) {
 		if (this.initialized && TinyWater.covers(this.level, this.position)) {
 			info.setReturnValue(FogType.WATER);
+		} else if (this.initialized && TinyWater.covers(this.level, this.position, Blocks.LAVA)) {
+			info.setReturnValue(FogType.LAVA);
 		}
 	}
 

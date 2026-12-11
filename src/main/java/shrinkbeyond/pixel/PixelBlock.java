@@ -47,6 +47,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -354,6 +355,10 @@ public class PixelBlock extends BaseEntityBlock {
 	protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
 		if (level instanceof ServerLevel server) {
 			Circuits.touch(server, pos, entity);
+		}
+		BlockState flame = TinySize.fitsInTinyPlaces(entity) ? TinyFlames.in(level, entity.getBoundingBox().intersect(new AABB(pos))) : null;
+		if (flame != null) {
+			flame.entityInside(level, pos, entity);
 		}
 	}
 

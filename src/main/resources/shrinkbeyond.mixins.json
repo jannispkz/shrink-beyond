@@ -16,6 +16,7 @@
     "CircuitDispenserMixin",
     "CircuitFillMixin",
     "CircuitFallingMixin",
+    "CircuitFireMixin",
     "CircuitLightMixin",
     "CircuitPistonMixin",
     "CircuitPlateMixin",
@@ -78,6 +79,7 @@
     "TinyBodyTemptMixin",
     "TinyBodySlimeMixin",
     "TinyBodyWebMixin",
+    "TinyFlameMixin",
     "TinyWaterMixin",
     "TransientCraftingContainerMixin",
     "WalkAnimationStateMixin"

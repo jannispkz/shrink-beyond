@@ -14,12 +14,15 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
@@ -436,9 +439,20 @@ public final class PixelGrid {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && !pixel.state().getFluidState().isEmpty());
 	}
 
-	/** Whether there is nothing in here but little drops of water. */
+	/** Whether there is nothing in here but little drops of water or lava, and flames. */
 	public boolean isOnlyWater() {
-		return this.count > 0 && this.palette.stream().allMatch(pixel -> pixel.isAir() || pixel.isBuilt() && pixel.state().getBlock() instanceof LiquidBlock);
+		return this.count > 0 && this.palette.stream().allMatch(
+			pixel -> pixel.isAir() || pixel.isBuilt() && (pixel.state().getBlock() instanceof LiquidBlock || pixel.state().getBlock() instanceof BaseFireBlock)
+		);
+	}
+
+	public boolean hasLava() {
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && pixel.state().getFluidState().is(FluidTags.LAVA));
+	}
+
+	/** Little flames that spread and go out. Soul fire only sits there. */
+	public boolean hasFire() {
+		return this.palette.stream().anyMatch(pixel -> pixel.state().getBlock() instanceof FireBlock);
 	}
 
 	/** Whether tiny players built something in here. */

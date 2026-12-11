@@ -3,25 +3,29 @@ package shrinkbeyond.pixel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** The water that tiny players pour. To anyone small enough it is water to swim in, and its current takes them along. */
+/**
+ * The water that tiny players pour. To anyone small enough it is water to swim in, and its current takes them along.
+ * Their lava is the same to them as big lava is to everyone.
+ */
 public final class TinyWater {
 	private TinyWater() {
 	}
 
-	private static boolean isAt(BlockGetter level, BlockPos pixel) {
+	private static boolean isAt(BlockGetter level, BlockPos pixel, Block liquid) {
 		return level.getBlockEntity(PixelLevel.blockOf(pixel)) instanceof PixelBlockEntity pixels
-			&& pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15).is(Blocks.WATER);
+			&& pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15).is(liquid);
 	}
 
-	/** How high up the water in this pixel reaches, in blocks. */
-	private static double surface(BlockGetter level, BlockPos pixel) {
-		return (pixel.getY() + (isAt(level, pixel.above()) ? 1.0 : fluidAt(level, pixel).getOwnHeight())) / PixelGrid.SIZE;
+	/** How high up the liquid in this pixel reaches, in blocks. */
+	private static double surface(BlockGetter level, BlockPos pixel, Block liquid) {
+		return (pixel.getY() + (isAt(level, pixel.above(), liquid) ? 1.0 : fluidAt(level, pixel).getOwnHeight())) / PixelGrid.SIZE;
 	}
 
 	private static FluidState fluidAt(BlockGetter level, BlockPos pixel) {
@@ -38,7 +42,7 @@ public final class TinyWater {
 		for (BlockPos pixel : BlockPos.betweenClosed(
 			BlockPos.containing(pixels.minX, pixels.minY, pixels.minZ), BlockPos.containing(pixels.maxX, pixels.maxY, pixels.maxZ)
 		)) {
-			if (isAt(level, pixel) && surface(level, pixel) >= box.minY) {
+			if (isAt(level, pixel, Blocks.WATER) && surface(level, pixel, Blocks.WATER) >= box.minY) {
 				view = view == null ? new PixelLevel(level) : view;
 				pull = pull.add(view.getFluidState(pixel).getFlow(view, pixel));
 			}
@@ -48,19 +52,24 @@ public final class TinyWater {
 
 	/** Whether this spot is under water that is made of drops. */
 	public static boolean covers(BlockGetter level, Vec3 spot) {
-		BlockPos pixel = BlockPos.containing(spot.scale(PixelGrid.SIZE));
-		return isAt(level, pixel) && spot.y < surface(level, pixel);
+		return covers(level, spot, Blocks.WATER);
 	}
 
-	/** How deep something with this box stands in drops of water, or -1 when it touches none. */
-	public static double depth(BlockGetter level, AABB box) {
+	/** The same for water or lava. */
+	public static boolean covers(BlockGetter level, Vec3 spot, Block liquid) {
+		BlockPos pixel = BlockPos.containing(spot.scale(PixelGrid.SIZE));
+		return isAt(level, pixel, liquid) && spot.y < surface(level, pixel, liquid);
+	}
+
+	/** How deep something with this box stands in drops of water or lava, or -1 when it touches none. */
+	public static double depth(BlockGetter level, AABB box, Block liquid) {
 		AABB pixels = new AABB(box.getMinPosition().scale(PixelGrid.SIZE), box.getMaxPosition().scale(PixelGrid.SIZE));
 		double deepest = -1.0;
 		for (BlockPos pixel : BlockPos.betweenClosed(
 			BlockPos.containing(pixels.minX, pixels.minY, pixels.minZ), BlockPos.containing(pixels.maxX, pixels.maxY, pixels.maxZ)
 		)) {
-			if (isAt(level, pixel)) {
-				double above = surface(level, pixel) - box.minY;
+			if (isAt(level, pixel, liquid)) {
+				double above = surface(level, pixel, liquid) - box.minY;
 				if (above >= 0.0) {
 					deepest = Math.max(deepest, above);
 				}
