@@ -1,6 +1,7 @@
 package shrinkbeyond.circuit;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.GrowingPlantBodyBlock;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.HopperBlock;
@@ -108,7 +110,7 @@ public final class Working {
 		BlockState state = pixel.state();
 		// A block of redstone gives power however it is cut up.
 		return state.is(Blocks.REDSTONE_BLOCK)
-			|| pixel.isBuilt() && (isWired(state) || grows(state) || settles(state));
+			|| pixel.isBuilt() && (isWired(state) || grows(state) || settles(state) || state.getBlock() instanceof FireBlock);
 	}
 
 	public static boolean isWiredPixel(Pixel pixel) {
@@ -137,6 +139,10 @@ public final class Working {
 			&& !state.hasBlockEntity() && !state.isSignalSource() && !isWired(state);
 		if (quiet) {
 			return state;
+		}
+		// Wood cut into stairs and the like still burns.
+		if (state.isFlammable(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, Direction.UP)) {
+			return Blocks.OAK_PLANKS.defaultBlockState();
 		}
 		// What a piston cannot move stays that way.
 		return (state.getPistonPushReaction() == PushReaction.BLOCK ? Blocks.OBSIDIAN : Blocks.STONE).defaultBlockState();

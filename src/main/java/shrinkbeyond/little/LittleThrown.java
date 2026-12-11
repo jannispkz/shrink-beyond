@@ -51,6 +51,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
@@ -233,13 +234,15 @@ public class LittleThrown extends ThrowableItemProjectile {
 		}
 	}
 
-	/** A fire charge lights little TNT. */
+	/** A fire charge lights what is little where it lands, or else leaves a flame against it. */
 	@Override
 	protected void onHitBlock(BlockHitResult hit) {
 		super.onHitBlock(hit);
 		if (this.level() instanceof ServerLevel level && this.getItem().is(Items.FIRE_CHARGE)) {
 			BlockPos pixel = Littles.pixelHit(hit);
-			Circuits.ignite(level, PixelLevel.blockOf(pixel), PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15));
+			if (!LittleFire.catchLight(level, pixel)) {
+				LittleFire.kindle(level, pixel.relative(hit.getDirection()));
+			}
 		}
 	}
 

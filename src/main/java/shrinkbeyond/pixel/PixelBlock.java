@@ -47,6 +47,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -57,6 +58,7 @@ import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.LittleFalling;
+import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.play.LittleGround;
 import shrinkbeyond.play.LittleUses;
 import shrinkbeyond.play.LittleWeather;
@@ -265,6 +267,9 @@ public class PixelBlock extends BaseEntityBlock {
 	/** Dug leaves wither like whole ones, grass in here spreads and dies, and ice and snow melt. */
 	@Override
 	protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity lava) {
+			LittleFire.lavaCatches(level, pos, lava.grid(), random);
+		}
 		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.isWithering()) {
 			dropResources(state, level, pos, pixels);
 			level.removeBlock(pos, false);
@@ -378,6 +383,10 @@ public class PixelBlock extends BaseEntityBlock {
 		PixelContact.inside(level, pos, entity);
 		if (level instanceof ServerLevel server) {
 			Circuits.touch(server, pos, entity);
+		}
+		BlockState flame = TinySize.fitsInTinyPlaces(entity) ? TinyFlames.in(level, entity.getBoundingBox().intersect(new AABB(pos))) : null;
+		if (flame != null) {
+			flame.entityInside(level, pos, entity);
 		}
 	}
 

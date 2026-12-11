@@ -16,7 +16,6 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.DispenserBlock;
-import net.minecraft.world.level.block.TntBlock;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleCart;
@@ -42,7 +41,7 @@ public final class BigDispensers {
 		BlockPos front = source.pos().relative(facing);
 		BlockPos mouth = mouth(front, facing);
 		Item item = TinyItem.grow(stack).getItem();
-		if (item == Items.WATER_BUCKET) {
+		if (item == Items.WATER_BUCKET || item == Items.LAVA_BUCKET) {
 			return use(source, stack, facing, mouth);
 		}
 		if (item == Items.TNT) {
@@ -51,8 +50,9 @@ public final class BigDispensers {
 			return use(source, stack, facing, mouth);
 		}
 		if (item == Items.BUCKET) {
-			List<BlockPos> water = find(level, front, mouth, (pixels, index) -> Gardening.isScoopable(pixels.grid().pixel(index)));
-			return water.isEmpty() ? null : use(source, stack, facing, water.getFirst());
+			List<BlockPos> liquid = find(level, front, mouth, (pixels, index) -> Gardening.isScoopable(pixels.grid().pixel(index))
+				|| Gardening.isLavaSource(pixels.grid().pixel(index)));
+			return liquid.isEmpty() ? null : use(source, stack, facing, liquid.getFirst());
 		}
 		if (LittleCart.Kind.of(item) != null) {
 			BiPredicate<PixelBlockEntity, Integer> rail = (pixels, index) -> pixels.grid().get(index).getBlock() instanceof BaseRailBlock;
@@ -64,12 +64,9 @@ public final class BigDispensers {
 			return rails.isEmpty() ? null : use(source, stack, facing, rails.getFirst());
 		}
 		if (item == Items.FLINT_AND_STEEL) {
-			for (BlockPos target : find(level, front, mouth, (pixels, index) -> pixels.grid().get(index).getBlock() instanceof TntBlock)) {
-				if (Circuits.ignite(level, PixelLevel.blockOf(target), index(target))) {
-					stack.hurtAndBreak(1, level, null, broken -> {
-					});
-					break;
-				}
+			if (strike(level, front, mouth)) {
+				stack.hurtAndBreak(1, level, null, broken -> {
+				});
 			}
 			return stack;
 		}
@@ -83,6 +80,21 @@ public final class BigDispensers {
 			return stack;
 		}
 		return null;
+	}
+
+	/** Lights the nearest little thing that takes a light, or else makes a flame by the mouth, down on what is there. */
+	private static boolean strike(ServerLevel level, BlockPos front, BlockPos mouth) {
+		for (BlockPos target : find(level, front, mouth, (pixels, index) -> LittleFire.takesLight(pixels.grid().get(index)))) {
+			if (LittleFire.catchLight(level, target)) {
+				return true;
+			}
+		}
+		for (int down = 0; down <= (mouth.getY() & 15); down++) {
+			if (LittleFire.kindle(level, mouth.below(down))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The pixel right in front of the middle of the dispenser. */

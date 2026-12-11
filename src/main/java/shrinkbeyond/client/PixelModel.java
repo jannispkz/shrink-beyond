@@ -7,6 +7,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.FaceInfo;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -16,6 +17,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
@@ -27,6 +29,8 @@ import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -62,6 +66,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	private static final float HOLLOW_SHADE = 0.45F;
 	private static final int NO_SHADE = 255;
 	private static final ResourceLocation WATER = ResourceLocation.withDefaultNamespace("block/water_still");
+	private static final ResourceLocation LAVA = ResourceLocation.withDefaultNamespace("block/lava_still");
 	/** How high water stands that has no more water above it. */
 	private static final int INSIDE = Direction.values().length;
 	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
@@ -267,8 +272,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					for (int i = 0; i < PixelGrid.VOLUME; i++) {
 						if (this.grid.pixel(i).isBuilt()) {
 							this.emitLittle(this.grid.get(i), i & 15, i >> 8, i >> 4 & 15, null, NO_SHADE);
-							if (this.grid.get(i).getFluidState().is(FluidTags.WATER)) {
-								this.emitWater(i & 15, i >> 8, i >> 4 & 15);
+							FluidState fluid = this.grid.get(i).getFluidState();
+							if (!fluid.isEmpty()) {
+								this.emitLiquid(i & 15, i >> 8, i >> 4 & 15, fluid.is(FluidTags.LAVA) ? FluidTags.LAVA : FluidTags.WATER);
 							}
 						}
 					}
@@ -731,19 +737,23 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 
-		/** Water has no model, so it is drawn here, sloping from where it comes to where it goes like water in the world. */
-		private void emitWater(int x, int y, int z) {
-			TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
-			int color = shaded(BiomeColors.getAverageWaterColor(this.level, this.pos), 3, 1.0F);
-			float own = this.waterHeight(x, y, z);
-			float north = this.waterHeight(x, y, z - 1);
-			float south = this.waterHeight(x, y, z + 1);
-			float west = this.waterHeight(x - 1, y, z);
-			float east = this.waterHeight(x + 1, y, z);
+		/**
+		 * Water and lava have no model, so they are drawn here, sloping from where they come to where they go like in the
+		 * world. Lava is solid and glows.
+		 */
+		private void emitLiquid(int x, int y, int z, TagKey<Fluid> liquid) {
+			boolean lava = liquid == FluidTags.LAVA;
+			TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(lava ? LAVA : WATER);
+			int color = shaded(lava ? 0xFFFFFF : BiomeColors.getAverageWaterColor(this.level, this.pos), 3, 1.0F);
+			float own = this.liquidHeight(x, y, z, liquid);
+			float north = this.liquidHeight(x, y, z - 1, liquid);
+			float south = this.liquidHeight(x, y, z + 1, liquid);
+			float west = this.liquidHeight(x - 1, y, z, liquid);
+			float east = this.liquidHeight(x + 1, y, z, liquid);
 			// By west or east, then north or south.
 			float[][] top = {
-				{this.cornerHeight(own, north, west, x - 1, y, z - 1), this.cornerHeight(own, south, west, x - 1, y, z + 1)},
-				{this.cornerHeight(own, north, east, x + 1, y, z - 1), this.cornerHeight(own, south, east, x + 1, y, z + 1)}
+				{this.cornerHeight(own, north, west, x - 1, y, z - 1, liquid), this.cornerHeight(own, south, west, x - 1, y, z + 1, liquid)},
+				{this.cornerHeight(own, north, east, x + 1, y, z - 1, liquid), this.cornerHeight(own, south, east, x + 1, y, z + 1, liquid)}
 			};
 			// In a wet little block each side stays just behind that block's own side, or the two would flicker.
 			float inset = this.grid.get(x, y, z).getBlock() instanceof LiquidBlock ? 0.0F : 0.02F;
@@ -752,7 +762,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				int nextY = y + face.getStepY();
 				int nextZ = z + face.getStepZ();
 				boolean inBlock = ((nextX | nextY | nextZ) & ~15) == 0;
-				if (this.isWater(nextX, nextY, nextZ) || inBlock && face != Direction.UP && this.grid.pixel(nextX, nextY, nextZ).hidesOthers()) {
+				if (this.isLiquid(nextX, nextY, nextZ, liquid) || inBlock && face != Direction.UP && this.grid.pixel(nextX, nextY, nextZ).hidesOthers()) {
 					continue;
 				}
 				int[] vertices = new int[32];
@@ -769,23 +779,25 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					vertices[at + 3] = color;
 					vertices[at + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
 					vertices[at + 5] = Float.floatToRawIntBits(i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());
+					vertices[at + 6] = lava ? LightTexture.FULL_BRIGHT : 0;
 					vertices[at + 7] = (face.getStepX() * 127 & 255) | (face.getStepY() * 127 & 255) << 8 | (face.getStepZ() * 127 & 255) << 16;
 				}
-				this.quadsOf(RenderType.translucent())[INSIDE].add(new BakedQuad(vertices, -1, face, sprite, true, false));
+				RenderType type = lava ? RenderType.solid() : RenderType.translucent();
+				this.quadsOf(type)[INSIDE].add(new BakedQuad(vertices, -1, face, sprite, !lava, false));
 			}
 		}
 
-		/** How high water stands in a pixel: 0 where it could still run, and -1 where something is in the way. */
-		private float waterHeight(int x, int y, int z) {
+		/** How high water or lava stands in a pixel: 0 where it could still run, and -1 where something is in the way. */
+		private float liquidHeight(int x, int y, int z, TagKey<Fluid> liquid) {
 			BlockState state = this.stateAt(x, y, z);
-			if (state.getFluidState().is(FluidTags.WATER)) {
-				return this.isWater(x, y + 1, z) ? 1.0F : state.getFluidState().getOwnHeight();
+			if (state.getFluidState().is(liquid)) {
+				return this.isLiquid(x, y + 1, z, liquid) ? 1.0F : state.getFluidState().getOwnHeight();
 			}
 			return state.isSolid() ? -1.0F : 0.0F;
 		}
 
 		/** The height where four pixels meet, worked out the way the game does it for water in the world. */
-		private float cornerHeight(float own, float alongZ, float alongX, int x, int y, int z) {
+		private float cornerHeight(float own, float alongZ, float alongX, int x, int y, int z, TagKey<Fluid> liquid) {
 			if (own >= 1.0F || alongZ >= 1.0F || alongX >= 1.0F) {
 				return 1.0F;
 			}
@@ -793,7 +805,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			float weight = 0.0F;
 			float across = -1.0F;
 			if (alongZ > 0.0F || alongX > 0.0F) {
-				across = this.waterHeight(x, y, z);
+				across = this.liquidHeight(x, y, z, liquid);
 				if (across >= 1.0F) {
 					return 1.0F;
 				}
@@ -818,8 +830,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			return next != null ? next.get(x & 15, y & 15, z & 15) : this.neighbours[index];
 		}
 
-		private boolean isWater(int x, int y, int z) {
-			return this.stateAt(x, y, z).getFluidState().is(FluidTags.WATER);
+		private boolean isLiquid(int x, int y, int z, TagKey<Fluid> liquid) {
+			return this.stateAt(x, y, z).getFluidState().is(liquid);
 		}
 
 		/** Which corner of a side this is, in the order the corners are drawn. */

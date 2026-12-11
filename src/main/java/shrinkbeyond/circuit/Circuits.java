@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -46,6 +47,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -53,6 +55,7 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.ObserverBlock;
@@ -122,8 +125,19 @@ public final class Circuits {
 			.isRedstoneConductor((state, level, pos) -> false)
 	));
 
+	private static final RegistryObject<BigLavaBlock> BIG_LAVA = BLOCKS.register("big_lava", () -> new BigLavaBlock(
+		BlockBehaviour.Properties.of()
+			.strength(-1.0F, 3600000.0F)
+			.noLootTable()
+			.noOcclusion()
+			.noCollission()
+			.pushReaction(PushReaction.BLOCK)
+	));
+
 	/** How long water has to stand still before it is left alone, which is many times what it takes to move. */
 	private static final int STILL_AFTER = 100;
+	/** Lava takes its time, up to four times as long as it usually does for a step. */
+	private static final int LAVA_STILL_AFTER = 300;
 
 	private static final Map<ResourceKey<Level>, Circuitry> WORLDS = new HashMap<>();
 	/** Pixels of the hidden world that changed. */
@@ -166,6 +180,8 @@ public final class Circuits {
 		final Set<BlockPos> asleep = new HashSet<>();
 		/** Blocks with nothing little built in them where little TNT is burning, and when it last was. */
 		final Map<BlockPos, Long> fused = new HashMap<>();
+		/** Blocks with little flames in them. */
+		final Set<BlockPos> burning = new HashSet<>();
 	}
 
 	private static final class Copy {
@@ -623,12 +639,14 @@ public final class Circuits {
 			burnOut(level, hidden, circuits);
 			settle(level, hidden, circuits);
 			grow(level, hidden, circuits);
+			Burning.rain(level, circuits.burning);
 			if (!circuits.live.isEmpty()) {
 				// A world without players stops moving things after a while.
 				hidden.resetEmptyTime();
 			}
 		});
 		bringBack(server, hidden);
+		Burning.forget();
 		work(server, hidden);
 		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
 		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
@@ -642,6 +660,7 @@ public final class Circuits {
 	/** Brings the hidden world up to date with what happened in this one. */
 	private static void settle(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		for (BlockPos pos : drain(circuits.touched)) {
+			Burning.count(level, circuits.burning, pos);
 			boolean wet = !circuits.asleep.contains(pos) && isWet(level, pos);
 			if (wet) {
 				circuits.stirred.putIfAbsent(pos, level.getGameTime());
@@ -692,12 +711,29 @@ public final class Circuits {
 			BlockState state = hidden.getBlockState(at);
 			if (!state.getFluidState().isEmpty()) {
 				flow(hidden, at);
+				if (state.getBlock() instanceof LiquidBlock) {
+					meet(hidden, at.immutable());
+				}
+			} else if (state.getBlock() instanceof FireBlock) {
+				hidden.scheduleTick(at.immutable(), state.getBlock(), 30 + hidden.random.nextInt(10));
 			} else if (state.isAir()) {
 				for (Direction direction : Direction.values()) {
 					if (direction != Direction.DOWN && !hidden.getFluidState(next.setWithOffset(at, direction)).isEmpty()) {
 						flow(hidden, next);
 					}
 				}
+			}
+		}
+	}
+
+	/** Water and lava that were copied in side by side have not noticed each other yet. */
+	private static void meet(ServerLevel hidden, BlockPos at) {
+		hidden.neighborChanged(at, hidden.getBlockState(at).getBlock(), at);
+		for (Direction direction : Direction.values()) {
+			BlockPos next = at.relative(direction);
+			if (hidden.getBlockState(next).is(BIG_LAVA.get())) {
+				flow(hidden, next);
+				hidden.neighborChanged(next, BIG_LAVA.get(), at);
 			}
 		}
 	}
@@ -713,14 +749,15 @@ public final class Circuits {
 		return all;
 	}
 
-	/** Lets water that has not moved for a while be, so that it costs nothing. */
+	/** Lets water and lava that have not moved for a while be, so that they cost nothing. */
 	private static void settleDown(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		long now = level.getGameTime();
 		for (var entry : new ArrayList<>(circuits.stirred.entrySet())) {
 			// Nothing moves before the hidden world there has loaded, so the wait starts after that.
 			if (!hidden.isPositionEntityTicking(Hidden.of(level.dimension(), entry.getKey()))) {
 				circuits.stirred.put(entry.getKey(), now);
-			} else if (now - entry.getValue() >= STILL_AFTER) {
+			} else if (now - entry.getValue() >= STILL_AFTER
+				&& (now - entry.getValue() >= LAVA_STILL_AFTER || !isByLava(level, entry.getKey()))) {
 				circuits.stirred.remove(entry.getKey());
 				circuits.asleep.add(entry.getKey());
 				circuits.touched.add(entry.getKey());
@@ -732,18 +769,33 @@ public final class Circuits {
 		return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved() && pixels.grid().isLive();
 	}
 
-	/** Whether there is little water here, or a hole that big water can run into. */
+	private static boolean isByLava(ServerLevel level, BlockPos pos) {
+		if (!level.isLoaded(pos)) {
+			return false;
+		}
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().hasLava()) {
+			return true;
+		}
+		for (Direction side : Direction.values()) {
+			if (level.isLoaded(pos.relative(side)) && level.getFluidState(pos.relative(side)).is(FluidTags.LAVA)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether there is little water or lava here, or a hole that big water or lava can run into. */
 	private static boolean isWet(ServerLevel level, BlockPos pos) {
 		return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved()
 			&& (pixels.grid().hasWater() || isByWater(level, pos, pixels.grid()));
 	}
 
-	/** Whether big water can run into a hole dug next to it. */
+	/** Whether big water or lava can run into a hole dug next to it. */
 	private static boolean isByWater(ServerLevel level, BlockPos pos, PixelGrid grid) {
 		for (Direction side : Direction.values()) {
 			BlockPos from = pos.relative(side);
 			if (side == Direction.DOWN || !level.isLoaded(from) || !(level.getBlockState(from).getBlock() instanceof LiquidBlock)
-				|| !level.getFluidState(from).is(FluidTags.WATER)) {
+				|| !level.getFluidState(from).is(FluidTags.WATER) && !level.getFluidState(from).is(FluidTags.LAVA)) {
 				continue;
 			}
 			for (int a = 0; a < PixelGrid.SIZE; a++) {
@@ -823,15 +875,16 @@ public final class Circuits {
 		}
 	}
 
-	/** Takes the water out of a part of the hidden world that is given up, or it would go on running there. */
+	/** Takes water and flames out of a part of the hidden world that is given up, or they would go on there. */
 	private static void dryOut(ServerLevel hidden, BlockPos origin) {
 		LevelChunk chunk = hidden.getChunkAt(origin);
 		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
-		if (!section.maybeHas(state -> !state.getFluidState().isEmpty())) {
+		Predicate<BlockState> goesOn = state -> !state.getFluidState().isEmpty() || state.getBlock() instanceof BaseFireBlock;
+		if (!section.maybeHas(goesOn)) {
 			return;
 		}
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
-			if (!section.getBlockState(i & 15, i >> 8, i >> 4 & 15).getFluidState().isEmpty()) {
+			if (goesOn.test(section.getBlockState(i & 15, i >> 8, i >> 4 & 15))) {
 				section.setBlockState(i & 15, i >> 8, i >> 4 & 15, Blocks.AIR.defaultBlockState(), false);
 			}
 		}
@@ -890,7 +943,7 @@ public final class Circuits {
 		overlay(copy, wanted);
 		BlockPos origin = Hidden.of(level.dimension(), pos);
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
-			if (wanted[i] == copy.states[i]) {
+			if (wanted[i] == copy.states[i] || Burning.isSameFlame(copy.states[i], wanted[i])) {
 				continue;
 			}
 			boolean first = copy.states[i] == null;
@@ -929,9 +982,9 @@ public final class Circuits {
 				}
 			}
 		} else if (state.getBlock() instanceof LiquidBlock) {
-			// Big water never runs out for something this small. Lava stays big, as a wall.
-			fill(states, fixed, state.getFluidState().is(FluidTags.WATER)
-				? Blocks.WATER.defaultBlockState()
+			// Big water and lava never run out for something this small. Anything else that pours stays big, as a wall.
+			fill(states, fixed, state.getFluidState().is(FluidTags.WATER) ? Blocks.WATER.defaultBlockState()
+				: state.getFluidState().is(FluidTags.LAVA) ? BIG_LAVA.get().defaultBlockState()
 				: SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, true));
 		} else if (state.canBeReplaced()) {
 			BlockState water = state.getFluidState().createLegacyBlock();
@@ -999,7 +1052,8 @@ public final class Circuits {
 
 	/** Whether putting this somewhere has to be noticed by anything. */
 	private static boolean stirs(BlockState state) {
-		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || Working.settles(state) || state.hasBlockEntity();
+		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || Working.settles(state) || state.hasBlockEntity()
+			|| state.getBlock() instanceof BaseFireBlock;
 	}
 
 	/**
@@ -1175,11 +1229,21 @@ public final class Circuits {
 				copy.states[index] = now;
 				continue;
 			}
-			// Ground that dried out, or that a tree or moss grew on, is plain ground still and not a little block somebody put there.
-			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && now.is(BlockTags.DIRT);
+			// Rock that is there because water and lava met.
+			boolean quenched = arriving == null && (expected.isAir() || !expected.getFluidState().isEmpty())
+				&& (now.is(Blocks.STONE) || now.is(Blocks.COBBLESTONE) || now.is(Blocks.OBSIDIAN));
+			// Ground that dried out, or that a tree or moss grew on, is plain ground still and not a little block somebody put
+			// there. The same goes for stone made of lava, which gives cobblestone like any stone.
+			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && now.is(BlockTags.DIRT) || quenched && now.is(Blocks.STONE);
 			// A piece of a big block that a piston moved is still that piece.
 			boolean moved = arriving != null && !arriving.isBuilt() && !arriving.isAir();
-			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);
+			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now)
+				: now.getBlock() instanceof FireBlock ? Burning.flame(now) : Pixel.built(now);
+			// A flame that only got older looks the same out here.
+			if (next == old && now.getBlock() instanceof FireBlock) {
+				copy.states[index] = now;
+				continue;
+			}
 			if (editor == null) {
 				editor = grid.edit();
 			}
@@ -1189,8 +1253,11 @@ public final class Circuits {
 			copy.states[index] = now;
 			copy.fixed.clear(index);
 			copy.natural.set(index, moved || soil);
+			if (quenched) {
+				hiss(level, new PixelRegion(block, index, 1));
+			}
 			// Not for what only went elsewhere, or what a piston crushed, which has left its drops already.
-			if (!old.isAir() && !old.isBuilt() && next.isAir() && !carried.from().contains(at)
+			if (!old.isAir() && !old.isBuilt() && next.isAir() && !carried.from().contains(at) && !Burning.wasBurnt(at)
 				&& old.state().getPistonPushReaction() != PushReaction.DESTROY) {
 				PixelActions.dropPiece(level, new PixelRegion(block, index, 1), old.state());
 			}
@@ -1202,6 +1269,12 @@ public final class Circuits {
 			Pixels.write(level, block, editor.build());
 		}
 		pushed.forEach((index, direction) -> LittlePush.moved(level, new PixelRegion(block, index, 1), direction, copy.states[index]));
+	}
+
+	private static void hiss(ServerLevel level, PixelRegion region) {
+		Vec3 at = region.box().getCenter();
+		level.playSound(null, at.x, at.y, at.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.2F, 2.2F + level.random.nextFloat() * 0.4F);
+		level.sendParticles(Littles.SMOKE.get(), at.x, at.y + 0.05, at.z, 4, 0.02, 0.01, 0.02, 0.0);
 	}
 
 	/** Tells the world what power the live blocks give out now. */

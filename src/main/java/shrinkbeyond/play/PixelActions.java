@@ -35,6 +35,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.AnvilBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrewingStandBlock;
@@ -485,7 +486,8 @@ public final class PixelActions {
 		BlockState more = LittleBlocks.withOneMore(clicked, block, hit.getDirection(), player);
 		// Scaffolding clicked onto scaffolding goes to the end of it, which may be further than you can reach.
 		boolean extending = block == Blocks.SCAFFOLDING && clicked.isBuilt() && clicked.state().is(block);
-		if (more == null && !extending) {
+		// A block put on a flame goes where the flame is, as with big fire.
+		if (more == null && !extending && !(clicked.state().getBlock() instanceof BaseFireBlock)) {
 			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() ? Brush.of(player) : 1);
 		}
 		if (!canWorkOn(player, region)) {
@@ -577,7 +579,8 @@ public final class PixelActions {
 	/** Fills the empty pixels of a region and returns how many there were, or 0 when it is not possible. */
 	private static int fill(Player player, BlockHitResult hit, Block block, PixelLevel pixels, PixelRegion region) {
 		List<BlockPos> empty = new ArrayList<>(region.pixels());
-		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir() && !isWater(pixels.pixel(at)));
+		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir() && !isWater(pixels.pixel(at))
+			&& !(pixels.pixel(at).state().getBlock() instanceof BaseFireBlock));
 		int count = empty.size();
 		// A hole in a big block is mended with more of that block, starting at its edges.
 		while (empty.removeIf(at -> mend(pixels, at, block))) {

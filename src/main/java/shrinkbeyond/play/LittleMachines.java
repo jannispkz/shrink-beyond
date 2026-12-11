@@ -291,20 +291,22 @@ public final class LittleMachines {
 			LittleArrow.shoot(level, mouth(region, facing), facing, inside.removeItem(slot, 1), false);
 		} else if (LittleThrown.flies(item)) {
 			LittleThrown.shoot(level, mouth(region, facing), Vec3.atLowerCornerOf(facing.getNormal()), TinyItem.grow(inside.removeItem(slot, 1)), false);
-		} else if (item == Items.WATER_BUCKET && pixels.canChange(front) && Gardening.isPourable(pixels.pixel(front))) {
-			if (level.dimensionType().ultraWarm()) {
+		} else if ((item == Items.WATER_BUCKET || item == Items.LAVA_BUCKET) && pixels.canChange(front)
+			&& Gardening.isPourable(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER)) {
+			if (item == Items.WATER_BUCKET && level.dimensionType().ultraWarm()) {
 				sound(level, region, SoundEvents.FIRE_EXTINGUISH);
 			} else {
-				pixels.set(front, Pixel.built(Blocks.WATER.defaultBlockState()));
+				pixels.set(front, Pixel.built((item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER).defaultBlockState()));
 				pixels.updateNeighbours();
 				pixels.write();
 			}
 			inside.setItem(slot, TinyItem.shrink(new ItemStack(Items.BUCKET)));
-		} else if (item == Items.BUCKET && pixels.canChange(front) && Gardening.isScoopable(pixels.pixel(front))) {
+		} else if (item == Items.BUCKET && pixels.canChange(front)
+			&& (Gardening.isScoopable(pixels.pixel(front)) || Gardening.isLavaSource(pixels.pixel(front)))) {
+			ItemStack full = TinyItem.shrink(new ItemStack(Gardening.isLavaSource(pixels.pixel(front)) ? Items.LAVA_BUCKET : Items.WATER_BUCKET));
 			pixels.set(front, Pixel.AIR);
 			pixels.updateNeighbours();
 			pixels.write();
-			ItemStack full = TinyItem.shrink(new ItemStack(Items.WATER_BUCKET));
 			if (stack.getCount() == 1) {
 				inside.setItem(slot, full);
 			} else {
@@ -322,7 +324,8 @@ public final class LittleMachines {
 				inside.removeItem(slot, 1);
 			}
 		} else if (item == Items.FLINT_AND_STEEL) {
-			if (Circuits.ignite(level, block, index)) {
+			// TNT, a candle or a campfire in front is lit, and otherwise it makes a flame.
+			if (LittleFire.catchLight(level, front) || LittleFire.kindle(level, front)) {
 				stack.hurtAndBreak(1, level, null, broken -> {
 				});
 				inside.setChanged();

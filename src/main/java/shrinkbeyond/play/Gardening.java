@@ -20,8 +20,11 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -34,7 +37,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 
-/** Hoeing, watering, bottling and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
+/** Hoeing, buckets, bottling, lighters and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
 final class Gardening {
 	/** How finely a look is followed to find water, in steps for every block. */
 	private static final int STEPS = PixelGrid.SIZE * 4;
@@ -46,7 +49,8 @@ final class Gardening {
 	static boolean isTool(Player player, ItemStack held) {
 		Item item = TinyItem.grow(held).getItem();
 		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials())
-			&& (item instanceof HoeItem || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL || item == Items.GLASS_BOTTLE);
+			&& (item instanceof HoeItem || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL
+			|| item == Items.GLASS_BOTTLE || item == Items.LAVA_BUCKET || LittleFire.isLighter(item));
 	}
 
 	/** Uses a garden tool on what is looked at. Returns false when there is nothing for it to do. */
@@ -55,8 +59,11 @@ final class Gardening {
 		if (item instanceof HoeItem) {
 			return till(player, hand, hit);
 		}
-		if (item == Items.WATER_BUCKET) {
-			return pour(player, hand, hit);
+		if (item == Items.WATER_BUCKET || item == Items.LAVA_BUCKET) {
+			return pour(player, hand, hit, item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER);
+		}
+		if (LittleFire.isLighter(item)) {
+			return LittleFire.light(player, hand, hit);
 		}
 		return item == Items.BUCKET || item == Items.GLASS_BOTTLE ? scoop(player, hand) : feed(player, hand, hit);
 	}
@@ -90,18 +97,19 @@ final class Gardening {
 	}
 
 	/** A bucket holds one drop at this size, which is the source of a little stream. */
-	private static boolean pour(Player player, InteractionHand hand, BlockHitResult hit) {
+	private static boolean pour(Player player, InteractionHand hand, BlockHitResult hit, Block liquid) {
 		Level level = player.level();
 		PixelRegion region = PixelRegion.inFrontOf(hit, 1);
 		PixelLevel pixels = new PixelLevel(level);
 		BlockPos at = region.first();
-		if (!pixels.canChange(at) || !isPourable(pixels.pixel(at)) || !PixelActions.canWorkOn(player, region)) {
+		if (!pixels.canChange(at) || !isPourable(pixels.pixel(at), liquid) || !PixelActions.canWorkOn(player, region)) {
 			return false;
 		}
-		if (level.dimensionType().ultraWarm()) {
+		boolean lava = liquid == Blocks.LAVA;
+		if (!lava && level.dimensionType().ultraWarm()) {
 			sound(player, region, SoundEvents.FIRE_EXTINGUISH);
-		} else if (change(pixels, at, Pixel.built(Blocks.WATER.defaultBlockState()))) {
-			sound(player, region, SoundEvents.BUCKET_EMPTY);
+		} else if (change(pixels, at, Pixel.built(liquid.defaultBlockState()))) {
+			sound(player, region, lava ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY);
 		} else {
 			return false;
 		}
@@ -113,7 +121,14 @@ final class Gardening {
 
 	/** Water can be poured where there is nothing, or where water only runs past. */
 	static boolean isPourable(Pixel pixel) {
-		return pixel.isAir() || pixel.isBuilt() && pixel.state().is(Blocks.WATER) && !pixel.state().getFluidState().isSource();
+		return isPourable(pixel, Blocks.WATER);
+	}
+
+	/** The same for water or lava, which also drown a flame and each other. */
+	static boolean isPourable(Pixel pixel, Block liquid) {
+		BlockState state = pixel.state();
+		return pixel.isAir() || pixel.isBuilt() && (state.getBlock() instanceof BaseFireBlock
+			|| state.getBlock() instanceof LiquidBlock && !(state.is(liquid) && state.getFluidState().isSource()));
 	}
 
 	/** Only a source fills a bucket, as with big water. */
@@ -121,7 +136,12 @@ final class Gardening {
 		return pixel.isBuilt() && pixel.state().is(Blocks.WATER) && pixel.state().getFluidState().isSource();
 	}
 
-	/** Takes up a drop of water, or a drop out of big water, which does not miss it. */
+	/** Whether a bucket fills here with lava. */
+	static boolean isLavaSource(Pixel pixel) {
+		return pixel.isBuilt() && pixel.state().is(Blocks.LAVA) && pixel.state().getFluidState().isSource();
+	}
+
+	/** Takes up a drop of water or lava, or a drop out of a big pool, which does not miss it. */
 	static boolean scoop(Player player, InteractionHand hand) {
 		Level level = player.level();
 		Vec3 from = player.getEyePosition();
@@ -138,32 +158,34 @@ final class Gardening {
 			PixelRegion region = new PixelRegion(
 				PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), 1
 			);
-			if (isScoopable(pixel)) {
-				// A bottle dips into water without taking it, as at normal size.
-				if (!PixelActions.canWorkOn(player, region) || !isBottle(player, hand) && !change(pixels, at, Pixel.AIR)) {
+			boolean lava = isLavaSource(pixel);
+			if (isScoopable(pixel) || lava) {
+				// A bottle dips into water without taking it, as at normal size, and holds no lava.
+				if (!PixelActions.canWorkOn(player, region) || lava && isBottle(player, hand)
+					|| !isBottle(player, hand) && !change(pixels, at, Pixel.AIR)) {
 					return false;
 				}
-				fill(player, hand, region);
+				fill(player, hand, region, lava);
 				return true;
 			}
 			BlockPos block = BlockPos.containing(point);
 			FluidState big = level.getFluidState(block);
-			if (big.is(FluidTags.WATER) && big.isSource() && point.y - block.getY() < big.getHeight(level, block)) {
-				if (!PixelActions.canWorkOn(player, region)) {
+			if ((big.is(FluidTags.WATER) || big.is(FluidTags.LAVA)) && big.isSource() && point.y - block.getY() < big.getHeight(level, block)) {
+				if (!PixelActions.canWorkOn(player, region) || big.is(FluidTags.LAVA) && isBottle(player, hand)) {
 					return false;
 				}
-				fill(player, hand, region);
+				fill(player, hand, region, big.is(FluidTags.LAVA));
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private static void fill(Player player, InteractionHand hand, PixelRegion region) {
+	private static void fill(Player player, InteractionHand hand, PixelRegion region, boolean lava) {
 		boolean bottle = isBottle(player, hand);
-		ItemStack full = TinyItem.shrink(bottle ? PotionContents.createItemStack(Items.POTION, Potions.WATER) : new ItemStack(Items.WATER_BUCKET));
+		ItemStack full = TinyItem.shrink(bottle ? PotionContents.createItemStack(Items.POTION, Potions.WATER) : new ItemStack(lava ? Items.LAVA_BUCKET : Items.WATER_BUCKET));
 		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, full));
-		sound(player, region, bottle ? SoundEvents.BOTTLE_FILL : SoundEvents.BUCKET_FILL);
+		sound(player, region, bottle ? SoundEvents.BOTTLE_FILL : lava ? SoundEvents.BUCKET_FILL_LAVA : SoundEvents.BUCKET_FILL);
 	}
 
 	private static boolean isBottle(Player player, InteractionHand hand) {
