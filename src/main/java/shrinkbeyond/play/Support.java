@@ -69,7 +69,7 @@ public final class Support {
 			BlockPos next = update.at.relative(update.from);
 			BlockState state = pixel.state().updateShape(update.from, pixels.getBlockState(next), pixels, update.at, next);
 			// Cactus and sugar cane only break a moment later, and little things do not get one.
-			if (!state.isAir() && !state.canSurvive(pixels, update.at)) {
+			if (!state.isAir() && !LittleFalling.isStalactite(state) && !state.canSurvive(pixels, update.at)) {
 				state = state.getBlock() instanceof FarmBlock || state.getBlock() instanceof DirtPathBlock
 					? Blocks.DIRT.defaultBlockState()
 					: Blocks.AIR.defaultBlockState();

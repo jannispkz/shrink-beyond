@@ -34,6 +34,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.interact.TinyShapes;
 
 /**
@@ -208,7 +209,12 @@ public final class PixelGrid {
 
 	/** Whether this is what is left of a block that falls, like sand. */
 	public boolean falls() {
-		return this.material().getBlock() instanceof FallingBlock;
+		return this.makeup().dug && this.material().getBlock() instanceof FallingBlock;
+	}
+
+	/** Whether there are little blocks in here that may fall on their own, see LittleFalling. */
+	public boolean hasLoose() {
+		return this.palette.stream().anyMatch(LittleFalling::isLoose);
 	}
 
 	/**

@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
@@ -100,6 +101,9 @@ public final class LittleBlocks {
 		// Wet where it goes into a little source, as big ones are. Sea pickles and coral are wet unless told otherwise.
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(pixels.pixel(at)));
+		}
+		if (block instanceof PointedDripstoneBlock) {
+			return LittleFalling.pointed(state, face, pixels, at);
 		}
 		if (block instanceof ScaffoldingBlock) {
 			// How far it is from what holds it up, which a big one works out as it is placed too.

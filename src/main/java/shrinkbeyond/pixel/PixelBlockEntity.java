@@ -195,7 +195,7 @@ public class PixelBlockEntity extends BlockEntity {
 		if (this.level != null && !this.level.isClientSide) {
 			this.spill(false);
 			Circuits.changed(this.level, this.worldPosition);
-			if (grid.falls() || grid.isDugLeaves()) {
+			if (grid.falls() || grid.isDugLeaves() || grid.hasLoose()) {
 				this.lookLater();
 			}
 		}

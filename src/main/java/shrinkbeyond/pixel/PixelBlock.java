@@ -54,6 +54,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleBlocks;
+import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
 import shrinkbeyond.size.TinySize;
@@ -179,6 +180,7 @@ public class PixelBlock extends BaseEntityBlock {
 			FallingPixels.fall(level, pos, pixels);
 		} else {
 			pixels.countLeaves(level);
+			LittleFalling.step(level, pos);
 		}
 	}
 
