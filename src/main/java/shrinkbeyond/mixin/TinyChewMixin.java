@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
 
@@ -23,9 +24,9 @@ abstract class TinyChewMixin {
 			target = "Lnet/minecraft/world/level/Level;playSound(Lnet/minecraft/world/entity/player/Player;DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V"
 		)
 	)
-	private void shrinkbeyond$munchSmall(Level level, Player except, double x, double y, double z, SoundEvent sound, SoundSource source, float volume, float pitch) {
+	private void shrinkbeyond$munchTheirSize(Level level, Player except, double x, double y, double z, SoundEvent sound, SoundSource source, float volume, float pitch) {
 		Entity self = (Entity) (Object) this;
-		if (level instanceof ServerLevel server && TinySize.isTiny(self)) {
+		if (level instanceof ServerLevel server && (TinySize.isTiny(self) || GiantSize.isGiant(self))) {
 			TinyVoices.play(server, self, except, sound, source, volume, pitch);
 		} else {
 			level.playSound(except, x, y, z, sound, source, volume, pitch);
