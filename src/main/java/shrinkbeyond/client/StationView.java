@@ -2,11 +2,11 @@ package shrinkbeyond.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.BookModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.EnchantTableRenderer;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -18,39 +18,30 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
-import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.TinyItem;
 
 /** What a little station shows apart from its block: the food on a campfire and the book on an enchanting table. */
-final class StationView implements BlockEntityRenderer<PixelBlockEntity> {
+final class StationView {
 	private static final float PIXEL = 1.0F / PixelGrid.SIZE;
 
 	private final ItemRenderer items;
 	private final BookModel book;
 
-	private StationView(BlockEntityRendererProvider.Context context) {
+	StationView(BlockEntityRendererProvider.Context context) {
 		this.items = context.getItemRenderer();
 		this.book = new BookModel(context.bakeLayer(ModelLayers.BOOK));
 	}
 
-	static void register(IEventBus modBus) {
-		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerBlockEntityRenderer(Pixels.BLOCK_ENTITY.get(), StationView::new));
-	}
-
-	/** Nobody can make out a pixel's worth of food from further off. */
-	@Override
-	public int getViewDistance() {
-		return 16;
-	}
-
-	@Override
-	public void render(PixelBlockEntity pixels, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+	/** Called by the one renderer that blocks of pixels have, see LittleEntityBlocks. */
+	void render(PixelBlockEntity pixels, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
 		PixelGrid grid = pixels.grid();
+		// Nobody can make out a pixel's worth of food from further off.
+		if (Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(Vec3.atCenterOf(pixels.getBlockPos())) > 16 * 16) {
+			return;
+		}
 		pixels.stations().forEachFood((index, food) -> {
 			if (!(grid.get(index).getBlock() instanceof CampfireBlock)) {
 				return;

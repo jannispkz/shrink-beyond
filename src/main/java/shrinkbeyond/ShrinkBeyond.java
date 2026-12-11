@@ -32,6 +32,7 @@ import shrinkbeyond.interact.Machines;
 import shrinkbeyond.interact.Openings;
 import shrinkbeyond.interact.Rooms;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.little.Hangings;
 import shrinkbeyond.little.Littles;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.Pixels;
@@ -80,6 +81,7 @@ public class ShrinkBeyond {
 		LittleStations.register(context.getModEventBus());
 		LittleContainer.register(context.getModEventBus());
 		Littles.register(context.getModEventBus());
+		Hangings.register(context.getModEventBus());
 		TinySize.register();
 		Mushrooms.register();
 		PixelActions.register();

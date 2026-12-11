@@ -237,12 +237,10 @@ public final class BigNeighbours {
 		Integer most = null;
 		// Not carts: a comparator only ever hears of those through a detector rail.
 		for (LittleMachines.Store store : stores(pixels, way.getOpposite(), false)) {
-			if (store.container() instanceof LittleComposter.Opening composter) {
-				int full = composter.fullness();
-				most = most == null ? full : Math.max(most, full);
-				continue;
-			}
-			int full = AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
+			int full = store.container() instanceof LittleComposter.Opening composter ? composter.fullness()
+				// A jukebox and a crafter say something else than how full they are.
+				: store.kind() == LittleMachines.Kind.LITTLE ? LittleDecor.signal(level, store.container())
+				: AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
 			most = most == null ? full : Math.max(most, full);
 		}
 		return most;
@@ -258,8 +256,11 @@ public final class BigNeighbours {
 		}
 		if (level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
 			LittleMachines.Store store = LittleMachines.built(pixels, Hidden.index(hidden));
-			// A little composter is a real one in the hidden world, which little comparators read by themselves.
-			return store == null || store.container() instanceof LittleComposter.Opening ? null : AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
+			// Little chests, hoppers, composters and the like are read in the hidden world already, see CircuitFillMixin.
+			if (store == null || store.kind() == LittleMachines.Kind.LITTLE || store.container() instanceof LittleComposter.Opening) {
+				return null;
+			}
+			return AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
 		}
 		// Any part of a big chest, composter or cake is that thing.
 		BlockState state = level.getBlockState(owner.block());

@@ -119,6 +119,8 @@ public final class PixelActions {
 		TinyInventory.register();
 		TinyDrops.register();
 		HandAnimals.register();
+		LittleStores.register();
+		LittleBeds.register();
 		Materials.register();
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Brush.forget(event.getEntity());
@@ -385,6 +387,9 @@ public final class PixelActions {
 		if (mendFixture(player, hand, hit)) {
 			return InteractionResult.SUCCESS;
 		}
+		if (LittleDecor.use(player, hand, hit)) {
+			return InteractionResult.SUCCESS;
+		}
 		// A click eats a mushroom, and placing one takes sneaking, the same as with a big one.
 		if (Mushrooms.isMushroom(player.getItemInHand(hand)) && !player.isSecondaryUseActive()) {
 			return InteractionResult.PASS;
@@ -458,6 +463,9 @@ public final class PixelActions {
 	/** What the thing in this hand is placed as, or null when it cannot be placed tiny. */
 	@Nullable
 	private static Block materialInHand(Player player, InteractionHand hand) {
+		if (LittleStores.isFullBigBox(player.getItemInHand(hand))) {
+			return null;
+		}
 		Block block = TinyItem.blockOf(player.getItemInHand(hand));
 		// Some are wet by default, but go down dry, see LittleBlocks.
 		return block != null && Pixels.canBuildWith(block.defaultBlockState().trySetValue(BlockStateProperties.WATERLOGGED, false)) ? block : null;
@@ -488,7 +496,9 @@ public final class PixelActions {
 		boolean extending = block == Blocks.SCAFFOLDING && clicked.isBuilt() && clicked.state().is(block);
 		// A block put on a flame goes where the flame is, as with big fire.
 		if (more == null && !extending && !(clicked.state().getBlock() instanceof BaseFireBlock)) {
-			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() ? Brush.of(player) : 1);
+			// A shulker box goes down one at a time, each with its own insides.
+			boolean one = block instanceof ShulkerBoxBlock;
+			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() && !one ? Brush.of(player) : 1);
 		}
 		if (!canWorkOn(player, region)) {
 			return refuse(player, region, null);
@@ -519,9 +529,12 @@ public final class PixelActions {
 		}
 		List<ItemStack> price = free ? List.of() : TinyInventory.price(player, held, needed);
 		List<ItemStack> emptied = TinyInventory.emptied(price);
+		ItemStack used = held.copyWithCount(1);
 		if (!apply(player, region, pixels, price, emptied)) {
 			return refuse(player, region, null);
 		}
+		LittleStores.placed(player.level(), region, used);
+		LittleSigns.placed(player, region);
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
 			TinyInventory.handBack(player, hand, emptied);
@@ -679,8 +692,8 @@ public final class PixelActions {
 			Materials.collect(serverPlayer, parts, change).forEach(stack -> add(gained, stack));
 			TinyDrops.drop(player.level(), region, gained);
 			back.forEach(stack -> add(gained, stack.copy()));
-			// Eaten cake does not come back, or the same piece could be eaten over and over.
-			if (Cakes.eat(serverPlayer, gone)) {
+			// Eaten cake does not come back, or the same piece could be eaten over and over. Nor do shulker boxes.
+			if (Cakes.eat(serverPlayer, gone) || LittleStores.movesBoxes(pixels)) {
 				return true;
 			}
 

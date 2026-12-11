@@ -20,14 +20,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.CandleCakeBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
@@ -168,8 +172,15 @@ public final class Materials {
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
 		// A cake that was dug into is eaten, see Cakes. Powder snow breaks into nothing, as it does at normal size, or
 		// digging it would hand out buckets of it.
-		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW)) {
+		// A shulker box falls out by itself, with what is in it, see LittleContainer.
+		// Of a bed only the head gives it back, as at normal size.
+		upperHalf |= state.getBlock() instanceof BedBlock && state.getValue(BedBlock.PART) == BedPart.FOOT;
+		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW) || state.getBlock() instanceof ShulkerBoxBlock) {
 			return List.of();
+		}
+		// A pot with something in it is two things, and has no item of its own.
+		if (state.getBlock() instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) {
+			return List.of(TinyItem.shrink(new ItemStack(Blocks.FLOWER_POT)), TinyItem.shrink(new ItemStack(pot.getPotted())));
 		}
 		Block block = state.is(Blocks.FARMLAND) || state.is(Blocks.DIRT_PATH) ? Blocks.DIRT : state.getBlock();
 		ItemStack stack = new ItemStack(block, LittleBlocks.itemsIn(state));

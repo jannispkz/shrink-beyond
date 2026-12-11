@@ -40,7 +40,6 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.GameRules;
@@ -48,11 +47,13 @@ import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FireBlock;
@@ -77,6 +78,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.TickEvent;
@@ -101,10 +104,14 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleDecor;
+import shrinkbeyond.play.LittleCrafter;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.play.LittleStores;
 
 /**
  * Makes tiny redstone and tiny gardens work, by the game's own rules. Every block with such things in it, and the blocks
@@ -351,8 +358,23 @@ public final class Circuits {
 
 	/** How full the little container at this spot is, as a comparator reads it. */
 	public static int fill(BlockPos hidden) {
-		LittleContainer inside = containerAt(hidden);
-		return inside == null ? 0 : AbstractContainerMenu.getRedstoneSignalFromContainer(inside);
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		Container inside = pixels == null ? null : LittleStores.whole(pixels, Hidden.index(hidden));
+		return inside == null ? 0 : LittleDecor.signal(pixels.getLevel(), inside);
+	}
+
+	/** How many have the little trapped chest at this spot open. */
+	public static int viewers(BlockPos hidden) {
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		return pixels == null ? 0 : LittleStores.viewers(pixels.getLevel(), pixels.getBlockPos(), Hidden.index(hidden));
+	}
+
+	/** A little bell was rung in there, so the one out here swings. */
+	public static void rang(BlockPos hidden, Direction side) {
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		if (pixels != null) {
+			LittleBells.rang(pixels, Hidden.index(hidden), side);
+		}
 	}
 
 	public static void contentsChanged(BlockEntity pixels, int index) {
@@ -362,12 +384,16 @@ public final class Circuits {
 	}
 
 	private static LittleContainer containerAt(BlockPos hidden) {
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		return pixels == null ? null : pixels.container(Hidden.index(hidden));
+	}
+
+	/** The block of pixels out in the real world that this spot is a copy of. */
+	private static PixelBlockEntity pixelsAt(BlockPos hidden) {
 		Hidden.Owner owner = Hidden.owner(hidden);
 		MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
 		ServerLevel level = owner == null || server == null ? null : server.getLevel(owner.world());
-		return level != null && level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels
-			? pixels.container(Hidden.index(hidden))
-			: null;
+		return level != null && level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels ? pixels : null;
 	}
 
 	/** A little comparator may read something else now from what is at this spot. */
@@ -416,12 +442,23 @@ public final class Circuits {
 				int index = Hidden.index(at);
 				LittleMachines.fire(server.getLevel(owner.world()), new PixelRegion(owner.block(), index, 1), pixels.grid().get(index), inside);
 			}
+			if (inside != null && inside.block() instanceof CrafterBlock
+				&& server.getLevel(owner.world()).getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
+				int index = Hidden.index(at);
+				LittleCrafter.craft(server.getLevel(owner.world()), new PixelRegion(owner.block(), index, 1), pixels.grid().get(index), inside, hidden, at);
+			}
 		}
 		FIRED.clear();
 		for (long packed : FILLED.toLongArray()) {
 			BlockPos at = BlockPos.of(packed);
 			if (Hidden.owner(at) != null) {
-				hidden.updateNeighbourForOutputSignal(at, hidden.getBlockState(at).getBlock());
+				Block block = hidden.getBlockState(at).getBlock();
+				hidden.updateNeighbourForOutputSignal(at, block);
+				// A trapped chest gives power by who has it open, also through the block under it.
+				if (block instanceof TrappedChestBlock) {
+					hidden.updateNeighborsAt(at, block);
+					hidden.updateNeighborsAt(at.below(), block);
+				}
 			}
 		}
 		FILLED.clear();
@@ -556,7 +593,7 @@ public final class Circuits {
 		}
 	}
 
-	/** Something flew into a pixel. Little targets and little TNT care. */
+	/** Something flew into a pixel. Little targets, bells and TNT care. */
 	public static void struck(ServerLevel level, BlockHitResult hit, Projectile projectile) {
 		BlockPos pixel = Littles.pixelHit(hit);
 		BlockPos block = PixelLevel.blockOf(pixel);
@@ -565,7 +602,7 @@ public final class Circuits {
 			return;
 		}
 		Block struck = pixels.grid().get(index).getBlock();
-		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock ? ready(level, block, index) : null;
+		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock || struck instanceof BellBlock ? ready(level, block, index) : null;
 		if (hidden == null) {
 			return;
 		}

@@ -8,6 +8,8 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.block.CoralBlock;
 import net.minecraft.world.level.block.CoralFanBlock;
 import net.minecraft.world.level.block.CoralPlantBlock;
 import net.minecraft.world.level.block.CoralWallFanBlock;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
@@ -50,6 +53,7 @@ import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.TargetBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.VineBlock;
@@ -77,7 +81,8 @@ public final class Working {
 			|| block instanceof DaylightDetectorBlock || block instanceof DoorBlock || block instanceof TrapDoorBlock
 			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock
 			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock
-			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock;
+			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock || block instanceof TrappedChestBlock
+			|| block instanceof CrafterBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {
@@ -102,7 +107,11 @@ public final class Working {
 		Block block = state.getBlock();
 		// Living coral looks for water, and dies without it.
 		return block instanceof ScaffoldingBlock || block instanceof CoralBlock || block instanceof CoralPlantBlock
-			|| block instanceof CoralFanBlock || block instanceof CoralWallFanBlock;
+			|| block instanceof CoralFanBlock || block instanceof CoralWallFanBlock
+			// A bed that blows up does so in there, where it only breaks little things.
+			|| block instanceof BedBlock
+			// A bell is rung in there, by hand, redstone or what flies into it.
+			|| block instanceof BellBlock;
 	}
 
 	/** Whether the hidden world has to look after this pixel. */
@@ -118,7 +127,7 @@ public final class Working {
 		// Big redstone dust does not reach for containers, plain rails or string.
 		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state())
 			&& !(block instanceof DispenserBlock) && !(block instanceof HopperBlock) && !(block instanceof RailBlock)
-			&& !(block instanceof TripWireBlock);
+			&& !(block instanceof TripWireBlock) && !(block instanceof CrafterBlock);
 	}
 
 	/** What a little block is in the hidden world. */
@@ -126,7 +135,7 @@ public final class Working {
 		// Little furnaces keep what is in them themselves, and cannot be pushed around. Little dispensers and hoppers
 		// are kept as themselves, so that redstone reaches them, but what is in them stays out here too.
 		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR)
-			&& !LittleContainer.isOne(state);
+			&& !LittleContainer.isOne(state) && !(state.getBlock() instanceof BedBlock) && !(state.getBlock() instanceof BellBlock);
 		return keeps ? Blocks.OBSIDIAN.defaultBlockState() : state;
 	}
 

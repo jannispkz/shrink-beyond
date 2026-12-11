@@ -56,6 +56,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.play.BigNeighbours;
+import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.play.LittleFire;
@@ -414,6 +415,12 @@ public class PixelBlock extends BaseEntityBlock {
 		if (!PixelContact.bounce(level, entity)) {
 			super.updateEntityAfterFallOn(level, entity);
 		}
+	}
+
+	/** The only block events here are little bells ringing. */
+	@Override
+	protected boolean triggerEvent(BlockState state, Level level, BlockPos pos, int id, int param) {
+		return LittleBells.heard(level, pos, id, param);
 	}
 
 	@Override
