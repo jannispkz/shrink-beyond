@@ -24,7 +24,7 @@ abstract class TinyBodyLivingMixin {
 
 	@Inject(method = "dismountVehicle", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$climbDown(Entity vehicle, CallbackInfo info) {
-		if ((Object) this instanceof ServerPlayer rider && vehicle instanceof Player carrier && TinySize.isTiny(rider)) {
+		if ((Object) this instanceof ServerPlayer rider && vehicle instanceof Player carrier) {
 			Carrying.climbDown(rider, carrier);
 			info.cancel();
 		}

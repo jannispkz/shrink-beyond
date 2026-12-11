@@ -52,7 +52,7 @@ public final class Plowing {
 	public static void shove(ServerPlayer giant, double x, double z) {
 		Vec3 way = new Vec3(x, 0.0, z).normalize();
 		if (!GiantSize.isHuge(giant) || GiantSize.isChanging(giant) || !giant.isAlive() || giant.isSpectator()
-			|| !Stomping.isBreaking(giant) || !(way.lengthSqr() > 0.5)) {
+			|| !Stomping.isBreaking(giant) || Company.isCareful(giant) || !(way.lengthSqr() > 0.5)) {
 			return;
 		}
 		int now = giant.server.getTickCount();

@@ -17,6 +17,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.client.ShrinkBeyondClient;
 import shrinkbeyond.depth.Depths;
 import shrinkbeyond.giant.Beds;
+import shrinkbeyond.giant.Company;
 import shrinkbeyond.giant.FarSight;
 import shrinkbeyond.giant.GiantContent;
 import shrinkbeyond.giant.GiantSize;
@@ -96,6 +97,7 @@ public class ShrinkBeyond {
 		GiantSize.register();
 		Stomping.register();
 		Beds.register();
+		Company.register();
 		Orbit.register();
 		FarSight.register();
 		StuckArrows.register();
