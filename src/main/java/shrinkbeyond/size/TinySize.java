@@ -48,6 +48,8 @@ import shrinkbeyond.play.TinyItem;
 public final class TinySize {
 	public static final double TINY_SCALE = 1.0 / 16.0;
 	public static final double SPECK_SCALE = TINY_SCALE * TINY_SCALE;
+	/** How much of the usual distance a tiny player is noticed from. */
+	public static final double NOTICED = 0.1;
 
 	private static final ResourceLocation MODIFIER = ShrinkBeyond.id("tiny");
 	private static final int CHANGE_TICKS = 10;
@@ -118,7 +120,7 @@ public final class TinySize {
 		// Monsters only notice a tiny player from up close. Running away from them is impossible at that size.
 		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingVisibilityEvent event) -> {
 			if (isTiny(event.getEntity())) {
-				event.modifyVisibility(0.1);
+				event.modifyVisibility(NOTICED);
 			}
 		});
 	}
@@ -260,6 +262,11 @@ public final class TinySize {
 	/** Added to the size attribute by a mixin, because the game does not allow anything smaller than tiny. */
 	public interface SmallestValue {
 		void shrinkbeyond$setMinValue(double value);
+	}
+
+	/** Added by a mixin to the ways of looking for someone, for the ones that look for food in their hand. */
+	public interface FoodLook {
+		void shrinkbeyond$lookForFood();
 	}
 
 	/** Changes the size at once, without the animation. */
