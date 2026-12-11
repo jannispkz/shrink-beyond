@@ -30,6 +30,8 @@ Changes that players notice, newest first.
 - Light little fires and pour tiny lava. They burn, spread and flow like the big ones, lava and water make stone, and big lava runs into holes you dig next to it.
 - Tiny bows, crossbows, tridents, ender pearls, wind charges, fireworks and fishing rods work.
 - Against someone big, a tiny arrow is only a pinprick, whatever the bow or the tip. Normal bows, crossbows, tridents and anything you would throw are too big to use while tiny.
+- A tiny mace smashes after a tiny drop, with a tiny shockwave and Wind Burst, and a tiny sword only sweeps close by. Their Fire Aspect does not set anything big alight, and big blows go straight through a tiny shield.
+- A tiny fist or arrow no longer breaks normal paintings, item frames, armour stands, boats or minecarts.
 - A tiny potion does only a little to someone big.
 - Sail a tiny boat, glide with an elytra, and use tiny spyglasses, maps, leads and name tags. Creative mode has a tab of tiny things.
 - Little grindstones, stonecutters, enchanting and smithing tables, brewing stands, smokers, blast furnaces, campfires, composters and cauldrons work, and little furnaces give experience.

@@ -152,7 +152,7 @@ public final class TinySize {
 	 * How much of a blow with the hand gets across: as much as the one striking is big next to what they strike, and all
 	 * of it when that is no bigger than they are. Giants see to that themselves, see {@link GiantSize#softness}.
 	 */
-	private static double force(@Nullable Entity attacker, LivingEntity struck) {
+	public static double force(@Nullable Entity attacker, LivingEntity struck) {
 		if (attacker == null || !isTiny(attacker) || GiantSize.isGiant(struck)) {
 			return 1.0;
 		}
