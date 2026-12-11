@@ -732,7 +732,8 @@ public final class PixelActions {
 	}
 
 	private static boolean canCollect(Player player, BlockState material) {
-		return !material.requiresCorrectToolForDrops() || player.getMainHandItem().isCorrectToolForDrops(material);
+		// A giant's bare hand gets stone too, see GiantHand.
+		return player.hasCorrectToolForDrops(material);
 	}
 
 	/** A tiny tool is worth about one pixel of a normal tool, which a whole block wears down by about 8. */
