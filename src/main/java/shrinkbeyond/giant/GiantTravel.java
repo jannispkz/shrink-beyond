@@ -60,6 +60,11 @@ public final class GiantTravel {
 		});
 	}
 
+	/** Chorus fruit moved them, so wherever they are now is not the end of a fall from where they were. */
+	public static void hopped(ServerPlayer player) {
+		Stomping.forget(player);
+	}
+
 	/** Whether the portal this block is part of is big enough for the whole body. Everyone else always fits. */
 	public static boolean fits(BlockState state, Level level, BlockPos pos, Entity entity) {
 		if (!GiantSize.isGiant(entity)) {

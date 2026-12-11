@@ -386,7 +386,7 @@ public final class GiantHand {
 			return false;
 		}
 		// Someone as big as them is not just caught up in it.
-		return victim.getBbHeight() < giant.getBbHeight() * 0.9F;
+		return GiantSize.height(victim) < GiantSize.height(giant) * 0.9;
 	}
 
 	/** Whatever is on the weapon counts for everyone caught, as it does for the sweep of a sword. */

@@ -40,9 +40,10 @@ Changes that players notice, newest first.
 - Crouch as a giant to walk carefully, without hurting or breaking anything.
 - From 16 times your size you can pick up friends of normal size, you hear what goes on around your feet, and animals and villagers run from you unless you crouch.
 - Giants do not count for sleeping and phantoms leave them alone, but a Warden or Wither can still hurt them.
-- Potions and food effects are weak on giants.
+- Potions and food effects are weak on giants, but beacons, conduits, totems and what they wear work in full.
 - Giants are hard to move: blasts, roars and friends hardly budge them, and cactus, bubble columns and crowds leave them alone. A riptide trident carries them further.
 - While tiny, an iron golem or a normal fishing rod no longer sends you flying.
+- Parrots do not land on you while tiny, and stay parrot sized on a giant's shoulder.
 - Names over players and pets are as big as they are, so a tiny friend no longer carries a huge name tag. Friends see a giant's shadow at their size and hear a deep voice.
 - Giants leave protected land alone.
 - Shrink from a huge size right over a house and you step aside to open ground instead of flattening it.

@@ -843,7 +843,7 @@ public class GiantTests {
 		for (int punch = 0; punch < 3; punch++) {
 			SkyBodies.loosen(player, false, player.position().add(0.0, 5.0, 0.0));
 		}
-		boolean taken = SkyBodies.isGone(false) && player.getInventory().contains(new ItemStack(GiantContent.MOON_ITEM.get()));
+		boolean taken = SkyBodies.isGone(false) && player.getInventory().items.stream().anyMatch(stack -> stack.is(GiantContent.MOON_ITEM.get()));
 		// The test player is not on the list of players, so the item is taken out of their pocket by hand.
 		SkyBodies.bringBack(helper.getLevel().getServer());
 		helper.assertTrue(taken, "the moon should have been taken");
