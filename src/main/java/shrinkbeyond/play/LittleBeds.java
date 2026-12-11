@@ -1,0 +1,256 @@
+package shrinkbeyond.play;
+
+import java.util.Optional;
+import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.player.SleepingLocationCheckEvent;
+import net.minecraftforge.eventbus.api.Event;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.circuit.Hidden;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinySize;
+
+/**
+ * A bed made of two pixels. Someone tiny sleeps in it and wakes up by it again, by the rules of a big one. Where one
+ * sleeps is the block the head of the bed is in.
+ */
+public final class LittleBeds {
+	/** How high a sleeper lies, in pixels, as high as on a big bed in blocks. */
+	private static final double LYING = 0.6875;
+	/** The power of the blast where beds do not work, in the hidden world where a pixel is a block. */
+	private static final float BLAST = 5.0F;
+
+	private LittleBeds() {
+	}
+
+	static void register() {
+		MinecraftForge.EVENT_BUS.addListener((SleepingLocationCheckEvent event) -> {
+			if (bedUnder(event.getEntity(), event.getSleepingLocation()) != null) {
+				event.setResult(Event.Result.ALLOW);
+			}
+		});
+	}
+
+	private static boolean isHead(Pixel pixel) {
+		return pixel.isBuilt() && pixel.state().getBlock() instanceof BedBlock && pixel.state().getValue(BedBlock.PART) == BedPart.HEAD;
+	}
+
+	/** Whether the head of a little bed is in this block. */
+	public static boolean hasBed(BlockGetter level, BlockPos pos) {
+		return head(level, pos, Vec3.atCenterOf(pos)) != null;
+	}
+
+	/** The head of the little bed in this block that is closest to a spot, or null. */
+	@Nullable
+	private static PixelRegion head(BlockGetter level, BlockPos pos, Vec3 near) {
+		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			return null;
+		}
+		PixelGrid grid = pixels.grid();
+		PixelRegion closest = null;
+		double distance = Double.MAX_VALUE;
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			if (isHead(grid.pixel(i))) {
+				PixelRegion region = new PixelRegion(pos, i, 1);
+				double away = region.box().getCenter().distanceToSqr(near);
+				if (away < distance) {
+					closest = region;
+					distance = away;
+				}
+			}
+		}
+		return closest;
+	}
+
+	/** The head of the little bed this one lies in, or null. */
+	@Nullable
+	private static PixelRegion bedUnder(LivingEntity sleeper, BlockPos pos) {
+		PixelRegion head = head(sleeper.level(), pos, sleeper.position());
+		// Further off than a bed is long, it is another bed than the one they went to sleep in.
+		return head != null && head.box().getCenter().distanceToSqr(sleeper.position()) < Math.pow(3.0 / PixelGrid.SIZE, 2) ? head : null;
+	}
+
+	/** Which way the head of someone in a little bed points, or null when they are not in one. */
+	@Nullable
+	public static Direction headTowards(LivingEntity sleeper, BlockPos pos) {
+		PixelRegion head = bedUnder(sleeper, pos);
+		return head == null ? null : state(sleeper.level(), head).getValue(BedBlock.FACING);
+	}
+
+	private static BlockState state(Level level, PixelRegion region) {
+		return new PixelLevel(level).pixel(region.first()).state();
+	}
+
+	private static PixelRegion pixelAt(BlockPos pixel) {
+		return new PixelRegion(PixelLevel.blockOf(pixel), PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15), 1);
+	}
+
+	// Sleeping
+
+	/** Someone tiny uses either half of a little bed. */
+	static void use(ServerPlayer player, PixelRegion region, BlockState state) {
+		ServerLevel level = player.serverLevel();
+		PixelRegion head = region;
+		if (state.getValue(BedBlock.PART) != BedPart.HEAD) {
+			head = pixelAt(region.first().relative(state.getValue(BedBlock.FACING)));
+			BlockState there = state(level, head);
+			if (!there.is(state.getBlock()) || there.getValue(BedBlock.PART) != BedPart.HEAD) {
+				return;
+			}
+			state = there;
+		}
+		if (!BedBlock.canSetSpawn(level)) {
+			blowUp(level, head, state);
+			return;
+		}
+		if (state.getValue(BedBlock.OCCUPIED)) {
+			player.displayClientMessage(Component.translatable("block.minecraft.bed.occupied"), true);
+			return;
+		}
+		Player.BedSleepingProblem problem = problem(player, head, state);
+		if (problem != null) {
+			if (problem.getMessage() != null) {
+				player.displayClientMessage(problem.getMessage(), true);
+			}
+			return;
+		}
+
+		Direction facing = state.getValue(BedBlock.FACING);
+		setOccupied(level, head, true);
+		// Lying down, the game draws someone from their feet towards the head of the bed, so this is where those go.
+		double back = 1.52 * TinySize.scaleOf(player) - (player.getEyeHeight(Pose.STANDING) - 0.1F);
+		Vec3 pixel = head.box().getCenter();
+		Vec3 spot = new Vec3(pixel.x, head.box().minY + LYING / PixelGrid.SIZE, pixel.z).relative(facing, -back);
+		player.teleportTo(spot.x, spot.y, spot.z);
+		player.startSleeping(head.pos());
+		player.awardStat(Stats.SLEEP_IN_BED);
+		CriteriaTriggers.SLEPT_IN_BED.trigger(player);
+		if (!level.canSleepThroughNights()) {
+			player.displayClientMessage(Component.translatable("sleep.not_possible"), true);
+		}
+		level.updateSleepingPlayerList();
+	}
+
+	/** Why this player cannot sleep now, or null when they can. The bed becomes their home, as the game does it. */
+	@Nullable
+	private static Player.BedSleepingProblem problem(ServerPlayer player, PixelRegion head, BlockState state) {
+		BlockPos pos = head.pos();
+		Player.BedSleepingProblem problem = ForgeEventFactory.onPlayerSleepInBed(player, Optional.of(pos));
+		if (problem != null) {
+			return problem;
+		}
+		if (player.isSleeping() || !player.isAlive()) {
+			return Player.BedSleepingProblem.OTHER_PROBLEM;
+		}
+		if (!player.level().dimensionType().natural()) {
+			return Player.BedSleepingProblem.NOT_POSSIBLE_HERE;
+		}
+		PixelLevel pixels = new PixelLevel(player.level());
+		BlockPos foot = head.first().relative(state.getValue(BedBlock.FACING).getOpposite());
+		for (BlockPos above : new BlockPos[] {head.first().above(), foot.above()}) {
+			if (pixels.getBlockState(above).isSuffocating(pixels, above)) {
+				return Player.BedSleepingProblem.OBSTRUCTED;
+			}
+		}
+		player.setRespawnPosition(player.level().dimension(), pos, player.getYRot(), false, true);
+		if (!ForgeEventFactory.onSleepingTimeCheck(player, Optional.of(pos))) {
+			return Player.BedSleepingProblem.NOT_POSSIBLE_NOW;
+		}
+		Vec3 at = head.box().getCenter();
+		boolean monsters = !player.isCreative() && !player.level().getEntitiesOfClass(
+			Monster.class, new AABB(at, at).inflate(8.0, 5.0, 8.0), monster -> monster.isPreventingPlayerRest(player)
+		).isEmpty();
+		return monsters ? Player.BedSleepingProblem.NOT_SAFE : null;
+	}
+
+	/** Someone gets out of bed, however that happens. */
+	public static void leave(LivingEntity sleeper, BlockPos pos) {
+		PixelRegion head = bedUnder(sleeper, pos);
+		if (head != null && state(sleeper.level(), head).getValue(BedBlock.OCCUPIED)) {
+			setOccupied(sleeper.level(), head, false);
+		}
+	}
+
+	private static void setOccupied(Level level, PixelRegion head, boolean occupied) {
+		PixelLevel pixels = new PixelLevel(level);
+		pixels.set(head.first(), Pixel.built(pixels.pixel(head.first()).state().setValue(BedBlock.OCCUPIED, occupied)));
+		// The foot takes this over from the head.
+		pixels.updateNeighbours();
+		pixels.write();
+	}
+
+	/** Where beds do not work they blow up, as small as the bed is. */
+	private static void blowUp(ServerLevel level, PixelRegion head, BlockState state) {
+		ServerLevel hidden = Circuits.ready(level, head.pos(), head.corner());
+		Direction toFoot = state.getValue(BedBlock.FACING).getOpposite();
+		Vec3 at = head.box().getCenter();
+		if (hidden == null) {
+			PixelLevel pixels = new PixelLevel(level);
+			pixels.set(head.first(), Pixel.AIR);
+			pixels.set(head.first().relative(toFoot), Pixel.AIR);
+			pixels.write();
+			level.explode(null, at.x, at.y, at.z, 0.25F, Level.ExplosionInteraction.NONE);
+			return;
+		}
+		// The bed goes first, so that nothing is left of it to drop. The copy tells the real one what is gone.
+		BlockPos there = Hidden.of(level.dimension(), head.pos(), head.corner());
+		for (BlockPos half : new BlockPos[] {there, there.relative(toFoot)}) {
+			hidden.setBlock(half, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		}
+		hidden.explode(
+			null, level.damageSources().badRespawnPointExplosion(at), null, Vec3.atCenterOf(there), BLAST, false, Level.ExplosionInteraction.BLOCK
+		);
+	}
+
+	// Waking up again
+
+	/** Where someone whose home is a little bed comes back, or null when it is not one, or no longer there. */
+	@Nullable
+	public static DimensionTransition respawn(ServerPlayer player, DimensionTransition.PostDimensionTransition then) {
+		BlockPos pos = player.getRespawnPosition();
+		ServerLevel level = player.server.getLevel(player.getRespawnDimension());
+		if (pos == null || level == null || !BedBlock.canSetSpawn(level)) {
+			return null;
+		}
+		PixelRegion head = head(level, pos, Vec3.atCenterOf(pos));
+		if (head == null) {
+			return null;
+		}
+		Direction facing = state(level, head).getValue(BedBlock.FACING);
+		return BedBlock.findStandUpPosition(EntityType.PLAYER, level, pos, facing, player.getRespawnAngle())
+			.map(spot -> {
+				Vec3 to = Vec3.atBottomCenterOf(pos).subtract(spot).normalize();
+				float yaw = (float) Mth.wrapDegrees(Mth.atan2(to.z, to.x) * 180.0F / (float) Math.PI - 90.0);
+				return new DimensionTransition(level, spot, Vec3.ZERO, yaw, 0.0F, then);
+			})
+			.orElse(null);
+	}
+}

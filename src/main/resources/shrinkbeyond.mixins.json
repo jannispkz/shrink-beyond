@@ -54,6 +54,8 @@
     "ItemEntityMixin",
     "ItemMixin",
     "LeavesBlockMixin",
+    "LittleBedRespawnMixin",
+    "LittleBedSleeperMixin",
     "LittleBoxInBoxEntityMixin",
     "LittleBoxInBoxMixin",
     "LittleShulkerDropMixin",

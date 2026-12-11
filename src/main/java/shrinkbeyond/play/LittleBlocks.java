@@ -6,6 +6,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -15,6 +16,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
@@ -43,6 +45,7 @@ import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
@@ -96,7 +99,7 @@ public final class LittleBlocks {
 		BlockState state = (onWall ? ON_WALLS.getOrDefault(block, block) : block).defaultBlockState();
 		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock
 			|| block instanceof TripWireHookBlock;
-		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock;
+		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof BedBlock;
 		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
 		boolean secondDoor = pixels.getBlockState(at.relative(ahead.getCounterClockWise())).is(block);
 		// Wet where it goes into a little source, as big ones are. Sea pickles and coral are wet unless told otherwise.
@@ -160,7 +163,7 @@ public final class LittleBlocks {
 			.trySetValue(BlockStateProperties.DOOR_HINGE, secondDoor ? DoorHingeSide.RIGHT : DoorHingeSide.LEFT);
 	}
 
-	/** Puts up a little block, both halves of it when it is two high. Returns false when it cannot stand there. */
+	/** Puts up a little block, both halves of it when it is two high or long. Returns false when it cannot stand there. */
 	static boolean putUp(PixelLevel pixels, BlockPos at, BlockState state) {
 		pixels.set(at, Pixel.built(state));
 		// A pitcher plant only gets its top half once it has grown.
@@ -172,6 +175,13 @@ public final class LittleBlocks {
 			pixels.set(above, Pixel.built(state
 				.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
 				.trySetValue(BlockStateProperties.WATERLOGGED, false)));
+		}
+		if (state.getBlock() instanceof BedBlock) {
+			BlockPos head = at.relative(state.getValue(BedBlock.FACING));
+			if (!pixels.canChange(head) || !pixels.pixel(head).isAir()) {
+				return false;
+			}
+			pixels.set(head, Pixel.built(state.setValue(BedBlock.PART, BedPart.HEAD)));
 		}
 		if (!state.canSurvive(pixels, at)) {
 			return false;
@@ -240,6 +250,12 @@ public final class LittleBlocks {
 		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);
+			}
+			return true;
+		}
+		if (pixel.isBuilt() && state.getBlock() instanceof BedBlock) {
+			if (player instanceof ServerPlayer sleeper) {
+				LittleBeds.use(sleeper, region, state);
 			}
 			return true;
 		}

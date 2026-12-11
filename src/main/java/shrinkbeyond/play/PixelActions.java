@@ -117,6 +117,7 @@ public final class PixelActions {
 		TinyInventory.register();
 		TinyDrops.register();
 		LittleStores.register();
+		LittleBeds.register();
 		Materials.register();
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Brush.forget(event.getEntity());

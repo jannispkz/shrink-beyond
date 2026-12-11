@@ -10,6 +10,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -130,6 +131,8 @@ public final class Pixels {
 			|| state.is(Blocks.HOPPER)
 			// Chests, barrels and shulker boxes keep what is in them too.
 			|| LittleStores.isStore(state)
+			// And beds can be slept in.
+			|| state.getBlock() instanceof BedBlock
 			// These two keep a little something of their own, which the hidden world looks after.
 			|| state.is(Blocks.COMPARATOR)
 			|| state.is(Blocks.DAYLIGHT_DETECTOR)
