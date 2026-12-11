@@ -18,7 +18,6 @@
     "CircuitLightMixin",
     "CircuitPistonMixin",
     "CircuitPlateMixin",
-    "CircuitStillMixin",
     "CircuitTestServerMixin",
     "CircuitWireAccessor",
     "CraftingMenuMixin",

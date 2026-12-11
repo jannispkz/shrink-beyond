@@ -1,5 +1,8 @@
 package shrinkbeyond.circuit;
 
+import net.minecraft.world.level.SimpleExplosionDamageCalculator;
+import net.minecraft.world.level.ExplosionDamageCalculator;
+import java.util.Optional;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.ArrayList;
@@ -20,6 +23,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -31,12 +35,14 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.Block;
@@ -49,11 +55,14 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.level.block.TargetBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -74,11 +83,13 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.Littles;
 import shrinkbeyond.little.RollingCart;
 import shrinkbeyond.mixin.CircuitWireAccessor;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleContainer;
@@ -104,6 +115,9 @@ public final class Circuits {
 			.pushReaction(PushReaction.BLOCK)
 			.isRedstoneConductor((state, level, pos) -> false)
 	));
+
+	/** How long water has to stand still before it is left alone, which is many times what it takes to move. */
+	private static final int STILL_AFTER = 100;
 
 	private static final Map<ResourceKey<Level>, Circuitry> WORLDS = new HashMap<>();
 	/** Pixels of the hidden world that changed. */
@@ -136,6 +150,12 @@ public final class Circuits {
 		final Set<BlockPos> listening = new LinkedHashSet<>();
 		/** Live blocks that may give other power than before. */
 		final Set<BlockPos> speaking = new LinkedHashSet<>();
+		/** Blocks that have only just become live. */
+		final Set<BlockPos> added = new LinkedHashSet<>();
+		/** Blocks that are only live because water may move there, and when something last did. */
+		final Map<BlockPos, Long> stirred = new HashMap<>();
+		/** Blocks whose water has stood still for a while. They are left out until something near them changes. */
+		final Set<BlockPos> asleep = new HashSet<>();
 	}
 
 	private static final class Copy {
@@ -181,10 +201,23 @@ public final class Circuits {
 		});
 		// A little explosion only breaks little things, but it hurts whoever is close to it.
 		MinecraftForge.EVENT_BUS.addListener((ExplosionEvent.Detonate event) -> {
-			Hidden.Place place = isHidden(event.getLevel()) ? Hidden.real(event.getExplosion().center()) : null;
+			// A gust of wind breaks and hurts nothing.
+			Hidden.Place place = isHidden(event.getLevel()) && event.getExplosion().getBlockInteraction() != Explosion.BlockInteraction.TRIGGER_BLOCK
+				? Hidden.real(event.getExplosion().center())
+				: null;
 			if (place != null) {
 				Vec3 at = place.at();
-				place.level().explode(null, at.x, at.y, at.z, 0.25F, Level.ExplosionInteraction.NONE);
+				// It throws as far as it is big, not as far as the game would throw someone by it.
+				ExplosionDamageCalculator weak = new SimpleExplosionDamageCalculator(
+					false, true, Optional.of((float) TinySize.TINY_SCALE), Optional.empty()
+				);
+				place.level().explode(
+					null, null, weak, at.x, at.y, at.z, 0.25F, false, Level.ExplosionInteraction.NONE,
+					ParticleTypes.POOF, ParticleTypes.POOF, SoundEvents.GENERIC_EXPLODE
+				);
+				// The game's own flash is two blocks wide. These are as small as what blew up.
+				place.level().sendParticles(ParticleTypes.POOF, at.x, at.y, at.z, 12, 0.03, 0.03, 0.03, 0.01);
+				place.level().sendParticles(Littles.SMOKE.get(), at.x, at.y, at.z, 12, 0.03, 0.03, 0.03, 0.0);
 			}
 		});
 	}
@@ -198,7 +231,21 @@ public final class Circuits {
 		}
 		Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
 		circuits.touched.add(pos.immutable());
+		disturb(circuits, pos);
+		circuits.stirred.replace(pos, level.getGameTime());
 		notice(circuits, pos);
+	}
+
+	/** Water that stood still looks again at what is around it. */
+	private static void disturb(Circuitry circuits, BlockPos pos) {
+		if (circuits.asleep.isEmpty()) {
+			return;
+		}
+		for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) {
+			if (circuits.asleep.remove(near)) {
+				circuits.touched.add(near.immutable());
+			}
+		}
 	}
 
 	/** Called for every block that is set anywhere. */
@@ -208,6 +255,9 @@ public final class Circuits {
 			return;
 		}
 		Circuitry circuits = WORLDS.get(level.dimension());
+		if (circuits != null) {
+			disturb(circuits, pos);
+		}
 		if (circuits != null && circuits.copies.containsKey(pos)) {
 			circuits.touched.add(pos.immutable());
 			notice(circuits, pos);
@@ -389,6 +439,26 @@ public final class Circuits {
 		return true;
 	}
 
+	/** Something flew into a pixel. Little targets and little TNT care. */
+	public static void struck(ServerLevel level, BlockHitResult hit, Projectile projectile) {
+		BlockPos pixel = Littles.pixelHit(hit);
+		BlockPos block = PixelLevel.blockOf(pixel);
+		int index = PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
+		if (!block.equals(hit.getBlockPos()) || !(level.getBlockEntity(block) instanceof PixelBlockEntity pixels)) {
+			return;
+		}
+		Block struck = pixels.grid().get(index).getBlock();
+		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock ? ready(level, block, index) : null;
+		if (hidden == null) {
+			return;
+		}
+		BlockPos at = Hidden.of(level.dimension(), block, index);
+		// Where on the pixel it hit, which a target minds.
+		Vec3 there = Vec3.atLowerCornerOf(at).add(hit.getLocation().scale(PixelGrid.SIZE).subtract(Vec3.atLowerCornerOf(pixel)));
+		BlockState state = hidden.getBlockState(at);
+		state.onProjectileHit(hidden, state, new BlockHitResult(there, hit.getDirection(), at, false), projectile);
+	}
+
 	/** The hidden world with this pixel in it, or null when it is not looked after. */
 	public static ServerLevel ready(ServerLevel level, BlockPos block, int index) {
 		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
@@ -441,6 +511,7 @@ public final class Circuits {
 		}
 		WORLDS.forEach((key, circuits) -> {
 			ServerLevel level = server.getLevel(key);
+			settleDown(level, hidden, circuits);
 			settle(level, hidden, circuits);
 			grow(level, hidden, circuits);
 			if (!circuits.live.isEmpty()) {
@@ -454,7 +525,7 @@ public final class Circuits {
 		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
 			Hidden.Place place = Hidden.real(lit.position().add(0.0, 0.5, 0.0));
 			if (place != null) {
-				place.level().sendParticles(ParticleTypes.SMOKE, place.at().x, place.at().y, place.at().z, 1, 0.01, 0.01, 0.01, 0.0);
+				place.level().sendParticles(Littles.SMOKE.get(), place.at().x, place.at().y, place.at().z, 1, 0.01, 0.01, 0.01, 0.0);
 			}
 		}
 	}
@@ -462,7 +533,13 @@ public final class Circuits {
 	/** Brings the hidden world up to date with what happened in this one. */
 	private static void settle(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		for (BlockPos pos : drain(circuits.touched)) {
-			boolean live = isLive(level, pos);
+			boolean wet = !circuits.asleep.contains(pos) && isWet(level, pos);
+			if (wet) {
+				circuits.stirred.putIfAbsent(pos, level.getGameTime());
+			} else {
+				circuits.stirred.remove(pos);
+			}
+			boolean live = wet || isLive(level, pos);
 			if (live != circuits.live.contains(pos)) {
 				if (live) {
 					add(level, hidden, circuits, pos);
@@ -487,6 +564,38 @@ public final class Circuits {
 			}
 		}
 		apply(hidden, changes);
+		for (BlockPos pos : drain(circuits.added)) {
+			if (circuits.live.contains(pos)) {
+				wake(hidden, Hidden.of(level.dimension(), pos));
+			}
+		}
+	}
+
+	/**
+	 * Water that was only just copied does not know yet that it can run somewhere, so everything wet in or around a block
+	 * that became live is told to look.
+	 */
+	private static void wake(ServerLevel hidden, BlockPos origin) {
+		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+		BlockPos.MutableBlockPos next = new BlockPos.MutableBlockPos();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			at.setWithOffset(origin, i & 15, i >> 8, i >> 4 & 15);
+			BlockState state = hidden.getBlockState(at);
+			if (!state.getFluidState().isEmpty()) {
+				flow(hidden, at);
+			} else if (state.isAir()) {
+				for (Direction direction : Direction.values()) {
+					if (direction != Direction.DOWN && !hidden.getFluidState(next.setWithOffset(at, direction)).isEmpty()) {
+						flow(hidden, next);
+					}
+				}
+			}
+		}
+	}
+
+	private static void flow(ServerLevel hidden, BlockPos at) {
+		FluidState fluid = hidden.getFluidState(at);
+		hidden.scheduleTick(at.immutable(), fluid.getType(), fluid.getType().getTickDelay(hidden));
 	}
 
 	private static List<BlockPos> drain(Set<BlockPos> blocks) {
@@ -495,12 +604,53 @@ public final class Circuits {
 		return all;
 	}
 
+	/** Lets water that has not moved for a while be, so that it costs nothing. */
+	private static void settleDown(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
+		long now = level.getGameTime();
+		for (var entry : new ArrayList<>(circuits.stirred.entrySet())) {
+			// Nothing moves before the hidden world there has loaded, so the wait starts after that.
+			if (!hidden.isPositionEntityTicking(Hidden.of(level.dimension(), entry.getKey()))) {
+				circuits.stirred.put(entry.getKey(), now);
+			} else if (now - entry.getValue() >= STILL_AFTER) {
+				circuits.stirred.remove(entry.getKey());
+				circuits.asleep.add(entry.getKey());
+				circuits.touched.add(entry.getKey());
+			}
+		}
+	}
+
 	private static boolean isLive(ServerLevel level, BlockPos pos) {
 		return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved() && pixels.grid().isLive();
 	}
 
+	/** Whether there is little water here, or a hole that big water can run into. */
+	private static boolean isWet(ServerLevel level, BlockPos pos) {
+		return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved()
+			&& (pixels.grid().hasWater() || isByWater(level, pos, pixels.grid()));
+	}
+
+	/** Whether big water can run into a hole dug next to it. */
+	private static boolean isByWater(ServerLevel level, BlockPos pos, PixelGrid grid) {
+		for (Direction side : Direction.values()) {
+			BlockPos from = pos.relative(side);
+			if (side == Direction.DOWN || !level.isLoaded(from) || !(level.getBlockState(from).getBlock() instanceof LiquidBlock)
+				|| !level.getFluidState(from).is(FluidTags.WATER)) {
+				continue;
+			}
+			for (int a = 0; a < PixelGrid.SIZE; a++) {
+				for (int b = 0; b < PixelGrid.SIZE; b++) {
+					if (grid.get(onSide(side, a, b)).isAir()) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
 	private static void add(ServerLevel level, ServerLevel hidden, Circuitry circuits, BlockPos pos) {
 		circuits.live.add(pos);
+		circuits.added.add(pos);
 		for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) {
 			if (!Hidden.has(level, near) || !Hidden.claim(level.dimension(), near)) {
 				continue;
@@ -552,6 +702,7 @@ public final class Circuits {
 			if (copy != null && --copy.users == 0) {
 				circuits.copies.remove(near);
 				circuits.stale.remove(near);
+				dryOut(hidden, Hidden.of(level.dimension(), near));
 				Hidden.release(level.dimension(), near);
 			} else if (copy != null) {
 				circuits.stale.add(near.immutable());
@@ -561,6 +712,21 @@ public final class Circuits {
 		if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.setSignals(new byte[24])) {
 			tellNeighbours(level, pos);
 		}
+	}
+
+	/** Takes the water out of a part of the hidden world that is given up, or it would go on running there. */
+	private static void dryOut(ServerLevel hidden, BlockPos origin) {
+		LevelChunk chunk = hidden.getChunkAt(origin);
+		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
+		if (!section.maybeHas(state -> state.getBlock() instanceof LiquidBlock)) {
+			return;
+		}
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).getBlock() instanceof LiquidBlock) {
+				section.setBlockState(i & 15, i >> 8, i >> 4 & 15, Blocks.AIR.defaultBlockState(), false);
+			}
+		}
+		chunk.setUnsaved(true);
 	}
 
 	private static void hold(ServerLevel level, ServerLevel hidden, BlockPos block, int more) {
@@ -654,7 +820,10 @@ public final class Circuits {
 				}
 			}
 		} else if (state.getBlock() instanceof LiquidBlock) {
-			fill(states, fixed, state);
+			// Big water never runs out for something this small. Lava stays big, as a wall.
+			fill(states, fixed, state.getFluidState().is(FluidTags.WATER)
+				? Blocks.WATER.defaultBlockState()
+				: SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, true));
 		} else if (state.canBeReplaced()) {
 			BlockState water = state.getFluidState().createLegacyBlock();
 			for (int i = 0; i < PixelGrid.VOLUME; i++) {
@@ -811,6 +980,7 @@ public final class Circuits {
 			Circuitry circuits = WORLDS.get(world);
 			blocks.forEach((block, pixels) -> {
 				bringBack(level, hidden, block, circuits.copies.get(block), pixels, carried);
+				circuits.stirred.replace(block, level.getGameTime());
 				circuits.speaking.add(block);
 				for (Direction direction : Direction.values()) {
 					circuits.speaking.add(block.relative(direction));

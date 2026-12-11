@@ -134,11 +134,12 @@ public class GardenTests {
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
 	public static void aDropOfWaterKeepsSoilWet(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
-		build(helper, new BlockPos(4, -1, 8), farmland(), new BlockPos(4, 0, 8), wheat(0));
+		// A hole for the water next to the field, with ground all around it.
+		build(helper, new BlockPos(4, -1, 8), farmland(), new BlockPos(4, 0, 8), wheat(0), new BlockPos(6, -1, 8), Blocks.AIR.defaultBlockState());
 		ServerPlayer player = farmer(helper, 6.5);
 		Testing.hold(player, Items.WATER_BUCKET, 1);
-		Testing.rightClick(player, Testing.hit(helper, GROUND, Direction.UP, 6.5, 16, 8.5));
-		helper.assertTrue(at(helper, BLOCK, 6, 0).state().is(Blocks.WATER), "no water, but " + at(helper, BLOCK, 6, 0).state());
+		Testing.rightClick(player, Testing.hit(helper, GROUND, Direction.UP, 6.5, 15, 8.5));
+		helper.assertTrue(at(helper, GROUND, 6, 15).state().is(Blocks.WATER), "no water, but " + at(helper, GROUND, 6, 15).state());
 		expectHeld(helper, player, Items.BUCKET);
 		helper.startSequence()
 			.thenIdle(5)
@@ -146,12 +147,12 @@ public class GardenTests {
 			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, GROUND, 4, 15).state().getValue(FarmBlock.MOISTURE), 7, "moisture"))
 			.thenIdle(20)
 			.thenExecute(() -> {
-				helper.assertTrue(at(helper, BLOCK, 6, 0).state().is(Blocks.WATER), "water ran off");
-				helper.assertTrue(at(helper, BLOCK, 7, 0).isAir() && at(helper, BLOCK, 5, 0).isAir(), "water spread");
+				helper.assertTrue(at(helper, GROUND, 6, 15).state().is(Blocks.WATER), "water gone");
+				helper.assertTrue(at(helper, BLOCK, 6, 0).isAir() && at(helper, BLOCK, 4, 0).state().is(Blocks.WHEAT), "water came up");
 				// And back into the bucket, looking through the water at the ground under it.
 				player.lookAt(EntityAnchorArgument.Anchor.EYES, helper.absoluteVec(Testing.pixel(BLOCK, 6.5, 0, 8.5)));
-				Testing.rightClick(player, Testing.hit(helper, GROUND, Direction.UP, 6.5, 16, 8.5));
-				helper.assertTrue(at(helper, BLOCK, 6, 0).isAir(), "water left");
+				Testing.rightClick(player, Testing.hit(helper, GROUND, Direction.UP, 6.5, 15, 8.5));
+				helper.assertTrue(at(helper, GROUND, 6, 15).isAir(), "water left");
 				expectHeld(helper, player, Items.WATER_BUCKET);
 			})
 			.thenSucceed();
@@ -160,7 +161,7 @@ public class GardenTests {
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
 	public static void drySoilWithNothingOnItTurnsToDirt(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
-		build(helper, new BlockPos(4, -1, 8), farmland());
+		build(helper, new BlockPos(4, -1, 8), farmland(), new BlockPos(10, -1, 8), Blocks.AIR.defaultBlockState());
 		helper.startSequence()
 			.thenIdle(5)
 			.thenExecute(() -> randomTick(helper, GROUND, 4, 15))

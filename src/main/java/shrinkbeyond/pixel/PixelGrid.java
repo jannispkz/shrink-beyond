@@ -205,16 +205,18 @@ public final class PixelGrid {
 		return Math.min(light, 15);
 	}
 
+	/** What there is to look at. Water is looked through, as big water is. */
 	public VoxelShape shape() {
 		if (this.shape == null) {
+			boolean wet = this.hasWater();
 			if (this.count == 0) {
 				this.shape = Shapes.empty();
-			} else if (this.count == VOLUME) {
+			} else if (this.count == VOLUME && !wet) {
 				this.shape = Shapes.block();
 			} else {
 				BitSetDiscreteVoxelShape filled = new BitSetDiscreteVoxelShape(SIZE, SIZE, SIZE);
 				for (int i = 0; i < VOLUME; i++) {
-					if (this.cells[i] != 0) {
+					if (this.cells[i] != 0 && !(wet && this.pixel(i).state().getBlock() instanceof LiquidBlock)) {
 						filled.fill(i & 15, i >> 8, i >> 4 & 15);
 					}
 				}
@@ -247,6 +249,10 @@ public final class PixelGrid {
 
 	public boolean grows() {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && Working.grows(pixel.state()));
+	}
+
+	public boolean hasWater() {
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && pixel.state().getBlock() instanceof LiquidBlock);
 	}
 
 	/** Whether there is nothing in here but little drops of water. */

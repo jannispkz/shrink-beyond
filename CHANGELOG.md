@@ -5,9 +5,11 @@ Changes that players notice, newest first.
 ## Unreleased
 
 - Redstone works while you are tiny: little dust, torches, repeaters, comparators, levers, buttons, pressure plates, lamps, pistons and more, and little and big redstone can power each other.
-- Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours a drop of water that stays put, and bone meal works.
+- Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours water, and bone meal works.
 - Little hoppers, droppers and dispensers work, and you can open them.
-- Little rails and minecarts: lay a track and ride it.
+- Little rails and minecarts: lay a track and ride it. Chest, hopper, furnace and TNT minecarts work too.
+- Little water flows, falls and carries things along, and big water runs into holes you dig next to it.
+- Little dispensers shoot arrows, snowballs, eggs, potions, fire charges, wind charges and fireworks, and you can throw tiny snowballs, eggs and potions yourself. Whatever you load comes out at its own size.
 - Little pistons push the pieces of blocks too.
 - You can swim in water while you are tiny, and tiny items float in it.
 - Little redstone and farming also work in worlds added by other mods.

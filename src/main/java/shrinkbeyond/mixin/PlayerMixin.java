@@ -13,6 +13,9 @@ import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
@@ -36,6 +39,28 @@ abstract class PlayerMixin {
 	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;horizontalDistance()D"))
 	private double shrinkbeyond$bobLikeNormal(Vec3 movement) {
 		return movement.horizontalDistance() / TinyMovement.stride((Player) (Object) this);
+	}
+
+	/**
+	 * Running water takes someone tiny along. The game drops very small speeds, so a pull from standing still has to be
+	 * just above what it keeps.
+	 */
+	@Inject(method = "travel", at = @At("HEAD"))
+	private void shrinkbeyond$current(Vec3 input, CallbackInfo info) {
+		Player self = (Player) (Object) this;
+		if (!TinySize.isTiny(self) || self.getAbilities().flying || self.isPassenger() || !self.isInWater()) {
+			return;
+		}
+		Vec3 pull = TinyWater.current(self.level(), self.getBoundingBox().deflate(0.001 * TinySize.TINY_SCALE));
+		if (pull != Vec3.ZERO) {
+			Vec3 movement = self.getDeltaMovement();
+			self.setDeltaMovement(carried(movement.x, pull.x), movement.y + pull.y * 0.014 * TinySize.TINY_SCALE, carried(movement.z, pull.z));
+		}
+	}
+
+	@Unique
+	private static double carried(double speed, double pull) {
+		return Math.abs(pull) > 0.1 && Math.abs(speed) < 0.003 ? Math.signum(pull) * 0.0035 : speed + pull * 0.014 * TinySize.TINY_SCALE;
 	}
 
 	/** Whether there is water to swim up into, which may be drops of it. */

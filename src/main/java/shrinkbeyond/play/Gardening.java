@@ -87,13 +87,13 @@ final class Gardening {
 		return true;
 	}
 
-	/** A bucket holds one drop at this size, which stays where it is put. */
+	/** A bucket holds one drop at this size, which is the source of a little stream. */
 	private static boolean pour(Player player, InteractionHand hand, BlockHitResult hit) {
 		Level level = player.level();
 		PixelRegion region = PixelRegion.inFrontOf(hit, 1);
 		PixelLevel pixels = new PixelLevel(level);
 		BlockPos at = region.first();
-		if (!pixels.canChange(at) || !pixels.pixel(at).isAir() || !PixelActions.canWorkOn(player, region)) {
+		if (!pixels.canChange(at) || !isPourable(pixels.pixel(at)) || !PixelActions.canWorkOn(player, region)) {
 			return false;
 		}
 		if (level.dimensionType().ultraWarm()) {
@@ -107,6 +107,16 @@ final class Gardening {
 			player.setItemInHand(hand, TinyItem.shrink(new ItemStack(Items.BUCKET)));
 		}
 		return true;
+	}
+
+	/** Water can be poured where there is nothing, or where water only runs past. */
+	static boolean isPourable(Pixel pixel) {
+		return pixel.isAir() || pixel.isBuilt() && pixel.state().is(Blocks.WATER) && !pixel.state().getFluidState().isSource();
+	}
+
+	/** Only a source fills a bucket, as with big water. */
+	static boolean isScoopable(Pixel pixel) {
+		return pixel.isBuilt() && pixel.state().is(Blocks.WATER) && pixel.state().getFluidState().isSource();
 	}
 
 	/** Takes up a drop of water, or a drop out of big water, which does not miss it. */
@@ -126,7 +136,7 @@ final class Gardening {
 			PixelRegion region = new PixelRegion(
 				PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), 1
 			);
-			if (pixel.isBuilt() && pixel.state().is(Blocks.WATER)) {
+			if (isScoopable(pixel)) {
 				if (!PixelActions.canWorkOn(player, region) || !change(pixels, at, Pixel.AIR)) {
 					return false;
 				}

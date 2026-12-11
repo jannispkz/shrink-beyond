@@ -3,6 +3,7 @@ package shrinkbeyond.client;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
@@ -86,6 +87,7 @@ public final class ShrinkBeyondClient {
 			MenuScreens.register(TinyFurnace.MENU.get(), FurnaceScreen::new);
 			MenuScreens.register(LittleContainer.DISPENSER_MENU.get(), DispenserScreen::new);
 			MenuScreens.register(LittleContainer.HOPPER_MENU.get(), HopperScreen::new);
+			MenuScreens.register(LittleContainer.CHEST_MENU.get(), ContainerScreen::new);
 			// A tiny shield is raised like a normal one. The game only looks for the very thing in the hand.
 			ItemProperties.register(Items.SHIELD, ResourceLocation.withDefaultNamespace("blocking"), (stack, level, holder, seed) ->
 				holder != null && holder.isUsingItem() && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.SHIELD)) ? 1.0F : 0.0F);

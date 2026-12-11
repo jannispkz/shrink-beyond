@@ -39,6 +39,9 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCarItem;
 import shrinkbeyond.depth.Depth;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
@@ -161,6 +164,14 @@ public final class TinyItem extends Item {
 		// Looking into deep water there is no block to click, so the bucket is filled from here.
 		if (content == Items.BUCKET && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
 			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+		}
+		if (LittleThrown.isThrowable(content) && TinySize.isTiny(player) && !TinySize.isSpeck(player)) {
+			level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.35F, 1.6F);
+			if (!level.isClientSide) {
+				LittleThrown.throwBy(player, grow(stack));
+			}
+			stack.consume(1, player);
+			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
 		}
 		return content instanceof ArmorItem armour
 			? armour.swapWithEquipmentSlot(this, level, player, hand)

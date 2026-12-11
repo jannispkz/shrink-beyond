@@ -384,13 +384,14 @@ public final class PixelActions {
 	}
 
 	private static boolean isCart(Player player, ItemStack held) {
-		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials()) && TinyItem.grow(held).is(Items.MINECART);
+		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials()) && LittleCart.Kind.of(TinyItem.grow(held).getItem()) != null;
 	}
 
 	/** Puts a tiny minecart on the little rail that was clicked. */
 	private static boolean setDownCart(Player player, InteractionHand hand, BlockHitResult hit) {
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
-		if (!canWorkOn(player, region) || !LittleCart.place(player.level(), region.first())) {
+		LittleCart.Kind kind = LittleCart.Kind.of(TinyItem.grow(player.getItemInHand(hand)).getItem());
+		if (!canWorkOn(player, region) || !LittleCart.place(player.level(), region.first(), kind)) {
 			return false;
 		}
 		if (!player.hasInfiniteMaterials()) {

@@ -260,7 +260,7 @@ public class ContraptionTests {
 		double start = helper.absoluteVec(Testing.pixel(BLOCK, 3.0, 0, 8)).x;
 		helper.startSequence()
 			.thenIdle(5)
-			.thenExecute(() -> helper.assertTrue(LittleCart.place(helper.getLevel(), first(helper, BLOCK).offset(2, 0, 8)), "no cart"))
+			.thenExecute(() -> helper.assertTrue(LittleCart.place(helper.getLevel(), first(helper, BLOCK).offset(2, 0, 8), LittleCart.Kind.PLAIN), "no cart"))
 			.thenIdle(5)
 			.thenExecute(() -> {
 				set(helper, BLOCK, 2, 0, 9, Pixel.built(Blocks.REDSTONE_BLOCK.defaultBlockState()));
@@ -300,6 +300,16 @@ public class ContraptionTests {
 			for (int y = 0; y < 6; y++) {
 				for (int z = 6; z < 11; z++) {
 					pixels.set(first(helper, BLOCK).offset(x, y, z), Pixel.built(Blocks.WATER.defaultBlockState()));
+				}
+			}
+		}
+		// Walls around it, or it would run all over the floor.
+		for (int x = 3; x <= 10; x++) {
+			for (int y = 0; y < 6; y++) {
+				for (int z = 5; z <= 11; z++) {
+					if (x == 3 || x == 10 || z == 5 || z == 11) {
+						pixels.set(first(helper, BLOCK).offset(x, y, z), Pixel.built(Blocks.STONE.defaultBlockState()));
+					}
 				}
 			}
 		}

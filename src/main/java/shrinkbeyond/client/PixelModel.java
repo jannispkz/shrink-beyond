@@ -15,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
@@ -62,7 +63,6 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	private static final int NO_SHADE = 255;
 	private static final ResourceLocation WATER = ResourceLocation.withDefaultNamespace("block/water_still");
 	/** How high water stands that has no more water above it. */
-	private static final float WATER_HEIGHT = 8.0F / 9.0F;
 	private static final int INSIDE = Direction.values().length;
 	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
 	/** How far each slice of the inside of a block is shifted along the texture, so that it does not repeat in stripes. */
@@ -726,13 +726,20 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 
-		/** Water has no model, so a drop of it is drawn here, a little lower than its pixel like water in the world. */
+		/** Water has no model, so it is drawn here, sloping from where it comes to where it goes like water in the world. */
 		private void emitWater(int x, int y, int z) {
 			TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
 			int color = shaded(BiomeColors.getAverageWaterColor(this.level, this.pos), 3, 1.0F);
-			float top = this.isWater(x, y + 1, z) ? 1.0F : WATER_HEIGHT;
-			// In the order of the directions.
-			float[] edges = {0.0F, top, 0.0F, 1.0F, 0.0F, 1.0F};
+			float own = this.waterHeight(x, y, z);
+			float north = this.waterHeight(x, y, z - 1);
+			float south = this.waterHeight(x, y, z + 1);
+			float west = this.waterHeight(x - 1, y, z);
+			float east = this.waterHeight(x + 1, y, z);
+			// By west or east, then north or south.
+			float[][] top = {
+				{this.cornerHeight(own, north, west, x - 1, y, z - 1), this.cornerHeight(own, south, west, x - 1, y, z + 1)},
+				{this.cornerHeight(own, north, east, x + 1, y, z - 1), this.cornerHeight(own, south, east, x + 1, y, z + 1)}
+			};
 			for (Direction face : Direction.values()) {
 				int nextX = x + face.getStepX();
 				int nextY = y + face.getStepY();
@@ -744,10 +751,13 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				int[] vertices = new int[32];
 				for (int i = 0; i < 4; i++) {
 					FaceInfo.VertexInfo corner = FaceInfo.fromFacing(face).getVertexInfo(i);
+					int east01 = corner.xFace == Direction.EAST.ordinal() ? 1 : 0;
+					int south01 = corner.zFace == Direction.SOUTH.ordinal() ? 1 : 0;
+					float up = corner.yFace == Direction.UP.ordinal() ? top[east01][south01] : 0.0F;
 					int at = i * 8;
-					vertices[at] = Float.floatToRawIntBits((x + edges[corner.xFace]) * PIXEL);
-					vertices[at + 1] = Float.floatToRawIntBits((y + edges[corner.yFace]) * PIXEL);
-					vertices[at + 2] = Float.floatToRawIntBits((z + edges[corner.zFace]) * PIXEL);
+					vertices[at] = Float.floatToRawIntBits((x + east01) * PIXEL);
+					vertices[at + 1] = Float.floatToRawIntBits((y + up) * PIXEL);
+					vertices[at + 2] = Float.floatToRawIntBits((z + south01) * PIXEL);
 					vertices[at + 3] = color;
 					vertices[at + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
 					vertices[at + 5] = Float.floatToRawIntBits(i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());
@@ -757,8 +767,51 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 
+		/** How high water stands in a pixel: 0 where it could still run, and -1 where something is in the way. */
+		private float waterHeight(int x, int y, int z) {
+			BlockState state = this.stateAt(x, y, z);
+			if (state.getFluidState().is(FluidTags.WATER)) {
+				return this.isWater(x, y + 1, z) ? 1.0F : state.getFluidState().getOwnHeight();
+			}
+			return state.isSolid() ? -1.0F : 0.0F;
+		}
+
+		/** The height where four pixels meet, worked out the way the game does it for water in the world. */
+		private float cornerHeight(float own, float alongZ, float alongX, int x, int y, int z) {
+			if (own >= 1.0F || alongZ >= 1.0F || alongX >= 1.0F) {
+				return 1.0F;
+			}
+			float sum = 0.0F;
+			float weight = 0.0F;
+			float across = -1.0F;
+			if (alongZ > 0.0F || alongX > 0.0F) {
+				across = this.waterHeight(x, y, z);
+				if (across >= 1.0F) {
+					return 1.0F;
+				}
+			}
+			for (float height : new float[] {own, alongZ, alongX, across}) {
+				if (height >= 0.0F) {
+					float counts = height >= 0.8F ? 10.0F : 1.0F;
+					sum += height * counts;
+					weight += counts;
+				}
+			}
+			return weight == 0.0F ? 0.0F : sum / weight;
+		}
+
+		/** What is at a pixel of this block or just past its sides. */
+		private BlockState stateAt(int x, int y, int z) {
+			if (((x | y | z) & ~15) == 0) {
+				return this.grid.get(x, y, z);
+			}
+			int index = this.neighbour(x, y, z);
+			PixelGrid next = this.neighbourGrids[index];
+			return next != null ? next.get(x & 15, y & 15, z & 15) : this.neighbours[index];
+		}
+
 		private boolean isWater(int x, int y, int z) {
-			return ((x | y | z) & ~15) == 0 && this.grid.get(x, y, z).getBlock() instanceof LiquidBlock;
+			return this.stateAt(x, y, z).getFluidState().is(FluidTags.WATER);
 		}
 
 		/** Which corner of a side this is, in the order the corners are drawn. */

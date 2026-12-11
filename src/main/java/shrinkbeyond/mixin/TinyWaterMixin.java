@@ -2,6 +2,7 @@ package shrinkbeyond.mixin;
 
 import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
@@ -35,6 +36,10 @@ abstract class TinyWaterMixin {
 		FluidType water = ForgeMod.WATER_TYPE.get();
 		if (depth >= 0.0 && depth > self.getFluidTypeHeight(water)) {
 			this.setFluidTypeHeight(water, depth);
+		}
+		// Players are taken along where they move, in PlayerMixin.
+		if (depth >= 0.0 && !(self instanceof Player) && self.isPushedByFluid()) {
+			self.setDeltaMovement(self.getDeltaMovement().add(TinyWater.current(self.level(), box).scale(0.014 * TinySize.TINY_SCALE)));
 		}
 	}
 

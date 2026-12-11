@@ -1,21 +1,31 @@
 package shrinkbeyond.client;
 
+import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.client.particle.SmokeParticle;
+import net.minecraft.client.particle.Particle;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.entity.ArrowRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MinecartRenderer;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraft.client.renderer.entity.TippableArrowRenderer;
+import net.minecraft.client.renderer.entity.TntMinecartRenderer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import shrinkbeyond.little.LittleArrow;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.little.Littles;
 import shrinkbeyond.size.TinySize;
 
-/** Draws little minecarts and arrows as the normal ones, a sixteenth the size. */
+/** Draws little minecarts and things in the air as the normal ones, a sixteenth the size. */
 final class LittleRenderers {
 	private static final float SCALE = (float) TinySize.TINY_SCALE;
 
@@ -26,12 +36,38 @@ final class LittleRenderers {
 		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
 			event.registerEntityRenderer(Littles.CART.get(), Cart::new);
 			event.registerEntityRenderer(Littles.ARROW.get(), Bolt::new);
+			event.registerEntityRenderer(Littles.THROWN.get(), Thrown::new);
 		});
+		modBus.addListener((RegisterParticleProvidersEvent event) -> event.registerSpriteSet(Littles.SMOKE.get(), sprites -> {
+			SmokeParticle.Provider big = new SmokeParticle.Provider(sprites);
+			return (type, level, x, y, z, dx, dy, dz) -> {
+				Particle smoke = big.createParticle(ParticleTypes.SMOKE, level, x, y, z, dx, dy, dz);
+				((TinyParticles.Resizable) smoke).shrinkbeyond$resize(SCALE);
+				return smoke;
+			};
+		}));
+	}
+
+	private static final class Thrown extends ThrownItemRenderer<LittleThrown> {
+		private Thrown(EntityRendererProvider.Context context) {
+			super(context);
+		}
+
+		@Override
+		public void render(LittleThrown thrown, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+			pose.pushPose();
+			pose.scale(SCALE, SCALE, SCALE);
+			super.render(thrown, yaw, partialTick, pose, buffers, light);
+			pose.popPose();
+		}
 	}
 
 	private static final class Cart extends MinecartRenderer<LittleCart> {
+		private final BlockRenderDispatcher blocks;
+
 		private Cart(EntityRendererProvider.Context context) {
 			super(context, ModelLayers.MINECART);
+			this.blocks = context.getBlockRenderDispatcher();
 			this.shadowRadius *= SCALE;
 		}
 
@@ -41,6 +77,23 @@ final class LittleRenderers {
 			pose.scale(SCALE, SCALE, SCALE);
 			super.render(cart, yaw, partialTick, pose, buffers, light);
 			pose.popPose();
+		}
+
+		/** A lit cart of TNT swells and flashes like the big one. */
+		@Override
+		protected void renderMinecartContents(LittleCart cart, float partialTick, BlockState state, PoseStack pose, MultiBufferSource buffers, int light) {
+			int fuse = cart.fuse();
+			if (cart.kind() != LittleCart.Kind.TNT || fuse < 0) {
+				super.renderMinecartContents(cart, partialTick, state, pose, buffers, light);
+				return;
+			}
+			float left = fuse - partialTick + 1.0F;
+			if (left < 10.0F) {
+				float swell = Mth.clamp(1.0F - left / 10.0F, 0.0F, 1.0F);
+				float size = 1.0F + swell * swell * swell * swell * 0.3F;
+				pose.scale(size, size, size);
+			}
+			TntMinecartRenderer.renderWhiteSolidBlock(this.blocks, state, pose, buffers, light, fuse / 5 % 2 == 0);
 		}
 	}
 

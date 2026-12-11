@@ -1,9 +1,11 @@
 package shrinkbeyond.play;
 
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
@@ -13,6 +15,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -20,6 +23,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,24 +37,28 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
-/** What is in a dispenser, dropper or hopper made of a single pixel. It only holds tiny things. */
+/** What is in a dispenser, dropper or hopper made of a single pixel, or in a little minecart. It only holds tiny things. */
 public final class LittleContainer extends SimpleContainer {
 	private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ShrinkBeyond.ID);
 	public static final RegistryObject<MenuType<DispenserMenu>> DISPENSER_MENU = MENUS.register(
-		"tiny_dispenser", () -> IForgeMenuType.create((id, inventory, data) -> new Dispensing(id, inventory, new SimpleContainer(9), null, null))
+		"tiny_dispenser", () -> IForgeMenuType.create((id, inventory, data) -> new Dispensing(id, inventory, new SimpleContainer(9), player -> true))
 	);
 	public static final RegistryObject<MenuType<HopperMenu>> HOPPER_MENU = MENUS.register(
-		"tiny_hopper", () -> IForgeMenuType.create((id, inventory, data) -> new Hopping(id, inventory, new SimpleContainer(5), null, null))
+		"tiny_hopper", () -> IForgeMenuType.create((id, inventory, data) -> new Hopping(id, inventory, new SimpleContainer(5), player -> true))
+	);
+	public static final RegistryObject<MenuType<ChestMenu>> CHEST_MENU = MENUS.register(
+		"tiny_chest", () -> IForgeMenuType.create((id, inventory, data) -> new Storing(id, inventory, new SimpleContainer(27), player -> true))
 	);
 
 	/** The block this is the inside of. */
 	private final Block block;
+	@Nullable
 	private final Runnable changed;
 	/** How long a hopper waits before it moves the next thing. */
 	int cooldown;
 
-	public LittleContainer(Block block, Runnable changed) {
-		super(block instanceof HopperBlock ? 5 : 9);
+	public LittleContainer(Block block, @Nullable Runnable changed) {
+		super(block instanceof HopperBlock ? 5 : block instanceof ChestBlock ? 27 : 9);
 		this.block = block;
 		this.changed = changed;
 	}
@@ -103,11 +111,18 @@ public final class LittleContainer extends SimpleContainer {
 	}
 
 	public void open(Player player, PixelRegion pixel) {
+		this.open(player, this.block.getName(), opener -> isStillThere(opener, this.block, pixel));
+	}
+
+	/** Shows what is in it, for as long as it can still be used. */
+	public void open(Player player, Component title, Predicate<Player> still) {
 		player.openMenu(new SimpleMenuProvider(
-			(id, inventory, opener) -> this.block instanceof HopperBlock
-				? new Hopping(id, inventory, this, this.block, pixel)
-				: new Dispensing(id, inventory, this, this.block, pixel),
-			this.block.getName()
+			(id, inventory, opener) -> switch (this.getContainerSize()) {
+				case 5 -> new Hopping(id, inventory, this, still);
+				case 27 -> new Storing(id, inventory, this, still);
+				default -> new Dispensing(id, inventory, this, still);
+			},
+			title
 		));
 	}
 
@@ -126,25 +141,18 @@ public final class LittleContainer extends SimpleContainer {
 		}
 	}
 
-	private static boolean isStillThere(Player player, @Nullable Block block, @Nullable PixelRegion pixel) {
-		if (pixel == null) {
-			return true;
-		}
+	private static boolean isStillThere(Player player, Block block, PixelRegion pixel) {
 		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
 		return grid != null && grid.get(pixel.corner()).is(block) && PixelActions.canReach(player, pixel);
 	}
 
 	/** The normal dispenser screen, also for droppers. */
 	private static final class Dispensing extends DispenserMenu {
-		@Nullable
-		private final Block block;
-		@Nullable
-		private final PixelRegion pixel;
+		private final Predicate<Player> still;
 
-		private Dispensing(int id, Inventory inventory, Container container, @Nullable Block block, @Nullable PixelRegion pixel) {
+		private Dispensing(int id, Inventory inventory, Container container, Predicate<Player> still) {
 			super(id, inventory, container);
-			this.block = block;
-			this.pixel = pixel;
+			this.still = still;
 			onlyTiny(this, container);
 		}
 
@@ -155,20 +163,16 @@ public final class LittleContainer extends SimpleContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			return isStillThere(player, this.block, this.pixel);
+			return this.still.test(player);
 		}
 	}
 
 	private static final class Hopping extends HopperMenu {
-		@Nullable
-		private final Block block;
-		@Nullable
-		private final PixelRegion pixel;
+		private final Predicate<Player> still;
 
-		private Hopping(int id, Inventory inventory, Container container, @Nullable Block block, @Nullable PixelRegion pixel) {
+		private Hopping(int id, Inventory inventory, Container container, Predicate<Player> still) {
 			super(id, inventory, container);
-			this.block = block;
-			this.pixel = pixel;
+			this.still = still;
 			onlyTiny(this, container);
 		}
 
@@ -179,7 +183,23 @@ public final class LittleContainer extends SimpleContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			return isStillThere(player, this.block, this.pixel);
+			return this.still.test(player);
+		}
+	}
+
+	/** The normal chest screen, for the chest on a little minecart. */
+	private static final class Storing extends ChestMenu {
+		private final Predicate<Player> still;
+
+		private Storing(int id, Inventory inventory, Container container, Predicate<Player> still) {
+			super(CHEST_MENU.get(), id, inventory, container, 3);
+			this.still = still;
+			onlyTiny(this, container);
+		}
+
+		@Override
+		public boolean stillValid(Player player) {
+			return this.still.test(player);
 		}
 	}
 }

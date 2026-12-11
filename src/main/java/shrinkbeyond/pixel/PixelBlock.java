@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -277,4 +278,11 @@ public class PixelBlock extends BaseEntityBlock {
 			PixelActions.breakAll(serverPlayer, pos, pixels.grid(), tool);
 		}
 	}
+	@Override
+	protected void onProjectileHit(Level level, BlockState state, BlockHitResult hit, Projectile projectile) {
+		if (level instanceof ServerLevel server) {
+			Circuits.struck(server, hit, projectile);
+		}
+	}
+
 }

@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleArrow;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -52,12 +53,18 @@ public final class LittleMachines {
 	private record Store(Container container, Kind kind) {
 	}
 
-	/** What holds items at this pixel: a little thing there, or the big block that the pixel is part of. */
+	/** What holds items at this pixel: a little thing or cart there, or the big block that the pixel is part of. */
 	@Nullable
 	private static Store at(ServerLevel level, BlockPos pixel) {
 		BlockPos block = PixelLevel.blockOf(pixel);
 		if (!level.isLoaded(block)) {
 			return null;
+		}
+		AABB space = new AABB(Vec3.atLowerCornerOf(pixel).scale(PIXEL), Vec3.atLowerCornerOf(pixel).add(1.0, 1.0, 1.0).scale(PIXEL));
+		for (LittleCart cart : level.getEntitiesOfClass(LittleCart.class, space.inflate(PIXEL), cart -> cart.isAlive() && cart.container() != null)) {
+			if (space.contains(cart.position().add(0.0, 1.0E-4, 0.0))) {
+				return new Store(cart.container(), Kind.LITTLE);
+			}
 		}
 		if (level.getBlockEntity(block) instanceof PixelBlockEntity pixels) {
 			int index = PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
@@ -167,7 +174,20 @@ public final class LittleMachines {
 			return takeFrom(above, inside);
 		}
 		AABB pixel = hopper.box();
-		AABB mouth = new AABB(pixel.minX, pixel.minY + PIXEL * 0.5, pixel.minZ, pixel.maxX, pixel.maxY + PIXEL, pixel.maxZ);
+		return pickUp(level, new AABB(pixel.minX, pixel.minY + PIXEL * 0.5, pixel.minZ, pixel.maxX, pixel.maxY + PIXEL, pixel.maxZ), inside);
+	}
+
+	/** A cart with a hopper takes from what is above it, or picks up what it runs into, one thing at a time. */
+	public static boolean pull(ServerLevel level, LittleCart cart, LittleContainer inside) {
+		BlockPos pixel = BlockPos.containing(cart.position().scale(PixelGrid.SIZE).add(0.0, 1.0E-4, 0.0));
+		Store above = at(level, pixel.above());
+		if (above != null && above.container() != inside && takeFrom(above, inside)) {
+			return true;
+		}
+		return pickUp(level, cart.getBoundingBox().inflate(0.25 * PIXEL, 0.0, 0.25 * PIXEL).expandTowards(0.0, PIXEL, 0.0), inside);
+	}
+
+	private static boolean pickUp(ServerLevel level, AABB mouth, LittleContainer inside) {
 		for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, mouth, item -> item.isAlive() && TinyItem.isTiny(item.getItem()))) {
 			ItemStack stack = item.getItem();
 			if (!inside.canAddItem(stack.copyWithCount(1))) {
@@ -230,8 +250,10 @@ public final class LittleMachines {
 		int index = PixelGrid.index(front.getX() & 15, front.getY() & 15, front.getZ() & 15);
 		PixelLevel pixels = new PixelLevel(level);
 		if (item instanceof ArrowItem) {
-			LittleArrow.shoot(level, mouth(region, facing), facing, inside.removeItem(slot, 1));
-		} else if (item == Items.WATER_BUCKET && pixels.canChange(front) && pixels.pixel(front).isAir()) {
+			LittleArrow.shoot(level, mouth(region, facing), facing, inside.removeItem(slot, 1), false);
+		} else if (LittleThrown.flies(item)) {
+			LittleThrown.shoot(level, mouth(region, facing), Vec3.atLowerCornerOf(facing.getNormal()), TinyItem.grow(inside.removeItem(slot, 1)), false);
+		} else if (item == Items.WATER_BUCKET && pixels.canChange(front) && Gardening.isPourable(pixels.pixel(front))) {
 			if (level.dimensionType().ultraWarm()) {
 				sound(level, region, SoundEvents.FIRE_EXTINGUISH);
 			} else {
@@ -240,7 +262,7 @@ public final class LittleMachines {
 				pixels.write();
 			}
 			inside.setItem(slot, TinyItem.shrink(new ItemStack(Items.BUCKET)));
-		} else if (item == Items.BUCKET && pixels.canChange(front) && pixels.pixel(front).state().is(Blocks.WATER)) {
+		} else if (item == Items.BUCKET && pixels.canChange(front) && Gardening.isScoopable(pixels.pixel(front))) {
 			pixels.set(front, Pixel.AIR);
 			pixels.updateNeighbours();
 			pixels.write();
@@ -267,7 +289,8 @@ public final class LittleMachines {
 				});
 				inside.setChanged();
 			}
-		} else if (item == Items.MINECART && (LittleCart.place(level, front) || LittleCart.place(level, front.below()))) {
+		} else if (LittleCart.Kind.of(item) != null
+			&& (LittleCart.place(level, front, LittleCart.Kind.of(item)) || LittleCart.place(level, front.below(), LittleCart.Kind.of(item)))) {
 			inside.removeItem(slot, 1);
 		} else {
 			spit(level, region, facing, inside.removeItem(slot, 1));
