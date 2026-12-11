@@ -33,6 +33,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.little.LittleArrow;
 import shrinkbeyond.little.LittleBoat;
@@ -200,7 +204,7 @@ public class TravelTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void theTinyCannotDrawNormalWeapons(GameTestHelper helper) {
+	public static void theTinyCannotUseNormalWeapons(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.getInventory().setItem(9, new ItemStack(Items.ARROW, 5));
 		for (Item weapon : new Item[] {Items.BOW, Items.CROSSBOW, Items.TRIDENT}) {
@@ -208,6 +212,40 @@ public class TravelTests {
 			use(player);
 			helper.assertFalse(player.isUsingItem(), "could draw a normal " + weapon);
 		}
+		for (Item thrown : new Item[] {
+			Items.SNOWBALL, Items.EGG, Items.ENDER_PEARL, Items.WIND_CHARGE, Items.EXPERIENCE_BOTTLE, Items.SPLASH_POTION, Items.LINGERING_POTION
+		}) {
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(thrown));
+			use(player);
+			helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "threw a normal " + thrown);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyPotionsDoLittleToTheBig(GameTestHelper helper) {
+		floor(helper);
+		Pig standing = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(1.5, 2.0, 3.5));
+		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(3.5, 2.0, 1.5));
+		float full = pig.getHealth();
+		// Onto a pig's feet, which a splash hurts a little.
+		Vec3 aim = helper.absoluteVec(new Vec3(3.5, 2.2, 1.5));
+		LittleThrown.shoot(helper.getLevel(), aim, new Vec3(0.0, -1.0, 0.0), PotionContents.createItemStack(Items.SPLASH_POTION, Potions.STRONG_HARMING), false);
+		fly(only(helper, LittleThrown.class), 40);
+		float lost = full - pig.getHealth();
+		helper.assertTrue(lost > 0.0F && lost <= 2.0F, "the splash took " + lost);
+		// And under the feet of someone standing where a cloud is left.
+		Vec3 feet = helper.absoluteVec(new Vec3(1.5, 2.2, 1.5));
+		LittleThrown.shoot(helper.getLevel(), feet, new Vec3(0.0, -1.0, 0.0), PotionContents.createItemStack(Items.LINGERING_POTION, Potions.POISON), false);
+		fly(only(helper, LittleThrown.class), 40);
+		AreaEffectCloud cloud = only(helper, AreaEffectCloud.class);
+		standing.setPos(cloud.getX(), cloud.getY(), cloud.getZ());
+		for (int tick = 0; tick < 30 && !cloud.isRemoved(); tick++) {
+			cloud.tickCount++;
+			cloud.tick();
+		}
+		MobEffectInstance poison = standing.getEffect(MobEffects.POISON);
+		helper.assertTrue(poison != null && poison.getDuration() < 40, "from the cloud " + poison);
 		helper.succeed();
 	}
 

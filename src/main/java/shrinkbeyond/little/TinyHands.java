@@ -20,6 +20,12 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ElytraItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.WindChargeItem;
+import net.minecraft.world.item.EnderpearlItem;
+import net.minecraft.world.item.ExperienceBottleItem;
+import net.minecraft.world.item.ThrowablePotionItem;
+import net.minecraft.world.item.EggItem;
+import net.minecraft.world.item.SnowballItem;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.BowItem;
@@ -49,7 +55,7 @@ public final class TinyHands {
 				event.setAmount((float) (event.getAmount() * SCALE));
 			}
 		});
-		// And a normal bow, crossbow or trident is far too big for someone tiny to draw or lift.
+		// And a normal bow, crossbow or trident, or anything thrown, is far too big and heavy for someone tiny.
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
 			if (TinySize.isTiny(event.getEntity()) && isTooBigToUse(event.getItemStack())) {
 				event.setCancellationResult(InteractionResult.FAIL);
@@ -61,7 +67,9 @@ public final class TinyHands {
 
 	private static boolean isTooBigToUse(ItemStack stack) {
 		Item item = stack.getItem();
-		return item instanceof BowItem || item instanceof CrossbowItem || item instanceof TridentItem;
+		return item instanceof BowItem || item instanceof CrossbowItem || item instanceof TridentItem
+			|| item instanceof SnowballItem || item instanceof EggItem || item instanceof ThrowablePotionItem
+			|| item instanceof ExperienceBottleItem || item instanceof EnderpearlItem || item instanceof WindChargeItem;
 	}
 
 	/** Using what is in the hand. Null for everything this has no say about. */

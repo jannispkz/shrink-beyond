@@ -106,6 +106,7 @@
     "TinyAnimalMixin",
     "TinyAnimalVoiceMixin",
     "TinyChewMixin",
+    "TinyCloudMixin",
     "TinyTurtleEggMixin",
     "TinyVoiceMixin",
     "TinyFlameMixin",

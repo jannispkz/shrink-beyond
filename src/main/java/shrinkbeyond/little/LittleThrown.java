@@ -61,6 +61,8 @@ import shrinkbeyond.size.TinySize;
  */
 public class LittleThrown extends ThrowableItemProjectile {
 	private static final double SCALE = TinySize.TINY_SCALE;
+	/** How much of what a tiny bottle holds is felt by someone far bigger than it. */
+	public static final double WEAK = 1.0 / 8.0;
 	/** Shot by something big, so it flies as fast and far as a normal one, only it is small. */
 	private static final EntityDataAccessor<Boolean> FAR = SynchedEntityData.defineId(LittleThrown.class, EntityDataSerializers.BOOLEAN);
 	/** A rocket set off from the ground, which climbs ever faster. One shot out of something keeps its speed. */
@@ -306,7 +308,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 		level.playSound(null, this.getX(), this.getY(), this.getZ(), sound, SoundSource.NEUTRAL, 0.35F, 1.6F);
 	}
 
-	/** A splash or a lingering cloud, a sixteenth of the size. Only what is tiny gets wet from a splash. */
+	/** A splash or a lingering cloud, a sixteenth of the size. */
 	private void smash(ServerLevel level, HitResult hit) {
 		PotionContents potion = this.getItem().getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
 		this.sound(level, SoundEvents.SPLASH_POTION_BREAK);
@@ -314,6 +316,13 @@ public class LittleThrown extends ThrowableItemProjectile {
 			ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, 0xFF000000 | potion.getColor()),
 			this.getX(), this.getY(), this.getZ(), 24, 2 * SCALE, SCALE, 2 * SCALE, 0.0
 		);
+		Entity struck = hit instanceof EntityHitResult found ? found.getEntity() : null;
+		double reach = 4 * SCALE;
+		// Someone big only gets a few drops on them.
+		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(reach),
+			entity -> !TinySize.fitsInTinyPlaces(entity) && entity.isAffectedByPotions())) {
+			this.douse(potion, near, WEAK);
+		}
 		if (this.getItem().is(Items.LINGERING_POTION) && potion.hasEffects()) {
 			AreaEffectCloud cloud = new AreaEffectCloud(level, this.getX(), this.getY(), this.getZ());
 			if (this.getOwner() instanceof LivingEntity owner) {
@@ -322,12 +331,12 @@ public class LittleThrown extends ThrowableItemProjectile {
 			// The game throws a cloud away once it shrinks under half a block, so this one keeps its size.
 			cloud.setRadius((float) (3 * SCALE));
 			cloud.setWaitTime(10);
+			// So whoever steps in it uses it up, which the big cloud does by shrinking.
+			cloud.setDurationOnUse(-100);
 			cloud.setPotionContents(potion);
 			level.addFreshEntity(cloud);
 			return;
 		}
-		Entity struck = hit instanceof EntityHitResult found ? found.getEntity() : null;
-		double reach = 4 * SCALE;
 		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(reach), TinySize::fitsInTinyPlaces)) {
 			double distance = near == struck ? 0.0 : Math.sqrt(this.distanceToSqr(near));
 			if (distance >= reach) {
@@ -337,16 +346,19 @@ public class LittleThrown extends ThrowableItemProjectile {
 				near.extinguishFire();
 				continue;
 			}
-			double strength = 1.0 - distance / reach;
-			for (MobEffectInstance effect : potion.getAllEffects()) {
-				if (effect.getEffect().value().isInstantenous()) {
-					effect.getEffect().value().applyInstantenousEffect(this, this.getOwner(), near, effect.getAmplifier(), strength);
-				} else {
-					int duration = effect.mapDuration(ticks -> (int) (strength * ticks + 0.5));
-					MobEffectInstance part = new MobEffectInstance(effect.getEffect(), duration, effect.getAmplifier(), effect.isAmbient(), effect.isVisible());
-					if (!part.endsWithin(20)) {
-						near.addEffect(part, this.getEffectSource());
-					}
+			this.douse(potion, near, 1.0 - distance / reach);
+		}
+	}
+
+	private void douse(PotionContents potion, LivingEntity wet, double strength) {
+		for (MobEffectInstance effect : potion.getAllEffects()) {
+			if (effect.getEffect().value().isInstantenous()) {
+				effect.getEffect().value().applyInstantenousEffect(this, this.getOwner(), wet, effect.getAmplifier(), strength);
+			} else {
+				int duration = effect.mapDuration(ticks -> (int) (strength * ticks + 0.5));
+				MobEffectInstance part = new MobEffectInstance(effect.getEffect(), duration, effect.getAmplifier(), effect.isAmbient(), effect.isVisible());
+				if (!part.endsWithin(20)) {
+					wet.addEffect(part, this.getEffectSource());
 				}
 			}
 		}
