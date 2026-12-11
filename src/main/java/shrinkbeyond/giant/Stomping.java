@@ -19,6 +19,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -436,12 +437,16 @@ public final class Stomping {
 		return hardness >= 0.0F && hardness < TOO_HARD_TO_DIG && !state.hasBlockEntity() && (Crushing.isGround(state, level, pos) || Crushing.isCrushable(state, level, pos));
 	}
 
-	/** Giants only squash what is a lot smaller than they are, and never their own pets. */
+	/** Giants only squash what is a lot smaller than they are, and never their own pets or what they have on a lead. */
 	private static boolean canSquish(ServerPlayer giant, LivingEntity victim) {
 		if (!Crushing.isAllowed(giant.level()) || victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof Player player && player.isCreative()) {
 			return false;
 		}
 		if (victim instanceof OwnableEntity pet && giant.getUUID().equals(pet.getOwnerUUID())) {
+			return false;
+		}
+		// Following on its lead, an animal walks right between their feet.
+		if (victim instanceof Leashable led && led.getLeashHolder() == giant) {
 			return false;
 		}
 		return victim.getBbHeight() < giant.getBbHeight() * 0.3;

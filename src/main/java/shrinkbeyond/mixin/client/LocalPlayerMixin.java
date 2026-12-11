@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.size.TinySize;
 
@@ -21,11 +22,11 @@ abstract class LocalPlayerMixin {
 		return (float) (abilities.getFlyingSpeed() * TinySize.scaleOf((LocalPlayer) (Object) this));
 	}
 
-	/** Seen through their own eyes, the rope a tiny player holds ends where their hand is. */
+	/** Seen through their own eyes, the rope a tiny player or a giant holds ends where their hand is. */
 	@Inject(method = "getRopeHoldPosition", at = @At("RETURN"), cancellable = true)
 	private void shrinkbeyond$holdTheRopeInSight(float partial, CallbackInfoReturnable<Vec3> info) {
 		LocalPlayer self = (LocalPlayer) (Object) this;
-		if (TinySize.isTiny(self) && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+		if ((TinySize.isTiny(self) || GiantSize.isGiant(self)) && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
 			Vec3 eye = self.getEyePosition(partial);
 			info.setReturnValue(eye.add(info.getReturnValue().subtract(eye).scale(self.getScale())));
 		}
