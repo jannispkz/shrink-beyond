@@ -22,6 +22,8 @@ Changes that players notice, newest first.
 - From 16 times your size you can pick up friends of normal size, you hear what goes on around your feet, and animals and villagers run from you unless you crouch.
 - Giants do not count for sleeping and phantoms leave them alone, but a Warden or Wither can still hurt them.
 - Potions and food effects are weak on giants.
+- Giants are hard to move: blasts, roars and friends hardly budge them, and cactus, bubble columns and crowds leave them alone. A riptide trident carries them further.
+- While tiny, an iron golem or a normal fishing rod no longer sends you flying.
 - Names over players and pets are as big as they are, so a tiny friend no longer carries a huge name tag. Friends see a giant's shadow at their size and hear a deep voice.
 - Giants leave protected land alone.
 - Build little chests, barrels, ender chests, shulker boxes, beds you can sleep in, signs, flower pots, jukeboxes, crafters, bells, item frames, paintings and armour stands.

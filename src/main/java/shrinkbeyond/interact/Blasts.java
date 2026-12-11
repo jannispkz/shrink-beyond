@@ -5,8 +5,8 @@ import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Explosions and wind charges throw with the force for someone big, which sends a tiny player across the map. They are
- * still thrown well, but no further than a piston throws them.
+ * Explosions, wind charges and the pull of a fishing rod come with the force for someone big, which sends a tiny player
+ * across the map. They are still thrown well, but no further than a piston throws them.
  */
 public final class Blasts {
 	private Blasts() {

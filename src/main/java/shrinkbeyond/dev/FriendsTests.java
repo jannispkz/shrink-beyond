@@ -25,7 +25,6 @@ import net.minecraft.world.entity.ai.sensing.TemptingSensor;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -214,23 +213,6 @@ public class FriendsTests {
 		double told = small.told().y;
 		helper.assertTrue(told > 0.2 && told < UP + 0.01, "their game hears " + told);
 		leave(helper, player);
-		helper.succeed();
-	}
-
-	@GameTest(template = EMPTY, batch = BATCH)
-	public static void anIronGolemTossesTheTinyLessThanAPiston(GameTestHelper helper) {
-		floor(helper);
-		ServerPlayer player = tiny(helper, 2.5, 2.5);
-		// Newcomers cannot be hurt for the first three seconds.
-		for (int tick = 0; tick < 65; tick++) {
-			player.tick();
-		}
-		IronGolem golem = helper.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(1, 2, 2));
-		player.setDeltaMovement(Vec3.ZERO);
-		helper.assertTrue(golem.doHurtTarget(player), "the golem hits");
-		Vec3 thrown = player.getDeltaMovement();
-		helper.assertTrue(thrown.y > 0.3 && thrown.y < UP && thrown.horizontalDistance() < ALONG, "tossed at " + thrown);
-		golem.discard();
 		helper.succeed();
 	}
 

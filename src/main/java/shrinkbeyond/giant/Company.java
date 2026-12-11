@@ -12,6 +12,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerSpawnPhantomsEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.Event;
 
 /** How giants get on with everyone else: the night, creatures, and what normal potions do to someone that big. */
@@ -20,6 +21,12 @@ public final class Company {
 	}
 
 	public static void register() {
+		// The game's own rule for coming down on a field, which a careful step down a ledge would set off.
+		MinecraftForge.EVENT_BUS.addListener((BlockEvent.FarmlandTrampleEvent event) -> {
+			if (isCareful(event.getEntity())) {
+				event.setCanceled(true);
+			}
+		});
 		// A giant can never sleep, so nothing comes to punish them for it.
 		MinecraftForge.EVENT_BUS.addListener((PlayerSpawnPhantomsEvent event) -> {
 			if (GiantSize.isGiant(event.getEntity())) {
