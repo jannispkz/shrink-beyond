@@ -56,7 +56,7 @@ public final class TinySize {
 	/** How much of the usual distance a tiny player is noticed from. */
 	public static final double NOTICED = 0.1;
 
-	private static final ResourceLocation MODIFIER = ShrinkBeyond.id("tiny");
+	static final ResourceLocation MODIFIER = ShrinkBeyond.id("tiny");
 	private static final int CHANGE_TICKS = 10;
 	private static final float BOTTLE_DAMAGE = 4.0F;
 
@@ -87,6 +87,7 @@ public final class TinySize {
 
 	public static void register() {
 		((SmallestValue) Attributes.SCALE.value()).shrinkbeyond$setMinValue(SPECK_SCALE);
+		TinyAnimals.register();
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tickChanges(event.getServer()));
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Change change = CHANGING.remove(event.getEntity().getUUID());
@@ -171,9 +172,9 @@ public final class TinySize {
 		return entity instanceof Player player && player.getAttributes() != null && player.getAttribute(Attributes.SCALE).hasModifier(MODIFIER);
 	}
 
-	/** A tiny player or a tiny item, which fit into the same places. */
+	/** A tiny player, animal or item, which fit into the same places. */
 	public static boolean fitsInTinyPlaces(Entity entity) {
-		return isTiny(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem());
+		return isTiny(entity) || TinyAnimals.is(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem());
 	}
 
 	/** Even smaller than tiny, or getting there right now. */
@@ -181,9 +182,9 @@ public final class TinySize {
 		return scaleOf(entity) < TINY_SCALE;
 	}
 
-	/** How much smaller than normal this player is right now, 1 for everything that is not a tiny player. */
+	/** How much smaller than normal a tiny player or animal is right now, 1 for everything else. */
 	public static double scaleOf(Entity entity) {
-		return isTiny(entity) ? ((Player) entity).getScale() : 1.0;
+		return isTiny(entity) || TinyAnimals.is(entity) ? ((LivingEntity) entity).getScale() : 1.0;
 	}
 
 	public static void shrink(ServerPlayer player) {
@@ -297,15 +298,15 @@ public final class TinySize {
 	}
 
 	/** Changes the size at once, without the animation. */
-	public static void setScale(Player player, double scale) {
+	public static void setScale(LivingEntity body, double scale) {
 		for (Holder<Attribute> attribute : SCALED) {
-			setModifier(player, attribute, scale - 1.0);
+			setModifier(body, attribute, scale - 1.0);
 		}
-		setModifier(player, ForgeMod.SWIM_SPEED.getHolder().get(), scale - 1.0);
+		setModifier(body, ForgeMod.SWIM_SPEED.getHolder().get(), scale - 1.0);
 	}
 
-	private static void setModifier(Player player, Holder<Attribute> attribute, double amount) {
-		AttributeInstance instance = player.getAttribute(attribute);
+	private static void setModifier(LivingEntity body, Holder<Attribute> attribute, double amount) {
+		AttributeInstance instance = body.getAttribute(attribute);
 		if (instance == null) {
 			return;
 		}

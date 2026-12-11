@@ -186,6 +186,11 @@ public final class PixelActions {
 		if (Fixtures.is(state)) {
 			return takeApart(player, state, region);
 		}
+		if (Infested.burst(player, grid, region)) {
+			wearDown(player, 1);
+			player.causeFoodExhaustion(EXHAUSTION);
+			return true;
+		}
 		if (!Shells.isCarvable(state)) {
 			OreTrails.leave(level, region.pos());
 			return remove(player, region);

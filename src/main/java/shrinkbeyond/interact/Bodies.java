@@ -16,6 +16,7 @@ public final class Bodies {
 		Touching.register();
 		PixelContact.register();
 		Solids.register();
+		Predators.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			BodiesClient.register();
 		}

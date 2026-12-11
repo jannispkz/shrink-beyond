@@ -26,8 +26,9 @@ import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Big players can pick tiny ones up and carry them on their shoulder. The tiny one rides along like on a horse, so
- * sneaking hops off. The carrier sneaks and uses an empty hand on a block to put them down there.
+ * Big players can pick tiny ones up and carry them on their shoulder, and tiny ones can hop up there by themselves with
+ * an empty hand. The tiny one rides along like on a horse, so sneaking hops off. The carrier sneaks and uses an empty
+ * hand on a block to put them down there, which also is how to shake off someone who was not asked.
  */
 public final class Carrying {
 	/**
@@ -77,9 +78,32 @@ public final class Carrying {
 		return canCarry(carrier, rider) && !carrier.isVehicle() && !rider.isPassenger() && !rider.isShiftKeyDown();
 	}
 
+	/** Whether this hand takes them up to the shoulder of a friend. A friend who is sneaking will not have it. */
+	private static boolean canHopOn(Player rider, Player carrier) {
+		return canCarry(carrier, rider) && !carrier.isVehicle() && !carrier.isShiftKeyDown()
+			&& !rider.isPassenger() && !rider.isShiftKeyDown() && !Webs.isStuck(rider);
+	}
+
+	private static void mount(ServerPlayer rider, Player carrier) {
+		if (!TinySize.isChanging(rider)) {
+			rider.startRiding(carrier, true);
+			carrier.level().playSound(null, carrier, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5F, 1.4F);
+		}
+	}
+
 	private static void onUseEntity(PlayerInteractEvent.EntityInteract event) {
 		Player player = event.getEntity();
-		if (player.isSpectator() || !(event.getTarget() instanceof Player target) || !TinySize.isTiny(target)) {
+		if (player.isSpectator() || !(event.getTarget() instanceof Player target)) {
+			return;
+		}
+		if (!TinySize.isTiny(target)) {
+			if (event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty() && canHopOn(player, target)) {
+				if (player instanceof ServerPlayer rider) {
+					mount(rider, target);
+				}
+				event.setCanceled(true);
+				event.setCancellationResult(InteractionResult.SUCCESS);
+			}
 			return;
 		}
 		if (Webs.isStuck(target)) {
@@ -88,9 +112,8 @@ public final class Carrying {
 				Webs.free(stuck);
 			}
 		} else if (event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty() && canPickUp(player, target)) {
-			if (target instanceof ServerPlayer rider && !TinySize.isChanging(rider)) {
-				rider.startRiding(player, true);
-				player.level().playSound(null, player, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5F, 1.4F);
+			if (target instanceof ServerPlayer rider) {
+				mount(rider, player);
 			}
 		} else {
 			return;
