@@ -138,7 +138,8 @@ public final class Stomping {
 			return;
 		}
 		double scale = GiantSize.scaleOf(player);
-		if (isBreaking(player)) {
+		boolean careful = Company.isCareful(player);
+		if (isBreaking(player) && (!careful || GiantSize.isChanging(player))) {
 			if (GiantSize.isBursting(player)) {
 				Crushing.crushAround(player);
 			} else if (!GiantSize.isChanging(player) && !GiantSize.isColossal(player)) {
@@ -158,7 +159,7 @@ public final class Stomping {
 			Protection.watch(player, way);
 		}
 		// Past halfway to the second size, they are too heavy for ice. Falling through it is no stomp.
-		if (scale > GiantSize.BIG * 1.5 && isBreaking(player) && !player.getAbilities().flying && ThinIce.crack(player, way)) {
+		if (scale > GiantSize.BIG * 1.5 && isBreaking(player) && !careful && !player.getAbilities().flying && ThinIce.crack(player, way)) {
 			walk.sinking = 100;
 			walk.dug = 32;
 		}
@@ -204,6 +205,10 @@ public final class Stomping {
 		if (!stomp && fall < scale * HARD_LANDING) {
 			return false;
 		}
+		// Crouching down off a ledge is a careful step, not a jump.
+		if (Company.isCareful(player) && !rose && fall <= player.maxUpStep() + 0.5) {
+			return false;
+		}
 		walk.dug = land(player, fall, stomp);
 		walk.sinking = 40;
 		return true;
@@ -226,7 +231,8 @@ public final class Stomping {
 		dust(level, foot, (int) (scale * 3.0), scale * 0.12);
 
 		// To the very biggest, everyone and their house is a crumb that fits inside a foot. Nothing happens to them.
-		if (GiantSize.isColossal(giant)) {
+		// Nor to anything under someone who crouches and watches where they put their feet.
+		if (GiantSize.isColossal(giant) || Company.isCareful(giant)) {
 			return;
 		}
 		AABB under = new AABB(foot, foot).inflate(scale * 0.18, 0.0, scale * 0.18).expandTowards(0.0, scale * 0.3, 0.0).expandTowards(0.0, -1.0, 0.0);

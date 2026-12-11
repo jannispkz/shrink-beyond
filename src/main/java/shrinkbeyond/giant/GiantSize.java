@@ -13,6 +13,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -20,7 +21,9 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -28,6 +31,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -168,11 +172,24 @@ public final class GiantSize {
 	 */
 	public static double softness(Entity giant, DamageSource source) {
 		Entity attacker = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
-		if (attacker == null) {
+		// What is in a bottle is already weaker on a giant, whoever threw it.
+		if (attacker == null || source.getDirectEntity() instanceof ThrownPotion || source.getDirectEntity() instanceof AreaEffectCloud) {
 			return 1.0;
 		}
-		double theirs = attacker instanceof LivingEntity living ? living.getScale() : 1.0;
+		double theirs = attacker instanceof LivingEntity living ? size(living) : 1.0;
 		return Math.max(1.0, scaleOf(giant) / theirs);
+	}
+
+	/** How big a body is next to a normal player's: a warden or a golem is far more than their size setting says. */
+	private static double size(LivingEntity body) {
+		if (body instanceof Player) {
+			return body.getScale();
+		}
+		EntityDimensions theirs = body.getDimensions(Pose.STANDING);
+		EntityDimensions usual = EntityType.PLAYER.getDimensions();
+		double size = Math.cbrt(theirs.width() * theirs.width() * theirs.height() / (usual.width() * usual.width() * usual.height()));
+		// A zombie or a villager is a finger taller than a player, which is no difference.
+		return Math.abs(size - 1.0) < 0.05 ? 1.0 : size;
 	}
 
 	/** One of the two biggest sizes. */
@@ -429,6 +446,7 @@ public final class GiantSize {
 	public static void setScale(Player player, double scale) {
 		double reach = Math.pow(scale, 0.75);
 		double pace = paceAt(scale);
+		boolean was = isGiant(player);
 		set(player, Attributes.SCALE, scale);
 		set(player, Attributes.MOVEMENT_SPEED, pace);
 		set(player, ForgeMod.SWIM_SPEED.getHolder().get(), pace);
@@ -442,6 +460,10 @@ public final class GiantSize {
 		set(player, Attributes.ATTACK_DAMAGE, Math.sqrt(scale));
 		// This one starts at nothing, so it is added instead of multiplied.
 		modify(player, Attributes.KNOCKBACK_RESISTANCE, 1.0 - 1.0 / Math.sqrt(scale), AttributeModifier.Operation.ADD_VALUE);
+		// Giants do not count towards sleeping, so the count changes the moment someone becomes one or stops.
+		if (was != isGiant(player) && player.level() instanceof ServerLevel level) {
+			level.updateSleepingPlayerList();
+		}
 	}
 
 	private static void set(Player player, Holder<Attribute> attribute, double times) {

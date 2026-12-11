@@ -111,6 +111,8 @@ public final class Crushing {
 			return GiantSize.isGiant(player) && isOpenTo(player, pos);
 		}
 		return GiantSize.breaksWalls(player)
+			// Crouching, they stop at a wall. The very biggest leave it whole either way, so they still step through.
+			&& (!Company.isCareful(player) || GiantSize.isColossal(player))
 			// What is under their feet still holds them up.
 			&& !context.isAbove(shape, pos, false)
 			&& isPassable(state, level, pos)

@@ -6,6 +6,7 @@ import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -16,6 +17,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -27,7 +29,7 @@ import shrinkbeyond.size.TinySize;
 
 /**
  * Big players can pick tiny ones up and carry them on their shoulder, and tiny ones can hop up there by themselves with
- * an empty hand. The tiny one rides along like on a horse, so sneaking hops off. The carrier sneaks and uses an empty
+ * an empty hand. The two bigger sizes of giant do the same with players of normal size. The small one rides along like on a horse, so sneaking hops off. The carrier sneaks and uses an empty
  * hand on a block to put them down there, which also is how to shake off someone who was not asked.
  */
 public final class Carrying {
@@ -57,6 +59,12 @@ public final class Carrying {
 				event.setCanceled(true);
 			}
 		});
+		// The shoulder of the very biggest sticks out past the part of them that bumps into things.
+		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
+			if (event.getSource().is(DamageTypes.IN_WALL) && event.getEntity().getVehicle() instanceof Player carrier && GiantSize.isColossal(carrier)) {
+				event.setCanceled(true);
+			}
+		});
 		// Before the game saves someone leaving: it would remove whoever they were sitting on along with them.
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> letGo(event.getEntity()));
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent event) -> {
@@ -69,8 +77,13 @@ public final class Carrying {
 	public static boolean canCarry(Player carrier, Player rider) {
 		return carrier != rider
 			&& carrier.isAlive() && !carrier.isSpectator() && !carrier.isSleeping() && !TinySize.isTiny(carrier)
-			&& rider.isAlive() && !rider.isSpectator() && TinySize.isTiny(rider) && !TinySize.isSpeck(rider)
+			&& rider.isAlive() && !rider.isSpectator() && isSmallNextTo(rider, carrier) && !TinySize.isSpeck(rider)
 			&& Depth.of(carrier.level()) == null;
+	}
+
+	/** Anyone tiny, and to a giant as tall as a house anyone of normal size. */
+	private static boolean isSmallNextTo(Player rider, Player carrier) {
+		return TinySize.isTiny(rider) || GiantSize.isHuge(carrier) && !GiantSize.isGiant(rider);
 	}
 
 	/** Whether this hand picks them up. Someone who is sneaking stays where they are. */
@@ -96,7 +109,7 @@ public final class Carrying {
 		if (player.isSpectator() || !(event.getTarget() instanceof Player target)) {
 			return;
 		}
-		if (!TinySize.isTiny(target)) {
+		if (!isSmallNextTo(target, player)) {
 			if (event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty() && canHopOn(player, target)) {
 				if (player instanceof ServerPlayer rider) {
 					mount(rider, target);
