@@ -122,7 +122,11 @@
     "GrindstoneMenuMixin",
     "SingleItemRecipeMixin",
     "StonecutterMenuMixin",
-    "StonecutterRecipeMixin"
+    "StonecutterRecipeMixin",
+    "TinyCartMixin",
+    "TinyChorusMixin",
+    "TinyCreditsMixin",
+    "TinyDriverMixin"
   ],
   "client": [
     "client.BentFrustumMixin",

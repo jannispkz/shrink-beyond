@@ -203,12 +203,16 @@ public final class Hideouts {
 		player.resetFallDistance();
 	}
 
-	/** Growing up inside one of these is the end of it. Everything in it falls out. */
-	public static void burst(ServerPlayer player) {
+	/** The one that growing up here would burst, or null. */
+	@Nullable
+	public static BlockPos burstBy(ServerPlayer player) {
 		BlockPos in = around(player);
-		if (in != null && player.mayBuild() && player.level().mayInteract(player, in)) {
-			player.level().destroyBlock(in, true, player);
-		}
+		return in != null && player.mayBuild() && player.level().mayInteract(player, in) ? in : null;
+	}
+
+	/** Growing up inside one of these is the end of it. Everything in it falls out. */
+	public static void burst(ServerPlayer player, BlockPos in) {
+		player.level().destroyBlock(in, true, player);
 	}
 
 	/** Whether two spots belong to the same one, like the two halves of a double chest. */

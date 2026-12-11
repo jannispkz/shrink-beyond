@@ -6,7 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -210,6 +216,11 @@ public final class TinySize {
 	}
 
 	public static Optional<Vec3> findRoomToGrow(Player player, double scale) {
+		return findRoomToGrow(player, scale, null);
+	}
+
+	/** The room there would be with the block at {@code gone} out of the way. */
+	public static Optional<Vec3> findRoomToGrow(Player player, double scale, @Nullable BlockPos gone) {
 		EntityDimensions size = player.getDefaultDimensions(Pose.STANDING).scale((float) scale);
 		Vec3 eye = player.getEyePosition();
 		Vec3 best = null;
@@ -223,8 +234,8 @@ public final class TinySize {
 					Vec3 spot = player.position().add(offset);
 					// Full size again, the holes only tiny players fit through are no room to grow in.
 					if (distance < bestDistance
-						&& player.level().noCollision(scale == 1.0 ? null : player, size.makeBoundingBox(spot).deflate(1.0E-5 * scale))
-						&& canSee(player, eye, spot)) {
+						&& isFree(player.level(), scale == 1.0 ? null : player, size.makeBoundingBox(spot).deflate(1.0E-5 * scale), gone)
+						&& canSee(player, eye, spot, gone)) {
 						best = spot;
 						bestDistance = distance;
 					}
@@ -235,17 +246,35 @@ public final class TinySize {
 		return Optional.ofNullable(best);
 	}
 
-	/** Keeps growing from pushing someone through a thin wall or floor. */
-	private static boolean canSee(Player player, Vec3 eye, Vec3 spot) {
-		Vec3 above = new Vec3(eye.x, spot.y + player.getEyeHeight(), eye.z);
-		Vec3 target = spot.add(0.0, player.getEyeHeight(), 0.0);
-		return isClear(player, eye, above) && isClear(player, above, target);
+	private static boolean isFree(Level level, @Nullable Entity entity, AABB body, @Nullable BlockPos gone) {
+		if (gone == null) {
+			return level.noCollision(entity, body);
+		}
+		AABB block = new AABB(gone).inflate(1.0E-6);
+		for (VoxelShape shape : level.getBlockCollisions(entity, body)) {
+			AABB solid = shape.bounds();
+			if (!(block.contains(solid.minX, solid.minY, solid.minZ) && block.contains(solid.maxX, solid.maxY, solid.maxZ))) {
+				return false;
+			}
+		}
+		return level.getEntityCollisions(entity, body).isEmpty();
 	}
 
-	private static boolean isClear(Player player, Vec3 from, Vec3 to) {
-		return player.level()
-			.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
-			.getType() == HitResult.Type.MISS;
+	/** Keeps growing from pushing someone through a thin wall or floor. */
+	private static boolean canSee(Player player, Vec3 eye, Vec3 spot, @Nullable BlockPos gone) {
+		Vec3 above = new Vec3(eye.x, spot.y + player.getEyeHeight(), eye.z);
+		Vec3 target = spot.add(0.0, player.getEyeHeight(), 0.0);
+		return isClear(player, eye, above, gone) && isClear(player, above, target, gone);
+	}
+
+	private static boolean isClear(Player player, Vec3 from, Vec3 to, @Nullable BlockPos gone) {
+		ClipContext line = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player) {
+			@Override
+			public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+				return pos.equals(gone) ? Shapes.empty() : super.getBlockShape(state, level, pos);
+			}
+		};
+		return player.level().clip(line).getType() == HitResult.Type.MISS;
 	}
 
 	/** Changes the size step by step. */

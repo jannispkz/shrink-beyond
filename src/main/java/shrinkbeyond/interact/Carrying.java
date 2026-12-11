@@ -43,6 +43,7 @@ public final class Carrying {
 	}
 
 	static void register() {
+		ShoulderTravel.register();
 		MinecraftForge.EVENT_BUS.addListener(Carrying::onUseEntity);
 		MinecraftForge.EVENT_BUS.addListener(Carrying::onUseBlock);
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {

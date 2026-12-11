@@ -1,11 +1,14 @@
 package shrinkbeyond.depth;
 
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -66,6 +69,31 @@ final class Arrivals {
 		AABB space = player.getDefaultDimensions(Pose.STANDING).scale((float) TinySize.SPECK_SCALE).makeBoundingBox(spot).deflate(1.0E-5);
 		boolean safe = level.noCollision(space) && !level.noCollision(space.move(0.0, -TinySize.SPECK_SCALE, 0.0));
 		return safe ? spot : left;
+	}
+
+	/** The spot itself when there is room for a body of this size, or else the closest one with room. */
+	static Vec3 free(ServerPlayer player, ServerLevel level, Vec3 spot, double scale) {
+		EntityDimensions size = player.getDefaultDimensions(Pose.STANDING).scale((float) scale);
+		// What is not loaded yet would count as empty.
+		BlockPos.betweenClosedStream(AABB.ofSize(spot, 12.0, 0.0, 12.0)).forEach(level::getChunk);
+		if (level.noCollision(player, size.makeBoundingBox(spot).deflate(1.0E-5 * scale))) {
+			return spot;
+		}
+		Vec3 middle = spot.add(0.0, size.height() / 2.0, 0.0);
+		for (double reach : new double[] {1.5, 5.0}) {
+			Optional<Vec3> found = level.findFreePosition(
+				player, Shapes.create(AABB.ofSize(middle, 2 * reach, 2 * reach, 2 * reach)), middle, size.width(), size.height(), size.width()
+			);
+			if (found.isPresent()) {
+				return found.get().add(0.0, -size.height() / 2.0, 0.0);
+			}
+		}
+		// Buried deep. Up is the way out.
+		Vec3 up = new Vec3(spot.x, Math.floor(spot.y) + 1.0, spot.z);
+		while (up.y < level.getMaxBuildHeight() && !level.noCollision(player, size.makeBoundingBox(up))) {
+			up = up.add(0.0, 1.0, 0.0);
+		}
+		return up;
 	}
 
 	/** The number closest to a position among all that only differ from the other one by whole rounds. */
