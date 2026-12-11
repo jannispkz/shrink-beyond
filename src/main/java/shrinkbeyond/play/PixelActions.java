@@ -51,6 +51,7 @@ import net.minecraft.world.level.block.StonecutterBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -294,8 +295,9 @@ public final class PixelActions {
 			return false;
 		}
 		BlockState first = pixels.pixel(dug.getFirst()).state();
-		dug.forEach(at -> pixels.set(at, Pixel.AIR));
-		if (!apply(player, region, pixels, List.of())) {
+		// What was wet leaves its water behind.
+		dug.forEach(at -> pixels.set(at, Pixel.built(pixels.pixel(at).state().getFluidState().createLegacyBlock())));
+		if (!apply(player, region, pixels, List.of(), List.of())) {
 			return false;
 		}
 		playSound(player, region, first.getSoundType(), first.getSoundType().getBreakSound());
@@ -406,7 +408,8 @@ public final class PixelActions {
 	@Nullable
 	private static Block materialInHand(Player player, InteractionHand hand) {
 		Block block = TinyItem.blockOf(player.getItemInHand(hand));
-		return block != null && Pixels.canBuildWith(block.defaultBlockState()) ? block : null;
+		// Some are wet by default, but go down dry, see LittleBlocks.
+		return block != null && Pixels.canBuildWith(block.defaultBlockState().trySetValue(BlockStateProperties.WATERLOGGED, false)) ? block : null;
 	}
 
 	/** Doors, chests and buttons still work like normal, the same way the game itself checks them first. */
@@ -452,12 +455,14 @@ public final class PixelActions {
 		if (!free && !TinyInventory.canPay(player, held, needed)) {
 			return refuse(player, region, "message.shrinkbeyond.not_enough");
 		}
-		List<ItemStack> price = free ? List.of() : List.of(TinyItem.shrink(held).copyWithCount(needed));
-		if (!apply(player, region, pixels, price)) {
+		List<ItemStack> price = free ? List.of() : TinyInventory.price(player, held, needed);
+		List<ItemStack> emptied = TinyInventory.emptied(price);
+		if (!apply(player, region, pixels, price, emptied)) {
 			return refuse(player, region, null);
 		}
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
+			TinyInventory.handBack(player, hand, emptied);
 		}
 		SoundType sound = block.defaultBlockState().getSoundType();
 		playSound(player, region, sound, sound.getPlaceSound());
@@ -527,7 +532,8 @@ public final class PixelActions {
 	private static boolean isFree(Level level, Map<BlockPos, Pixel> pixels) {
 		AABB space = null;
 		for (Map.Entry<BlockPos, Pixel> pixel : pixels.entrySet()) {
-			if (!pixel.getValue().collision().isEmpty()) {
+			// Scaffolding never gets in the way of whoever is not on top of it.
+			if (!pixel.getValue().collision().isEmpty() && !pixel.getValue().state().is(Blocks.SCAFFOLDING)) {
 				AABB box = pixel.getValue().collision().bounds().move(pixel.getKey());
 				space = space == null ? box : space.minmax(box);
 			}
@@ -567,7 +573,8 @@ public final class PixelActions {
 		return region.box().distanceToSqr(player.getEyePosition()) <= Math.pow(player.blockInteractionRange() + 0.15, 2);
 	}
 
-	private static boolean apply(Player player, PixelRegion region, PixelLevel pixels, List<ItemStack> spent) {
+	/** @param back what the player is handed for what they spent, which undoing takes back again */
+	private static boolean apply(Player player, PixelRegion region, PixelLevel pixels, List<ItemStack> spent, List<ItemStack> back) {
 		pixels.updateNeighbours();
 		if (!pixels.write()) {
 			return false;
@@ -577,7 +584,8 @@ public final class PixelActions {
 			List<ItemStack> gained = new ArrayList<>();
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			pixels.before().forEach((at, pixel) -> {
-				if (pixels.after().get(at).isAir() && !pixel.isAir()) {
+				Pixel now = pixels.after().get(at);
+				if ((now.isAir() || isWater(now)) && !pixel.isAir() && !isWater(pixel)) {
 					gone.add(pixel.state());
 					if (!player.hasInfiniteMaterials()) {
 						gather(serverPlayer, PixelLevel.blockOf(at), pixel, parts, gained);
@@ -587,6 +595,7 @@ public final class PixelActions {
 			Map<Item, Long> change = new HashMap<>();
 			Materials.collect(serverPlayer, parts, change).forEach(stack -> add(gained, stack));
 			TinyDrops.drop(player.level(), region, gained);
+			back.forEach(stack -> add(gained, stack.copy()));
 			// Eaten cake does not come back, or the same piece could be eaten over and over.
 			if (Cakes.eat(serverPlayer, gone)) {
 				return true;

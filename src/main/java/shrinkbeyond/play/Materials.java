@@ -158,8 +158,9 @@ public final class Materials {
 			return Block.getDrops(state, level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
 		}
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
-		// A cake that was dug into is eaten, see Cakes.
-		if (upperHalf || state.getBlock() instanceof CakeBlock) {
+		// A cake that was dug into is eaten, see Cakes. Powder snow breaks into nothing, as it does at normal size, or
+		// digging it would hand out buckets of it.
+		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW)) {
 			return List.of();
 		}
 		Block block = state.is(Blocks.FARMLAND) ? Blocks.DIRT : state.getBlock();

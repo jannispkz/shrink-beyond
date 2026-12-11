@@ -20,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
@@ -177,7 +178,7 @@ public class PixelBlock extends BaseEntityBlock {
 
 	@Override
 	protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().collision() : Shapes.block();
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().collision(pos, context) : Shapes.block();
 	}
 
 	@Override
@@ -234,11 +235,21 @@ public class PixelBlock extends BaseEntityBlock {
 	/** Little ladders and vines can be climbed by whoever has their feet in them. */
 	@Override
 	public boolean isLadder(BlockState state, LevelReader level, BlockPos pos, LivingEntity entity) {
+		return atFeet(level, pos, entity).is(BlockTags.CLIMBABLE);
+	}
+
+	/** Sneaking goes down through little scaffolding instead of holding on. */
+	@Override
+	public boolean isScaffolding(BlockState state, LevelReader level, BlockPos pos, LivingEntity entity) {
+		return atFeet(level, pos, entity).is(Blocks.SCAFFOLDING);
+	}
+
+	/** The little block a tiny one has their feet in, or air. */
+	private static BlockState atFeet(LevelReader level, BlockPos pos, LivingEntity entity) {
 		BlockPos feet = BlockPos.containing(entity.position().scale(PixelGrid.SIZE));
-		return TinySize.isTiny(entity)
-			&& PixelLevel.blockOf(feet).equals(pos)
-			&& level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
-			&& pixels.grid().get(feet.getX() & 15, feet.getY() & 15, feet.getZ() & 15).is(BlockTags.CLIMBABLE);
+		return TinySize.isTiny(entity) && PixelLevel.blockOf(feet).equals(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
+			? pixels.grid().get(feet.getX() & 15, feet.getY() & 15, feet.getZ() & 15)
+			: Blocks.AIR.defaultBlockState();
 	}
 
 	/** At normal size the block breaks like the material it is mostly made of. */

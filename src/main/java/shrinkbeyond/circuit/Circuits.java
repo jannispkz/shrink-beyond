@@ -56,7 +56,10 @@ import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TargetBlock;
+import net.minecraft.world.level.block.TripWireBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -375,12 +378,17 @@ public final class Circuits {
 
 	/** Who stands on a little plate, which is in the world and not in the hidden one. */
 	public static <T extends Entity> int countOn(AABB hidden, Class<T> kind) {
+		return standingOn(hidden, kind).size();
+	}
+
+	/** The same for who is in a little tripwire. */
+	public static <T extends Entity> List<T> standingOn(AABB hidden, Class<T> kind) {
 		Hidden.Place place = Hidden.real(hidden.getCenter());
 		if (place == null) {
-			return 0;
+			return List.of();
 		}
 		AABB box = AABB.ofSize(place.at(), hidden.getXsize() / PixelGrid.SIZE, hidden.getYsize() / PixelGrid.SIZE, hidden.getZsize() / PixelGrid.SIZE);
-		return place.level().getEntitiesOfClass(kind, box, EntitySelector.NO_SPECTATORS.and(entity -> !entity.isIgnoringBlockTriggers())).size();
+		return place.level().getEntitiesOfClass(kind, box, EntitySelector.NO_SPECTATORS.and(entity -> !entity.isIgnoringBlockTriggers()));
 	}
 
 	// What tiny players do with working things
@@ -472,7 +480,7 @@ public final class Circuits {
 		return copy == null || copy.states[index] == null ? null : hidden;
 	}
 
-	/** Someone is inside a block of pixels, and may be standing on a little pressure plate. */
+	/** Someone is inside a block of pixels, and may be standing on a little pressure plate or walking into little string. */
 	public static void touch(ServerLevel level, BlockPos block, Entity entity) {
 		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
 		Circuitry circuits = WORLDS.get(level.dimension());
@@ -483,16 +491,20 @@ public final class Circuits {
 		for (int x = pixel(box.minX); x <= pixel(box.maxX - 1.0E-7); x++) {
 			for (int y = pixel(box.minY); y <= pixel(box.maxY - 1.0E-7); y++) {
 				for (int z = pixel(box.minZ); z <= pixel(box.maxZ - 1.0E-7); z++) {
-					if (pixels.grid().get(x, y, z).getBlock() instanceof BasePressurePlateBlock) {
+					if (feels(pixels.grid().get(x, y, z))) {
 						BlockPos at = Hidden.of(level.dimension(), block, PixelGrid.index(x, y, z));
 						BlockState state = hidden.getBlockState(at);
-						if (state.getBlock() instanceof BasePressurePlateBlock) {
+						if (feels(state)) {
 							state.entityInside(hidden, at, entity);
 						}
 					}
 				}
 			}
 		}
+	}
+
+	private static boolean feels(BlockState state) {
+		return state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof TripWireBlock;
 	}
 
 	private static int pixel(double along) {
@@ -718,11 +730,11 @@ public final class Circuits {
 	private static void dryOut(ServerLevel hidden, BlockPos origin) {
 		LevelChunk chunk = hidden.getChunkAt(origin);
 		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
-		if (!section.maybeHas(state -> state.getBlock() instanceof LiquidBlock)) {
+		if (!section.maybeHas(state -> !state.getFluidState().isEmpty())) {
 			return;
 		}
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
-			if (section.getBlockState(i & 15, i >> 8, i >> 4 & 15).getBlock() instanceof LiquidBlock) {
+			if (!section.getBlockState(i & 15, i >> 8, i >> 4 & 15).getFluidState().isEmpty()) {
 				section.setBlockState(i & 15, i >> 8, i >> 4 & 15, Blocks.AIR.defaultBlockState(), false);
 			}
 		}
@@ -890,7 +902,7 @@ public final class Circuits {
 
 	/** Whether putting this somewhere has to be noticed by anything. */
 	private static boolean stirs(BlockState state) {
-		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || state.hasBlockEntity();
+		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || Working.settles(state) || state.hasBlockEntity();
 	}
 
 	/**
@@ -898,10 +910,11 @@ public final class Circuits {
 	 * away before what holds them and go up after it, or they would fall off in between.
 	 */
 	private static void apply(ServerLevel hidden, List<Change> changes) {
-		changes.sort(Comparator.comparingInt(change -> {
+		// A piston head that goes first takes its piston along and drops it, also when that is being taken away anyway.
+		changes.sort(Comparator.<Change>comparingInt(change -> {
 			boolean full = isFull(hidden.getBlockState(change.at()));
 			return change.state().isAir() && !full ? 0 : full || isFull(change.state()) ? 1 : 2;
-		}));
+		}).thenComparing(change -> hidden.getBlockState(change.at()).getBlock() instanceof PistonHeadBlock));
 		List<Change> noticed = new ArrayList<>();
 		for (Change change : changes) {
 			BlockState old = hidden.getBlockState(change.at());
@@ -921,6 +934,10 @@ public final class Circuits {
 			hidden.updateNeighborsAt(change.at(), now.getBlock());
 			now.updateNeighbourShapes(hidden, change.at(), Block.UPDATE_ALL);
 			hidden.neighborChanged(change.at(), now.getBlock(), change.at());
+			// A hook that is put up by hand looks for its other end. This one is told to do that.
+			if (now.getBlock() instanceof TripWireHookBlock) {
+				hidden.scheduleTick(change.at(), now.getBlock(), 1);
+			}
 		}
 	}
 
