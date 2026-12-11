@@ -513,7 +513,7 @@ public class GiantTests {
 		});
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(template = YARD, batch = "takensun")
 	public static void takingTheSunAndPuttingItBack(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		long before = helper.getLevel().getDayTime();
@@ -837,7 +837,7 @@ public class GiantTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(template = YARD, batch = "blackhole")
 	public static void aBlackHolePutsTheSunAndMoonBack(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 1.0);
 		for (int punch = 0; punch < 3; punch++) {
@@ -879,7 +879,7 @@ public class GiantTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 200)
+	@GameTest(template = YARD, timeoutTicks = 200, batch = "sunhome")
 	public static void theSunPutDownGoesHome(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		for (int punch = 0; punch < 3; punch++) {
@@ -899,7 +899,7 @@ public class GiantTests {
 		});
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 200)
+	@GameTest(template = YARD, timeoutTicks = 200, batch = "moonhome")
 	public static void theMoonPutDownGoesHomeToo(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		for (int punch = 0; punch < 3; punch++) {

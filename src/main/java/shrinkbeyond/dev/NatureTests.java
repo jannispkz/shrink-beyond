@@ -652,11 +652,13 @@ public class NatureTests {
 				build(helper, new BlockPos(x, 0, z), state(x == 4 && z == 8 ? Blocks.WATER : Blocks.STONE));
 			}
 		}
-		build(helper, p(10, 0), state(Blocks.STONE), p(12, 0), state(Blocks.CAULDRON));
+		build(helper, p(10, 0), state(Blocks.STONE));
 		weather(helper, true);
 		expect(helper, 4, 0, Blocks.WATER);
 		helper.assertTrue(at(helper, BLOCK, 10, 1).isAir(), "snow where it is warm");
 		Runnable restore = climate(helper, Biomes.SNOWY_PLAINS);
+		// Only now, or the warm rain above may have put water in it already.
+		build(helper, p(12, 0), state(Blocks.CAULDRON));
 		helper.succeedWhen(() -> {
 			weather(helper, true);
 			expect(helper, 4, 0, Blocks.ICE);
