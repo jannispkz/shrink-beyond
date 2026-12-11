@@ -44,6 +44,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -96,6 +97,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleMachines;
@@ -340,6 +342,14 @@ public final class Circuits {
 		return pixels == null ? 0 : LittleStores.viewers(pixels.getLevel(), pixels.getBlockPos(), Hidden.index(hidden));
 	}
 
+	/** A little bell was rung in there, so the one out here swings. */
+	public static void rang(BlockPos hidden, Direction side) {
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		if (pixels != null) {
+			LittleBells.rang(pixels, Hidden.index(hidden), side);
+		}
+	}
+
 	public static void contentsChanged(BlockEntity pixels, int index) {
 		if (pixels.getLevel() instanceof ServerLevel level && Hidden.has(level, pixels.getBlockPos())) {
 			FILLED.add(Hidden.of(level.dimension(), pixels.getBlockPos(), index).asLong());
@@ -486,7 +496,7 @@ public final class Circuits {
 		}
 	}
 
-	/** Something flew into a pixel. Little targets and little TNT care. */
+	/** Something flew into a pixel. Little targets, bells and TNT care. */
 	public static void struck(ServerLevel level, BlockHitResult hit, Projectile projectile) {
 		BlockPos pixel = Littles.pixelHit(hit);
 		BlockPos block = PixelLevel.blockOf(pixel);
@@ -495,7 +505,7 @@ public final class Circuits {
 			return;
 		}
 		Block struck = pixels.grid().get(index).getBlock();
-		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock ? ready(level, block, index) : null;
+		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock || struck instanceof BellBlock ? ready(level, block, index) : null;
 		if (hidden == null) {
 			return;
 		}

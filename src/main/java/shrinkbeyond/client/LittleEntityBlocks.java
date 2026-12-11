@@ -15,11 +15,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraft.world.level.block.entity.BedBlockEntity;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
@@ -30,6 +32,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.play.LittleBells;
 
 /**
  * Little chests, beds and the like have no model, the game draws the big ones itself. So it draws these too, a
@@ -40,6 +43,8 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 	private static final BlockPos NOWHERE = new BlockPos(0, -2000, 0);
 	/** How far a lid goes in one tick. */
 	private static final float LID_SPEED = 0.1F;
+	/** How long a big bell swings. */
+	private static final int SWING_TICKS = 50;
 
 	/** The pixels of a grid that are drawn here. */
 	private final Map<PixelGrid, int[]> found = new WeakHashMap<>();
@@ -66,6 +71,9 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 			if (standIn != null) {
 				openness = this.openness(pixels, index, level.getGameTime() + (double) partialTick);
 				standIn.setLevel(level);
+				if (standIn instanceof BellBlockEntity bell) {
+					swing(bell, LittleBells.swing(pixels, index), level);
+				}
 				pose.pushPose();
 				pose.translate((index & 15) / 16.0, (index >> 8) / 16.0, (index >> 4 & 15) / 16.0);
 				pose.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
@@ -90,6 +98,14 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 			pose.translate(-0.5, -0.5, -0.5);
 		}
 		renderer.render(standIn, partialTick, pose, buffers, light, overlay);
+	}
+
+	/** Puts a stand in as far into a swing as the bell it stands for. */
+	private static void swing(BellBlockEntity bell, @Nullable LittleBells.Swing swing, Level level) {
+		long ticks = swing == null ? SWING_TICKS : level.getGameTime() - swing.since();
+		bell.shaking = ticks < SWING_TICKS;
+		bell.ticks = bell.shaking ? (int) ticks : 0;
+		bell.clickDirection = swing == null ? Direction.NORTH : swing.side();
 	}
 
 	private float openness(PixelBlockEntity pixels, int index, double time) {
@@ -132,7 +148,7 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 
 	private static boolean isDrawn(BlockState state) {
 		return state.getBlock() instanceof ChestBlock || state.getBlock() instanceof EnderChestBlock
-			|| state.getBlock() instanceof ShulkerBoxBlock || state.getBlock() instanceof BedBlock;
+			|| state.getBlock() instanceof ShulkerBoxBlock || state.getBlock() instanceof BedBlock || state.getBlock() instanceof BellBlock;
 	}
 
 	@Nullable
@@ -168,6 +184,9 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 					return openness;
 				}
 			};
+		}
+		if (state.getBlock() instanceof BellBlock) {
+			return new BellBlockEntity(NOWHERE, state);
 		}
 		return state.getBlock() instanceof BedBlock ? new BedBlockEntity(NOWHERE, state) : null;
 	}

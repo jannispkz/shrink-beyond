@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
@@ -143,6 +144,9 @@ public final class LittleBlocks {
 			// A rail runs the way you face, until it finds other rails to join.
 			RailShape along = ahead.getAxis() == Direction.Axis.X ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
 			return state.setValue(rail.getShapeProperty(), along);
+		}
+		if (block instanceof BellBlock) {
+			return LittleBells.turned(state, face, ahead, pixels, at);
 		}
 		if (block instanceof ChestBlock) {
 			return LittleStores.joined(state.setValue(ChestBlock.FACING, ahead.getOpposite()), player, face, pixels, at);
@@ -299,7 +303,8 @@ public final class LittleBlocks {
 	private static boolean worksByHand(BlockState state) {
 		Block block = state.getBlock();
 		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof DiodeBlock || block instanceof NoteBlock
-			|| block instanceof DaylightDetectorBlock || block instanceof RedStoneWireBlock || block instanceof SweetBerryBushBlock;
+			|| block instanceof DaylightDetectorBlock || block instanceof RedStoneWireBlock || block instanceof SweetBerryBushBlock
+			|| block instanceof BellBlock;
 	}
 
 	private static boolean opensByHand(BlockState state) {

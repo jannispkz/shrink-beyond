@@ -1,22 +1,33 @@
 package shrinkbeyond.dev;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.stats.Stat;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComparatorBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BellAttachType;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.PlayLevelSoundEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
@@ -29,7 +40,7 @@ import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
-/** Little flower pots and jukeboxes, and that what goes into them comes out once. */
+/** Little flower pots, jukeboxes and bells, and that what goes into them comes out once. */
 @GameTestHolder(ShrinkBeyond.ID)
 public class DecorTests {
 	private static final String EMPTY = Testing.EMPTY;
@@ -175,6 +186,55 @@ public class DecorTests {
 				helper.assertTrue(at(helper, 4).getValue(JukeboxBlock.HAS_RECORD), "not playing");
 				helper.assertFalse(inside(helper, 4, 1).getItem(0).isEmpty(), "a stick went in");
 				helper.assertFalse(inside(helper, 4, 1).getItem(2).isEmpty(), "a second disc went in");
+			})
+			.thenSucceed();
+	}
+
+	/** Where bells were heard, real ones only: what sounds in the hidden world is cancelled there. */
+	private static final List<Vec3> RINGS = new CopyOnWriteArrayList<>();
+
+	static {
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, PlayLevelSoundEvent.AtPosition.class, event -> {
+			if (event.getSound() != null && event.getSound().value() == SoundEvents.BELL_BLOCK) {
+				RINGS.add(event.getPosition());
+			}
+		});
+	}
+
+	private static long rings(GameTestHelper helper) {
+		AABB around = new AABB(helper.absolutePos(BLOCK)).inflate(0.5);
+		return RINGS.stream().filter(around::contains).count();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleBellRingsByHandAndByRedstone(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, Items.BELL, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.BELL), "no bell");
+		helper.assertValueEqual(at(helper, 4).getValue(BellBlock.ATTACHMENT), BellAttachType.FLOOR, "standing");
+		helper.assertValueEqual(at(helper, 4).getValue(BellBlock.FACING), Direction.SOUTH, "facing");
+		Stat<?> rung = Stats.CUSTOM.get(Stats.BELL_RING);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				// A bell on the floor rings from the front or the back.
+				Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 4.5, 0.5, 8));
+				helper.assertValueEqual(player.getStats().getValue(rung), 1, "rung by hand");
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(rings(helper), 1L, "heard"))
+			.thenExecute(() -> build(helper, 3, 0, 8, Blocks.REDSTONE_BLOCK.defaultBlockState()))
+			.thenWaitUntil(() -> {
+				helper.assertTrue(at(helper, 4).getValue(BellBlock.POWERED), "not powered");
+				helper.assertValueEqual(rings(helper), 2L, "heard by redstone");
+			})
+			.thenExecute(() -> {
+				player.getInventory().clearContent();
+				// As with a big one, only a pickaxe gets a bell back.
+				player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+				dig(helper, player, 4);
+				helper.assertValueEqual(found(helper, player, Items.BELL), 1, "bells");
 			})
 			.thenSucceed();
 	}

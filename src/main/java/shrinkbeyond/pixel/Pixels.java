@@ -133,6 +133,8 @@ public final class Pixels {
 			|| LittleStores.isStore(state)
 			// A jukebox keeps its disc.
 			|| state.is(Blocks.JUKEBOX)
+			// Bells ring.
+			|| state.is(Blocks.BELL)
 			// And beds can be slept in.
 			|| state.getBlock() instanceof BedBlock
 			// These two keep a little something of their own, which the hidden world looks after.
