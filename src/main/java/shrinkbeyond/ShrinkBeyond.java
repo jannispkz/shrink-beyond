@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -39,6 +40,7 @@ import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.play.TinyTab;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
@@ -55,6 +57,12 @@ public class ShrinkBeyond {
 			.displayItems((parameters, output) -> BuiltInRegistries.ITEM.entrySet().stream()
 				.filter(entry -> entry.getKey().location().getNamespace().equals(ID) && !(entry.getValue() instanceof TinyItem) && !(entry.getValue() instanceof DugBlock))
 				.forEach(entry -> output.accept(entry.getValue())))
+			.build());
+		TABS.register("tiny", () -> CreativeModeTab.builder()
+			.title(Component.translatable("itemGroup.shrinkbeyond.tiny"))
+			.icon(() -> TinyItem.shrink(new ItemStack(Items.CRAFTING_TABLE)))
+			.withTabsBefore(ShrinkBeyond.id("main"))
+			.displayItems(TinyTab::fill)
 			.build());
 	}
 

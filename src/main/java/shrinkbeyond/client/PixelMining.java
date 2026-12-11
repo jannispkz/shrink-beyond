@@ -84,8 +84,10 @@ public final class PixelMining {
 		} else if (slot != -1) {
 			client.gameMode.handlePickItem(slot);
 		} else if (client.player.hasInfiniteMaterials()) {
-			inventory.setPickedItem(block);
-			client.gameMode.handleCreativeModeItemAdd(block, 36 + inventory.selected);
+			// What is picked off tiny blocks is a tiny block.
+			ItemStack tiny = TinyItem.shrink(block);
+			inventory.setPickedItem(tiny);
+			client.gameMode.handleCreativeModeItemAdd(tiny, 36 + inventory.selected);
 		}
 		return true;
 	}
