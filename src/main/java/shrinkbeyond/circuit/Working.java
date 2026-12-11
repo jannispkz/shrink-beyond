@@ -24,10 +24,13 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.GrowingPlantBodyBlock;
+import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LightningRodBlock;
+import net.minecraft.world.level.block.MushroomBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
@@ -47,6 +50,7 @@ import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
@@ -85,6 +89,9 @@ public final class Working {
 		Block block = state.getBlock();
 		return isCrop(state) || block instanceof FarmBlock || block instanceof SaplingBlock || block instanceof SugarCaneBlock
 			|| block instanceof CactusBlock || block instanceof BambooStalkBlock || block instanceof BambooSaplingBlock
+			|| block instanceof MushroomBlock || block instanceof VineBlock
+			// Cave, weeping and twisting vines and kelp, and the part of them under the growing end.
+			|| block instanceof GrowingPlantHeadBlock || block instanceof GrowingPlantBodyBlock
 			|| block instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
 	}
 

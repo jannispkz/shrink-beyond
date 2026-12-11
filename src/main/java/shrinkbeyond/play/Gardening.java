@@ -176,22 +176,40 @@ final class Gardening {
 		PixelLevel pixels = new PixelLevel(player.level());
 		BlockPos at = region.first();
 		Pixel pixel = pixels.pixel(at);
-		if (!pixel.isBuilt() || !Working.grows(pixel.state()) || !(pixel.state().getBlock() instanceof BonemealableBlock plant)
-			|| !plant.isValidBonemealTarget(pixels, at, pixel.state()) || !PixelActions.canWorkOn(player, region)) {
+		if (!PixelActions.canWorkOn(player, region)) {
+			return false;
+		}
+		if (!pixel.isBuilt() || !Working.grows(pixel.state())) {
+			if (!LittlePlants.feed(region, pixels, player.level())) {
+				return false;
+			}
+			if (player.level() instanceof ServerLevel level) {
+				pixels.updateNeighbours();
+				pixels.write();
+				fed(player, hand, region, level);
+			}
+			return true;
+		}
+		if (!(pixel.state().getBlock() instanceof BonemealableBlock plant) || !plant.isValidBonemealTarget(pixels, at, pixel.state())) {
 			return false;
 		}
 		if (player.level() instanceof ServerLevel level) {
 			if (!Circuits.bonemeal(level, region.pos(), region.corner())) {
 				return false;
 			}
-			if (!player.hasInfiniteMaterials()) {
-				player.getItemInHand(hand).shrink(1);
-			}
-			Vec3 middle = region.box().getCenter();
-			level.sendParticles(ParticleTypes.COMPOSTER, middle.x, middle.y, middle.z, 3, 0.02, 0.02, 0.02, 0.0);
-			level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.BONE_MEAL_USE, SoundSource.BLOCKS, 0.35F, 1.6F);
+			fed(player, hand, region, level);
 		}
 		return true;
+	}
+
+	/** Uses up the bone meal and shows that it worked. */
+	private static void fed(Player player, InteractionHand hand, PixelRegion region, ServerLevel level) {
+		if (!player.hasInfiniteMaterials()) {
+			player.getItemInHand(hand).shrink(1);
+		}
+		Vec3 middle = region.box().getCenter();
+		level.sendParticles(ParticleTypes.COMPOSTER, middle.x, middle.y, middle.z, 3, 0.02, 0.02, 0.02, 0.0);
+		level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.BONE_MEAL_USE, SoundSource.BLOCKS, 0.35F, 1.6F);
 	}
 
 	private static boolean change(PixelLevel pixels, BlockPos at, Pixel pixel) {

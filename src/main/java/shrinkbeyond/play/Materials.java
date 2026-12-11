@@ -159,10 +159,11 @@ public final class Materials {
 	 * ripe crop gives its harvest and not just a seed.
 	 */
 	static List<ItemStack> ofBuilt(ServerLevel level, BlockPos pos, BlockState state, @Nullable Entity digger, ItemStack tool) {
-		boolean grown = Working.isCrop(state) || state.is(Blocks.MELON) || state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
+		boolean grown = Working.isCrop(state) || state.is(Blocks.MELON) || state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT)
+			|| LittlePlants.dropsAsTheGameDoes(state);
 		// A cake with a candle in it only gives the candle back, as at normal size.
 		if (grown || state.getBlock() instanceof CandleCakeBlock) {
-			return Block.getDrops(state, level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
+			return Block.getDrops(LittlePlants.broken(state), level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
 		}
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
 		// A cake that was dug into is eaten, see Cakes. Powder snow breaks into nothing, as it does at normal size, or

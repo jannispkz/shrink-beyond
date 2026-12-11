@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DirtPathBlock;
 import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
@@ -69,10 +70,14 @@ public final class Support {
 			BlockPos next = update.at.relative(update.from);
 			BlockState state = pixel.state().updateShape(update.from, pixels.getBlockState(next), pixels, update.at, next);
 			// Cactus and sugar cane only break a moment later, and little things do not get one.
-			if (!state.isAir() && !state.canSurvive(pixels, update.at)) {
+			if (!state.isAir() && !LittleFalling.isStalactite(state) && !state.canSurvive(pixels, update.at)) {
 				state = state.getBlock() instanceof FarmBlock || state.getBlock() instanceof DirtPathBlock
 					? Blocks.DIRT.defaultBlockState()
 					: Blocks.AIR.defaultBlockState();
+			}
+			// What was wet leaves its water behind.
+			if (state.isAir()) {
+				state = pixel.state().getFluidState().createLegacyBlock();
 			}
 			if (state != pixel.state()) {
 				pixels.set(update.at, Pixel.built(state));
@@ -85,7 +90,8 @@ public final class Support {
 			return;
 		}
 		pixels.before().forEach((at, pixel) -> {
-			if (pixel.isBuilt() && pixels.after().get(at).isAir()) {
+			BlockState now = pixels.after().get(at).state();
+			if (pixel.isBuilt() && !(pixel.state().getBlock() instanceof LiquidBlock) && (now.isAir() || now.getBlock() instanceof LiquidBlock)) {
 				drop(level, PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), pixel.state());
 			}
 		});

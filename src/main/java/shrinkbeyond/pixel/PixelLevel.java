@@ -131,7 +131,9 @@ public final class PixelLevel implements LevelAccessor {
 				BlockPos next = at.relative(direction);
 				Pixel pixel = this.pixel(next);
 				if (pixel.isBuilt()) {
-					Pixel reacted = Pixel.built(pixel.state().updateShape(direction.getOpposite(), this.getBlockState(at), this, next, at));
+					BlockState state = pixel.state().updateShape(direction.getOpposite(), this.getBlockState(at), this, next, at);
+					// Seagrass that comes off leaves its water behind.
+					Pixel reacted = Pixel.built(state.isAir() ? pixel.state().getFluidState().createLegacyBlock() : state);
 					if (reacted != pixel) {
 						this.set(next, reacted);
 						changed.add(next);

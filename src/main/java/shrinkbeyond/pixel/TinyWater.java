@@ -1,9 +1,9 @@
 package shrinkbeyond.pixel;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
@@ -16,7 +16,8 @@ public final class TinyWater {
 
 	private static boolean isAt(BlockGetter level, BlockPos pixel) {
 		return level.getBlockEntity(PixelLevel.blockOf(pixel)) instanceof PixelBlockEntity pixels
-			&& pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15).is(Blocks.WATER);
+			// Little kelp and the like stand in water too, and would be bubbles of air in it otherwise.
+			&& pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15).getFluidState().is(FluidTags.WATER);
 	}
 
 	/** How high up the water in this pixel reaches, in blocks. */
