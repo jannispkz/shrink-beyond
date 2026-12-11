@@ -145,7 +145,11 @@
     "TinyCatAccessor",
     "TinyGearPlayerMixin",
     "TinyTotemMixin",
-    "TinyWolfAccessor"
+    "TinyWolfAccessor",
+    "TinyCartMixin",
+    "TinyChorusMixin",
+    "TinyCreditsMixin",
+    "TinyDriverMixin"
   ],
   "client": [
     "client.BentFrustumMixin",

@@ -212,9 +212,13 @@ public final class Journey {
 		}
 		Depth depth = Depth.of(player.level());
 		if (depth == null) {
-			// Someone tiny inside a container bursts it on the way up.
-			if (TinySize.isTiny(player) && !TinySize.isSpeck(player)) {
-				Hideouts.burst(player);
+			// Someone tiny inside a container bursts it on the way up, but only if they then have room.
+			BlockPos in = TinySize.isTiny(player) && !TinySize.isSpeck(player) ? Hideouts.burstBy(player) : null;
+			if (in != null) {
+				if (TinySize.findRoomToGrow(player, 1.0, in).isEmpty()) {
+					return false;
+				}
+				Hideouts.burst(player, in);
 			}
 			return TinySize.isTiny(player) ? TinySize.grow(player) : GiantSize.grow(player);
 		}
@@ -315,7 +319,8 @@ public final class Journey {
 			return;
 		}
 		Vec3 spot = Depth.of(player.level()) == Depth.GAP ? Arrivals.aboveGap(player, level, spot(saved)) : spot(saved);
-		travel(player, level, spot, Trip.BIGGER);
+		// Somebody may have filled the spot while the player was down there.
+		travel(player, level, Arrivals.free(player, level, spot, depth == null ? TinySize.SPECK_SCALE : 1.0), Trip.BIGGER);
 	}
 
 	private static String name(@Nullable Depth depth) {
