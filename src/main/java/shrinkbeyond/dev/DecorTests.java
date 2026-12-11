@@ -5,10 +5,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.FrontAndTop;
-import net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.stats.Stat;
@@ -18,11 +18,15 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.ExplosionDamageCalculator;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComparatorBlock;
@@ -32,8 +36,8 @@ import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
@@ -539,4 +543,47 @@ public class DecorTests {
 			.thenWaitUntil(() -> helper.assertValueEqual(pixel(helper, 6, 0).getValue(RedStoneWireBlock.POWER), 3, "signal"))
 			.thenSucceed();
 	}
+
+	@GameTest(template = EMPTY)
+	public static void anExplosionSpillsWhatIsInALittleChestOnce(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		build(helper, 4, 0, 8, Blocks.CHEST.defaultBlockState());
+		build(helper, 8, 0, 8, Blocks.CRAFTER.defaultBlockState());
+		inside(helper, 4, 0).setItem(5, tiny(Items.DIAMOND, 3));
+		inside(helper, 8, 0).setItem(0, tiny(Items.EMERALD, 2));
+		player.getInventory().clearContent();
+		BlockPos target = helper.absolutePos(BLOCK);
+		// Only this block, so that the tests next door are left alone.
+		helper.getLevel().explode(null, null, new ExplosionDamageCalculator() {
+			@Override
+			public boolean shouldBlockExplode(Explosion explosion, BlockGetter level, BlockPos pos, BlockState state, float power) {
+				return pos.equals(target);
+			}
+
+			@Override
+			public boolean shouldDamageEntity(Explosion explosion, Entity entity) {
+				return false;
+			}
+		}, Vec3.atCenterOf(target), 3.0F, false, Level.ExplosionInteraction.BLOCK);
+		helper.assertTrue(helper.getLevel().getBlockState(target).isAir(), "still there");
+		helper.assertValueEqual(found(helper, player, Items.DIAMOND), 3, "diamonds");
+		helper.assertValueEqual(found(helper, player, Items.EMERALD), 2, "emeralds");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleSignComesOffOnceWhenTheFloorGoes(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, Items.OAK_SIGN, 4);
+		player.getInventory().clearContent();
+		helper.setBlock(BLOCK.below(), Blocks.AIR);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(found(helper, player, Items.OAK_SIGN), 1, "signs"))
+			.thenIdle(20)
+			.thenExecute(() -> helper.assertValueEqual(found(helper, player, Items.OAK_SIGN), 1, "signs a second later"))
+			.thenSucceed();
+	}
 }
+
