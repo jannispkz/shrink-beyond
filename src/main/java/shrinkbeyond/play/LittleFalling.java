@@ -26,7 +26,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.FallingBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -34,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -149,7 +149,7 @@ public final class LittleFalling {
 		}
 		// What lost its hold comes off.
 		pixels.before().forEach((at, before) -> {
-			if (before.isBuilt() && !isLoose(before) && !(before.state().getBlock() instanceof LiquidBlock)
+			if (before.isBuilt() && !isLoose(before) && !TinyWater.isLiquid(before.state())
 				&& !before.state().canBeReplaced() && pixels.after().get(at).isAir()) {
 				broken.put(at, before.state());
 			}
@@ -177,7 +177,7 @@ public final class LittleFalling {
 		if (state.getBlock() instanceof ConcretePowderBlock powder && pixels.getFluidState(to).is(FluidTags.WATER)) {
 			BlockState set = concrete(powder);
 			BlockPos at = pixels.canChange(to) ? to : from;
-			if (set != null && (at == from || pixels.pixel(to).state().getBlock() instanceof LiquidBlock)) {
+			if (set != null && (at == from || TinyWater.isLiquid(pixels.pixel(to).state()))) {
 				if (at != from) {
 					pixels.set(from, Pixel.AIR);
 					left.add(from);
@@ -211,7 +211,7 @@ public final class LittleFalling {
 				}
 				to = to.below();
 			}
-			if (below(pixels, to) == Below.PAST && !(pixels.pixel(to).state().getBlock() instanceof LiquidBlock)) {
+			if (below(pixels, to) == Below.PAST && !TinyWater.isLiquid(pixels.pixel(to).state())) {
 				below = Below.BREAK;
 			}
 		}
@@ -250,7 +250,7 @@ public final class LittleFalling {
 			return Below.REST;
 		}
 		BlockState state = pixel.state();
-		if (state.getBlock() instanceof LiquidBlock) {
+		if (TinyWater.isLiquid(state)) {
 			return Below.PAST;
 		}
 		if (state.canBeReplaced() && !(state.getBlock() instanceof SnowLayerBlock && state.getValue(SnowLayerBlock.LAYERS) > 1)) {

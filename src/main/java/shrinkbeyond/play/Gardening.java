@@ -24,7 +24,6 @@ import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -33,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
@@ -128,12 +128,13 @@ final class Gardening {
 	static boolean isPourable(Pixel pixel, Block liquid) {
 		BlockState state = pixel.state();
 		return pixel.isAir() || pixel.isBuilt() && (state.getBlock() instanceof BaseFireBlock
-			|| state.getBlock() instanceof LiquidBlock && !(state.is(liquid) && state.getFluidState().isSource()));
+			|| TinyWater.isLiquid(state) && !(state.getFluidState().createLegacyBlock().is(liquid) && state.getFluidState().isSource()));
 	}
 
 	/** Only a source fills a bucket, as with big water. */
 	static boolean isScoopable(Pixel pixel) {
-		return pixel.isBuilt() && pixel.state().is(Blocks.WATER) && pixel.state().getFluidState().isSource();
+		return pixel.isBuilt() && TinyWater.isLiquid(pixel.state()) && pixel.state().getFluidState().isSource()
+			&& pixel.state().getFluidState().is(FluidTags.WATER);
 	}
 
 	/** Whether a bucket fills here with lava. */

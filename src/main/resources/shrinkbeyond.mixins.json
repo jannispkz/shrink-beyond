@@ -150,7 +150,14 @@
     "TinyChorusMixin",
     "TinyCreditsMixin",
     "TinyDriverMixin",
-    "TinySeatMixin"
+    "TinySeatMixin",
+    "CircuitDripstoneMixin",
+    "CircuitFrogspawnMixin",
+    "CircuitGolemMixin",
+    "CircuitSnifferEggMixin",
+    "LittleGolemPumpkinAccessor",
+    "LittleIronGolemMixin",
+    "LittleSnowGolemMixin"
   ],
   "client": [
     "client.BentFrustumMixin",

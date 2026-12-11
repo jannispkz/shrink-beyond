@@ -17,7 +17,11 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
@@ -47,6 +51,10 @@ public final class LittleUses {
 			return null;
 		}
 		BlockState state = pixel.state();
+		if (state.is(Blocks.CAKE) && state.getValue(CakeBlock.BITES) == 0
+			&& Block.byItem(TinyItem.grow(held).getItem()) instanceof CandleBlock candle) {
+			return decorate(held, player, region, candle);
+		}
 		if (state.getBlock() instanceof CampfireBlock) {
 			return cook(held, player, region, state);
 		}
@@ -54,6 +62,19 @@ public final class LittleUses {
 			return compost(held, player, region, state);
 		}
 		return state.getBlock() instanceof AbstractCauldronBlock ? cauldron(held, player, hand, region, state) : null;
+	}
+
+	private static ItemInteractionResult decorate(ItemStack held, Player player, PixelRegion region, CandleBlock candle) {
+		Level level = player.level();
+		if (!level.isClientSide) {
+			PixelLevel pixels = new PixelLevel(level);
+			pixels.set(region.first(), Pixel.built(CandleCakeBlock.byCandle(candle)));
+			pixels.write();
+			held.consume(1, player);
+			Vec3 at = region.box().getCenter();
+			level.playSound(null, at.x, at.y, at.z, SoundEvents.CAKE_ADD_CANDLE, SoundSource.BLOCKS, 0.5F, 1.4F);
+		}
+		return ItemInteractionResult.sidedSuccess(level.isClientSide);
 	}
 
 	@Nullable

@@ -1,5 +1,11 @@
 package shrinkbeyond.play;
 
+import net.minecraft.world.level.block.state.properties.RotationSegment;
+import net.minecraft.world.level.block.WallHangingSignBlock;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.item.HangingSignItem;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.core.Direction;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +34,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.SignBlock;
-import net.minecraft.world.level.block.StandingSignBlock;
-import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -38,7 +42,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 
-/** Signs of a single pixel, which are written on, dyed and waxed like big ones. Hanging signs cannot be tiny yet. */
+/** Signs of a single pixel, standing, on a wall or hanging, which are written on, dyed and waxed like big ones. */
 public final class LittleSigns {
 	/** The longest line the game takes from a player. */
 	public static final int LONGEST_LINE = 384;
@@ -92,12 +96,49 @@ public final class LittleSigns {
 
 	/** Signs that can be put up tiny. */
 	public static boolean isOne(BlockState state) {
-		return state.getBlock() instanceof StandingSignBlock || state.getBlock() instanceof WallSignBlock;
+		return state.getBlock() instanceof SignBlock;
+	}
+
+	/**
+	 * How a hanging sign hangs under what is above it, as the game has it for a big one: on two chains under a flat side
+	 * or in line under another one, and otherwise, or while sneaking, turned any way on chains that meet.
+	 */
+	static BlockState hanging(BlockState state, Player player, PixelLevel pixels, BlockPos at) {
+		BlockPos above = at.above();
+		BlockState holder = pixels.getBlockState(above);
+		Direction ahead = Direction.fromYRot(player.getYRot());
+		boolean sneaking = player.isSecondaryUseActive();
+		boolean met = sneaking || !Block.isFaceFull(holder.getCollisionShape(pixels, above), Direction.DOWN);
+		if (holder.is(BlockTags.ALL_HANGING_SIGNS) && !sneaking) {
+			Direction way = holder.hasProperty(WallHangingSignBlock.FACING) ? holder.getValue(WallHangingSignBlock.FACING)
+				: RotationSegment.convertToDirection(holder.getValue(CeilingHangingSignBlock.ROTATION)).orElse(null);
+			if (way != null && way.getAxis() == ahead.getAxis()) {
+				met = false;
+			}
+		}
+		return state
+			.setValue(CeilingHangingSignBlock.ATTACHED, met)
+			.setValue(CeilingHangingSignBlock.ROTATION, met ? RotationSegment.convertToSegment(player.getYRot() + 180.0F)
+				: RotationSegment.convertToSegment(ahead.getOpposite()));
+	}
+
+	/** A hanging sign on a wall sticks out from it, and faces as near to the one who puts it up as it can. */
+	static BlockState sticking(BlockState state, Player player, Direction clicked, PixelLevel pixels, BlockPos at) {
+		for (Direction looked : Direction.orderedByNearest(player)) {
+			if (looked.getAxis().isHorizontal() && looked.getAxis() != clicked.getAxis()) {
+				BlockState turned = state.setValue(WallHangingSignBlock.FACING, looked.getOpposite());
+				if (((WallHangingSignBlock) turned.getBlock()).canPlace(turned, pixels, at)) {
+					return turned;
+				}
+			}
+		}
+		return state;
 	}
 
 	/** The wall sign made of the same wood. */
 	static Block onWall(Block standing) {
-		return BuiltInRegistries.BLOCK.getOptional(BuiltInRegistries.BLOCK.getKey(standing).withPath(path -> path.replace("_sign", "_wall_sign")))
+		String kind = standing instanceof CeilingHangingSignBlock ? "_hanging_sign" : "_sign";
+		return BuiltInRegistries.BLOCK.getOptional(BuiltInRegistries.BLOCK.getKey(standing).withPath(path -> path.replace(kind, "_wall" + kind)))
 			.orElse(standing);
 	}
 
@@ -132,9 +173,14 @@ public final class LittleSigns {
 	}
 
 	/** Someone tiny uses a little sign, with or without something in hand. */
-	static boolean use(Player player, InteractionHand hand, PixelRegion region, BlockState state) {
+	static boolean use(Player player, InteractionHand hand, Direction clicked, PixelRegion region, BlockState state) {
 		ItemStack held = player.getItemInHand(hand);
 		ItemStack normal = TinyItem.isTiny(held) ? TinyItem.grow(held) : ItemStack.EMPTY;
+		// Another one hung on this one goes up, instead of this one being written on.
+		if (normal.getItem() instanceof HangingSignItem && (state.getBlock() instanceof CeilingHangingSignBlock && clicked == Direction.DOWN
+			|| state.getBlock() instanceof WallHangingSignBlock && clicked.getAxis() != state.getValue(WallHangingSignBlock.FACING).getAxis())) {
+			return false;
+		}
 		if (!(player instanceof ServerPlayer writer) || !(player.level().getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
 			return hand == InteractionHand.MAIN_HAND || normal.getItem() instanceof DyeItem;
 		}

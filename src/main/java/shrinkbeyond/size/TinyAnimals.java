@@ -4,14 +4,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.AbstractGolem;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.BabyEntitySpawnEvent;
 
 /**
- * Animals the size of tiny players, which so far means what comes out of a tiny egg. Their size is the same attribute
+ * Animals the size of tiny players, which so far means what comes out of a tiny egg, and little golems. Their size is the same attribute
  * modifier players have, so it saves and syncs by itself, and they stay that size when they grow up.
  */
 public final class TinyAnimals {
@@ -28,7 +31,8 @@ public final class TinyAnimals {
 	}
 
 	public static boolean is(Entity entity) {
-		return entity instanceof Animal animal && animal.getAttributes() != null && animal.getAttribute(Attributes.SCALE).hasModifier(TinySize.MODIFIER);
+		return (entity instanceof Animal || entity instanceof AbstractGolem) && ((LivingEntity) entity).getAttributes() != null
+			&& ((LivingEntity) entity).getAttribute(Attributes.SCALE).hasModifier(TinySize.MODIFIER);
 	}
 
 	/** A tiny egg breaks, and as often as with a normal one there is a chick in it, and rarely four. */
@@ -52,8 +56,8 @@ public final class TinyAnimals {
 		}
 	}
 
-	public static void shrink(Animal animal) {
-		TinySize.setScale(animal, TinySize.TINY_SCALE);
-		animal.refreshDimensions();
+	public static void shrink(Mob mob) {
+		TinySize.setScale(mob, TinySize.TINY_SCALE);
+		mob.refreshDimensions();
 	}
 }

@@ -38,6 +38,7 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.CartographyTableBlock;
 import net.minecraft.world.level.block.CraftingTableBlock;
@@ -45,7 +46,6 @@ import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.level.block.FletchingTableBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
 import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LoomBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -53,6 +53,7 @@ import net.minecraft.world.level.block.StonecutterBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -76,6 +77,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleCart;
 import shrinkbeyond.pixel.OreTrails;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
@@ -162,7 +164,7 @@ public final class PixelActions {
 		BlockState block = player.level().getBlockState(region.pos());
 		region.forEach(index -> {
 			BlockState material = grid.get(index);
-			if (!material.isAir() && !(material.getBlock() instanceof LiquidBlock && grid.pixel(index).isBuilt())) {
+			if (!material.isAir() && !(TinyWater.isLiquid(material) && grid.pixel(index).isBuilt())) {
 				// A lever or door is dug as quickly as it breaks, whatever the part is made of.
 				material = Fixtures.is(block) ? block : material;
 				solid[0] = true;
@@ -537,6 +539,9 @@ public final class PixelActions {
 		LittleStores.placed(player.level(), region, used);
 		LittleSigns.placed(player, region);
 		LittleKeepsakes.placed(player.level(), region, used);
+		if (block instanceof CarvedPumpkinBlock && player.level() instanceof ServerLevel level) {
+			region.pixels().forEach(at -> LittleGolems.build(level, at));
+		}
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
 			TinyInventory.handBack(player, hand, emptied);
@@ -623,7 +628,7 @@ public final class PixelActions {
 
 	/** A drop of water makes way for what is put there, and is not dug. */
 	private static boolean isWater(Pixel pixel) {
-		return pixel.isBuilt() && pixel.state().getBlock() instanceof LiquidBlock;
+		return pixel.isBuilt() && TinyWater.isLiquid(pixel.state());
 	}
 
 	/** Whether nobody stands where these pixels go. */
@@ -678,6 +683,7 @@ public final class PixelActions {
 			return false;
 		}
 		if (player instanceof ServerPlayer serverPlayer) {
+			hear(serverPlayer, region, pixels);
 			List<BlockState> gone = new ArrayList<>();
 			List<ItemStack> gained = new ArrayList<>();
 			Map<Item, Long> parts = new LinkedHashMap<>();
@@ -706,6 +712,16 @@ public final class PixelActions {
 			}
 		}
 		return true;
+	}
+
+	/** Little sculk sensors notice little blocks being put down and dug. */
+	private static void hear(ServerPlayer player, PixelRegion region, PixelLevel pixels) {
+		Pixel put = pixels.after().values().stream().filter(now -> !now.isAir() && !isWater(now)).findFirst().orElse(null);
+		Pixel changed = put != null ? put : pixels.before().values().stream().findFirst().orElse(null);
+		if (changed != null) {
+			Circuits.hear(player.level(), region.box().getCenter(), put != null ? GameEvent.BLOCK_PLACE : GameEvent.BLOCK_DESTROY,
+				GameEvent.Context.of(player, changed.state()));
+		}
 	}
 
 	/**

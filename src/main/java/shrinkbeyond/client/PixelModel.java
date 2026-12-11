@@ -26,7 +26,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.CakeBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluid;
@@ -44,6 +43,7 @@ import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.Pebbles;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
@@ -756,7 +756,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				{this.cornerHeight(own, north, east, x + 1, y, z - 1, liquid), this.cornerHeight(own, south, east, x + 1, y, z + 1, liquid)}
 			};
 			// In a wet little block each side stays just behind that block's own side, or the two would flicker.
-			float inset = this.grid.get(x, y, z).getBlock() instanceof LiquidBlock ? 0.0F : 0.02F;
+			float inset = TinyWater.isLiquid(this.grid.get(x, y, z)) ? 0.0F : 0.02F;
 			for (Direction face : Direction.values()) {
 				int nextX = x + face.getStepX();
 				int nextY = y + face.getStepY();

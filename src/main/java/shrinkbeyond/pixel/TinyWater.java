@@ -6,6 +6,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -19,6 +20,11 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class TinyWater {
 	private TinyWater() {
+	}
+
+	/** Whether a pixel of this is nothing but water or lava, which a column of bubbles is too. */
+	public static boolean isLiquid(BlockState state) {
+		return state.getBlock() instanceof LiquidBlock || state.is(Blocks.BUBBLE_COLUMN);
 	}
 
 	private static boolean isAt(BlockGetter level, BlockPos pixel, Block liquid) {

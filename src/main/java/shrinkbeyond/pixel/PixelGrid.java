@@ -25,9 +25,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.PowderSnowBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.SculkSensorBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -356,7 +356,7 @@ public final class PixelGrid {
 			} else {
 				BitSetDiscreteVoxelShape filled = new BitSetDiscreteVoxelShape(SIZE, SIZE, SIZE);
 				for (int i = 0; i < VOLUME; i++) {
-					if (this.cells[i] != 0 && !(wet && this.pixel(i).state().getBlock() instanceof LiquidBlock)) {
+					if (this.cells[i] != 0 && !(wet && TinyWater.isLiquid(this.pixel(i).state()))) {
 						filled.fill(i & 15, i >> 8, i >> 4 & 15);
 					}
 				}
@@ -457,6 +457,10 @@ public final class PixelGrid {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && Working.grows(pixel.state()));
 	}
 
+	public boolean hasSensors() {
+		return this.hasBuilt(state -> state.getBlock() instanceof SculkSensorBlock);
+	}
+
 	/** Drops of water, and wet things like a sea pickle that was put into one. */
 	public boolean hasWater() {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && !pixel.state().getFluidState().isEmpty());
@@ -465,7 +469,7 @@ public final class PixelGrid {
 	/** Whether there is nothing in here but little drops of water or lava, and flames. */
 	public boolean isOnlyWater() {
 		return this.count > 0 && this.palette.stream().allMatch(
-			pixel -> pixel.isAir() || pixel.isBuilt() && (pixel.state().getBlock() instanceof LiquidBlock || pixel.state().getBlock() instanceof BaseFireBlock)
+			pixel -> pixel.isAir() || pixel.isBuilt() && (TinyWater.isLiquid(pixel.state()) || pixel.state().getBlock() instanceof BaseFireBlock)
 		);
 	}
 

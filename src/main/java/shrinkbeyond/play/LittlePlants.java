@@ -8,6 +8,15 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AzaleaBlock;
+import net.minecraft.world.level.block.BigDripleafBlock;
+import net.minecraft.world.level.block.BigDripleafStemBlock;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.FungusBlock;
+import net.minecraft.world.level.block.NetherrackBlock;
+import net.minecraft.world.level.block.NyliumBlock;
+import net.minecraft.world.level.block.RootedDirtBlock;
+import net.minecraft.world.level.block.SeaPickleBlock;
+import net.minecraft.world.level.block.SmallDripleafBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
@@ -83,12 +92,15 @@ final class LittlePlants {
 		if (block instanceof MossBlock) {
 			return roomAbove && (!(level instanceof ServerLevel server) || Circuits.bonemealOnce(server, region.pos(), region.corner()));
 		}
-		if (!pixel.isBuilt()) {
+		// So do the grounds of the Nether and rooted dirt.
+		boolean ground = block instanceof NyliumBlock || block instanceof NetherrackBlock || block instanceof RootedDirtBlock;
+		if (!pixel.isBuilt() && !ground) {
 			return false;
 		}
-		if (block instanceof AzaleaBlock azalea) {
-			// The tree grows in the hidden world.
-			return azalea.isValidBonemealTarget(pixels, at, state)
+		if (ground || block instanceof AzaleaBlock || block instanceof FungusBlock || block instanceof SmallDripleafBlock
+			|| block instanceof BigDripleafBlock || block instanceof BigDripleafStemBlock || block instanceof SeaPickleBlock) {
+			// The game does these in the hidden world.
+			return ((BonemealableBlock) block).isValidBonemealTarget(pixels, at, state)
 				&& (!(level instanceof ServerLevel server) || Circuits.bonemealOnce(server, region.pos(), region.corner()));
 		}
 		if (block instanceof TallGrassBlock) {

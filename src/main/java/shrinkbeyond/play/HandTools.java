@@ -246,6 +246,8 @@ final class HandTools {
 			if (player.level() instanceof ServerLevel level) {
 				Vec3 out = region.box().getCenter().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.65 / 16));
 				PixelActions.dropTiny(level, out, new ItemStack(Items.PUMPKIN_SEEDS, 4));
+				// Carving the head of one wakes it too.
+				LittleGolems.build(level, region.first());
 			}
 			wear(player, hand);
 		};

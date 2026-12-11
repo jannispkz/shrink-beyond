@@ -26,6 +26,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.GameEventTags;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -34,6 +37,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -48,6 +52,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.BellBlock;
+import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -65,11 +70,15 @@ import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TargetBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.SculkSensorBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Tilt;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -83,6 +92,7 @@ import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.VanillaGameEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -189,6 +199,8 @@ public final class Circuits {
 		final Map<BlockPos, Long> fused = new HashMap<>();
 		/** Blocks with little flames in them. */
 		final Set<BlockPos> burning = new HashSet<>();
+		/** Blocks with little sculk sensors in them. */
+		final Set<BlockPos> sensing = new HashSet<>();
 	}
 
 	private static final class Copy {
@@ -224,6 +236,9 @@ public final class Circuits {
 			Hidden.clear();
 		});
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, Circuits::onJoin);
+		// Little sensors hear what goes on out here, also what is too quiet for big ones to be told about.
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, true, VanillaGameEvent.class, event ->
+			hear(event.getLevel(), event.getEventPosition(), BuiltInRegistries.GAME_EVENT.wrapAsHolder(event.getVanillaEvent()), event.getContext()));
 		MinecraftForge.EVENT_BUS.addListener((PlayLevelSoundEvent.AtPosition event) -> {
 			if (isHidden(event.getLevel()) && event.getSound() != null) {
 				Hidden.Place place = Hidden.real(event.getPosition());
@@ -347,6 +362,45 @@ public final class Circuits {
 		Circuitry circuits = owner == null ? null : WORLDS.get(owner.world());
 		Copy copy = circuits == null ? null : circuits.copies.get(owner.block());
 		return copy != null && copy.fixed.get(Hidden.index(hidden));
+	}
+
+	// What little sculk sensors hear
+
+	/**
+	 * Something made a vibration out here. Little sensors close enough, as far for their size as big ones hear, get to
+	 * hear it where it happened. Everything else the game checks about who made it is checked here, as they are not in the
+	 * hidden world themselves.
+	 */
+	public static void hear(Level level, Vec3 at, Holder<GameEvent> event, GameEvent.Context context) {
+		Circuitry circuits = level.isClientSide ? null : WORLDS.get(level.dimension());
+		if (circuits == null || circuits.sensing.isEmpty() || !event.is(GameEventTags.VIBRATIONS)) {
+			return;
+		}
+		BlockPos block = BlockPos.containing(at);
+		// A calibrated one hears 16 pixels far, which is a whole block.
+		if (circuits.sensing.stream().noneMatch(sensor -> Math.abs(sensor.getX() - block.getX()) <= 1
+			&& Math.abs(sensor.getY() - block.getY()) <= 1 && Math.abs(sensor.getZ() - block.getZ()) <= 1) || !Hidden.has(level, block)) {
+			return;
+		}
+		Entity source = context.sourceEntity();
+		if (source != null && (source.isSpectator() || source.dampensVibrations()
+			|| source.isSteppingCarefully() && event.is(GameEventTags.IGNORE_VIBRATIONS_SNEAKING)
+			|| event.is(GameEventTags.IGNORE_VIBRATIONS_SNEAKING) && onWool(source))) {
+			return;
+		}
+		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
+		Vec3 there = Vec3.atLowerCornerOf(Hidden.of(level.dimension(), block)).add(at.subtract(Vec3.atLowerCornerOf(block)).scale(PixelGrid.SIZE));
+		hidden.gameEvent(event, there, new GameEvent.Context(null, context.affectedState()));
+	}
+
+	/** Little wool and carpet muffle the steps of whoever is their size, as big ones do. */
+	private static boolean onWool(Entity entity) {
+		if (!TinySize.fitsInTinyPlaces(entity)) {
+			return false;
+		}
+		BlockPos pixel = BlockPos.containing(entity.position().scale(PixelGrid.SIZE).subtract(0.0, 1.0E-3, 0.0));
+		return entity.level().getBlockEntity(PixelLevel.blockOf(pixel)) instanceof PixelBlockEntity pixels
+			&& pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15).is(BlockTags.DAMPENS_VIBRATIONS);
 	}
 
 	// What little containers and rails need
@@ -602,7 +656,8 @@ public final class Circuits {
 			return;
 		}
 		Block struck = pixels.grid().get(index).getBlock();
-		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock || struck instanceof BellBlock ? ready(level, block, index) : null;
+		ServerLevel hidden = struck instanceof TargetBlock || struck instanceof TntBlock || struck instanceof BellBlock
+			|| struck instanceof BigDripleafBlock ? ready(level, block, index) : null;
 		if (hidden == null) {
 			return;
 		}
@@ -640,7 +695,9 @@ public final class Circuits {
 					if (feels(pixels.grid().get(x, y, z))) {
 						BlockPos at = Hidden.of(level.dimension(), block, PixelGrid.index(x, y, z));
 						BlockState state = hidden.getBlockState(at);
-						if (feels(state)) {
+						if (state.getBlock() instanceof BigDripleafBlock) {
+							tilt(hidden, at, state, entity, block.getY() + (y + 0.6875) / PixelGrid.SIZE);
+						} else if (feels(state)) {
 							state.entityInside(hidden, at, entity);
 						}
 					}
@@ -652,7 +709,18 @@ public final class Circuits {
 	private static boolean feels(BlockState state) {
 		// Buttons for the arrows that stick in them.
 		return state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof TripWireBlock
-			|| state.getBlock() instanceof ButtonBlock;
+			|| state.getBlock() instanceof ButtonBlock || state.getBlock() instanceof BigDripleafBlock;
+	}
+
+	/**
+	 * A little big dripleaf gives way under whoever stands on it. The game looks at where they are, which in there is
+	 * not where they are out here.
+	 */
+	private static void tilt(ServerLevel hidden, BlockPos at, BlockState state, Entity entity, double above) {
+		if (state.getValue(BlockStateProperties.TILT) == Tilt.NONE && entity.onGround() && entity.getY() > above && !hidden.hasNeighborSignal(at)) {
+			hidden.setBlock(at, state.setValue(BlockStateProperties.TILT, Tilt.UNSTABLE), Block.UPDATE_CLIENTS);
+			hidden.scheduleTick(at, state.getBlock(), 10);
+		}
 	}
 
 	private static int pixel(double along) {
@@ -698,6 +766,12 @@ public final class Circuits {
 	private static void settle(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		for (BlockPos pos : drain(circuits.touched)) {
 			Burning.count(level, circuits.burning, pos);
+			if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved()
+				&& pixels.grid().hasSensors()) {
+				circuits.sensing.add(pos);
+			} else {
+				circuits.sensing.remove(pos);
+			}
 			boolean wet = !circuits.asleep.contains(pos) && isWet(level, pos);
 			if (wet) {
 				circuits.stirred.putIfAbsent(pos, level.getGameTime());
@@ -748,6 +822,7 @@ public final class Circuits {
 			BlockState state = hidden.getBlockState(at);
 			if (!state.getFluidState().isEmpty()) {
 				flow(hidden, at);
+				bubble(hidden, at.immutable(), state);
 				if (state.getBlock() instanceof LiquidBlock) {
 					meet(hidden, at.immutable());
 				}
@@ -759,6 +834,18 @@ public final class Circuits {
 						flow(hidden, next);
 					}
 				}
+			}
+		}
+	}
+
+	/** The same for columns of bubbles over soul sand and magma, which may have to start or stop. */
+	private static void bubble(ServerLevel hidden, BlockPos at, BlockState state) {
+		if (state.is(Blocks.BUBBLE_COLUMN)) {
+			hidden.scheduleTick(at, state.getBlock(), 5);
+		} else if (state.is(Blocks.WATER) && state.getFluidState().isSource()) {
+			BlockState below = hidden.getBlockState(at.below());
+			if (below.is(Blocks.SOUL_SAND) || below.is(Blocks.MAGMA_BLOCK)) {
+				hidden.scheduleTick(at.below(), below.getBlock(), 20);
 			}
 		}
 	}
@@ -1284,7 +1371,8 @@ public final class Circuits {
 				&& (now.is(Blocks.STONE) || now.is(Blocks.COBBLESTONE) || now.is(Blocks.OBSIDIAN));
 			// Ground that dried out, or that a tree or moss grew on, is plain ground still and not a little block somebody put
 			// there. The same goes for stone made of lava, which gives cobblestone like any stone.
-			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && now.is(BlockTags.DIRT) || quenched && now.is(Blocks.STONE);
+			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && (now.is(BlockTags.DIRT) || now.is(BlockTags.NYLIUM))
+				|| piece && expected.is(Blocks.MUD) && now.is(Blocks.CLAY) || quenched && now.is(Blocks.STONE);
 			// A piece of a big block that a piston moved is still that piece.
 			boolean moved = arriving != null && !arriving.isBuilt() && !arriving.isAir();
 			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now)
@@ -1393,7 +1481,8 @@ public final class Circuits {
 				PixelActions.dropTiny(place.level(), place.at(), item.getItem());
 			}
 			event.setCanceled(true);
-		} else if (entity instanceof ExperienceOrb || entity instanceof FallingBlockEntity) {
+		// Nothing lives in there.
+		} else if (entity instanceof ExperienceOrb || entity instanceof FallingBlockEntity || entity instanceof Mob) {
 			event.setCanceled(true);
 		}
 	}
