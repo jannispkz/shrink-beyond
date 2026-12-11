@@ -48,6 +48,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -229,6 +230,9 @@ public class LittleThrown extends ThrowableItemProjectile {
 			this.burst(level);
 		} else {
 			this.pieces(level);
+			if (item == Items.EGG) {
+				TinyAnimals.hatch(level, this);
+			}
 		}
 		this.discard();
 	}

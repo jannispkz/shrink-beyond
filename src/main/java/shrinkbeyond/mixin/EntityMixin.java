@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
@@ -110,7 +111,7 @@ abstract class EntityMixin {
 	@Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$breatheInside(CallbackInfoReturnable<Boolean> info) {
 		Entity self = (Entity) (Object) this;
-		if (!TinySize.isTiny(self) || self.noPhysics) {
+		if (!TinySize.isTiny(self) && !TinyAnimals.is(self) || self.noPhysics) {
 			return;
 		}
 		float width = self.getBbWidth() * 0.8F;

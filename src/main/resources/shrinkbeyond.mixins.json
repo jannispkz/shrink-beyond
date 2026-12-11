@@ -78,6 +78,11 @@
     "TinyBodyTemptMixin",
     "TinyBodySlimeMixin",
     "TinyBodyWebMixin",
+    "TinyAnimalMixin",
+    "TinyAnimalVoiceMixin",
+    "TinyChewMixin",
+    "TinyTurtleEggMixin",
+    "TinyVoiceMixin",
     "TinyWaterMixin",
     "TransientCraftingContainerMixin",
     "WalkAnimationStateMixin"

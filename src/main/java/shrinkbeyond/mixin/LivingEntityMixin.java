@@ -47,12 +47,13 @@ abstract class LivingEntityMixin {
 	/** How high an edge can be to hop onto it out of the water. The water of a full block is two pixels below its edge. */
 	@ModifyConstant(method = "travel", constant = @Constant(doubleValue = 0.6F))
 	private double shrinkbeyond$climbOutOfWater(double height) {
-		return TinySize.isTiny((Entity) (Object) this) ? height * 0.25 : height;
+		return this.shrinkbeyond$scale() < 1.0 ? height * 0.25 : height;
 	}
 
 	@ModifyConstant(method = "travel", constant = @Constant(doubleValue = 0.3F))
 	private double shrinkbeyond$hopOutOfWater(double speed) {
-		return TinySize.isTiny((Entity) (Object) this) ? speed * Math.max(this.shrinkbeyond$scale() * 2.0, 0.045) : speed;
+		double scale = this.shrinkbeyond$scale();
+		return scale < 1.0 ? speed * Math.max(scale * 2.0, 0.045) : speed;
 	}
 
 	@ModifyArg(
