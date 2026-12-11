@@ -4,6 +4,19 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- Tiny tools work: a tiny flint and steel lights little TNT, candles and campfires, a tiny shovel makes paths, a tiny axe strips and scrapes, honeycomb waxes, shears carve pumpkins, and Fortune counts on ore.
+- With tiny hands you can snip a bit of wool, milk cows and goats, fill bottles with water or honey, and get stew from a mooshroom.
+- Light little fires and pour tiny lava. They burn, spread and flow like the big ones, lava and water make stone, and big lava runs into holes you dig next to it.
+- Tiny bows, crossbows, tridents, ender pearls, wind charges, fireworks and fishing rods work.
+- Sail a tiny boat, glide with an elytra, and use tiny spyglasses, maps, leads and name tags. Creative mode has a tab of tiny things.
+- Little grindstones, stonecutters, enchanting and smithing tables, brewing stands, smokers, blast furnaces, campfires, composters and cauldrons work, and little furnaces give experience.
+- Little slime bounces, honey sticks, soul sand slows and ice slides. Magma, cactus, berry bushes and the like hurt, powder snow swallows you, and little pistons with slime or honey fling and carry you.
+- Little sand, gravel and anvils fall.
+- Little mushrooms, vines, kelp and grass grow and spread, bone meal works on more things, and little water freezes while ice and snow melt.
+- Big hoppers, droppers, dispensers, crafters and comparators work with the little things next to them, little comparators and observers see big blocks, and arrows press little wooden buttons.
+- Silverfish come out of stone you dig into, tiny eggs can hatch tiny chicks, and tiny feet no longer crack turtle eggs.
+- While tiny you can hop onto a friend yourself, you sound small to them, and frogs, cats and foxes may go for you.
+- A lead you hold while tiny no longer ends under the floor.
 - Redstone works while you are tiny: little dust, torches, repeaters, comparators, levers, buttons, pressure plates, lamps, pistons and more, and little and big redstone can power each other.
 - Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours water, and bone meal works.
 - Little hoppers, droppers and dispensers work, and you can open them.
