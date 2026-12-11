@@ -149,7 +149,8 @@
     "TinyCartMixin",
     "TinyChorusMixin",
     "TinyCreditsMixin",
-    "TinyDriverMixin"
+    "TinyDriverMixin",
+    "TinySeatMixin"
   ],
   "client": [
     "client.BentFrustumMixin",
@@ -167,6 +168,9 @@
     "client.GiantSightMixin",
     "client.GiantEarsMixin",
     "client.GiantNameRangeMixin",
+    "client.GiantPunchPauseMixin",
+    "client.NameTagSizeMixin",
+    "client.PlayerNameTagSizeMixin",
     "client.GuiGraphicsMixin",
     "client.GuiMixin",
     "client.HumanoidArmorLayerMixin",
@@ -193,7 +197,6 @@
     "client.ShellsShulkerRendererMixin",
     "client.ShellsSignRendererMixin",
     "client.TinyBodyPickMixin",
-    "client.TinyNameTagMixin",
     "client.WalkAnimationAccessor",
     "client.ShadersAccessor",
     "client.StuckInBodyLayerMixin",

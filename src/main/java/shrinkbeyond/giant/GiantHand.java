@@ -2,12 +2,24 @@ package shrinkbeyond.giant;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -17,25 +29,36 @@ import net.minecraft.world.level.block.IceBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.Tags;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 
 /**
- * A giant's hand. Bare, it breaks stone like a basic pickaxe, and no better. What it digs out is not one block but a
- * lump the size of the hand, unless they crouch to pick out a single one.
+ * A giant's hand. Bare, it breaks stone like a basic pickaxe, and no better. A punch is as wide and tall as a block is
+ * to someone that big, and half as deep so that they can still climb out of what they dug. Whatever is in the way of it
+ * gets hurt. Crouching picks out a single block, or hits a single creature.
  */
 public final class GiantHand {
-	/** How far from the block they aimed at a lump reaches, squared: the first size takes the blocks touching it. */
-	private static final double BIG_LUMP = 1.0;
-	private static final double HUGE_LUMP = 6.25;
+	/** How sharp the corners of a punched hole stay: a block with its far corners knocked off. */
+	private static final double CORNERS = 4.0;
 	/** The lump takes nothing that is much harder than what they dug at, or they would get obsidian by digging dirt. */
 	private static final float HARDER = 1.5F;
+	/** The most one punch leaves lying around of what is not ore. Beyond that it is crushed to nothing. */
+	private static final int MOST_ITEMS = 64 * 64;
+	private static final int PER_PART = 64;
 
 	/** The tool a bare hand is as good as. Made when first needed, because items come after mods. */
 	private static ItemStack pickaxe;
+	/** When each giant's hand is ready for the next big punch. */
+	private static final Map<UUID, Long> RESTING = new HashMap<>();
 
 	private GiantHand() {
 	}
@@ -51,6 +74,14 @@ public final class GiantHand {
 				event.setNewSpeed(event.getNewSpeed() * pickaxe().getDestroySpeed(event.getState()));
 			}
 		});
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (AttackEntityEvent event) -> {
+			// Only a hit with the whole arm behind it, as for the sweep of a sword.
+			if (event.getEntity() instanceof ServerPlayer giant && event.getTarget() instanceof LivingEntity target
+				&& giant.getAttackStrengthScale(0.5F) > 0.9F) {
+				sweep(giant, target);
+			}
+		});
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> RESTING.clear());
 	}
 
 	private static ItemStack pickaxe() {
@@ -61,76 +92,230 @@ public final class GiantHand {
 	}
 
 	private static boolean isBare(Player player) {
-		return GiantSize.isGiant(player) && player.getMainHandItem().isEmpty();
+		return GiantSize.isGiant(player) && !isTool(player.getMainHandItem());
 	}
 
-	/** How far a lump reaches for this player, squared, or 0 for those who dig one block at a time. */
-	private static double lump(Player player) {
+	/** Whether this is something to dig with. A block or a bite to eat in the hand does not get in the way of a punch. */
+	private static boolean isTool(ItemStack stack) {
+		return stack.has(DataComponents.TOOL);
+	}
+
+	/** How many blocks wide and tall their punch is, 1 for those who dig one block at a time. */
+	public static int width(Player player) {
 		double scale = GiantSize.scaleOf(player);
-		if (player.isShiftKeyDown() || GiantSize.isColossal(player) || scale < GiantSize.BIG * 0.99) {
-			return 0.0;
+		if (player.isShiftKeyDown() || player.isSpectator() || scale < GiantSize.BIG * 0.99) {
+			return 1;
 		}
-		return scale >= GiantSize.HUGE * 0.99 ? HUGE_LUMP : BIG_LUMP;
+		return (int) Math.round(Math.min(GiantSize.COLOSSAL, scale));
+	}
+
+	/** How long their hand takes to be ready for the next punch, in ticks: the bigger, the slower. */
+	public static int pause(Player player) {
+		int width = width(player);
+		// Where giants may not break things, their hand is no slower than anyone's.
+		return width <= 1 || !Crushing.isAllowed(player.level()) ? 0 : width <= 4 ? 6 : width <= 16 ? 9 : 30;
 	}
 
 	/**
-	 * They have just dug out a block. The rest of the lump comes with it.
+	 * The blocks one punch takes.
+	 *
+	 * @param middle the block they aimed at
+	 * @param face the side of it they hit
+	 * @param feet the height of what they stand on, which a punch into a wall does not dig below
+	 */
+	public static List<BlockPos> hole(BlockPos middle, Direction face, int width, int feet) {
+		int deep = Math.max(1, width / 2);
+		// A punch into the ground also takes the bumps that stick up out of it.
+		int proud = face == Direction.UP ? width / 4 : 0;
+		Direction in = face.getOpposite();
+		Direction across = face.getAxis() == Direction.Axis.X ? Direction.SOUTH : Direction.EAST;
+		Direction along = face.getAxis() == Direction.Axis.Y ? Direction.SOUTH : Direction.UP;
+		int first = -(width - 1) / 2;
+		int lowest = first;
+		if (along == Direction.UP && middle.getY() >= feet) {
+			lowest = Math.max(first, feet - middle.getY());
+		}
+
+		List<BlockPos> hole = new ArrayList<>();
+		for (int d = -proud; d < deep; d++) {
+			double far = d < 0 ? 0.0 : (d + 0.5) / deep;
+			for (int a = 0; a < width; a++) {
+				double sideways = (a + 0.5) * 2.0 / width - 1.0;
+				for (int b = 0; b < width; b++) {
+					double up = (b + 0.5) * 2.0 / width - 1.0;
+					if (Math.pow(Math.abs(sideways), CORNERS) + Math.pow(Math.abs(up), CORNERS) + Math.pow(far, CORNERS) <= 1.0) {
+						hole.add(middle.relative(in, d).relative(across, first + a).relative(along, lowest + b));
+					}
+				}
+			}
+		}
+		return hole;
+	}
+
+	/**
+	 * They have just dug out a block. The rest of the punch comes with it.
 	 *
 	 * @param aimed what was there
+	 * @param face the side they hit, or null when nobody said
 	 * @param held how they held it before, to notice a tool that broke on it
 	 */
-	public static void dug(ServerPlayer player, BlockPos middle, BlockState aimed, boolean held) {
-		double reach = lump(player);
+	public static void dug(ServerPlayer player, BlockPos middle, BlockState aimed, @Nullable Direction face, boolean held) {
+		int width = width(player);
 		ItemStack tool = player.getMainHandItem();
-		if (reach == 0.0 || player.isSpectator() || held && tool.isEmpty()) {
+		if (width == 1 || held && tool.isEmpty() || !Stomping.isBreaking(player)) {
 			return;
 		}
 		ServerLevel level = player.serverLevel();
+		long now = level.getGameTime();
+		// One punch at a time, or holding the button down would eat the world.
+		if (now < RESTING.getOrDefault(player.getUUID(), 0L)) {
+			return;
+		}
+		// A little sooner than the pause in their own game, which the network does not keep to the tick.
+		RESTING.put(player.getUUID(), now + pause(player) - 3);
+		if (face == null) {
+			Vec3 look = player.getLookAngle();
+			face = Direction.getNearest(look.x, look.y, look.z).getOpposite();
+		}
+		// Grass and snow are no wall: a hand that big goes straight through them into the ground.
+		if (aimed.canBeReplaced() && aimed.getFluidState().isEmpty() && level.getBlockState(middle.below()).isFaceSturdy(level, middle.below(), Direction.UP)) {
+			middle = middle.below();
+			aimed = level.getBlockState(middle);
+			face = Direction.UP;
+		}
 		float hardness = aimed.getDestroySpeed(level, middle);
 		// Swiping at a flower or a torch does not rip out the wall behind it.
 		float hardest = hardness <= 0.0F ? 0.0F : hardness + HARDER;
 
-		int far = (int) Math.sqrt(reach);
-		List<BlockPos> around = new ArrayList<>();
-		for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-far, -far, -far), middle.offset(far, far, far))) {
-			if (!pos.equals(middle) && pos.distSqr(middle) <= reach) {
-				around.add(pos.immutable());
-			}
-		}
+		List<BlockPos> hole = hole(middle, face, width, Mth.ceil(player.getY() - 0.01));
 		// From the top down, so that sand does not fall into what has just been cleared.
-		around.sort(Comparator.comparingInt((BlockPos pos) -> -pos.getY()).thenComparingDouble(pos -> pos.distSqr(middle)));
+		BlockPos at = middle;
+		hole.sort(Comparator.comparingInt((BlockPos pos) -> -pos.getY()).thenComparingDouble(pos -> pos.distSqr(at)));
+		crush(player, hole);
 
-		List<ItemStack> drops = new ArrayList<>();
-		int experience = 0;
-		int heard = 0;
-		for (BlockPos pos : around) {
-			BlockState state = level.getBlockState(pos);
-			if (!comesAlong(player, pos, state, hardest)) {
-				continue;
+		Punch punch = new Punch(player, middle, aimed, tool.copy(), hardest, hole.size());
+		if (!player.hasInfiniteMaterials() && isTool(tool) && tool.isDamageableItem()) {
+			// Wears by how wide the punch is, not by every block of it, or one swing would break anything.
+			tool.hurtAndBreak(width - 1, player, EquipmentSlot.MAINHAND);
+		}
+		List<IntSupplier> parts = new ArrayList<>();
+		for (int from = 0; from < hole.size(); from += PER_PART) {
+			List<BlockPos> part = hole.subList(from, Math.min(hole.size(), from + PER_PART));
+			parts.add(() -> punch.take(part));
+		}
+		parts.add(punch::finish);
+		Earthworks.start(player, false, parts);
+	}
+
+	/** What one punch is taking, which for the biggest goes on for a few ticks. */
+	private static final class Punch {
+		private final ServerPlayer player;
+		private final ServerLevel level;
+		private final BlockPos middle;
+		private final BlockState aimed;
+		/** The tool as it was when they swung. */
+		private final ItemStack tool;
+		private final float hardest;
+		/** One in how many blocks is heard breaking. */
+		private final int quiet;
+		private final List<ItemStack> piles = new ArrayList<>();
+		private int items;
+		private int experience;
+
+		Punch(ServerPlayer player, BlockPos middle, BlockState aimed, ItemStack tool, float hardest, int size) {
+			this.player = player;
+			this.level = player.serverLevel();
+			this.middle = middle;
+			this.aimed = aimed;
+			this.tool = tool;
+			this.hardest = hardest;
+			this.quiet = Math.max(1, size / 12);
+		}
+
+		/** @return how much work that was, see {@link Earthworks} */
+		int take(List<BlockPos> part) {
+			int work = 0;
+			for (BlockPos pos : part) {
+				work++;
+				if (!this.level.isLoaded(pos)) {
+					continue;
+				}
+				BlockState state = this.level.getBlockState(pos);
+				if (!comesAlong(this.player, this.tool, pos, state, this.hardest)) {
+					continue;
+				}
+				int worth = Protection.ask(this.player, pos);
+				if (worth < 0) {
+					continue;
+				}
+				if (this.level.random.nextInt(this.quiet) == 0) {
+					this.level.levelEvent(2001, pos, Block.getId(state));
+				}
+				work += Earthworks.TAKEN;
+				this.experience += this.remove(pos, state) ? worth : 0;
 			}
-			int worth = Protection.ask(player, pos);
-			if (worth < 0) {
-				continue;
+			return work;
+		}
+
+		/** Breaks one block. Returns whether they get what was in it. */
+		private boolean remove(BlockPos pos, BlockState state) {
+			BlockEntity entity = this.level.getBlockEntity(pos);
+			boolean free = this.player.hasInfiniteMaterials();
+			// Dug ground and melting ice see to themselves.
+			boolean own = state.getBlock() instanceof PixelBlock || state.getBlock() instanceof IceBlock;
+			boolean ore = state.is(Tags.Blocks.ORES);
+			List<ItemStack> given = free || own || !ore && this.items >= MOST_ITEMS
+				? List.of()
+				: Block.getDrops(state, this.level, pos, entity, this.player, this.tool);
+			// In creative, nothing that comes off along with it drops either.
+			if (!this.level.setBlock(pos, state.getFluidState().createLegacyBlock(), free ? Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS : Block.UPDATE_ALL)) {
+				return false;
 			}
-			if (heard < 6 && level.random.nextInt(4) == 0) {
-				heard++;
-				level.levelEvent(2001, pos, Block.getId(state));
+			state.getBlock().destroy(this.level, pos, state);
+			if (free) {
+				return false;
 			}
-			boolean worn = !tool.isEmpty();
-			experience += take(player, pos, state, tool, drops) ? worth : 0;
-			// A tool that broke does not finish the lump.
-			if (worn && tool.isEmpty()) {
-				break;
+			if (own) {
+				state.getBlock().playerDestroy(this.level, this.player, pos, state, entity, this.tool);
+			} else {
+				this.player.awardStat(Stats.BLOCK_MINED.get(state.getBlock()));
+				given.forEach(this::add);
+				state.spawnAfterBreak(this.level, pos, this.tool, false);
+			}
+			return true;
+		}
+
+		/** Puts the same things together, so that a punch does not fall apart into thousands of items. */
+		private void add(ItemStack drop) {
+			this.items += drop.getCount();
+			for (int i = 0; i < this.piles.size() && !drop.isEmpty(); i++) {
+				ItemStack pile = this.piles.get(i);
+				if (ItemStack.isSameItemSameComponents(pile, drop)) {
+					int moved = Math.min(drop.getCount(), pile.getMaxStackSize() - pile.getCount());
+					pile.grow(moved);
+					drop.shrink(moved);
+					if (pile.getCount() >= pile.getMaxStackSize()) {
+						Block.popResource(this.level, this.middle, this.piles.remove(i--));
+					}
+				}
+			}
+			if (!drop.isEmpty()) {
+				this.piles.add(drop.copy());
 			}
 		}
-		drops.forEach(stack -> Block.popResource(level, middle, stack));
-		if (experience > 0) {
-			aimed.getBlock().popExperience(level, middle, experience);
+
+		int finish() {
+			this.piles.forEach(stack -> Block.popResource(this.level, this.middle, stack));
+			this.piles.clear();
+			if (this.experience > 0) {
+				this.aimed.getBlock().popExperience(this.level, this.middle, this.experience);
+			}
+			return 1;
 		}
 	}
 
 	/** Whether this block is swept up along with the one they aimed at. */
-	private static boolean comesAlong(ServerPlayer player, BlockPos pos, BlockState state, float hardest) {
+	private static boolean comesAlong(ServerPlayer player, ItemStack tool, BlockPos pos, BlockState state, float hardest) {
 		ServerLevel level = player.serverLevel();
 		if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getBlock() instanceof GameMasterBlock) {
 			return false;
@@ -147,53 +332,67 @@ public final class GiantHand {
 			return false;
 		}
 		float hardness = state.getBlock() instanceof PixelBlock ? material.getDestroySpeed(level, pos) : state.getDestroySpeed(level, pos);
-		if (hardness < 0.0F || hardness > hardest || !player.getMainHandItem().getItem().canAttackBlock(state, level, pos, player)) {
+		if (hardness < 0.0F || hardness > hardest || !tool.getItem().canAttackBlock(state, level, pos, player)) {
 			return false;
 		}
 		// What the hand or tool cannot get stays where it is, instead of being lost.
-		return player.hasInfiniteMaterials() || !material.requiresCorrectToolForDrops() || player.hasCorrectToolForDrops(material);
+		return player.hasInfiniteMaterials() || !material.requiresCorrectToolForDrops()
+			|| (isTool(tool) ? tool : pickaxe()).isCorrectToolForDrops(material);
 	}
 
-	/** Breaks one block of the lump. Returns whether they get what was in it. */
-	private static boolean take(ServerPlayer player, BlockPos pos, BlockState state, ItemStack tool, List<ItemStack> drops) {
-		ServerLevel level = player.serverLevel();
-		BlockEntity entity = level.getBlockEntity(pos);
-		boolean free = player.hasInfiniteMaterials();
-		// Dug ground and melting ice see to themselves.
-		boolean own = state.getBlock() instanceof PixelBlock || state.getBlock() instanceof IceBlock;
-		List<ItemStack> given = free || own ? List.of() : Block.getDrops(state, level, pos, entity, player, tool);
-		if (!free) {
-			tool.mineBlock(level, state, pos, player);
+	/** Whoever is standing where a punch comes down gets hit by it. */
+	private static void crush(ServerPlayer giant, List<BlockPos> hole) {
+		if (hole.isEmpty()) {
+			return;
 		}
-		// In creative, nothing that comes off along with it drops either.
-		if (!level.setBlock(pos, state.getFluidState().createLegacyBlock(), free ? Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS : Block.UPDATE_ALL)) {
-			return false;
+		AABB box = new AABB(hole.getFirst());
+		for (BlockPos pos : hole) {
+			box = box.minmax(new AABB(pos));
 		}
-		state.getBlock().destroy(level, pos, state);
-		if (free) {
-			return false;
+		// Standing on it counts too.
+		box = box.expandTowards(0.0, 1.0, 0.0);
+		Vec3 from = box.getCenter();
+		for (LivingEntity victim : giant.serverLevel().getEntitiesOfClass(LivingEntity.class, box, victim -> canHit(giant, victim))) {
+			hit(giant, victim, from);
 		}
-		if (own) {
-			state.getBlock().playerDestroy(level, player, pos, state, entity, tool);
-		} else {
-			player.awardStat(Stats.BLOCK_MINED.get(state.getBlock()));
-			given.forEach(stack -> add(drops, stack));
-			state.spawnAfterBreak(level, pos, tool, false);
-		}
-		return true;
 	}
 
-	/** Puts the same things together, so that a lump does not fall apart into dozens of items. */
-	private static void add(List<ItemStack> drops, ItemStack drop) {
-		for (ItemStack kept : drops) {
-			if (ItemStack.isSameItemSameComponents(kept, drop)) {
-				int moved = Math.min(drop.getCount(), kept.getMaxStackSize() - kept.getCount());
-				kept.grow(moved);
-				drop.shrink(moved);
+	/** A fist that size does not stop at the one creature it was aimed at. */
+	public static void sweep(ServerPlayer giant, LivingEntity target) {
+		int width = width(giant);
+		if (width == 1 || !Crushing.isAllowed(giant.level())) {
+			return;
+		}
+		Vec3 from = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+		double reach = width * 0.5;
+		AABB box = AABB.ofSize(from, width, width, width);
+		for (LivingEntity victim : giant.serverLevel().getEntitiesOfClass(LivingEntity.class, box, victim -> victim != target && canHit(giant, victim))) {
+			if (victim.distanceToSqr(from) <= reach * reach) {
+				hit(giant, victim, from);
 			}
 		}
-		if (!drop.isEmpty()) {
-			drops.add(drop.copy());
+	}
+
+	private static boolean canHit(ServerPlayer giant, LivingEntity victim) {
+		if (victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof ArmorStand || giant.hasIndirectPassenger(victim)) {
+			return false;
+		}
+		if (victim instanceof Player player && (player.isCreative() || !giant.canHarmPlayer(player) || !giant.server.isPvpAllowed())) {
+			return false;
+		}
+		if (victim instanceof OwnableEntity pet && giant.getUUID().equals(pet.getOwnerUUID())) {
+			return false;
+		}
+		// Someone as big as them is not just caught up in it.
+		return victim.getBbHeight() < giant.getBbHeight() * 0.9F;
+	}
+
+	private static void hit(ServerPlayer giant, LivingEntity victim, Vec3 from) {
+		float damage = (float) giant.getAttributeValue(Attributes.ATTACK_DAMAGE);
+		if (victim.hurt(giant.damageSources().playerAttack(giant), damage)) {
+			Vec3 away = victim.position().subtract(from);
+			victim.knockback(0.4 + 0.1 * Math.sqrt(width(giant)), -away.x, -away.z);
+			victim.hurtMarked = true;
 		}
 	}
 }

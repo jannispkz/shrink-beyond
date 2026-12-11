@@ -115,6 +115,28 @@ public class TinyTripTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = EMPTY)
+	public static void theTinySitWhereTheyCanSeeOut(GameTestHelper helper) {
+		floor(helper);
+		Boat boat = helper.spawn(EntityType.BOAT, BLOCK);
+		Minecart cart = helper.spawn(EntityType.MINECART, BLOCK);
+		for (Entity vehicle : new Entity[] {boat, cart}) {
+			ServerPlayer rider = small(helper, new Vec3(2.5, 2.0, 2.5));
+			getsOn(helper, rider, vehicle);
+			vehicle.positionRider(rider);
+			// The edge of either is more than half a block up.
+			helper.assertTrue(rider.getEyeY() > vehicle.getY() + 0.6, "lost at the bottom of the " + vehicle.getType() + ": " + (rider.getEyeY() - vehicle.getY()));
+			helper.assertTrue(rider.position().subtract(vehicle.position()).horizontalDistance() > 0.45, "on its edge");
+			rider.stopRiding();
+			ServerPlayer driver = big(helper, new Vec3(2.5, 2.0, 2.5));
+			getsOn(helper, driver, vehicle);
+			vehicle.positionRider(driver);
+			helper.assertTrue(driver.getY() < vehicle.getY(), "someone big sits as before");
+			driver.stopRiding();
+		}
+		helper.succeed();
+	}
+
 	private static Minecart cartOnRails(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 0; x < 5; x++) {

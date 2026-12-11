@@ -97,7 +97,8 @@ public class GiantSenseTests {
 		double far = 100.0 * 100.0;
 		helper.assertTrue(GiantLooks.asIfCloser(far, normal) == far, "nothing changes for anyone else");
 		helper.assertTrue(GiantLooks.asIfCloser(far, huge) < 7.0 * 7.0, "a hundred blocks is close for someone this big");
-		helper.assertTrue(GiantLooks.letters(16.0, 1.0) == 16.0 && GiantLooks.letters(4.0, 64.0) == 64.0, "letters for whoever is bigger");
+		helper.assertTrue(TinyNameTag.letters(16.0, 1.0) == 16.0, "letters as big as the giant");
+		helper.assertTrue(TinyNameTag.letters(4.0, 64.0) == 8.0 && TinyNameTag.letters(1.0, 64.0) == 8.0, "and never too small for a bigger one to read");
 		double head = 1.8 * 16.0;
 		double gap = TinyNameTag.height(head, 16.0, 16.0) - head;
 		helper.assertTrue(Math.abs(gap - TinyNameTag.ABOVE_HEAD * 16.0) < 1.0E-9, "all of it grown, not " + gap);

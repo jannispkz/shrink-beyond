@@ -50,7 +50,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.sound.PlaySoundEvent;
+import net.minecraftforge.common.MinecraftForge;
+import shrinkbeyond.giant.GiantSize;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -388,12 +392,53 @@ public class Robot {
 				}).join();
 			}
 			case "bringback" -> CLIENT.getSingleplayerServer().submit(() -> SkyBodies.bringBack(CLIENT.getSingleplayerServer())).join();
+			// Makes a player a giant, or normal again: size <name> <scale>.
+			case "size" -> {
+				MinecraftServer server = CLIENT.getSingleplayerServer();
+				server.submit(() -> GiantSize.setScale(server.getPlayerList().getPlayerByName(words[1]), Double.parseDouble(words[2]))).join();
+			}
+			// Where a player or the nearest of a kind of creature is on each of the next ticks: track <name> <ticks>.
+			case "track" -> {
+				MinecraftServer server = CLIENT.getSingleplayerServer();
+				StringBuilder way = new StringBuilder();
+				for (int i = 0; i < Integer.parseInt(words[2]); i++) {
+					way.append(server.submit(() -> {
+						ServerPlayer player = server.getPlayerList().getPlayerByName(words[1]);
+						return "(%.2f %.2f %.2f hp %.0f%s) ".formatted(player.getX(), player.getY(), player.getZ(), player.getHealth(),
+							player.getVehicle() == null ? "" : " on " + player.getVehicle().getName().getString());
+					}).join());
+					ticks(1);
+				}
+				return way.toString();
+			}
+			// Writes down what this player hears from now on, with how high and how loud.
+			case "listen" -> CLIENT.submit(() -> MinecraftForge.EVENT_BUS.addListener((PlaySoundEvent event) -> {
+				SoundInstance sound = event.getSound();
+				if (sound != null) {
+					try {
+						Files.writeString(answers.resolveSibling("sounds.log"), "%s pitch %s\n".formatted(sound.getLocation(), pitch(sound)),
+							StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+					} catch (IOException error) {
+						throw new RuntimeException(error);
+					}
+				}
+			})).join();
 			case "quit" -> CLIENT.execute(CLIENT::stop);
 			default -> {
 				return "what?";
 			}
 		}
 		return "ok";
+	}
+
+	/** A sound only knows its pitch once the game has picked which recording to play. */
+	private static String pitch(SoundInstance sound) {
+		try {
+			sound.resolve(CLIENT.getSoundManager());
+			return "%.2f".formatted(sound.getPitch());
+		} catch (RuntimeException error) {
+			return "?";
+		}
 	}
 
 	private static String items(Player player) {

@@ -9,6 +9,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +28,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.giant.GiantHand;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Plowing;
 import shrinkbeyond.giant.Stomping;
@@ -109,10 +113,110 @@ public class GiantDigTests {
 		ServerPlayer player = giant(helper, 4.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
 		dig(helper, player, middle);
-		helper.assertValueEqual(missing(helper, middle), 7, "the block and the ones touching it");
-		helper.assertValueEqual(count(items(helper, middle, Items.COBBLESTONE)), 7, "cobblestone");
+		helper.assertValueEqual(missing(helper, middle), 32, "four wide, four tall and two deep");
+		helper.assertValueEqual(count(items(helper, middle, Items.COBBLESTONE)), 32, "cobblestone");
 		helper.assertTrue(items(helper, middle, Items.COBBLESTONE).size() <= 2, "in a stack or two, got " + items(helper, middle, Items.COBBLESTONE));
 		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void whatIsNoToolDoesNotGetInTheWayOfAPunch(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 4.0);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WHITE_WOOL, 3));
+		BlockPos middle = lump(helper, Blocks.STONE);
+		dig(helper, player, middle);
+		helper.assertValueEqual(missing(helper, middle), 32, "as with an empty hand");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 3, "wool");
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void aPunchIsAsBigAsABlockIsToThem(GameTestHelper helper) {
+		BlockPos middle = new BlockPos(0, 100, 0);
+		for (int width : new int[] {4, 16, 64}) {
+			for (Direction face : Direction.values()) {
+				List<BlockPos> hole = GiantHand.hole(middle, face, width, 0);
+				BoundingBox box = BoundingBox.encapsulatingPositions(hole).orElseThrow();
+				int[] spans = {box.getXSpan(), box.getYSpan(), box.getZSpan()};
+				int deep = width / 2 + (face == Direction.UP ? width / 4 : 0);
+				for (Direction.Axis axis : Direction.Axis.values()) {
+					int span = spans[axis.ordinal()];
+					helper.assertValueEqual(span, axis == face.getAxis() ? deep : width, "span of " + width + " hit from " + face);
+				}
+				helper.assertTrue(hole.contains(middle) && new java.util.HashSet<>(hole).size() == hole.size(), "the aimed one, and each block once");
+			}
+		}
+		// Punching into a wall leaves the floor they stand on.
+		List<BlockPos> wall = GiantHand.hole(middle, Direction.NORTH, 16, 99);
+		helper.assertTrue(wall.stream().allMatch(pos -> pos.getY() >= 99), "nothing under their feet");
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void aPunchAtGrassGoesIntoTheGround(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 4.0);
+		BlockPos grass = new BlockPos(MIDDLE, GROUND, MIDDLE + 6);
+		helper.setBlock(grass, Blocks.SHORT_GRASS);
+		dig(helper, player, grass);
+		helper.assertBlockPresent(Blocks.AIR, grass.below());
+		helper.assertBlockPresent(Blocks.AIR, grass.below(2));
+		helper.assertBlockPresent(Blocks.STONE, grass.below(3));
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void aPunchHurtsWhoeverIsUnderIt(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 16.0);
+		BlockPos ground = new BlockPos(MIDDLE, GROUND - 1, MIDDLE + 6);
+		Cow under = helper.spawnWithNoFreeWill(EntityType.COW, ground.above());
+		Cow away = helper.spawnWithNoFreeWill(EntityType.COW, ground.above().offset(11, 0, 0));
+		Wolf pet = helper.spawnWithNoFreeWill(EntityType.WOLF, ground.above().offset(1, 0, 0));
+		pet.tame(player);
+		float full = under.getHealth();
+		float petFull = pet.getHealth();
+		player.gameMode.handleBlockBreakAction(helper.absolutePos(ground), ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.UP,
+			helper.getLevel().getMaxBuildHeight(), 1);
+		player.gameMode.destroyBlock(helper.absolutePos(ground));
+		helper.assertTrue(under.getHealth() < full, "the cow in the way");
+		helper.assertValueEqual(away.getHealth(), full, "the cow further off");
+		helper.assertValueEqual(pet.getHealth(), petFull, "their own wolf");
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void aGiantsFistLandsOnTheOnesAround(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 4.0);
+		BlockPos spot = new BlockPos(MIDDLE, GROUND, MIDDLE + 4);
+		Cow target = helper.spawnWithNoFreeWill(EntityType.COW, spot);
+		Cow next = helper.spawnWithNoFreeWill(EntityType.COW, spot.east());
+		Cow away = helper.spawnWithNoFreeWill(EntityType.COW, spot.east(5));
+		float full = next.getHealth();
+		player.setShiftKeyDown(true);
+		GiantHand.sweep(player, target);
+		helper.assertValueEqual(next.getHealth(), full, "crouching hits only what they aim at");
+		player.setShiftKeyDown(false);
+		GiantHand.sweep(player, target);
+		helper.assertTrue(next.getHealth() < full, "the one next to it");
+		helper.assertValueEqual(away.getHealth(), full, "one further off");
+		helper.assertValueEqual(target.getHealth(), full, "the one aimed at gets the hit itself, not a second one");
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void theHandNeedsAMomentBetweenPunches(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 4.0);
+		BlockPos middle = lump(helper, Blocks.STONE);
+		dig(helper, player, middle);
+		int first = missing(helper, middle);
+		// Straight away again, the hand is not back yet.
+		BlockPos next = middle.offset(-3, -3, 3);
+		dig(helper, player, next);
+		helper.assertValueEqual(missing(helper, middle), first + 1, "only the one block");
+		helper.runAfterDelay(8, () -> {
+			dig(helper, player, middle.offset(0, 0, 2));
+			helper.assertTrue(missing(helper, middle) > first + 8, "a whole punch again");
+			helper.succeed();
+		});
 	}
 
 	@GameTest(template = YARD)
@@ -124,9 +228,9 @@ public class GiantDigTests {
 		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxBuildHeight(), 1);
 		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxBuildHeight(), 2);
 		int gone = missing(helper, middle);
-		helper.assertTrue(gone > 50 && gone < 125, "a rounded lump five across, got " + gone);
+		helper.assertValueEqual(gone, 7 * 7 * 4, "all of the stone behind the side they hit");
 		helper.assertValueEqual(count(items(helper, middle, Items.COBBLESTONE)), gone, "cobblestone");
-		helper.assertTrue(items(helper, middle, Items.COBBLESTONE).size() <= 3, "in a few stacks, got " + items(helper, middle, Items.COBBLESTONE).size());
+		helper.assertTrue(items(helper, middle, Items.COBBLESTONE).size() <= 5, "in a few stacks, got " + items(helper, middle, Items.COBBLESTONE).size());
 		helper.succeed();
 	}
 
@@ -196,34 +300,34 @@ public class GiantDigTests {
 		helper.assertBlockPresent(Blocks.AIR, middle.west());
 		helper.assertBlockPresent(Blocks.OBSIDIAN, middle.above());
 
-		helper.setBlock(middle, Blocks.DIRT);
-		helper.setBlock(middle.above(), Blocks.TORCH);
-		dig(helper, player, middle.above());
-		helper.assertBlockPresent(Blocks.DIRT, middle);
-		helper.succeed();
+		helper.runAfterDelay(8, () -> {
+			helper.setBlock(middle, Blocks.DIRT);
+			helper.setBlock(middle.above(), Blocks.TORCH);
+			dig(helper, player, middle.above());
+			helper.assertBlockPresent(Blocks.DIRT, middle);
+			helper.succeed();
+		});
 	}
 
 	@GameTest(template = YARD)
-	public static void aToolWearsForEveryBlockOfTheLump(GameTestHelper helper) {
+	public static void aToolWearsByHowWideThePunchIs(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
 		BlockPos middle = lump(helper, Blocks.STONE);
 		dig(helper, player, middle);
-		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 7, "wear");
+		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 4, "wear");
 
-		// A tool with only a little left stops when it breaks.
-		ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
-		worn.setDamageValue(worn.getMaxDamage() - 3);
-		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, worn);
-		BlockPos next = middle.offset(0, 0, 3);
-		for (BlockPos pos : BlockPos.betweenClosed(next.offset(-1, -1, -1), next.offset(1, 1, 1))) {
-			helper.setBlock(pos, Blocks.STONE);
-		}
-		int before = missing(helper, middle);
-		dig(helper, player, next);
-		helper.assertTrue(player.getMainHandItem().isEmpty(), "the pickaxe broke");
-		helper.assertValueEqual(missing(helper, middle) - before, 3, "blocks dug with its last three uses");
-		helper.succeed();
+		helper.runAfterDelay(8, () -> {
+			// A tool with only a little left breaks, but the swing it breaks on still lands.
+			ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
+			worn.setDamageValue(worn.getMaxDamage() - 3);
+			player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, worn);
+			int before = missing(helper, middle);
+			dig(helper, player, middle.offset(0, 0, 2));
+			helper.assertTrue(player.getMainHandItem().isEmpty(), "the pickaxe broke");
+			helper.assertTrue(missing(helper, middle) - before > 8, "and the punch went through");
+			helper.succeed();
+		});
 	}
 
 	@GameTest(template = YARD)

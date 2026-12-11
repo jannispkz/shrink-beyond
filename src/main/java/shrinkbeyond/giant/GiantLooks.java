@@ -2,7 +2,7 @@ package shrinkbeyond.giant;
 
 import net.minecraft.world.entity.Entity;
 
-/** The game sizes names and shadows for someone normal. These make them go with the size of a giant. */
+/** The game shows names and shadows only as far as makes sense for someone normal. A giant is seen from further. */
 public final class GiantLooks {
 	private GiantLooks() {
 	}
@@ -14,10 +14,5 @@ public final class GiantLooks {
 	public static double asIfCloser(double distanceSqr, Entity entity) {
 		double scale = GiantSize.scaleOf(entity);
 		return scale > 1.0 ? distanceSqr / (scale * scale) : distanceSqr;
-	}
-
-	/** How big the letters of a giant's name are: as big as the giant, and even bigger for a bigger giant reading it. */
-	public static double letters(double wearer, double reader) {
-		return Math.max(wearer, reader);
 	}
 }

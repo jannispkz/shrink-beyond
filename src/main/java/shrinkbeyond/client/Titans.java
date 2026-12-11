@@ -19,7 +19,6 @@ import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -29,8 +28,6 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.MinecraftForge;
 import org.jetbrains.annotations.Nullable;
-import shrinkbeyond.giant.GiantLooks;
-import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.size.TinyNameTag;
 
@@ -177,8 +174,7 @@ public final class Titans {
 			}
 		}
 		Component name = PlayerTeam.formatNameForTeam(team, Component.literal(info.getProfile().getName()));
-		Entity reader = client.getCameraEntity();
-		double letters = GiantLooks.letters(scale, reader == null ? 1.0 : GiantSize.scaleOf(reader));
+		double letters = NameTags.letters(scale);
 		float size = (float) (0.025 * letters);
 		PoseStack stack = new PoseStack();
 		stack.translate(feet.x, feet.y + TinyNameTag.height(1.8 * scale, scale, letters), feet.z);

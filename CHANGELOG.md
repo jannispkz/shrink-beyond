@@ -6,7 +6,7 @@ Changes that players notice, newest first.
 
 - Little banners, mob heads, decorated pots, beehives, lecterns and chiseled bookshelves can be put down and used.
 - Tiny books, brushes, dye, totems, gold armour and turtle shells work, and tiny food feeds and breeds tiny animals.
-- Normal armour, elytra, weapons and shields are too big to use while tiny. A normal tool still digs, and you can ride along in a normal boat, minecart or on a mount, but not steer it.
+- Normal armour, elytra, weapons and shields are too big to use while tiny. A normal tool still digs, and you can ride along, perched on the edge of a normal boat or minecart or up on a mount, but not steer it.
 - While tiny, explosions and wind charges no longer fling you across the world, chorus fruit only hops you a little way, and you barely budge a normal minecart.
 - Someone big stepping on you while tiny nudges you aside.
 - Big players pick up tiny things only while crouching, so they no longer sweep up what a tiny friend digs or drops.
@@ -17,12 +17,12 @@ Changes that players notice, newest first.
 - Little torches, candles, campfires, fires and furnaces flicker and smoke, little sand smothers you, a cauldron of water is a pool you can swim in, and little copper turns green.
 - Giants reach, climb and glide as their size should, walk through cobwebs, berry bushes and powder snow, and have experience fly to them.
 - A giant only goes through a portal, or follows an ender pearl, where there is room for all of them.
-- Up to 16 times your size, your hand digs out a lump of blocks at once. Crouch to take just one. A bare hand gets stone like a wooden pickaxe.
+- A giant punches a hole as wide as a block is to them, 4 across at 4 times your size and far wider further up, and the punch hurts whatever it lands on or catches around your target. Crouch to take just one block or hit just one thing. Without a tool in it, a giant's hand gets stone like a wooden pickaxe.
 - Crouch as a giant to walk carefully, without hurting or breaking anything.
 - From 16 times your size you can pick up friends of normal size, you hear what goes on around your feet, and animals and villagers run from you unless you crouch.
 - Giants do not count for sleeping and phantoms leave them alone, but a Warden or Wither can still hurt them.
 - Potions and food effects are weak on giants.
-- Friends see a giant's name and shadow at their size and hear a deep voice.
+- Names over players and pets are as big as they are, so a tiny friend no longer carries a huge name tag. Friends see a giant's shadow at their size and hear a deep voice.
 - Giants leave protected land alone.
 - Build little chests, barrels, ender chests, shulker boxes, beds you can sleep in, signs, flower pots, jukeboxes, crafters, bells, item frames, paintings and armour stands.
 - Tiny tools work: a tiny flint and steel lights little TNT, candles and campfires, a tiny shovel makes paths, a tiny axe strips and scrapes, honeycomb waxes, shears carve pumpkins, and Fortune counts on ore.

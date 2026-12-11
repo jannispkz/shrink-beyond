@@ -182,10 +182,14 @@ public class CreatureTests {
 	public static void namesSitOnTinyHeads(GameTestHelper helper) {
 		double head = tiny(helper, new Vec3(2.5, 2, 2.5)).getBbHeight();
 		double tiny = TinySize.TINY_SCALE;
-		double gap = TinyNameTag.height(head, tiny, 1.0) - TinyNameTag.LETTERS - head;
+		double big = TinyNameTag.letters(tiny, 1.0);
+		helper.assertTrue(big < 0.2 && big > tiny, "small over someone tiny, but still readable for someone big, not " + big);
+		double gap = TinyNameTag.height(head, tiny, big) - TinyNameTag.LETTERS * big - head;
 		helper.assertTrue(gap > 0.0 && gap < tiny, "just above the head for someone big looking, not " + gap + " up");
+		helper.assertTrue(TinyNameTag.letters(tiny, tiny) == tiny, "all of it shrunk for someone tiny looking");
 		double small = TinyNameTag.height(head, tiny, tiny) - head;
-		helper.assertTrue(Math.abs(small - TinyNameTag.ABOVE_HEAD * tiny) < 1.0E-9, "all of it shrunk for someone tiny looking");
+		helper.assertTrue(Math.abs(small - TinyNameTag.ABOVE_HEAD * tiny) < 1.0E-9, "and just as far up for their size");
+		helper.assertTrue(TinyNameTag.letters(1.0, 1.0) == 1.0 && TinyNameTag.letters(1.0, tiny) == 1.0, "a normal name stays as it was");
 		helper.assertTrue(Math.abs(TinyNameTag.height(1.8, 1.0, 1.0) - 2.3) < 1.0E-9, "and the game's own place for anyone else");
 		helper.succeed();
 	}
