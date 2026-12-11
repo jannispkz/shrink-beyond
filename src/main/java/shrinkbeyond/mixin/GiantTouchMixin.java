@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.GiantTravel;
 
-/** What being inside a block does to a giant: thorns and wither roses nothing, and portals only if they fit. */
+/** What being inside a block does to a giant: thorns, cactus and wither roses nothing, and portals only if they fit. */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 abstract class GiantTouchMixin {
 	@Inject(method = "entityInside", at = @At("HEAD"), cancellable = true)
@@ -22,7 +22,7 @@ abstract class GiantTouchMixin {
 			return;
 		}
 		BlockState state = level.getBlockState(pos);
-		if (state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.WITHER_ROSE) || !GiantTravel.fits(state, level, pos, entity)) {
+		if (state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.CACTUS) || state.is(Blocks.WITHER_ROSE) || !GiantTravel.fits(state, level, pos, entity)) {
 			info.cancel();
 		}
 	}

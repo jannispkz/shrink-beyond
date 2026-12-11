@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.TinyShapes;
@@ -41,6 +42,14 @@ abstract class EntityMixin {
 	private Vec3 shrinkbeyond$pushGently(Vec3 movement, double x, double y, double z) {
 		double scale = TinySize.scaleOf((Entity) (Object) this);
 		return movement.add(x * scale, y * scale, z * scale);
+	}
+
+	/** A column of bubbles a block wide does nothing to legs that big, just as rivers do not carry them off. */
+	@Inject(method = {"onAboveBubbleCol", "onInsideBubbleColumn"}, at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$standInTheBubbles(boolean down, CallbackInfo info) {
+		if (GiantSize.isGiant((Entity) (Object) this)) {
+			info.cancel();
+		}
 	}
 
 	@ModifyConstant(method = "onInsideBubbleColumn", constant = {@Constant(doubleValue = -0.3), @Constant(doubleValue = 0.03), @Constant(doubleValue = 0.7), @Constant(doubleValue = 0.06)})

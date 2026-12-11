@@ -20,6 +20,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.EntityDimensions;
@@ -138,6 +139,12 @@ public final class GiantSize {
 				event.setCanceled(true);
 			}
 		});
+		// A whole farm fits around a giant's ankles, and none of it can squeeze them.
+		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
+			if (isGiant(event.getEntity()) && event.getSource().is(DamageTypes.CRAMMING)) {
+				event.setCanceled(true);
+			}
+		});
 		// An arrow that would hurt a normal player is a prick to someone this big.
 		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) -> {
 			if (isGiant(event.getEntity())) {
@@ -178,6 +185,20 @@ public final class GiantSize {
 		}
 		double theirs = attacker instanceof LivingEntity living ? size(living) : 1.0;
 		return Math.max(1.0, scaleOf(giant) / theirs);
+	}
+
+	/**
+	 * How much of a shove that does not ask how heavy anyone is still moves this one. A giant stands as firm as against
+	 * a blow, and the biggest do not even notice what they would not notice being hurt by. Everyone else gets all of it.
+	 */
+	public static double shoveLeft(Entity shoved, DamageSource from) {
+		if (!isGiant(shoved)) {
+			return 1.0;
+		}
+		if (isColossal(shoved) && softness(shoved, from) > HUGE * 1.01) {
+			return 0.0;
+		}
+		return 1.0 - ((Player) shoved).getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
 	}
 
 	/** How big a body is next to a normal player's: a warden or a golem is far more than their size setting says. */
@@ -458,8 +479,9 @@ public final class GiantSize {
 		set(player, Attributes.ENTITY_INTERACTION_RANGE, Math.max(reach, eyes * 1.35 / Player.DEFAULT_ENTITY_INTERACTION_RANGE));
 		set(player, Attributes.BLOCK_BREAK_SPEED, scale);
 		set(player, Attributes.ATTACK_DAMAGE, Math.sqrt(scale));
-		// This one starts at nothing, so it is added instead of multiplied.
+		// These start at nothing, so they are added instead of multiplied. Explosions and wind charges have their own.
 		modify(player, Attributes.KNOCKBACK_RESISTANCE, 1.0 - 1.0 / Math.sqrt(scale), AttributeModifier.Operation.ADD_VALUE);
+		modify(player, Attributes.EXPLOSION_KNOCKBACK_RESISTANCE, 1.0 - 1.0 / Math.sqrt(scale), AttributeModifier.Operation.ADD_VALUE);
 		// Giants do not count towards sleeping, so the count changes the moment someone becomes one or stops.
 		if (was != isGiant(player) && player.level() instanceof ServerLevel level) {
 			level.updateSleepingPlayerList();
