@@ -6,6 +6,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.ItemCombinerMenuSlotDefinition;
 import net.minecraft.world.inventory.MenuConstructor;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -25,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.PixelRegion;
 
-/** A grindstone, stonecutter or smithing table made of a single pixel, with the normal screens. */
+/** A grindstone, stonecutter, smithing or enchanting table made of a single pixel, with the normal screens. */
 public final class LittleStations {
 	private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ShrinkBeyond.ID);
 	/** The normal smithing screen, but its slots take tiny things. */
@@ -33,11 +35,17 @@ public final class LittleStations {
 		"tiny_smithing", () -> IForgeMenuType.create((id, inventory, data) -> new Smithing(id, inventory, ContainerLevelAccess.NULL, null))
 	);
 
+	/** The normal enchanting screen, but its slots take tiny things. */
+	public static final RegistryObject<MenuType<EnchantmentMenu>> ENCHANTING_MENU = MENUS.register(
+		"tiny_enchanting", () -> IForgeMenuType.create((id, inventory, data) -> new TinyEnchanting(id, inventory, ContainerLevelAccess.NULL, null))
+	);
+
 	private LittleStations() {
 	}
 
 	public static void register(IEventBus bus) {
 		MENUS.register(bus);
+		MinecraftForge.EVENT_BUS.addListener(TinyEnchanting::offer);
 	}
 
 	/** Opens the little station that is clicked, and says whether it is one of these. */
@@ -61,6 +69,9 @@ public final class LittleStations {
 					return TinyFurnace.isStillThere(user, Blocks.STONECUTTER, pixel);
 				}
 			};
+		} else if (state.is(Blocks.ENCHANTING_TABLE)) {
+			title = "container.enchant";
+			menu = (id, inventory, opener) -> new TinyEnchanting(id, inventory, access, pixel);
 		} else if (state.is(Blocks.SMITHING_TABLE)) {
 			title = "container.upgrade";
 			menu = (id, inventory, opener) -> new Smithing(id, inventory, access, pixel);

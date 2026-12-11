@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
 import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.gui.screens.inventory.SmokerScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
@@ -91,6 +92,7 @@ public final class ShrinkBeyondClient {
 			MenuScreens.register(TinyFurnace.SMOKER_MENU.get(), SmokerScreen::new);
 			MenuScreens.register(TinyFurnace.BLAST_MENU.get(), BlastFurnaceScreen::new);
 			MenuScreens.register(LittleStations.SMITHING_MENU.get(), TinySmithingScreen::new);
+			MenuScreens.register(LittleStations.ENCHANTING_MENU.get(), EnchantmentScreen::new);
 			MenuScreens.register(LittleContainer.DISPENSER_MENU.get(), DispenserScreen::new);
 			MenuScreens.register(LittleContainer.HOPPER_MENU.get(), HopperScreen::new);
 			MenuScreens.register(LittleContainer.CHEST_MENU.get(), ContainerScreen::new);

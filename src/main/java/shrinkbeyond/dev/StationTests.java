@@ -1,5 +1,6 @@
 package shrinkbeyond.dev;
 
+import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.Item;
@@ -208,6 +210,88 @@ public class StationTests {
 		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		Testing.rightClick(player, Testing.hit(helper, FLOOR.above(), Direction.UP, 4.5, 16, 4.5));
 		helper.assertTrue(player.containerMenu == player.inventoryMenu, "it does not open for someone tiny");
+		helper.succeed();
+	}
+
+	/** A little enchanting table at 8 8, with this many little bookshelves two pixels away. */
+	private static ServerPlayer atEnchantingTable(GameTestHelper helper, int bookshelves) {
+		ServerPlayer player = onStone(helper);
+		Testing.move(helper, player, Testing.pixel(FLOOR.above(), 8.5, 0, 13.5));
+		put(helper, player, Items.ENCHANTING_TABLE, 8, 8);
+		for (int i = 0; i < bookshelves; i++) {
+			put(helper, player, Items.BOOKSHELF, 6 + i, 6);
+		}
+		player.experienceLevel = 40;
+		return player;
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyEnchantingTableEnchantsTinyThings(GameTestHelper helper) {
+		ServerPlayer player = atEnchantingTable(helper, 0);
+		helper.assertTrue(above(helper, 8, 0, 8).is(Blocks.ENCHANTING_TABLE), "a little table stands there");
+		EnchantmentMenu menu = (EnchantmentMenu) open(helper, player, 8, 0, 8);
+		helper.assertTrue(menu.getType() == LittleStations.ENCHANTING_MENU.get(), "the enchanting screen");
+		give(player, menu, tiny(Items.IRON_SWORD, 1));
+		helper.assertTrue(menu.costs[0] > 0 && menu.costs[2] > 0 && menu.costs[2] <= 8, "weak offers without bookshelves: " + Arrays.toString(menu.costs));
+		give(player, menu, new ItemStack(Items.LAPIS_LAZULI, 3));
+		helper.assertValueEqual(menu.getGoldCount(), 0, "normal lapis does not count for a tiny sword");
+		helper.assertFalse(menu.clickMenuButton(player, 0), "so nothing happens");
+		menu.quickMoveStack(player, 1);
+		player.getInventory().clearContent();
+		give(player, menu, tiny(Items.LAPIS_LAZULI, 3));
+		helper.assertValueEqual(menu.getGoldCount(), 3, "tiny lapis");
+		helper.assertTrue(menu.clickMenuButton(player, 0), "enchants");
+		ItemStack sword = menu.getSlot(0).getItem();
+		helper.assertTrue(TinyItem.isTiny(sword) && TinyItem.grow(sword).is(Items.IRON_SWORD) && sword.isEnchanted(), "an enchanted tiny sword, not " + sword);
+		helper.assertValueEqual(menu.getSlot(1).getItem().getCount(), 2, "lapis left");
+		helper.assertValueEqual(player.experienceLevel, 39, "levels left");
+		helper.assertTrue(menu.costs[0] == 0, "nothing more to offer");
+		player.closeContainer();
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleBookshelvesCount(GameTestHelper helper) {
+		ServerPlayer player = atEnchantingTable(helper, 5);
+		EnchantmentMenu menu = (EnchantmentMenu) open(helper, player, 8, 0, 8);
+		give(player, menu, tiny(Items.IRON_SWORD, 1));
+		// The best offer is at least twice what the bookshelves are worth, which is two each here as on a big table.
+		helper.assertTrue(menu.costs[2] >= 20, "strong offers with five little bookshelves: " + Arrays.toString(menu.costs));
+		player.closeContainer();
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyBooksAreEnchantedAndGoOnTinyThings(GameTestHelper helper) {
+		ServerPlayer player = atEnchantingTable(helper, 0);
+		EnchantmentMenu menu = (EnchantmentMenu) open(helper, player, 8, 0, 8);
+		give(player, menu, tiny(Items.BOOK, 1));
+		helper.assertTrue(menu.costs[0] > 0, "offers for a tiny book: " + Arrays.toString(menu.costs));
+		give(player, menu, tiny(Items.LAPIS_LAZULI, 1));
+		helper.assertTrue(menu.clickMenuButton(player, 0), "enchants");
+		ItemStack book = menu.getSlot(0).getItem();
+		helper.assertTrue(TinyItem.isTiny(book) && TinyItem.grow(book).is(Items.ENCHANTED_BOOK) && book.hasFoil() && !book.isEnchanted(), "a tiny enchanted book, not " + book.getComponents());
+		player.closeContainer();
+
+		put(helper, player, Items.ANVIL, 11, 11);
+		AbstractContainerMenu anvil = open(helper, player, 11, 0, 11);
+		player.getInventory().clearContent();
+		ItemStack sharp = tiny(Items.ENCHANTED_BOOK, 1);
+		EnchantmentHelper.updateEnchantments(sharp, stored -> stored.set(enchantment(helper, Enchantments.SHARPNESS), 3));
+		anvil.getSlot(0).set(tiny(Items.IRON_SWORD, 1));
+		anvil.getSlot(1).set(sharp.copy());
+		ItemStack result = anvil.getSlot(2).getItem();
+		helper.assertTrue(TinyItem.isTiny(result) && result.getEnchantments().getLevel(enchantment(helper, Enchantments.SHARPNESS)) == 3, "a sharp tiny sword, not " + result);
+		anvil.getSlot(0).set(new ItemStack(Items.IRON_SWORD));
+		helper.assertTrue(anvil.getSlot(2).getItem().isEmpty(), "a tiny book does not go on a normal sword");
+		anvil.getSlot(0).set(tiny(Items.IRON_PICKAXE, 1));
+		helper.assertTrue(anvil.getSlot(2).getItem().isEmpty(), "sharpness does not go on a pickaxe");
+		anvil.getSlot(0).set(sharp.copy());
+		ItemStack both = anvil.getSlot(2).getItem();
+		helper.assertTrue(TinyItem.isTiny(both) && EnchantmentHelper.getEnchantmentsForCrafting(both).getLevel(enchantment(helper, Enchantments.SHARPNESS)) == 4, "two books make a better one, not " + both);
+		anvil.getSlot(0).set(ItemStack.EMPTY);
+		anvil.getSlot(1).set(ItemStack.EMPTY);
+		player.closeContainer();
 		helper.succeed();
 	}
 

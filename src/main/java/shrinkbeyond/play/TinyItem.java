@@ -213,6 +213,12 @@ public final class TinyItem extends Item {
 		return stack;
 	}
 
+	/** An enchanted book glints at either size. */
+	@Override
+	public boolean isFoil(ItemStack stack) {
+		return isTiny(stack) && grow(stack).hasFoil();
+	}
+
 	/** Mended with more of the same, as long as that is tiny too. */
 	@Override
 	public boolean isValidRepairItem(ItemStack stack, ItemStack material) {

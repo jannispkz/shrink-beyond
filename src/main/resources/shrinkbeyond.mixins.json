@@ -81,6 +81,7 @@
     "TinyWaterMixin",
     "TransientCraftingContainerMixin",
     "WalkAnimationStateMixin",
+    "EnchantmentHelperMixin",
     "GrindstoneMenuMixin",
     "SingleItemRecipeMixin",
     "StonecutterMenuMixin",
