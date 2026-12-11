@@ -79,14 +79,14 @@ public final class GiantTravel {
 		ServerLevel level = player.serverLevel();
 		EntityDimensions size = body(player);
 		Vec3 at = player.position();
-		if (Crushing.hasRoom(level, box(size, at), false)) {
+		if (Crushing.hasRoom(player, box(size, at), false)) {
 			return;
 		}
 		Vec3 base = new Vec3(at.x, Math.floor(at.y + 0.01), at.z);
 		double top = level.getMinBuildHeight() + level.dimensionType().logicalHeight();
 		for (Vec3 offset : AROUND) {
 			Vec3 spot = base.add(offset);
-			if (spot.y > level.getMinBuildHeight() && spot.y < top && canStand(level, size, spot)) {
+			if (spot.y > level.getMinBuildHeight() && spot.y < top && canStand(player, size, spot)) {
 				player.teleportTo(spot.x, spot.y, spot.z);
 				return;
 			}
@@ -94,12 +94,12 @@ public final class GiantTravel {
 		if (Stomping.isBreaking(player)) {
 			Bursting.open(player, GiantSize.scaleOf(player), true);
 			Crushing.crushAround(player);
-			if (Crushing.hasRoom(level, box(size, at), true)) {
+			if (Crushing.hasRoom(player, box(size, at), true)) {
 				return;
 			}
 		}
 		for (double y = base.y + ABOVE; y < level.getMaxBuildHeight() + 1.0; y++) {
-			if (Crushing.hasRoom(level, box(size, new Vec3(at.x, y, at.z)), false)) {
+			if (Crushing.hasRoom(player, box(size, new Vec3(at.x, y, at.z)), false)) {
 				player.teleportTo(at.x, y, at.z);
 				return;
 			}
@@ -107,11 +107,12 @@ public final class GiantTravel {
 	}
 
 	/** Room for the body, something to stand on, and no lava. */
-	private static boolean canStand(Level level, EntityDimensions size, Vec3 spot) {
+	private static boolean canStand(ServerPlayer player, EntityDimensions size, Vec3 spot) {
+		Level level = player.level();
 		AABB box = box(size, spot);
 		// The ground first: it is quick to look at, and over a lake of lava or a drop there is none.
-		return !Crushing.hasRoom(level, new AABB(box.minX, spot.y - 0.5, box.minZ, box.maxX, spot.y, box.maxZ), false)
-			&& Crushing.hasRoom(level, box, false)
+		return !Crushing.hasRoom(player, new AABB(box.minX, spot.y - 0.5, box.minZ, box.maxX, spot.y, box.maxZ), false)
+			&& Crushing.hasRoom(player, box, false)
 			&& BlockPos.betweenClosedStream(box.expandTowards(0.0, -1.0, 0.0)).noneMatch(pos -> level.getFluidState(pos).is(FluidTags.LAVA));
 	}
 
@@ -124,7 +125,7 @@ public final class GiantTravel {
 		if (!GiantSize.isGiant(player)) {
 			return;
 		}
-		Optional<Vec3> spot = landing(player, event.getPearlEntity().level(), event.getTarget());
+		Optional<Vec3> spot = landing(player, event.getTarget());
 		if (spot.isEmpty()) {
 			event.setCanceled(true);
 			return;
@@ -136,7 +137,7 @@ public final class GiantTravel {
 		Stomping.forget(player);
 	}
 
-	private static Optional<Vec3> landing(ServerPlayer player, Level level, Vec3 hit) {
+	private static Optional<Vec3> landing(ServerPlayer player, Vec3 hit) {
 		EntityDimensions size = body(player);
 		// The biggest walk through walls anyway, so those cannot hold them.
 		boolean breaking = GiantSize.breaksWalls(player) && Stomping.isBreaking(player);
@@ -154,7 +155,7 @@ public final class GiantTravel {
 		Vec3 from = hit.add(0.0, 0.1, 0.0);
 		for (Vec3 offset : tries) {
 			Vec3 spot = hit.add(offset);
-			if (Crushing.hasRoom(level, box(size, spot), breaking) && Crushing.isWayClear(level, from, spot.add(0.0, size.height() * 0.5, 0.0), breaking)) {
+			if (Crushing.hasRoom(player, box(size, spot), breaking) && Crushing.isWayClear(player, from, spot.add(0.0, size.height() * 0.5, 0.0), breaking)) {
 				return Optional.of(spot);
 			}
 		}
