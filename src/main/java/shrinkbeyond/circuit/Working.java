@@ -34,12 +34,15 @@ import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.TargetBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.TripWireBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
@@ -63,7 +66,8 @@ public final class Working {
 			|| block instanceof ObserverBlock || block instanceof NoteBlock || block instanceof TntBlock || block instanceof TargetBlock
 			|| block instanceof DaylightDetectorBlock || block instanceof DoorBlock || block instanceof TrapDoorBlock
 			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock
-			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock;
+			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock
+			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {
@@ -80,19 +84,25 @@ public final class Working {
 			|| block instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
 	}
 
+	/** Whether this checks for itself, a moment after something near it changed, that it can still stay where it is. */
+	static boolean settles(BlockState state) {
+		return state.getBlock() instanceof ScaffoldingBlock;
+	}
+
 	/** Whether the hidden world has to look after this pixel. */
 	public static boolean isLive(Pixel pixel) {
 		BlockState state = pixel.state();
 		// A block of redstone gives power however it is cut up.
 		return state.is(Blocks.REDSTONE_BLOCK)
-			|| pixel.isBuilt() && (isWired(state) || grows(state));
+			|| pixel.isBuilt() && (isWired(state) || grows(state) || settles(state));
 	}
 
 	public static boolean isWiredPixel(Pixel pixel) {
 		Block block = pixel.state().getBlock();
-		// Big redstone dust does not reach for containers or plain rails.
+		// Big redstone dust does not reach for containers, plain rails or string.
 		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state())
-			&& !(block instanceof DispenserBlock) && !(block instanceof HopperBlock) && !(block instanceof RailBlock);
+			&& !(block instanceof DispenserBlock) && !(block instanceof HopperBlock) && !(block instanceof RailBlock)
+			&& !(block instanceof TripWireBlock);
 	}
 
 	/** What a little block is in the hidden world. */

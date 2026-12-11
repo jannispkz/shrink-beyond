@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.DoorBlock;
@@ -36,6 +37,7 @@ import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -60,8 +62,20 @@ import shrinkbeyond.size.TinySize;
 
 /** Doors, stairs, torches and everything else that tiny players put up one by one. */
 public final class LittleBlocks {
-	private static final Map<Block, Block> ON_WALLS = Map.of(
-		Blocks.TORCH, Blocks.WALL_TORCH, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH
+	private static final Map<Block, Block> ON_WALLS = Map.ofEntries(
+		Map.entry(Blocks.TORCH, Blocks.WALL_TORCH),
+		Map.entry(Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH),
+		Map.entry(Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH),
+		Map.entry(Blocks.TUBE_CORAL_FAN, Blocks.TUBE_CORAL_WALL_FAN),
+		Map.entry(Blocks.BRAIN_CORAL_FAN, Blocks.BRAIN_CORAL_WALL_FAN),
+		Map.entry(Blocks.BUBBLE_CORAL_FAN, Blocks.BUBBLE_CORAL_WALL_FAN),
+		Map.entry(Blocks.FIRE_CORAL_FAN, Blocks.FIRE_CORAL_WALL_FAN),
+		Map.entry(Blocks.HORN_CORAL_FAN, Blocks.HORN_CORAL_WALL_FAN),
+		Map.entry(Blocks.DEAD_TUBE_CORAL_FAN, Blocks.DEAD_TUBE_CORAL_WALL_FAN),
+		Map.entry(Blocks.DEAD_BRAIN_CORAL_FAN, Blocks.DEAD_BRAIN_CORAL_WALL_FAN),
+		Map.entry(Blocks.DEAD_BUBBLE_CORAL_FAN, Blocks.DEAD_BUBBLE_CORAL_WALL_FAN),
+		Map.entry(Blocks.DEAD_FIRE_CORAL_FAN, Blocks.DEAD_FIRE_CORAL_WALL_FAN),
+		Map.entry(Blocks.DEAD_HORN_CORAL_FAN, Blocks.DEAD_HORN_CORAL_WALL_FAN)
 	);
 
 	/** Properties that count how many of the same thing are in one place. */
@@ -78,10 +92,22 @@ public final class LittleBlocks {
 		Direction ahead = player.getDirection();
 		boolean onWall = face.getAxis().isHorizontal();
 		BlockState state = (onWall ? ON_WALLS.getOrDefault(block, block) : block).defaultBlockState();
-		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock;
+		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock
+			|| block instanceof TripWireHookBlock;
 		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock;
 		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
 		boolean secondDoor = pixels.getBlockState(at.relative(ahead.getCounterClockWise())).is(block);
+		// Sea pickles and coral are wet unless told otherwise, and are only wet where they go into a little source.
+		if (state.hasProperty(BlockStateProperties.WATERLOGGED) && state.getValue(BlockStateProperties.WATERLOGGED)) {
+			state = state.setValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(pixels.pixel(at)));
+		}
+		if (block instanceof ScaffoldingBlock) {
+			// How far it is from what holds it up, which a big one works out as it is placed too.
+			int distance = ScaffoldingBlock.getDistance(pixels, at);
+			return state
+				.setValue(ScaffoldingBlock.DISTANCE, distance)
+				.setValue(ScaffoldingBlock.BOTTOM, distance > 0 && !pixels.getBlockState(at.below()).is(block));
+		}
 		if (block instanceof VineBlock || block instanceof MultifaceBlock) {
 			state = state.trySetValue(PipeBlock.PROPERTY_BY_DIRECTION.get(face.getOpposite()), true);
 		}

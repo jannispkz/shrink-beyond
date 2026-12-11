@@ -88,6 +88,9 @@ public final class Pixels {
 			// These two keep a little something of their own, which the hidden world looks after.
 			|| state.is(Blocks.COMPARATOR)
 			|| state.is(Blocks.DAYLIGHT_DETECTOR)
+			// The tag keeps big pistons whole, but little ones work.
+			|| state.is(Blocks.PISTON)
+			|| state.is(Blocks.STICKY_PISTON)
 			|| isMaterial(state)
 			|| isSimple(state) && (!state.isSignalSource() || Working.isWired(state));
 	}

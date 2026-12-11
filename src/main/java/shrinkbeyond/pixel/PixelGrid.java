@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
@@ -14,10 +16,14 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -48,6 +54,8 @@ public final class PixelGrid {
 	private final boolean seeded;
 	private VoxelShape shape;
 	private VoxelShape collision;
+	/** What you bump into depending on where you are, when there is scaffolding in it. */
+	private final Map<Integer, VoxelShape> scaffolded = new ConcurrentHashMap<>();
 
 	private PixelGrid(byte[] cells, List<Pixel> palette, boolean seeded) {
 		this.cells = cells;
@@ -229,9 +237,64 @@ public final class PixelGrid {
 	/** What you bump into. Little stairs and fences have their own shape here, and little torches none at all. */
 	public VoxelShape collision() {
 		if (this.collision == null) {
-			this.collision = this.palette.stream().allMatch(pixel -> pixel.isAir() || pixel.isWhole()) ? this.shape() : PixelShape.exact(this);
+			this.collision = this.palette.stream().allMatch(pixel -> pixel.isAir() || pixel.isWhole())
+				? this.shape()
+				: PixelShape.exact(i -> this.pixel(i).collision());
 		}
 		return this.collision;
+	}
+
+	/**
+	 * What this one bumps into. Little scaffolding is like the big one: it holds up whoever is on top of it, and lets
+	 * through everyone else and whoever sneaks.
+	 */
+	VoxelShape collision(BlockPos pos, CollisionContext context) {
+		if (this.palette.stream().noneMatch(pixel -> pixel.state().getBlock() instanceof ScaffoldingBlock)) {
+			return this.collision();
+		}
+		// Whether it sneaks, and then which edges between layers of pixels it is above.
+		int stands = context.isDescending() ? 1 : 0;
+		for (int edge = 0; edge <= SIZE; edge++) {
+			if (context.isAbove(Shapes.block().move(0.0, (double) edge / SIZE - 1.0, 0.0), pos, true)) {
+				stands |= 2 << edge;
+			}
+		}
+		return this.scaffolded.computeIfAbsent(stands, this::collisionFor);
+	}
+
+	private VoxelShape collisionFor(int stands) {
+		return PixelShape.exact(i -> {
+			Pixel pixel = this.pixel(i);
+			return pixel.state().getBlock() instanceof ScaffoldingBlock
+				? pixel.state().getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, asSeenFrom(i >> 8, stands))
+				: pixel.collision();
+		});
+	}
+
+	/** The same one as seen by a single pixel, in a layer of this block. */
+	private static CollisionContext asSeenFrom(int layer, int stands) {
+		return new CollisionContext() {
+			@Override
+			public boolean isDescending() {
+				return (stands & 1) != 0;
+			}
+
+			@Override
+			public boolean isAbove(VoxelShape shape, BlockPos pos, boolean canAscend) {
+				int edge = Math.clamp(layer + Math.round(shape.max(Direction.Axis.Y)), 0, SIZE);
+				return (stands & 2 << edge) != 0;
+			}
+
+			@Override
+			public boolean isHoldingItem(Item item) {
+				return false;
+			}
+
+			@Override
+			public boolean canStandOnFluid(FluidState above, FluidState fluid) {
+				return false;
+			}
+		};
 	}
 
 	/** Whether something in here works on its own, like redstone or a garden. */
@@ -251,8 +314,9 @@ public final class PixelGrid {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && Working.grows(pixel.state()));
 	}
 
+	/** Drops of water, and wet things like a sea pickle that was put into one. */
 	public boolean hasWater() {
-		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && pixel.state().getBlock() instanceof LiquidBlock);
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && !pixel.state().getFluidState().isEmpty());
 	}
 
 	/** Whether there is nothing in here but little drops of water. */

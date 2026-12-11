@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.doubles.DoubleRBTreeSet;
 import it.unimi.dsi.fastutil.doubles.DoubleSortedSet;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -28,15 +29,19 @@ final class PixelShape extends VoxelShape {
 		this.grid = grid;
 	}
 
-	/** The same grid, with the real shape of every little block that is not a whole cube. */
-	static VoxelShape exact(PixelGrid grid) {
+	/**
+	 * The same grid, with the real shape of every little block that is not a whole cube.
+	 *
+	 * @param shapes the shape of each pixel, by its index
+	 */
+	static VoxelShape exact(IntFunction<VoxelShape> shapes) {
 		List<DoubleSortedSet> edges = List.of(new DoubleRBTreeSet(), new DoubleRBTreeSet(), new DoubleRBTreeSet());
 		for (int i = 0; i <= SIZE; i++) {
 			for (DoubleSortedSet axis : edges) {
 				axis.add((double) i / SIZE);
 			}
 		}
-		forAllBoxes(grid, (minX, minY, minZ, maxX, maxY, maxZ) -> {
+		forAllBoxes(shapes, (minX, minY, minZ, maxX, maxY, maxZ) -> {
 			edges.get(0).addAll(DoubleList.of(minX, maxX));
 			edges.get(1).addAll(DoubleList.of(minY, maxY));
 			edges.get(2).addAll(DoubleList.of(minZ, maxZ));
@@ -46,7 +51,7 @@ final class PixelShape extends VoxelShape {
 		double[] ys = edges.get(1).toDoubleArray();
 		double[] zs = edges.get(2).toDoubleArray();
 		DiscreteVoxelShape filled = new BitSetDiscreteVoxelShape(xs.length - 1, ys.length - 1, zs.length - 1);
-		forAllBoxes(grid, (minX, minY, minZ, maxX, maxY, maxZ) -> {
+		forAllBoxes(shapes, (minX, minY, minZ, maxX, maxY, maxZ) -> {
 			for (int x = Arrays.binarySearch(xs, minX); xs[x] < maxX; x++) {
 				for (int y = Arrays.binarySearch(ys, minY); ys[y] < maxY; y++) {
 					for (int z = Arrays.binarySearch(zs, minZ); zs[z] < maxZ; z++) {
@@ -58,13 +63,13 @@ final class PixelShape extends VoxelShape {
 		return new ExactShape(filled, xs, ys, zs);
 	}
 
-	private static void forAllBoxes(PixelGrid grid, Shapes.DoubleLineConsumer action) {
+	private static void forAllBoxes(IntFunction<VoxelShape> shapes, Shapes.DoubleLineConsumer action) {
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			int x = i & 15;
 			int y = i >> 8;
 			int z = i >> 4 & 15;
 			// Fences are higher than a block, but the block above has its own shape.
-			grid.pixel(i).collision().forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> action.consume(
+			shapes.apply(i).forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> action.consume(
 				edge(x + minX), edge(y + minY), edge(z + minZ), edge(x + maxX), edge(y + maxY), edge(z + maxZ)
 			));
 		}
