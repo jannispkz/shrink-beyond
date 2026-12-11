@@ -9,6 +9,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.phys.AABB;
@@ -26,7 +27,7 @@ import shrinkbeyond.size.TinySize;
 
 /**
  * A cobweb holds a tiny player for good. A friend frees them with a click, on them or on the web with an empty hand.
- * Alone they have to keep wriggling for a while.
+ * Alone they have to keep wriggling for a while. With Weaving a web only slows them, as it does anyone.
  */
 public final class Webs {
 	/** Not quite nothing, because the game ignores a web that stops movement completely. */
@@ -66,7 +67,7 @@ public final class Webs {
 	}
 
 	public static boolean isStuck(Player player) {
-		return TinySize.isTiny(player) && !player.isSpectator() && !player.getAbilities().flying && !player.isPassenger() && !isFree(player)
+		return TinySize.isTiny(player) && !player.hasEffect(MobEffects.WEAVING) && !player.isSpectator() && !player.getAbilities().flying && !player.isPassenger() && !isFree(player)
 			&& BlockPos.betweenClosedStream(player.getBoundingBox().deflate(1.0E-7))
 				.anyMatch(pos -> player.level().getBlockState(pos).getBlock() instanceof WebBlock);
 	}

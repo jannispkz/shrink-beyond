@@ -55,6 +55,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.interact.PixelContact;
+import shrinkbeyond.interact.TinyFrost;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleBlocks;
@@ -289,6 +290,7 @@ public class PixelBlock extends BaseEntityBlock {
 		}
 		LittleGround.randomTick(level, pos, random);
 		LittleWeather.randomTick(level, pos);
+		TinyFrost.randomTick(level, pos);
 		LittleCopper.randomTick(level, pos, random);
 	}
 

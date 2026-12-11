@@ -22,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -104,7 +105,7 @@ public class LittleBoat extends Boat {
 	public void tick() {
 		if (!this.level().isClientSide) {
 			for (Entity rider : List.copyOf(this.getPassengers())) {
-				if (!TinySize.isTiny(rider) || TinySize.isSpeck(rider)) {
+				if (!hasSeatFor(rider)) {
 					rider.stopRiding();
 				}
 			}
@@ -114,6 +115,11 @@ public class LittleBoat extends Boat {
 		if (this.isControlledByLocalInstance()) {
 			this.setDeltaMovement(this.getDeltaMovement().add(TinyWater.current(this.level(), this.getBoundingBox()).scale(0.014 * SCALE)));
 		}
+	}
+
+	/** Who is the right size to sit in a little boat or cart: tiny players and tiny animals. */
+	static boolean hasSeatFor(Entity rider) {
+		return TinyAnimals.is(rider) || TinySize.isTiny(rider) && !TinySize.isSpeck(rider);
 	}
 
 	@Override
@@ -136,7 +142,7 @@ public class LittleBoat extends Boat {
 
 	@Override
 	protected boolean canAddPassenger(Entity rider) {
-		return TinySize.isTiny(rider) && !TinySize.isSpeck(rider) && super.canAddPassenger(rider);
+		return hasSeatFor(rider) && super.canAddPassenger(rider);
 	}
 
 	@Override

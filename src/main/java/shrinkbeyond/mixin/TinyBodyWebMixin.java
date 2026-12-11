@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -17,7 +18,7 @@ import shrinkbeyond.size.TinySize;
 abstract class TinyBodyWebMixin {
 	@Inject(method = "entityInside", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$trap(BlockState state, Level level, BlockPos pos, Entity entity, CallbackInfo info) {
-		if (entity instanceof Player player && TinySize.isTiny(player)) {
+		if (entity instanceof Player player && TinySize.isTiny(player) && !player.hasEffect(MobEffects.WEAVING)) {
 			if (!Webs.isFree(player)) {
 				player.makeStuckInBlock(state, Webs.HOLD);
 			}

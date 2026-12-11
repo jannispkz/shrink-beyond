@@ -4,6 +4,12 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- Sculk sensors and the Warden do not hear you walk, swim or land while you are tiny.
+- Wear a tiny carved pumpkin or mob head. Normal ones are too big for you.
+- While tiny, piglins mind you digging their gold, ocelots may pounce on you, and Weaving gets you through cobwebs.
+- Tiny animals ride along in little boats and minecarts.
+- Jumping on little farmland tramples it, and tiny Frost Walker boots freeze water at your size.
+- Nobody can pick up a toy car while someone drives it, and its glove compartment closes when you can no longer reach it.
 - Little banners, mob heads, decorated pots, beehives, lecterns and chiseled bookshelves can be put down and used.
 - Tiny books, brushes, dye, totems, gold armour and turtle shells work, and tiny food feeds and breeds tiny animals.
 - Normal armour, elytra, weapons and shields are too big to use while tiny. A normal tool still digs, and you can ride along, perched on the edge of a normal boat or minecart or up on a mount, but not steer it.

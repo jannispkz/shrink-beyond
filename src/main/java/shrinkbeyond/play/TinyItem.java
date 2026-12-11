@@ -14,10 +14,12 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ElytraItem;
+import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -296,14 +298,18 @@ public final class TinyItem extends Item {
 		return grow(stack).getDefaultAttributeModifiers();
 	}
 
+	/** Armour, wings, pumpkins and heads are worn where the normal ones are. */
 	@Nullable
 	@Override
 	public EquipmentSlot getEquipmentSlot(ItemStack stack) {
-		Item content = grow(stack).getItem();
-		if (content instanceof ElytraItem) {
-			return EquipmentSlot.CHEST;
-		}
-		return content instanceof ArmorItem armour ? armour.getEquipmentSlot() : null;
+		Equipable worn = isTiny(stack) ? Equipable.get(grow(stack)) : null;
+		return worn != null && worn.getEquipmentSlot().isArmor() ? worn.getEquipmentSlot() : null;
+	}
+
+	/** Endermen do not mind being looked at through a tiny pumpkin by someone tiny. */
+	@Override
+	public boolean isEnderMask(ItemStack stack, Player player, EnderMan enderman) {
+		return TinyGear.counts(stack, Items.CARVED_PUMPKIN, player);
 	}
 
 	/** Tiny leather boots walk on powder snow like any others. */

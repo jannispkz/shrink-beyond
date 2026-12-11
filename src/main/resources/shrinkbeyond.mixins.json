@@ -150,7 +150,11 @@
     "TinyChorusMixin",
     "TinyCreditsMixin",
     "TinyDriverMixin",
-    "TinySeatMixin"
+    "TinySeatMixin",
+    "OcelotTrustAccessor",
+    "TinyFootfallMixin",
+    "TinyFrostWalkerMixin",
+    "TinyWornHeadMixin"
   ],
   "client": [
     "client.BentFrustumMixin",
@@ -209,7 +213,8 @@
     "client.TinyElytraLayerMixin",
     "client.TinyInHandMixin",
     "client.TinySpyglassArmMixin",
-    "client.TinyBookScreenMixin"
+    "client.TinyBookScreenMixin",
+    "client.TinyHeadLayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

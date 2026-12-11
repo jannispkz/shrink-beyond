@@ -1,5 +1,6 @@
 package shrinkbeyond.little;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -43,6 +44,7 @@ import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -179,11 +181,12 @@ public class LittleCart extends Minecart {
 			}
 			return;
 		}
-		for (Entity rider : this.getPassengers()) {
-			if (!TinySize.isTiny(rider) || TinySize.isSpeck(rider)) {
+		for (Entity rider : List.copyOf(this.getPassengers())) {
+			if (!LittleBoat.hasSeatFor(rider)) {
 				rider.stopRiding();
 			}
 		}
+		this.takeAboard(level);
 		switch (this.kind()) {
 			case FURNACE -> this.burn(level);
 			case TNT -> this.countDown(level);
@@ -213,6 +216,15 @@ public class LittleCart extends Minecart {
 		if (stopped && speed >= 0.01 && this.kind() == Kind.TNT && !this.isRemoved()) {
 			this.explode(level, speed);
 		}
+	}
+
+	/** A rolling cart scoops up the tiny animals in its way, as a big one does with animals. */
+	private void takeAboard(ServerLevel level) {
+		if (this.kind() != Kind.PLAIN || this.isVehicle() || this.speedSquared() <= 0.01) {
+			return;
+		}
+		level.getEntities(this, this.getBoundingBox().inflate(0.2 * PIXEL, 0.0, 0.2 * PIXEL), other -> TinyAnimals.is(other) && !other.isPassenger())
+			.stream().findFirst().ifPresent(animal -> animal.startRiding(this));
 	}
 
 	private BlockPos pixel() {
@@ -442,7 +454,7 @@ public class LittleCart extends Minecart {
 	@Override
 	public void push(Entity other) {
 		if (this.level().isClientSide || this.hasPassenger(other) || other.noPhysics
-			|| !(other instanceof LittleCart || TinySize.isTiny(other) && !other.isPassenger())) {
+			|| !(other instanceof LittleCart || (TinySize.isTiny(other) || TinyAnimals.is(other)) && !other.isPassenger())) {
 			return;
 		}
 		Vec3 apart = this.position().subtract(other.position()).multiply(1.0, 0.0, 1.0);
