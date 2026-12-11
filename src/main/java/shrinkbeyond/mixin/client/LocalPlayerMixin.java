@@ -1,8 +1,10 @@
 package shrinkbeyond.mixin.client;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Abilities;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,6 +19,16 @@ abstract class LocalPlayerMixin {
 	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Abilities;getFlyingSpeed()F"))
 	private float shrinkbeyond$flySlower(Abilities abilities) {
 		return (float) (abilities.getFlyingSpeed() * TinySize.scaleOf((LocalPlayer) (Object) this));
+	}
+
+	/** Seen through their own eyes, the rope a tiny player holds ends where their hand is. */
+	@Inject(method = "getRopeHoldPosition", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$holdTheRopeInSight(float partial, CallbackInfoReturnable<Vec3> info) {
+		LocalPlayer self = (LocalPlayer) (Object) this;
+		if (TinySize.isTiny(self) && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+			Vec3 eye = self.getEyePosition(partial);
+			info.setReturnValue(eye.add(info.getReturnValue().subtract(eye).scale(self.getScale())));
+		}
 	}
 
 	/** The game pushes players out of blocks by whole blocks, which would throw them out of every room. */

@@ -1,0 +1,255 @@
+package shrinkbeyond.little;
+
+import javax.annotation.Nullable;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.item.BoatItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ElytraItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinySize;
+
+/** What a tiny player does with tiny things that shoot, fly or take them somewhere. {@link TinyItem} asks here. */
+public final class TinyHands {
+	private static final double SCALE = TinySize.TINY_SCALE;
+
+	private TinyHands() {
+	}
+
+	static void register() {
+		// A tiny trident does as much to someone tiny as a big one does, and pricks anyone else.
+		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) -> {
+			if (event.getSource().getDirectEntity() instanceof LittleTrident && !TinySize.fitsInTinyPlaces(event.getEntity())) {
+				event.setAmount((float) (event.getAmount() * SCALE));
+			}
+		});
+		TinyLeads.register();
+	}
+
+	/** Using what is in the hand. Null for everything this has no say about. */
+	@Nullable
+	public static InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+		if (!TinySize.isTiny(player) || TinySize.isSpeck(player) || player.isSpectator()) {
+			return null;
+		}
+		ItemStack stack = player.getItemInHand(hand);
+		Item item = TinyItem.grow(stack).getItem();
+		if (item == Items.BOW) {
+			return TinyBows.useBow(player, hand);
+		}
+		if (item == Items.CROSSBOW) {
+			return TinyBows.useCrossbow(level, player, hand);
+		}
+		if (item == Items.ENDER_PEARL) {
+			return toss(level, player, stack, item, SoundEvents.ENDER_PEARL_THROW, 20);
+		}
+		if (item == Items.WIND_CHARGE) {
+			return toss(level, player, stack, item, SoundEvents.WIND_CHARGE_THROW, 10);
+		}
+		if (item == Items.FIREWORK_ROCKET && player.isFallFlying()) {
+			// The game's own rocket, which pushes by the size of who it pushes.
+			if (!level.isClientSide) {
+				level.addFreshEntity(new FireworkRocketEntity(level, stack.copyWithCount(1), player));
+			}
+			stack.consume(1, player);
+			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+		}
+		if (item == Items.TRIDENT) {
+			return raiseTrident(player, hand);
+		}
+		if (item == Items.FISHING_ROD) {
+			return fish(level, player, hand);
+		}
+		if (item == Items.MAP) {
+			return startMap(level, player, stack);
+		}
+		if (item == Items.SPYGLASS) {
+			return item.use(level, player, hand);
+		}
+		if (item instanceof ElytraItem elytra) {
+			return elytra.swapWithEquipmentSlot(stack.getItem(), level, player, hand);
+		}
+		if (item instanceof BoatItem && LittleBoat.place(level, player, item)) {
+			stack.consume(1, player);
+			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+		}
+		return null;
+	}
+
+	/** Using what is in the hand on a block. Null for everything this has no say about. */
+	@Nullable
+	public static InteractionResult useOn(UseOnContext context) {
+		Player player = context.getPlayer();
+		if (player == null || !TinySize.isTiny(player) || TinySize.isSpeck(player)) {
+			return null;
+		}
+		ItemStack stack = context.getItemInHand();
+		Item item = TinyItem.grow(stack).getItem();
+		// Ties what is on the lead to a fence.
+		if (item == Items.LEAD) {
+			return item.useOn(context);
+		}
+		if (item != Items.FIREWORK_ROCKET) {
+			return null;
+		}
+		if (context.getLevel() instanceof ServerLevel level) {
+			Vec3 out = Vec3.atLowerCornerOf(context.getClickedFace().getNormal()).scale(0.15 * SCALE);
+			LittleThrown.launch(level, player, TinyItem.grow(stack), context.getClickLocation().add(out));
+		}
+		stack.consume(1, player);
+		return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+	}
+
+	/** Letting go of what was being drawn, raised or looked through. */
+	public static void release(ItemStack stack, Level level, LivingEntity user, int left) {
+		if (!(user instanceof Player player) || !TinySize.isTiny(player)) {
+			return;
+		}
+		Item item = TinyItem.grow(stack).getItem();
+		int held = stack.getUseDuration(user) - left;
+		if (item == Items.BOW) {
+			TinyBows.releaseBow(stack, level, player, held);
+		} else if (item == Items.CROSSBOW) {
+			TinyBows.releaseCrossbow(stack, level, player, held);
+		} else if (item == Items.TRIDENT) {
+			throwTrident(stack, level, player, held);
+		} else if (item == Items.SPYGLASS) {
+			item.releaseUsing(stack, level, user, left);
+		}
+	}
+
+	public static void useTick(Level level, LivingEntity user, ItemStack stack, int left) {
+		if (TinySize.isTiny(user) && TinyItem.grow(stack).getItem() instanceof CrossbowItem) {
+			TinyBows.windCrossbow(stack, level, user, left);
+		}
+	}
+
+	public static boolean canGlide(ItemStack stack, LivingEntity wearer) {
+		return TinySize.isTiny(wearer) && TinyItem.grow(stack).getItem() instanceof ElytraItem && ElytraItem.isFlyEnabled(stack);
+	}
+
+	/** A tiny map fills in as it is carried about, like any other. */
+	public static void carry(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
+		if (TinyItem.grow(stack).getItem() instanceof MapItem map) {
+			map.inventoryTick(stack, level, holder, slot, selected);
+			// The game only sends what is on a map for the big item.
+			if (holder instanceof ServerPlayer player) {
+				Packet<?> update = map.getUpdatePacket(stack, level, player);
+				if (update != null) {
+					player.connection.send(update);
+				}
+			}
+		}
+	}
+
+	private static void sound(Level level, Player player, SoundEvent sound) {
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), sound, SoundSource.PLAYERS, 0.35F, 1.6F);
+	}
+
+	/** A pearl or a wind charge, which take a moment before the next one. The big ones wait along with them. */
+	private static InteractionResultHolder<ItemStack> toss(Level level, Player player, ItemStack stack, Item item, SoundEvent sound, int wait) {
+		if (player.getCooldowns().isOnCooldown(item)) {
+			return InteractionResultHolder.fail(stack);
+		}
+		sound(level, player, sound);
+		if (!level.isClientSide) {
+			LittleThrown.throwBy(player, TinyItem.grow(stack));
+		}
+		player.getCooldowns().addCooldown(item, wait);
+		stack.consume(1, player);
+		return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+	}
+
+	private static InteractionResultHolder<ItemStack> raiseTrident(Player player, InteractionHand hand) {
+		ItemStack trident = player.getItemInHand(hand);
+		if (trident.getDamageValue() >= trident.getMaxDamage() - 1
+			|| EnchantmentHelper.getTridentSpinAttackStrength(trident, player) > 0.0F && !player.isInWaterOrRain()) {
+			return InteractionResultHolder.fail(trident);
+		}
+		player.startUsingItem(hand);
+		return InteractionResultHolder.consume(trident);
+	}
+
+	private static void throwTrident(ItemStack trident, Level level, Player player, int held) {
+		float spin = EnchantmentHelper.getTridentSpinAttackStrength(trident, player);
+		if (held < 10 || trident.getDamageValue() >= trident.getMaxDamage() - 1 || spin > 0.0F && !player.isInWaterOrRain()) {
+			return;
+		}
+		SoundEvent sound = EnchantmentHelper.pickHighestLevel(trident, EnchantmentEffectComponents.TRIDENT_SOUND)
+			.orElse(SoundEvents.TRIDENT_THROW).value();
+		if (level instanceof ServerLevel server) {
+			trident.hurtAndBreak(1, player, LivingEntity.getSlotForHand(player.getUsedItemHand()));
+			if (spin == 0.0F && !trident.isEmpty()) {
+				LittleTrident.throwBy(server, player, trident);
+				if (!player.hasInfiniteMaterials()) {
+					player.getInventory().removeItem(trident);
+				}
+			}
+		}
+		if (spin > 0.0F) {
+			// Riptide. A push is a sixteenth as strong on someone tiny by itself.
+			Vec3 way = player.getViewVector(1.0F).scale(spin);
+			player.push(way.x, way.y, way.z);
+			player.startAutoSpinAttack(20, 8.0F, trident);
+			if (player.onGround()) {
+				player.move(MoverType.SELF, new Vec3(0.0, 1.2 * SCALE, 0.0));
+			}
+		}
+		sound(level, player, sound);
+	}
+
+	private static InteractionResultHolder<ItemStack> fish(Level level, Player player, InteractionHand hand) {
+		ItemStack rod = player.getItemInHand(hand);
+		if (player.fishing != null) {
+			sound(level, player, SoundEvents.FISHING_BOBBER_RETRIEVE);
+			if (!level.isClientSide) {
+				rod.hurtAndBreak(player.fishing.retrieve(rod), player, LivingEntity.getSlotForHand(hand));
+			}
+		} else {
+			sound(level, player, SoundEvents.FISHING_BOBBER_THROW);
+			if (level instanceof ServerLevel server) {
+				LittleHook.cast(server, player, rod);
+			}
+		}
+		return InteractionResultHolder.sidedSuccess(rod, level.isClientSide);
+	}
+
+	private static InteractionResultHolder<ItemStack> startMap(Level level, Player player, ItemStack empty) {
+		if (level.isClientSide) {
+			return InteractionResultHolder.success(empty);
+		}
+		empty.consume(1, player);
+		sound(level, player, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
+		ItemStack map = TinyItem.shrink(MapItem.create(level, player.getBlockX(), player.getBlockZ(), (byte) 0, true, false));
+		if (empty.isEmpty()) {
+			return InteractionResultHolder.consume(map);
+		}
+		if (!player.getInventory().add(map.copy())) {
+			player.drop(map, false);
+		}
+		return InteractionResultHolder.consume(empty);
+	}
+}

@@ -80,7 +80,12 @@
     "TinyBodyWebMixin",
     "TinyWaterMixin",
     "TransientCraftingContainerMixin",
-    "WalkAnimationStateMixin"
+    "WalkAnimationStateMixin",
+    "LeashDropMixin",
+    "LittleBoatMixin",
+    "LittleBoatMoveMixin",
+    "ThrownTridentMixin",
+    "TravelPlayerMixin"
   ],
   "client": [
     "client.BentFrustumMixin",
@@ -125,7 +130,13 @@
     "client.StuckInBodyLayerMixin",
     "client.SunAndMoonMixin",
     "client.ViewAreaAccessor",
-    "client.WorldOpenFlowsMixin"
+    "client.WorldOpenFlowsMixin",
+    "client.TinyArmPoseMixin",
+    "client.TinyCapeLayerMixin",
+    "client.TinyDrawFovMixin",
+    "client.TinyElytraLayerMixin",
+    "client.TinyInHandMixin",
+    "client.TinySpyglassArmMixin"
   ],
   "injectors": {
     "defaultRequire": 1

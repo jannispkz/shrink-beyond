@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.little.LittleBoat;
 import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
@@ -80,7 +81,8 @@ abstract class EntityMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 1)
 	)
 	private Vec3 shrinkbeyond$pushLess(Vec3 push) {
-		return push.scale(TinySize.scaleOf((Entity) (Object) this));
+		Entity self = (Entity) (Object) this;
+		return push.scale(self instanceof LittleBoat ? TinySize.TINY_SCALE : TinySize.scaleOf(self));
 	}
 
 	@ModifyConstant(method = "spawnSprintParticle", constant = @Constant(doubleValue = 0.1))
