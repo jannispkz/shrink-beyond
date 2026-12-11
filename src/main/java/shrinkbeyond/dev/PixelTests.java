@@ -503,8 +503,9 @@ public class PixelTests {
 		second.setNoPickUpDelay();
 		ServerPlayer big = survivor(helper, Items.AIR);
 		second.setPos(big.position().add(0.25, 0.0, 0.0));
+		big.setShiftKeyDown(true);
 		second.playerTouch(big);
-		helper.assertTrue(!second.isAlive(), "a big player should pick it up too");
+		helper.assertTrue(!second.isAlive(), "a big player should pick it up too, crouching");
 		helper.succeed();
 	}
 

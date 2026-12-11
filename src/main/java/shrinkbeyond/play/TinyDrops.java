@@ -12,10 +12,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import shrinkbeyond.depth.Depth;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
-/** Tiny items lying around. Anyone can pick them up. */
+/** Tiny items lying around. Anyone can pick them up, someone big only by crouching. */
 final class TinyDrops {
 	private TinyDrops() {
 	}
@@ -28,6 +30,14 @@ final class TinyDrops {
 			if (!event.getLevel().isClientSide && !event.loadedFromDisk() && event.getEntity() instanceof ItemEntity item && TinyItem.isTiny(item.getItem())) {
 				boolean thrownByBig = item.getOwner() instanceof Player thrower && !TinySize.isTiny(thrower);
 				item.setDeltaMovement(item.getDeltaMovement().scale(thrownByBig ? Math.sqrt(TinySize.TINY_SCALE) : TinySize.TINY_SCALE));
+			}
+		});
+		// Someone big would sweep up what a tiny friend dropped without even noticing, so they have to bend down for it.
+		// Further down players are only drawn big, and are smaller than any of it.
+		MinecraftForge.EVENT_BUS.addListener((EntityItemPickupEvent event) -> {
+			Player player = event.getEntity();
+			if (TinyItem.isTiny(event.getItem().getItem()) && !TinySize.isTiny(player) && !player.isShiftKeyDown() && Depth.of(player.level()) == null) {
+				event.setCanceled(true);
 			}
 		});
 		// Tiny things are hard to find again, so what someone lost by dying waits for them.
