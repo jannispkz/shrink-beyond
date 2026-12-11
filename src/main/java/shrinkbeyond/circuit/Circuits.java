@@ -23,6 +23,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
@@ -423,6 +424,27 @@ public final class Circuits {
 			plant.performBonemeal(hidden, hidden.random, at, state);
 		}
 		return true;
+	}
+
+	/**
+	 * Bone meal on something the hidden world does not look after, like moss: it is copied there for this one moment.
+	 * Returns false when the game would not use it up.
+	 */
+	public static boolean bonemealOnce(ServerLevel level, BlockPos block, int index) {
+		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
+		if (hidden == null || !Hidden.has(level, block)) {
+			return false;
+		}
+		Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
+		settle(level, hidden, circuits);
+		if (!circuits.live.contains(block)) {
+			add(level, hidden, circuits, block.immutable());
+		}
+		boolean used = bonemeal(level, block, index);
+		bringBack(level.getServer(), hidden);
+		// Whether it goes on being looked after is for the next look to say.
+		circuits.touched.add(block.immutable());
+		return used;
 	}
 
 	/** Lights fuses: a little block of TNT appears here, as from a dispenser. */
@@ -1091,8 +1113,13 @@ public final class Circuits {
 				continue;
 			}
 			Pixel old = grid.pixel(index);
-			// Soil that dried out, or that a tree grew on, is plain ground again and not a little block somebody put there.
-			boolean soil = (expected.is(Blocks.FARMLAND) || piece) && now.is(Blocks.DIRT);
+			// What stands in for something that is not a plain block is not really there, and moss cannot take it over.
+			if (arriving == null && piece && !now.isAir() && old.state().getBlock() != expected.getBlock() && !carried.from().contains(at)) {
+				copy.states[index] = now;
+				continue;
+			}
+			// Ground that dried out, or that a tree or moss grew on, is plain ground still and not a little block somebody put there.
+			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && now.is(BlockTags.DIRT);
 			// A piece of a big block that a piston moved is still that piece.
 			boolean moved = arriving != null && !arriving.isBuilt() && !arriving.isAir();
 			Pixel next = moved ? arriving : now.isAir() ? Pixel.AIR : soil ? Pixel.natural(now) : Pixel.built(now);

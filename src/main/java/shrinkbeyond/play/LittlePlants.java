@@ -1,0 +1,183 @@
+package shrinkbeyond.play;
+
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AzaleaBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.GlowLichenBlock;
+import net.minecraft.world.level.block.GrassBlock;
+import net.minecraft.world.level.block.GrowingPlantBodyBlock;
+import net.minecraft.world.level.block.GrowingPlantHeadBlock;
+import net.minecraft.world.level.block.HugeMushroomBlock;
+import net.minecraft.world.level.block.MossBlock;
+import net.minecraft.world.level.block.PinkPetalsBlock;
+import net.minecraft.world.level.block.SeagrassBlock;
+import net.minecraft.world.level.block.TallFlowerBlock;
+import net.minecraft.world.level.block.TallGrassBlock;
+import net.minecraft.world.level.block.TallSeagrassBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.feature.configurations.RandomPatchConfiguration;
+import net.minecraft.world.level.levelgen.feature.configurations.SimpleBlockConfiguration;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
+
+/** The little plants of the wild: what bone meal makes of them, and what is left of them when they are broken. */
+final class LittlePlants {
+	private LittlePlants() {
+	}
+
+	/**
+	 * Whether breaking a little one of these gives what the game gives for the big one, which for most of them is
+	 * something only shears get.
+	 */
+	static boolean dropsAsTheGameDoes(BlockState state) {
+		Block block = state.getBlock();
+		return block instanceof VineBlock || block instanceof GlowLichenBlock || block instanceof SeagrassBlock || block instanceof TallSeagrassBlock
+			|| block instanceof TallGrassBlock || broken(state) != state || block instanceof GrowingPlantHeadBlock || block instanceof GrowingPlantBodyBlock || block instanceof HugeMushroomBlock;
+	}
+
+	/** Kelp and seagrass go into still water and nowhere else. */
+	static boolean needsWater(BlockState state) {
+		return state.is(Blocks.KELP) || state.is(Blocks.SEAGRASS) || state.is(Blocks.TALL_SEAGRASS);
+	}
+
+	/** Which little plant breaking this one is like: the lower half of tall grass gives what short grass does. */
+	static BlockState broken(BlockState state) {
+		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER) {
+			return state.is(Blocks.TALL_GRASS) ? Blocks.SHORT_GRASS.defaultBlockState() : state.is(Blocks.LARGE_FERN) ? Blocks.FERN.defaultBlockState() : state;
+		}
+		return state;
+	}
+
+	/**
+	 * Bone meal on little grass, moss, azaleas, flowers and the like that the hidden world does not look after, by the
+	 * rules of the game. Returns false when it does nothing for the one here.
+	 */
+	static boolean feed(PixelRegion region, PixelLevel pixels, Level level) {
+		BlockPos at = region.first();
+		Pixel pixel = pixels.pixel(at);
+		BlockState state = pixel.state();
+		Block block = state.getBlock();
+		boolean roomAbove = pixels.canChange(at.above()) && pixels.pixel(at.above()).isAir();
+		// Grass and moss take it also as a piece of a big block.
+		if (block instanceof GrassBlock) {
+			if (roomAbove && level instanceof ServerLevel server) {
+				overgrow(server, pixels, at);
+			}
+			return roomAbove;
+		}
+		if (block instanceof MossBlock) {
+			return roomAbove && (!(level instanceof ServerLevel server) || Circuits.bonemealOnce(server, region.pos(), region.corner()));
+		}
+		if (!pixel.isBuilt()) {
+			return false;
+		}
+		if (block instanceof AzaleaBlock azalea) {
+			// The tree grows in the hidden world.
+			return azalea.isValidBonemealTarget(pixels, at, state)
+				&& (!(level instanceof ServerLevel server) || Circuits.bonemealOnce(server, region.pos(), region.corner()));
+		}
+		if (block instanceof TallGrassBlock) {
+			BlockState tall = (state.is(Blocks.FERN) ? Blocks.LARGE_FERN : Blocks.TALL_GRASS).defaultBlockState();
+			return roomAbove && putUpTall(pixels, at, tall);
+		}
+		boolean petals = block instanceof PinkPetalsBlock;
+		if (petals && state.getValue(PinkPetalsBlock.AMOUNT) < 4) {
+			pixels.set(at, Pixel.built(state.cycle(PinkPetalsBlock.AMOUNT)));
+			return true;
+		}
+		if (petals || block instanceof TallFlowerBlock) {
+			if (level instanceof ServerLevel server) {
+				TinyDrops.drop(server, region, List.of(TinyItem.shrink(new ItemStack(block))));
+			}
+			return true;
+		}
+		if (block instanceof GlowLichenBlock lichen) {
+			if (!lichen.isValidBonemealTarget(pixels, at, state)) {
+				return false;
+			}
+			if (!level.isClientSide) {
+				lichen.getSpreader().spreadFromRandomFaceTowardRandomDirection(state, pixels, at, level.random);
+			}
+			return true;
+		}
+		// Seagrass grows tall when there is water for it above.
+		if (state.is(Blocks.SEAGRASS) && pixels.getBlockState(at.relative(Direction.UP)).is(Blocks.WATER)) {
+			BlockState tall = Blocks.TALL_SEAGRASS.defaultBlockState();
+			pixels.set(at, Pixel.built(tall));
+			pixels.set(at.above(), Pixel.built(tall.setValue(TallSeagrassBlock.HALF, DoubleBlockHalf.UPPER)));
+			return true;
+		}
+		return false;
+	}
+
+	/** Grass and flowers come up around where the bone meal went, as {@link GrassBlock#performBonemeal} does it. */
+	private static void overgrow(ServerLevel level, PixelLevel pixels, BlockPos ground) {
+		RandomSource random = level.random;
+		BlockPos above = ground.above();
+		attempts:
+		for (int i = 0; i < 128; i++) {
+			BlockPos at = above;
+			for (int step = 0; step < i / 16; step++) {
+				at = at.offset(random.nextInt(3) - 1, (random.nextInt(3) - 1) * random.nextInt(3) / 2, random.nextInt(3) - 1);
+				if (!pixels.getBlockState(at.below()).is(Blocks.GRASS_BLOCK) || pixels.getBlockState(at).isCollisionShapeFullBlock(pixels, at)) {
+					continue attempts;
+				}
+			}
+			if (!pixels.canChange(at)) {
+				continue;
+			}
+			Pixel there = pixels.pixel(at);
+			if (there.state().is(Blocks.SHORT_GRASS) && random.nextInt(10) == 0) {
+				if (pixels.canChange(at.above()) && pixels.pixel(at.above()).isAir()) {
+					putUpTall(pixels, at, Blocks.TALL_GRASS.defaultBlockState());
+				}
+			}
+			if (!there.isAir()) {
+				continue;
+			}
+			BlockState plant = random.nextInt(8) == 0 ? flower(level, PixelLevel.blockOf(at), at) : Blocks.SHORT_GRASS.defaultBlockState();
+			if (plant == null || !plant.canSurvive(pixels, at)) {
+				continue;
+			}
+			if (!(plant.getBlock() instanceof DoublePlantBlock)) {
+				pixels.set(at, Pixel.built(plant));
+			} else if (pixels.canChange(at.above()) && pixels.pixel(at.above()).isAir()) {
+				putUpTall(pixels, at, plant);
+			}
+		}
+	}
+
+	/** One of the flowers that grow in this biome, or null when none do. */
+	@Nullable
+	private static BlockState flower(ServerLevel level, BlockPos block, BlockPos at) {
+		List<ConfiguredFeature<?, ?>> flowers = level.getBiome(block).value().getGenerationSettings().getFlowerFeatures();
+		return !flowers.isEmpty() && flowers.get(0).config() instanceof RandomPatchConfiguration patch
+			&& patch.feature().value().feature().value().config() instanceof SimpleBlockConfiguration one
+			? one.toPlace().getState(level.random, at)
+			: null;
+	}
+
+	private static boolean putUpTall(PixelLevel pixels, BlockPos at, BlockState lower) {
+		if (!lower.canSurvive(pixels, at)) {
+			return false;
+		}
+		pixels.set(at, Pixel.built(lower.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER)));
+		pixels.set(at.above(), Pixel.built(lower.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER)));
+		return true;
+	}
+}

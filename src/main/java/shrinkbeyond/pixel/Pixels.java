@@ -133,6 +133,9 @@ public final class Pixels {
 			// The tag keeps big pistons whole, but little ones work.
 			|| state.is(Blocks.PISTON)
 			|| state.is(Blocks.STICKY_PISTON)
+			// These go into little water, see LittleBlocks.putUp.
+			|| state.is(Blocks.KELP)
+			|| state.is(Blocks.SEAGRASS)
 			|| isMaterial(state)
 			|| isSimple(state) && (!state.isSignalSource() || Working.isWired(state));
 	}

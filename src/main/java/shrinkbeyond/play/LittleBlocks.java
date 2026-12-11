@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
@@ -34,6 +35,7 @@ import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.StairBlock;
@@ -102,6 +104,10 @@ public final class LittleBlocks {
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(pixels.pixel(at)));
 		}
+		if (block instanceof GrowingPlantHeadBlock head) {
+			// How much longer it grows is up to chance.
+			return head.getStateForPlacement(pixels);
+		}
 		if (block instanceof PointedDripstoneBlock) {
 			return LittleFalling.pointed(state, face, pixels, at);
 		}
@@ -161,6 +167,9 @@ public final class LittleBlocks {
 
 	/** Puts up a little block, both halves of it when it is two high. Returns false when it cannot stand there. */
 	static boolean putUp(PixelLevel pixels, BlockPos at, BlockState state) {
+		if (LittlePlants.needsWater(state) && !Gardening.isScoopable(pixels.pixel(at))) {
+			return false;
+		}
 		pixels.set(at, Pixel.built(state));
 		// A pitcher plant only gets its top half once it has grown.
 		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && !(state.getBlock() instanceof PitcherCropBlock)) {
@@ -252,7 +261,8 @@ public final class LittleBlocks {
 			// The server works it in the hidden world, and what comes of it is sent here.
 			return level instanceof ServerLevel server
 				? Circuits.use(server, region.pos(), region.corner(), player, hit.getDirection())
-				: !(state.getBlock() instanceof SweetBerryBushBlock) || state.getValue(SweetBerryBushBlock.AGE) > 1;
+				: (!(state.getBlock() instanceof SweetBerryBushBlock) || state.getValue(SweetBerryBushBlock.AGE) > 1)
+					&& (!(state.getBlock() instanceof CaveVines) || CaveVines.hasGlowBerries(state));
 		}
 		if (!pixel.isBuilt() || !opensByHand(state)) {
 			return false;
@@ -274,7 +284,8 @@ public final class LittleBlocks {
 	private static boolean worksByHand(BlockState state) {
 		Block block = state.getBlock();
 		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof DiodeBlock || block instanceof NoteBlock
-			|| block instanceof DaylightDetectorBlock || block instanceof RedStoneWireBlock || block instanceof SweetBerryBushBlock;
+			|| block instanceof DaylightDetectorBlock || block instanceof RedStoneWireBlock || block instanceof SweetBerryBushBlock
+			|| block instanceof CaveVines;
 	}
 
 	private static boolean opensByHand(BlockState state) {
