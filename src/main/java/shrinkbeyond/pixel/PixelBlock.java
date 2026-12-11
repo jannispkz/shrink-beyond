@@ -53,6 +53,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
@@ -352,8 +353,35 @@ public class PixelBlock extends BaseEntityBlock {
 
 	@Override
 	protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+		PixelContact.inside(level, pos, entity);
 		if (level instanceof ServerLevel server) {
 			Circuits.touch(server, pos, entity);
+		}
+	}
+
+	// What is underfoot, see PixelContact
+
+	@Override
+	public float getFriction(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+		return PixelContact.friction(level, pos, entity);
+	}
+
+	@Override
+	public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
+		PixelContact.stepOn(level, pos, entity);
+	}
+
+	@Override
+	public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float distance) {
+		if (!PixelContact.fallOn(level, pos, entity, distance)) {
+			super.fallOn(level, state, pos, entity, distance);
+		}
+	}
+
+	@Override
+	public void updateEntityAfterFallOn(BlockGetter level, Entity entity) {
+		if (!PixelContact.bounce(level, entity)) {
+			super.updateEntityAfterFallOn(level, entity);
 		}
 	}
 
