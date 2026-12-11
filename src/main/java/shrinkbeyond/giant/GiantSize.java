@@ -276,7 +276,7 @@ public final class GiantSize {
 		for (int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) - 1; y > player.getY() + 2.0; y--) {
 			BlockState state = level.getBlockState(pos.setY(y));
 			// Water and leaves are no roof, and neither is anything low enough to burst through.
-			if (!state.getCollisionShape(level, pos).isEmpty() && !state.is(BlockTags.LEAVES) && !(breaking && y < body && Crushing.isPassable(state, level, pos))) {
+			if (!state.getCollisionShape(level, pos).isEmpty() && !state.is(BlockTags.LEAVES) && !(breaking && y < body && Crushing.givesWay(player, state, level, pos))) {
 				return false;
 			}
 		}
@@ -339,8 +339,8 @@ public final class GiantSize {
 		double eyeHeight = eye.y - player.getY();
 		for (Vec3 offset : OFFSETS) {
 			Vec3 spot = player.position().add(offset);
-			if (Crushing.hasRoom(player.level(), size.makeBoundingBox(spot).deflate(0.01), breaking)
-				&& (offset.lengthSqr() == 0.0 || Crushing.isWayClear(player.level(), eye, spot.add(0.0, eyeHeight, 0.0), breaking))) {
+			if (Crushing.hasRoom(player, size.makeBoundingBox(spot).deflate(0.01), breaking)
+				&& (offset.lengthSqr() == 0.0 || Crushing.isWayClear(player, eye, spot.add(0.0, eyeHeight, 0.0), breaking))) {
 				return Optional.of(spot);
 			}
 		}

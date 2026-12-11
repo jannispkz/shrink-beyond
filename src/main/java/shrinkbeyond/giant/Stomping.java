@@ -1,8 +1,12 @@
 package shrinkbeyond.giant;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -93,12 +97,17 @@ public final class Stomping {
 	public static void register() {
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
 			event.getServer().getPlayerList().getPlayers().forEach(Stomping::tick);
+			event.getServer().getPlayerList().getPlayers().forEach(Protection::tick);
 			Collapse.tick();
+			Earthworks.tick();
 			if (event.getServer().getTickCount() % 20 == 0) {
 				event.getServer().getAllLevels().forEach(Footprints::heal);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> WALKS.remove(event.getEntity().getUUID()));
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+			WALKS.remove(event.getEntity().getUUID());
+			Protection.forget(event.getEntity());
+		});
 		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingJumpEvent event) -> {
 			Walk walk = WALKS.get(event.getEntity().getUUID());
 			if (walk != null && event.getEntity() instanceof ServerPlayer player && GiantSize.isGiant(player)) {
@@ -113,6 +122,8 @@ public final class Stomping {
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
 			WALKS.clear();
 			Collapse.forgetAll();
+			Earthworks.forgetAll();
+			Protection.forgetAll();
 		});
 	}
 
@@ -136,6 +147,11 @@ public final class Stomping {
 		double moved = way.horizontalDistance();
 		walk.last = position;
 		walk.sinking = Math.max(0, walk.sinking - 1);
+		// Those who walk through walls must not end up inside one that is protected.
+		if (isBreaking(player) && GiantSize.isHuge(player) && !GiantSize.isColossal(player) && !GiantSize.isChanging(player)
+			&& moved <= scale * 4.0 + 8.0) {
+			Protection.watch(player, way);
+		}
 		// Past halfway to the second size, they are too heavy for ice. Falling through it is no stomp.
 		if (scale > GiantSize.BIG * 1.5 && isBreaking(player) && !player.getAbilities().flying && ThinIce.crack(player, way)) {
 			walk.sinking = 100;
@@ -323,54 +339,81 @@ public final class Stomping {
 		Vec3 from = giant.position();
 		BlockPos middle = BlockPos.containing(from.x, from.y - 0.5, from.z);
 		int reach = Mth.ceil(radius);
-		int thrown = 0;
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		List<int[]> within = new ArrayList<>();
 		for (int x = -reach; x <= reach; x++) {
 			for (int z = -reach; z <= reach; z++) {
-				double distance = (x * x + z * z) / (radius * radius);
-				int depth = (int) Math.round(deepest * (1.0 - distance) + random.nextDouble() * 0.6 - 0.3);
-				if (distance > 1.0 || depth <= 0) {
-					continue;
-				}
-				pos.set(middle.getX() + x, middle.getY() + 3, middle.getZ() + z);
-				if (isOpen(level, pos)) {
-					while (pos.getY() > middle.getY() - 3 && isOpen(level, pos)) {
-						pos.setY(pos.getY() - 1);
-					}
-				} else {
-					// The rim of an older crater is higher than the giant who stands in it. The top of it is what goes.
-					int highest = pos.getY() + reach;
-					while (pos.getY() < highest && !isOpen(level, pos)) {
-						pos.move(0, 1, 0);
-					}
-					// A hill with no top in sight is no rim, and digging into the middle of it would leave a hollow inside.
-					if (!isOpen(level, pos)) {
-						continue;
-					}
-					pos.move(0, -1, 0);
-				}
-				for (int i = 0; i < depth; i++) {
-					BlockState state = level.getBlockState(pos);
-					if (!isDiggable(level, pos, state) || !Crushing.mayBreak(giant, pos)) {
-						break;
-					}
-					if (state.is(Tags.Blocks.ORES)) {
-						// Nobody loses what was in the ground. It lies in the crater afterwards.
-						level.destroyBlock(pos, true, giant);
-					} else if (i == 0 && thrown < MOST_THROWN_FROM_CRATERS && random.nextInt(6) == 0 && state.isCollisionShapeFullBlock(level, pos)) {
-						thrown++;
-						Collapse.throwAway(level, pos.immutable(), state, from);
-					} else {
-						if (random.nextInt(12) == 0) {
-							level.levelEvent(2001, pos, Block.getId(state));
-						}
-						level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
-					}
-					pos.setY(pos.getY() - 1);
+				if (x * x + z * z <= radius * radius) {
+					within.add(new int[] {x, z});
 				}
 			}
 		}
+		// From the middle out, so that the ground goes from under them first.
+		within.sort(Comparator.comparingInt(column -> column[0] * column[0] + column[1] * column[1]));
+		int[] thrown = {0};
+		List<IntSupplier> columns = new ArrayList<>(within.size());
+		for (int[] column : within) {
+			double distance = (column[0] * column[0] + column[1] * column[1]) / (radius * radius);
+			int depth = (int) Math.round(deepest * (1.0 - distance) + random.nextDouble() * 0.6 - 0.3);
+			if (depth > 0) {
+				int x = middle.getX() + column[0];
+				int z = middle.getZ() + column[1];
+				columns.add(() -> digColumn(giant, new BlockPos(x, middle.getY(), z), depth, reach, from, thrown));
+			}
+		}
+		Earthworks.start(giant, false, columns);
 		return deepest;
+	}
+
+	/**
+	 * @param at where the column is, at the height of the ground under the giant
+	 * @return how much work that was
+	 */
+	private static int digColumn(ServerPlayer giant, BlockPos at, int depth, int reach, Vec3 from, int[] thrown) {
+		ServerLevel level = giant.serverLevel();
+		if (!level.isLoaded(at)) {
+			return 1;
+		}
+		RandomSource random = level.random;
+		int work = 6;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(at.getX(), at.getY() + 3, at.getZ());
+		if (isOpen(level, pos)) {
+			while (pos.getY() > at.getY() - 3 && isOpen(level, pos)) {
+				pos.setY(pos.getY() - 1);
+			}
+		} else {
+			// The rim of an older crater is higher than the giant who stands in it. The top of it is what goes.
+			int highest = pos.getY() + reach;
+			while (pos.getY() < highest && !isOpen(level, pos)) {
+				pos.move(0, 1, 0);
+				work++;
+			}
+			// A hill with no top in sight is no rim, and digging into the middle of it would leave a hollow inside.
+			if (!isOpen(level, pos)) {
+				return work;
+			}
+			pos.move(0, -1, 0);
+		}
+		for (int i = 0; i < depth; i++) {
+			BlockState state = level.getBlockState(pos);
+			if (!isDiggable(level, pos, state) || !Crushing.mayBreak(giant, pos)) {
+				break;
+			}
+			work += Earthworks.TAKEN;
+			if (state.is(Tags.Blocks.ORES)) {
+				// Nobody loses what was in the ground. It lies in the crater afterwards.
+				level.destroyBlock(pos, true, giant);
+			} else if (i == 0 && thrown[0] < MOST_THROWN_FROM_CRATERS && random.nextInt(6) == 0 && state.isCollisionShapeFullBlock(level, pos)) {
+				thrown[0]++;
+				Collapse.throwAway(level, pos.immutable(), state, from);
+			} else {
+				if (random.nextInt(12) == 0) {
+					level.levelEvent(2001, pos, Block.getId(state));
+				}
+				level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+			}
+			pos.setY(pos.getY() - 1);
+		}
+		return work;
 	}
 
 	private static boolean isOpen(ServerLevel level, BlockPos pos) {

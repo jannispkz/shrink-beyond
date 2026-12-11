@@ -49,7 +49,7 @@ public final class Bursting {
 		double grown = Math.min(to, GiantSize.HUGE);
 		AABB body = player.getDefaultDimensions(Pose.STANDING).scale((float) grown).makeBoundingBox(player.position()).deflate(0.01);
 		// With room for the new size anyway, there is nothing to burst.
-		if (Crushing.hasRoom(level, body, true) || !canGiveWay(level, body)) {
+		if (Crushing.hasRoom(player, body, true) || !canGiveWay(player, body)) {
 			return false;
 		}
 
@@ -89,12 +89,13 @@ public final class Bursting {
 	}
 
 	/** Whether everything solid in the box is something a giant gets through. */
-	private static boolean canGiveWay(Level level, AABB box) {
+	private static boolean canGiveWay(Player player, AABB box) {
+		Level level = player.level();
 		for (BlockPos pos : BlockPos.betweenClosed(
 			Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ), Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
 			BlockState state = level.getBlockState(pos);
-			if (!state.getCollisionShape(level, pos).isEmpty() && !Crushing.isPassable(state, level, pos)
-				&& !(isEarth(level, pos) && isSoftEnough(level, pos, state))) {
+			if (!state.getCollisionShape(level, pos).isEmpty() && !Crushing.givesWay(player, state, level, pos)
+				&& !(isEarth(level, pos) && isSoftEnough(level, pos, state) && Protection.lets(player, pos))) {
 				return false;
 			}
 		}

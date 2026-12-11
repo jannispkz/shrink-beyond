@@ -65,7 +65,7 @@ public final class Footprints extends SavedData {
 				}
 				BlockPos pos = surface(giant, new BlockPos(x, ground, z));
 				if (pos != null) {
-					press(level, pos, foot, sin, cos, width, length, depth);
+					press(giant, pos, foot, sin, cos, width, length, depth);
 				}
 			}
 		}
@@ -127,7 +127,8 @@ public final class Footprints extends SavedData {
 		return x * x * x * x + y * y * y * y <= 1.0;
 	}
 
-	private static void press(ServerLevel level, BlockPos pos, Vec3 foot, double sin, double cos, double width, double length, int depth) {
+	private static void press(ServerPlayer giant, BlockPos pos, Vec3 foot, double sin, double cos, double width, double length, int depth) {
+		ServerLevel level = giant.serverLevel();
 		BlockState state = level.getBlockState(pos);
 		PixelGrid grid = Pixels.read(level, pos);
 		if (grid == null) {
@@ -157,7 +158,8 @@ public final class Footprints extends SavedData {
 		of(level).remember(pos.immutable(), state, grid.count(), pressed.count(), level.getGameTime() + HEALS_AFTER);
 		BlockPos above = pos.above();
 		BlockState plant = level.getBlockState(above);
-		if (!plant.isAir() && plant.getFluidState().isEmpty() && Crushing.isCrushable(plant, level, above) && plant.getCollisionShape(level, above).isEmpty()) {
+		if (!plant.isAir() && plant.getFluidState().isEmpty() && Crushing.isCrushable(plant, level, above) && plant.getCollisionShape(level, above).isEmpty()
+			&& Crushing.mayBreak(giant, above)) {
 			level.setBlock(above, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
 		}
 	}

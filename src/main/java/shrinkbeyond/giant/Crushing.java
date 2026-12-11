@@ -108,12 +108,23 @@ public final class Crushing {
 		}
 		// Grown leaves neither hold a giant of any size back, nor up.
 		if (isGrownLeaves(state)) {
-			return GiantSize.isGiant(player);
+			return GiantSize.isGiant(player) && isOpenTo(player, pos);
 		}
 		return GiantSize.breaksWalls(player)
 			// What is under their feet still holds them up.
 			&& !context.isAbove(shape, pos, false)
-			&& isPassable(state, level, pos);
+			&& isPassable(state, level, pos)
+			&& isOpenTo(player, pos);
+	}
+
+	/** What is protected stays solid. The very biggest break nothing by walking, whosever it is. */
+	private static boolean isOpenTo(Player player, BlockPos pos) {
+		return GiantSize.isColossal(player) || !Protection.isRefused(player, pos);
+	}
+
+	/** Whether a giant gets through the block here: it is something that breaks, and theirs to break. */
+	static boolean givesWay(Player giant, BlockState state, BlockGetter level, BlockPos pos) {
+		return isPassable(state, level, pos) && Protection.lets(giant, pos);
 	}
 
 	/** Walls are what carries a building. Plants and leaves just get squashed on their own. */
@@ -122,15 +133,16 @@ public final class Crushing {
 	}
 
 	static boolean mayBreak(ServerPlayer giant, BlockPos pos) {
-		return giant.mayBuild() && giant.serverLevel().mayInteract(giant, pos);
+		return giant.mayBuild() && Protection.allows(giant, pos);
 	}
 
 	/** Whether a giant fits in the box. */
-	static boolean hasRoom(Level level, AABB box, boolean breaking) {
+	static boolean hasRoom(Player player, AABB box, boolean breaking) {
+		Level level = player.level();
 		VoxelShape space = Shapes.create(box);
 		for (BlockPos pos : inside(box)) {
 			BlockState state = level.getBlockState(pos);
-			if (state.isAir() || breaking && isPassable(state, level, pos)) {
+			if (state.isAir() || breaking && givesWay(player, state, level, pos)) {
 				continue;
 			}
 			VoxelShape shape = state.getCollisionShape(level, pos);
@@ -142,12 +154,13 @@ public final class Crushing {
 	}
 
 	/** Whether there is nothing solid in between, so that growing never moves someone through the ground. */
-	static boolean isWayClear(Level level, Vec3 from, Vec3 to, boolean breaking) {
+	static boolean isWayClear(Player player, Vec3 from, Vec3 to, boolean breaking) {
+		Level level = player.level();
 		int steps = Mth.ceil(from.distanceTo(to) * 2.0);
 		for (int i = 1; i <= steps; i++) {
 			BlockPos pos = BlockPos.containing(from.lerp(to, (double) i / steps));
 			BlockState state = level.getBlockState(pos);
-			if (!(breaking && isPassable(state, level, pos)) && !state.getCollisionShape(level, pos).isEmpty()) {
+			if (!(breaking && givesWay(player, state, level, pos)) && !state.getCollisionShape(level, pos).isEmpty()) {
 				return false;
 			}
 		}

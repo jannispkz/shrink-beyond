@@ -31,6 +31,7 @@ import shrinkbeyond.depth.Hips;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.depth.Trip;
 import shrinkbeyond.depth.Trophies;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.giant.SkyBodies;
 import shrinkbeyond.giant.StuckArrows;
 import shrinkbeyond.pixel.PixelRegion;
@@ -41,7 +42,7 @@ import shrinkbeyond.play.PixelActions;
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(22)
+		.networkProtocolVersion(23)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -105,6 +106,9 @@ public final class Network {
 				HoleView.receive(change);
 			}
 		})
+		.addMain(Refused.class, StreamCodec.<RegistryFriendlyByteBuf, Refused>of(
+			(buffer, refused) -> buffer.writeLongArray(refused.positions()), buffer -> new Refused(buffer.readLongArray())
+		), (refused, context) -> Protection.receive(refused.positions()))
 		.addMain(Shake.class, ByteBufCodecs.FLOAT.<RegistryFriendlyByteBuf>cast().map(Shake::new, Shake::strength), (shake, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				GiantClient.shake(shake.strength());
@@ -211,6 +215,10 @@ public final class Network {
 	}
 
 	/** Someone floating in space hit the sun, or else the moon. */
+	/** Blocks this player may not break, so that they stay solid to them. */
+	public record Refused(long[] positions) {
+	}
+
 	public record Punch(boolean sun) {
 	}
 

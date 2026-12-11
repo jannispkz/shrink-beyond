@@ -76,7 +76,7 @@ public final class Collapse {
 			BlockPos pos = open.poll();
 			BlockState state = level.getBlockState(pos);
 			if (!Crushing.isCrushable(state, level, pos)) {
-				if (Crushing.isContainer(state, level, pos)) {
+				if (Crushing.isContainer(state, level, pos) && Crushing.mayBreak(giant, pos)) {
 					containers.add(pos);
 				}
 				continue;
