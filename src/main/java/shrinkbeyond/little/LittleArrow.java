@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -68,6 +69,8 @@ public class LittleArrow extends Arrow {
 		double slow = this.entityData.get(FAR) ? 1.0 : SCALE;
 		if (!TinySize.fitsInTinyPlaces(hit.getEntity())) {
 			this.setBaseDamage(0.5);
+			// So small a flame does not catch on someone this much bigger.
+			this.clearFire();
 			super.onHitEntity(hit);
 			return;
 		}
@@ -78,9 +81,20 @@ public class LittleArrow extends Arrow {
 		this.setDeltaMovement(this.getDeltaMovement().scale(slow));
 	}
 
+	/** Punch has nothing to throw someone big with. */
+	@Override
+	protected void doKnockback(LivingEntity target, DamageSource source) {
+		if (TinySize.fitsInTinyPlaces(target)) {
+			super.doKnockback(target, source);
+		}
+	}
+
 	@Override
 	protected void doPostHurtEffects(LivingEntity target) {
-		super.doPostHurtEffects(target);
+		// A tip's worth of potion is nothing in a big body. A glow is only a mark on them.
+		if (TinySize.fitsInTinyPlaces(target)) {
+			super.doPostHurtEffects(target);
+		}
 		if (TinyItem.grow(this.getPickupItemStackOrigin()).is(Items.SPECTRAL_ARROW)) {
 			target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 200, 0), this.getEffectSource());
 		}

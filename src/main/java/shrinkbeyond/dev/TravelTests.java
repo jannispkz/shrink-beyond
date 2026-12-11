@@ -26,6 +26,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -162,6 +164,50 @@ public class TravelTests {
 		helper.getLevel().removePlayerImmediately(target, Entity.RemovalReason.DISCARDED);
 		// A plain bow does 11 at the very most. Power V does some 15, a little less when the aim wobbles.
 		helper.assertTrue(lost >= 12.0F, "lost " + lost);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyArrowsOnlyPrickTheBig(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		ServerPlayer target = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.6), Items.AIR);
+		wake(target);
+		helper.getLevel().addNewPlayer(target);
+		ItemStack bow = new ItemStack(Items.BOW);
+		var enchantments = helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		bow.enchant(enchantments.getOrThrow(Enchantments.POWER), 5);
+		bow.enchant(enchantments.getOrThrow(Enchantments.PUNCH), 2);
+		bow.enchant(enchantments.getOrThrow(Enchantments.FLAME), 1);
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(bow));
+		player.getInventory().setItem(9, TinyItem.shrink(PotionContents.createItemStack(Items.TIPPED_ARROW, Potions.HARMING)));
+		hold(player, 25);
+		LittleArrow arrow = only(helper, LittleArrow.class);
+		helper.assertTrue(arrow.isOnFire(), "not a flame arrow");
+		target.setDeltaMovement(Vec3.ZERO);
+		boolean pvp = helper.getLevel().getServer().isPvpAllowed();
+		helper.getLevel().getServer().setPvpAllowed(true);
+		fly(arrow, 40);
+		helper.getLevel().getServer().setPvpAllowed(pvp);
+		float lost = target.getMaxHealth() - target.getHealth();
+		double shoved = target.getDeltaMovement().horizontalDistance();
+		boolean burning = target.getRemainingFireTicks() > 0;
+		boolean affected = !target.getActiveEffects().isEmpty();
+		helper.getLevel().removePlayerImmediately(target, Entity.RemovalReason.DISCARDED);
+		helper.assertTrue(lost > 0.0F && lost <= 2.0F, "lost " + lost);
+		helper.assertTrue(shoved < 0.1, "shoved " + shoved);
+		helper.assertFalse(burning || affected, "burning " + burning + ", affected " + affected);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void theTinyCannotDrawNormalWeapons(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.getInventory().setItem(9, new ItemStack(Items.ARROW, 5));
+		for (Item weapon : new Item[] {Items.BOW, Items.CROSSBOW, Items.TRIDENT}) {
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(weapon));
+			use(player);
+			helper.assertFalse(player.isUsingItem(), "could draw a normal " + weapon);
+		}
 		helper.succeed();
 	}
 

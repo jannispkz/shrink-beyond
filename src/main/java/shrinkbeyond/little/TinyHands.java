@@ -20,6 +20,9 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ElytraItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.context.UseOnContext;
@@ -46,7 +49,19 @@ public final class TinyHands {
 				event.setAmount((float) (event.getAmount() * SCALE));
 			}
 		});
+		// And a normal bow, crossbow or trident is far too big for someone tiny to draw or lift.
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
+			if (TinySize.isTiny(event.getEntity()) && isTooBigToUse(event.getItemStack())) {
+				event.setCancellationResult(InteractionResult.FAIL);
+				event.setCanceled(true);
+			}
+		});
 		TinyLeads.register();
+	}
+
+	private static boolean isTooBigToUse(ItemStack stack) {
+		Item item = stack.getItem();
+		return item instanceof BowItem || item instanceof CrossbowItem || item instanceof TridentItem;
 	}
 
 	/** Using what is in the hand. Null for everything this has no say about. */

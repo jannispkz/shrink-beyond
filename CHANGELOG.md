@@ -9,6 +9,7 @@ Changes that players notice, newest first.
 - With tiny hands you can snip a bit of wool, milk cows and goats, fill bottles with water or honey, and get stew from a mooshroom.
 - Light little fires and pour tiny lava. They burn, spread and flow like the big ones, lava and water make stone, and big lava runs into holes you dig next to it.
 - Tiny bows, crossbows, tridents, ender pearls, wind charges, fireworks and fishing rods work.
+- Against someone big, a tiny arrow is only a pinprick, whatever the bow or the tip. Normal bows, crossbows and tridents are too big to use while tiny.
 - Sail a tiny boat, glide with an elytra, and use tiny spyglasses, maps, leads and name tags. Creative mode has a tab of tiny things.
 - Little grindstones, stonecutters, enchanting and smithing tables, brewing stands, smokers, blast furnaces, campfires, composters and cauldrons work, and little furnaces give experience.
 - Little slime bounces, honey sticks, soul sand slows and ice slides. Magma, cactus, berry bushes and the like hurt, powder snow swallows you, and little pistons with slime or honey fling and carry you.
