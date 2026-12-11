@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.FrontAndTop;
+import net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -17,6 +19,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -29,6 +32,7 @@ import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -469,5 +473,70 @@ public class DecorTests {
 		helper.assertTrue(sign.is(Blocks.SPRUCE_WALL_SIGN), "no wall sign but " + sign);
 		helper.assertValueEqual(sign.getValue(WallSignBlock.FACING), Direction.NORTH, "facing");
 		helper.succeed();
+	}
+
+	private static void slot(ServerPlayer player, int slot, boolean open) {
+		player.connection.handleContainerSlotStateChanged(new ServerboundContainerSlotStateChangedPacket(slot, player.containerMenu.containerId, open));
+	}
+
+	private static BlockState pixel(GameTestHelper helper, int x, int y) {
+		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(x, y, 8);
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleCrafterCraftsTinyThingsWhenPowered(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		build(helper, 4, 0, 8, Blocks.CRAFTER.defaultBlockState().setValue(BlockStateProperties.ORIENTATION, FrontAndTop.EAST_UP));
+		build(helper, 5, 0, 8, Blocks.CHEST.defaultBlockState());
+		click(helper, player, ItemStack.EMPTY, 4);
+		helper.assertTrue(player.containerMenu instanceof CrafterMenu, "it did not open");
+		CrafterMenu menu = (CrafterMenu) player.containerMenu;
+		helper.assertTrue(menu.stillValid(player), "shuts at once");
+		helper.assertFalse(menu.getSlot(0).mayPlace(new ItemStack(Items.OAK_LOG)), "took a big thing");
+
+		slot(player, 8, false);
+		menu.broadcastChanges();
+		helper.assertTrue(menu.isSlotDisabled(8), "slot not shut");
+		helper.assertFalse(menu.getSlot(8).mayPlace(tiny(Items.OAK_LOG, 1)), "a shut slot took something");
+		menu.getSlot(4).set(tiny(Items.OAK_LOG, 2));
+		menu.broadcastChanges();
+		ItemStack shown = menu.getSlot(45).getItem();
+		helper.assertTrue(ItemStack.isSameItemSameComponents(shown, tiny(Items.OAK_PLANKS, 1)), "shows " + shown);
+		helper.assertValueEqual(inside(helper, 4, 0).getItem(4).getCount(), 2, "logs in the crafter");
+		helper.assertFalse(inside(helper, 4, 0).canPlaceItem(4, tiny(Items.OAK_LOG, 1)), "a hopper would stack before spreading");
+		player.closeContainer();
+
+		build(helper, 4, 0, 9, Blocks.REDSTONE_BLOCK.defaultBlockState());
+		helper.startSequence().thenWaitUntil(() -> {
+			ItemStack planks = inside(helper, 5, 0).getItem(0);
+			helper.assertTrue(ItemStack.isSameItemSameComponents(planks, tiny(Items.OAK_PLANKS, 1)) && planks.getCount() == 4, "no planks yet, but " + planks);
+		}).thenWaitUntil(() -> helper.assertFalse(pixel(helper, 4, 0).getValue(BlockStateProperties.CRAFTING), "stays lit"))
+		.thenExecute(() -> {
+			helper.assertValueEqual(inside(helper, 4, 0).getItem(4).getCount(), 1, "logs left, one craft per signal");
+			player.getInventory().clearContent();
+			dig(helper, player, 4);
+			helper.assertValueEqual(found(helper, player, Items.OAK_LOG), 1, "log out of the dug crafter");
+			helper.assertValueEqual(found(helper, player, Items.CRAFTER), 1, "the crafter itself");
+		}).thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aComparatorCountsTheFilledAndShutSlotsOfALittleCrafter(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, Items.CRAFTER, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.CRAFTER), "no crafter");
+		helper.assertValueEqual(at(helper, 4).getValue(BlockStateProperties.ORIENTATION), FrontAndTop.NORTH_UP, "mouth back at the builder");
+		build(helper, 5, 0, 8, Blocks.COMPARATOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST));
+		build(helper, 6, 0, 8, Blocks.REDSTONE_WIRE.defaultBlockState());
+		click(helper, player, ItemStack.EMPTY, 4);
+		slot(player, 0, false);
+		slot(player, 1, false);
+		player.containerMenu.getSlot(2).set(tiny(Items.STICK, 1));
+		player.closeContainer();
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(pixel(helper, 6, 0).getValue(RedStoneWireBlock.POWER), 3, "signal"))
+			.thenSucceed();
 	}
 }

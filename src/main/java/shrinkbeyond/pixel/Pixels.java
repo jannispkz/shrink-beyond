@@ -134,6 +134,8 @@ public final class Pixels {
 			|| LittleStores.isStore(state)
 			// A jukebox keeps its disc.
 			|| state.is(Blocks.JUKEBOX)
+			// Crafters craft.
+			|| state.is(Blocks.CRAFTER)
 			// Signs keep what is written on them.
 			|| LittleSigns.isOne(state)
 			// Bells ring.

@@ -18,6 +18,7 @@ import net.minecraft.world.item.JukeboxSong;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.LevelEvent;
@@ -155,6 +156,9 @@ public final class LittleDecor {
 		if (inside instanceof LittleContainer little && little.block() instanceof JukeboxBlock) {
 			Holder<JukeboxSong> song = song(level, inside);
 			return song == null ? 0 : song.value().comparatorOutput();
+		}
+		if (inside instanceof LittleContainer little && little.block() instanceof CrafterBlock) {
+			return little.taken();
 		}
 		return AbstractContainerMenu.getRedstoneSignalFromContainer(inside);
 	}

@@ -28,6 +28,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
@@ -44,8 +45,8 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
 /**
- * What is in a dispenser, hopper, chest, barrel or shulker box made of a single pixel, or in a little minecart. Only
- * tiny things can be put in.
+ * What is in a dispenser, hopper, crafter, chest, barrel or shulker box made of a single pixel, or in a little
+ * minecart. Only tiny things can be put in.
  */
 public final class LittleContainer extends SimpleContainer {
 	private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ShrinkBeyond.ID);
@@ -68,6 +69,8 @@ public final class LittleContainer extends SimpleContainer {
 	private final Runnable changed;
 	/** How long a hopper waits before it moves the next thing. */
 	int cooldown;
+	/** The slots of a crafter that were shut, a bit for each. */
+	int disabled;
 	/** What an anvil named it. */
 	@Nullable
 	private Component name;
@@ -84,7 +87,16 @@ public final class LittleContainer extends SimpleContainer {
 
 	public static boolean isOne(BlockState state) {
 		return state.getBlock() instanceof DispenserBlock || state.getBlock() instanceof HopperBlock || isStorage(state.getBlock())
-			|| state.getBlock() instanceof JukeboxBlock;
+			|| state.getBlock() instanceof JukeboxBlock || state.getBlock() instanceof CrafterBlock;
+	}
+
+	/** What a comparator reads from a crafter: how many slots are filled or shut. */
+	int taken() {
+		int taken = 0;
+		for (int slot = 0; slot < this.getContainerSize(); slot++) {
+			taken += !this.getItem(slot).isEmpty() || (this.disabled >> slot & 1) != 0 ? 1 : 0;
+		}
+		return taken;
 	}
 
 	private static boolean isStorage(Block block) {
@@ -115,8 +127,19 @@ public final class LittleContainer extends SimpleContainer {
 		}
 	}
 
+	/** Something put into a shut slot of a crafter opens it. */
+	@Override
+	public void setItem(int slot, ItemStack stack) {
+		this.disabled &= ~(1 << slot);
+		super.setItem(slot, stack);
+	}
+
 	@Override
 	public boolean canPlaceItem(int slot, ItemStack stack) {
+		// A crafter is filled evenly, and not where a slot is shut.
+		if (this.block instanceof CrafterBlock) {
+			return TinyItem.isTiny(stack) && this.isNextToFill(slot);
+		}
 		// A jukebox takes one disc.
 		if (this.block instanceof JukeboxBlock) {
 			return TinyItem.isTiny(stack) && stack.has(DataComponents.JUKEBOX_PLAYABLE) && this.getItem(slot).isEmpty();
@@ -125,10 +148,27 @@ public final class LittleContainer extends SimpleContainer {
 		return TinyItem.isTiny(stack) && !(this.block instanceof ShulkerBoxBlock && Block.byItem(TinyItem.grow(stack).getItem()) instanceof ShulkerBoxBlock);
 	}
 
+	/** The rule of the big crafter: no later slot is empty or holds fewer of the same. */
+	private boolean isNextToFill(int slot) {
+		ItemStack there = this.getItem(slot);
+		if ((this.disabled >> slot & 1) != 0 || there.getCount() >= there.getMaxStackSize()) {
+			return false;
+		}
+		for (int later = slot + 1; !there.isEmpty() && later < this.getContainerSize(); later++) {
+			ItemStack other = this.getItem(later);
+			if ((this.disabled >> later & 1) == 0
+				&& (other.isEmpty() || other.getCount() < there.getCount() && ItemStack.isSameItemSameComponents(other, there))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public CompoundTag save(HolderLookup.Provider registries) {
 		CompoundTag tag = ContainerHelper.saveAllItems(new CompoundTag(), this.getItems(), registries);
 		tag.putString("block", BuiltInRegistries.BLOCK.getKey(this.block).toString());
 		tag.putInt("cooldown", this.cooldown);
+		tag.putInt("disabled", this.disabled);
 		if (this.name != null) {
 			tag.putString("name", Component.Serializer.toJson(this.name, registries));
 		}
@@ -142,6 +182,8 @@ public final class LittleContainer extends SimpleContainer {
 	public void load(CompoundTag tag, HolderLookup.Provider registries) {
 		ContainerHelper.loadAllItems(tag, this.getItems(), registries);
 		this.cooldown = tag.getInt("cooldown");
+		// After the items, which would open their slots again.
+		this.disabled = tag.getInt("disabled");
 		this.name = tag.contains("name") ? Component.Serializer.fromJson(tag.getString("name"), registries) : null;
 	}
 
@@ -168,6 +210,10 @@ public final class LittleContainer extends SimpleContainer {
 	}
 
 	public void open(Player player, PixelRegion pixel) {
+		if (this.block instanceof CrafterBlock) {
+			LittleCrafter.open(player, this, pixel);
+			return;
+		}
 		this.open(player, this.block.getName(), opener -> isStillThere(opener, this.block, pixel));
 	}
 

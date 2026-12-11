@@ -49,6 +49,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -100,6 +101,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleDecor;
+import shrinkbeyond.play.LittleCrafter;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
@@ -379,6 +381,11 @@ public final class Circuits {
 				&& server.getLevel(owner.world()).getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
 				int index = Hidden.index(at);
 				LittleMachines.fire(server.getLevel(owner.world()), new PixelRegion(owner.block(), index, 1), pixels.grid().get(index), inside);
+			}
+			if (inside != null && inside.block() instanceof CrafterBlock
+				&& server.getLevel(owner.world()).getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
+				int index = Hidden.index(at);
+				LittleCrafter.craft(server.getLevel(owner.world()), new PixelRegion(owner.block(), index, 1), pixels.grid().get(index), inside, hidden, at);
 			}
 		}
 		FIRED.clear();

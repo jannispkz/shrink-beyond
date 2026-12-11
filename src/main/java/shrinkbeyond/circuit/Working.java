@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.CoralBlock;
 import net.minecraft.world.level.block.CoralFanBlock;
 import net.minecraft.world.level.block.CoralPlantBlock;
 import net.minecraft.world.level.block.CoralWallFanBlock;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
@@ -74,7 +75,8 @@ public final class Working {
 			|| block instanceof DaylightDetectorBlock || block instanceof DoorBlock || block instanceof TrapDoorBlock
 			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock
 			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock
-			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock || block instanceof TrappedChestBlock;
+			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock || block instanceof TrappedChestBlock
+			|| block instanceof CrafterBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {
@@ -116,7 +118,7 @@ public final class Working {
 		// Big redstone dust does not reach for containers, plain rails or string.
 		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state())
 			&& !(block instanceof DispenserBlock) && !(block instanceof HopperBlock) && !(block instanceof RailBlock)
-			&& !(block instanceof TripWireBlock);
+			&& !(block instanceof TripWireBlock) && !(block instanceof CrafterBlock);
 	}
 
 	/** What a little block is in the hidden world. */

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.FrontAndTop;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -14,6 +15,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BedBlock;
@@ -158,6 +160,12 @@ public final class LittleBlocks {
 		}
 		if (block instanceof BellBlock) {
 			return LittleBells.turned(state, face, ahead, pixels, at);
+		}
+		if (block instanceof CrafterBlock) {
+			// Its mouth is turned back at you, as it is for a big one.
+			Direction front = Direction.orderedByNearest(player)[0].getOpposite();
+			Direction top = front == Direction.DOWN ? ahead.getOpposite() : front == Direction.UP ? ahead : Direction.UP;
+			return state.setValue(BlockStateProperties.ORIENTATION, FrontAndTop.fromFrontAndTop(front, top));
 		}
 		if (block instanceof ChestBlock) {
 			return LittleStores.joined(state.setValue(ChestBlock.FACING, ahead.getOpposite()), player, face, pixels, at);

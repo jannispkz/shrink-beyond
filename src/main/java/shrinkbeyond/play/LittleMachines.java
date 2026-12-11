@@ -301,6 +301,17 @@ public final class LittleMachines {
 	}
 
 	/** Throws it out in front, as far for its size as a big one does. */
+	/** Puts what a crafter made into what holds things in front of it, and spits out the rest. */
+	static void send(ServerLevel level, PixelRegion region, Direction facing, ItemStack stack) {
+		Store target = at(level, region.first().relative(facing));
+		while (target != null && !stack.isEmpty() && insert(target, stack.copyWithCount(1), facing)) {
+			stack.shrink(1);
+		}
+		if (!stack.isEmpty()) {
+			spit(level, region, facing, stack);
+		}
+	}
+
 	private static void spit(ServerLevel level, PixelRegion region, Direction facing, ItemStack stack) {
 		Vec3 mouth = mouth(region, facing);
 		RandomSource random = level.random;
@@ -314,7 +325,7 @@ public final class LittleMachines {
 		level.addFreshEntity(item);
 	}
 
-	private static void sound(ServerLevel level, PixelRegion region, SoundEvent sound) {
+	static void sound(ServerLevel level, PixelRegion region, SoundEvent sound) {
 		Vec3 at = region.box().getCenter();
 		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.35F, 1.7F);
 	}
