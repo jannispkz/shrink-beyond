@@ -3,6 +3,7 @@ package shrinkbeyond.play;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -120,6 +121,15 @@ public final class PixelStations {
 				this.stations.put(saved.getInt("at"), station);
 			}
 		}
+	}
+
+	/** Goes over everything that lies on a campfire in here, with the pixel it is. */
+	public void forEachFood(BiConsumer<Integer, List<ItemStack>> action) {
+		this.stations.forEach((index, station) -> {
+			if (station instanceof LittleCampfire campfire) {
+				action.accept(index, campfire.food());
+			}
+		});
 	}
 
 	/** What lies on the campfire at this pixel, which players can see. */
