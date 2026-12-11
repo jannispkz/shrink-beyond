@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.play.LittleKeepsakes;
 import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.LittleStores;
 
@@ -146,6 +147,8 @@ public final class Pixels {
 			|| LittleSigns.isOne(state)
 			// Bells ring.
 			|| state.is(Blocks.BELL)
+			// Banners, heads, pots, hives, lecterns and bookshelves keep what makes them what they are.
+			|| LittleKeepsakes.canBuild(state)
 			// And beds can be slept in.
 			|| state.getBlock() instanceof BedBlock
 			// These two keep a little something of their own, which the hidden world looks after.

@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.GrowingPlantBodyBlock;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LightningRodBlock;
 import net.minecraft.world.level.block.MushroomBlock;
@@ -64,6 +65,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleKeepsakes;
 
 /** Which little blocks do something on their own, and how they are in the hidden world. */
 public final class Working {
@@ -82,7 +84,9 @@ public final class Working {
 			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock
 			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock
 			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock || block instanceof TrappedChestBlock
-			|| block instanceof CrafterBlock;
+			|| block instanceof CrafterBlock
+			// A turned page gives a pulse.
+			|| block instanceof LecternBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {
@@ -135,7 +139,10 @@ public final class Working {
 		// Little furnaces keep what is in them themselves, and cannot be pushed around. Little dispensers and hoppers
 		// are kept as themselves, so that redstone reaches them, but what is in them stays out here too.
 		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR)
-			&& !LittleContainer.isOne(state) && !(state.getBlock() instanceof BedBlock) && !(state.getBlock() instanceof BellBlock);
+			&& !LittleContainer.isOne(state) && !(state.getBlock() instanceof BedBlock) && !(state.getBlock() instanceof BellBlock)
+			&& !(state.getBlock() instanceof LecternBlock)
+			// Pistons would break a little pot in there, and what is in it is out here.
+			|| LittleKeepsakes.hasNoScreen(state);
 		return keeps ? Blocks.OBSIDIAN.defaultBlockState() : state;
 	}
 

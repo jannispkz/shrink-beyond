@@ -169,6 +169,10 @@ public final class Materials {
 		if (grown || state.getBlock() instanceof CandleCakeBlock) {
 			return Block.getDrops(LittlePlants.broken(state), level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
 		}
+		// Banners, heads, pots and hives fall out by themselves, with what makes them what they are, see PixelKeepsakes.
+		if (LittleKeepsakes.comesBackAsItWas(state)) {
+			return List.of();
+		}
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
 		// A cake that was dug into is eaten, see Cakes. Powder snow breaks into nothing, as it does at normal size, or
 		// digging it would hand out buckets of it.

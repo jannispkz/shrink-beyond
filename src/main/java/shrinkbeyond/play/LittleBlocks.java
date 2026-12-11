@@ -107,6 +107,10 @@ public final class LittleBlocks {
 		Direction face = hit.getDirection();
 		Direction ahead = player.getDirection();
 		boolean onWall = face.getAxis().isHorizontal();
+		BlockState kept = LittleKeepsakes.turned(block, player, face, pixels, at);
+		if (kept != null) {
+			return kept;
+		}
 		BlockState state = (onWall ? block instanceof StandingSignBlock ? LittleSigns.onWall(block) : ON_WALLS.getOrDefault(block, block) : block)
 			.defaultBlockState();
 		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock
@@ -310,14 +314,15 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
-		// A jukebox has no screen, see LittleDecor.
-		if (pixel.isBuilt() && LittleContainer.isOne(state) && !(state.getBlock() instanceof JukeboxBlock)) {
+		// Jukeboxes, pots and bookshelves have no screen, see LittleDecor.
+		if (pixel.isBuilt() && LittleContainer.isOne(state) && !(state.getBlock() instanceof JukeboxBlock)
+			&& !LittleKeepsakes.hasNoScreen(state)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixelsThere) {
 				pixelsThere.container(region.corner()).open(player, region);
 			}
 			return true;
 		}
-		if (pixel.isBuilt() && worksByHand(state)) {
+		if (pixel.isBuilt() && worksByHand(state) && !LittleKeepsakes.goesOnTop(player, state, hit.getDirection())) {
 			// The server works it in the hidden world, and what comes of it is sent here.
 			return level instanceof ServerLevel server
 				? Circuits.use(server, region.pos(), region.corner(), player, hit.getDirection())

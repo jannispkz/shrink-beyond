@@ -319,6 +319,7 @@ public final class PixelActions {
 				}
 			}
 		}
+		LittleKeepsakes.digging(player, pixels, dug);
 		// What was wet leaves its water behind.
 		dug.forEach(at -> pixels.set(at, Pixel.built(pixels.pixel(at).state().getFluidState().createLegacyBlock())));
 		if (!apply(player, region, pixels, List.of(), List.of())) {
@@ -463,7 +464,7 @@ public final class PixelActions {
 	/** What the thing in this hand is placed as, or null when it cannot be placed tiny. */
 	@Nullable
 	private static Block materialInHand(Player player, InteractionHand hand) {
-		if (LittleStores.isFullBigBox(player.getItemInHand(hand))) {
+		if (LittleStores.isFullBigBox(player.getItemInHand(hand)) || LittleKeepsakes.isTooBig(player.getItemInHand(hand))) {
 			return null;
 		}
 		Block block = TinyItem.blockOf(player.getItemInHand(hand));
@@ -496,8 +497,8 @@ public final class PixelActions {
 		boolean extending = block == Blocks.SCAFFOLDING && clicked.isBuilt() && clicked.state().is(block);
 		// A block put on a flame goes where the flame is, as with big fire.
 		if (more == null && !extending && !(clicked.state().getBlock() instanceof BaseFireBlock)) {
-			// A shulker box goes down one at a time, each with its own insides.
-			boolean one = block instanceof ShulkerBoxBlock;
+			// A shulker box goes down one at a time, each with its own insides, and so do banners, hives and the like.
+			boolean one = block instanceof ShulkerBoxBlock || LittleKeepsakes.comesBackAsItWas(block.defaultBlockState());
 			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() && !one ? Brush.of(player) : 1);
 		}
 		if (!canWorkOn(player, region)) {
@@ -535,6 +536,7 @@ public final class PixelActions {
 		}
 		LittleStores.placed(player.level(), region, used);
 		LittleSigns.placed(player, region);
+		LittleKeepsakes.placed(player.level(), region, used);
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
 			TinyInventory.handBack(player, hand, emptied);

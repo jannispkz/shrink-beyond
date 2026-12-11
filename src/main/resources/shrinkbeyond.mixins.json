@@ -24,6 +24,7 @@
     "CircuitFillMixin",
     "LittleCrafterMixin",
     "LittleCrafterSlotsMixin",
+    "LittleHeadNoteMixin",
     "CircuitFallingMixin",
     "CircuitFireMixin",
     "CircuitLavaMixin",

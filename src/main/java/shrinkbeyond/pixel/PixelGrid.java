@@ -39,6 +39,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleKeepsakes;
 import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.interact.TinyShapes;
@@ -446,6 +447,10 @@ public final class PixelGrid {
 
 	public boolean hasContainers() {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && LittleContainer.isOne(pixel.state()));
+	}
+
+	public boolean hasKeepsakes() {
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && LittleKeepsakes.keeps(pixel.state()));
 	}
 
 	public boolean grows() {

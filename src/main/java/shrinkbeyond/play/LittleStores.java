@@ -136,8 +136,8 @@ public final class LittleStores {
 	}
 
 	/**
-	 * Whether this change put down or took away a little shulker box. Those cannot be undone: a box goes back into an
-	 * item with all that is in it, and undoing would make a second one.
+	 * Whether this change put down or took away a little shulker box, or a banner, head, pot or hive. Those cannot be
+	 * undone: they go back into an item with all that is theirs, and undoing would make a second one.
 	 */
 	static boolean movesBoxes(PixelLevel pixels) {
 		return pixels.before().entrySet().stream().anyMatch(pixel -> {
@@ -147,7 +147,7 @@ public final class LittleStores {
 	}
 
 	private static boolean isBox(Pixel pixel) {
-		return pixel.isBuilt() && pixel.state().getBlock() instanceof ShulkerBoxBlock;
+		return pixel.isBuilt() && (pixel.state().getBlock() instanceof ShulkerBoxBlock || LittleKeepsakes.comesBackAsItWas(pixel.state()));
 	}
 
 	/** A dug block kept whole as an item leaves its little shulker boxes behind, which fall out with what is in them. */
