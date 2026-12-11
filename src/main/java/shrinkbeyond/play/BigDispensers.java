@@ -15,9 +15,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
-import net.minecraft.world.level.block.CampfireBlock;
-import net.minecraft.world.level.block.CandleBlock;
-import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.TntBlock;
 import org.jetbrains.annotations.Nullable;
@@ -67,11 +64,14 @@ public final class BigDispensers {
 			return rails.isEmpty() ? null : use(source, stack, facing, rails.getFirst());
 		}
 		if (item == Items.FLINT_AND_STEEL) {
-			List<BlockPos> unlit = find(level, front, mouth, (pixels, index) -> {
-				var state = pixels.grid().get(index);
-				return state.getBlock() instanceof TntBlock || CandleBlock.canLight(state) || CampfireBlock.canLight(state) || CandleCakeBlock.canLight(state);
-			});
-			return unlit.isEmpty() ? stack : use(source, stack, facing, unlit.getFirst());
+			for (BlockPos target : find(level, front, mouth, (pixels, index) -> pixels.grid().get(index).getBlock() instanceof TntBlock)) {
+				if (Circuits.ignite(level, PixelLevel.blockOf(target), index(target))) {
+					stack.hurtAndBreak(1, level, null, broken -> {
+					});
+					break;
+				}
+			}
+			return stack;
 		}
 		if (item == Items.BONE_MEAL) {
 			for (BlockPos plant : find(level, front, mouth, (pixels, index) -> pixels.grid().get(index).getBlock() instanceof BonemealableBlock)) {
