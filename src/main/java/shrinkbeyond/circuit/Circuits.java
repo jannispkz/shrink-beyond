@@ -48,11 +48,13 @@ import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TargetBlock;
@@ -129,6 +131,8 @@ public final class Circuits {
 	private static final LongLinkedOpenHashSet FIRED = new LongLinkedOpenHashSet();
 	/** Pixels of the hidden world standing for a container that got fuller or emptier. */
 	private static final LongLinkedOpenHashSet FILLED = new LongLinkedOpenHashSet();
+	/** Little observers that a big block next to them changed in front of. */
+	private static final LongLinkedOpenHashSet GLIMPSED = new LongLinkedOpenHashSet();
 	/** Moving pistons whose load has already been copied back to where it is going. */
 	private static final Set<PistonMovingBlockEntity> MOVED = Collections.newSetFromMap(new WeakHashMap<>());
 	/** How many circuits each column of the hidden world has. */
@@ -159,6 +163,8 @@ public final class Circuits {
 		final Map<BlockPos, Long> stirred = new HashMap<>();
 		/** Blocks whose water has stood still for a while. They are left out until something near them changes. */
 		final Set<BlockPos> asleep = new HashSet<>();
+		/** Blocks with nothing little built in them where little TNT is burning, and when it last was. */
+		final Map<BlockPos, Long> fused = new HashMap<>();
 	}
 
 	private static final class Copy {
@@ -187,6 +193,7 @@ public final class Circuits {
 			CHANGED.clear();
 			FIRED.clear();
 			FILLED.clear();
+			GLIMPSED.clear();
 			MOVED.clear();
 			COLUMNS.clear();
 			Hidden.clear();
@@ -345,7 +352,42 @@ public final class Circuits {
 			: null;
 	}
 
-	/** Lets little dispensers do their job, and little comparators see what changed in containers. */
+	/** A little comparator may read something else now from what is at this spot. */
+	public static void lookAgain(BlockPos hidden) {
+		FILLED.add(hidden.asLong());
+	}
+
+	/** What the little observer at this spot looks at changed, in a way that does not show in the hidden world. */
+	public static void glimpse(BlockPos hidden) {
+		GLIMPSED.add(hidden.asLong());
+	}
+
+	/** Looks after a block while little TNT burns there, also when there is nothing little built in it. */
+	public static void light(ServerLevel level, BlockPos block) {
+		if (Hidden.has(level, block)) {
+			Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
+			circuits.fused.put(block.immutable(), level.getGameTime());
+			circuits.touched.add(block.immutable());
+		}
+	}
+
+	/** Lets go of those again once nothing burns there any more. */
+	private static void burnOut(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
+		long now = level.getGameTime();
+		for (var entry : new ArrayList<>(circuits.fused.entrySet())) {
+			BlockPos origin = Hidden.of(level.dimension(), entry.getKey());
+			// As with water, nothing burns before the hidden world there has loaded.
+			if (!hidden.isPositionEntityTicking(origin)
+				|| !hidden.getEntitiesOfClass(PrimedTnt.class, new AABB(origin).inflate(2 * PixelGrid.SIZE)).isEmpty()) {
+				circuits.fused.put(entry.getKey(), now);
+			} else if (now - entry.getValue() >= 5) {
+				circuits.fused.remove(entry.getKey());
+				circuits.touched.add(entry.getKey());
+			}
+		}
+	}
+
+	/** Lets little dispensers do their job, and little comparators and observers see what changed next to them. */
 	private static void work(MinecraftServer server, ServerLevel hidden) {
 		for (long packed : FIRED.toLongArray()) {
 			BlockPos at = BlockPos.of(packed);
@@ -365,6 +407,15 @@ public final class Circuits {
 			}
 		}
 		FILLED.clear();
+		for (long packed : GLIMPSED.toLongArray()) {
+			BlockPos at = BlockPos.of(packed);
+			BlockState state = hidden.getBlockState(at);
+			if (Hidden.owner(at) != null && state.getBlock() instanceof ObserverBlock) {
+				Direction watched = state.getValue(ObserverBlock.FACING);
+				state.updateShape(watched, hidden.getBlockState(at.relative(watched)), hidden, at, at.relative(watched));
+			}
+		}
+		GLIMPSED.clear();
 	}
 
 	/** Which carts are on a little detector rail, seen from the hidden world. */
@@ -523,7 +574,9 @@ public final class Circuits {
 	}
 
 	private static boolean feels(BlockState state) {
-		return state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof TripWireBlock;
+		// Buttons for the arrows that stick in them.
+		return state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof TripWireBlock
+			|| state.getBlock() instanceof ButtonBlock;
 	}
 
 	private static int pixel(double along) {
@@ -538,11 +591,13 @@ public final class Circuits {
 			CHANGED.clear();
 			FIRED.clear();
 			FILLED.clear();
+			GLIMPSED.clear();
 			return;
 		}
 		WORLDS.forEach((key, circuits) -> {
 			ServerLevel level = server.getLevel(key);
 			settleDown(level, hidden, circuits);
+			burnOut(level, hidden, circuits);
 			settle(level, hidden, circuits);
 			grow(level, hidden, circuits);
 			if (!circuits.live.isEmpty()) {
@@ -570,7 +625,7 @@ public final class Circuits {
 			} else {
 				circuits.stirred.remove(pos);
 			}
-			boolean live = wet || isLive(level, pos);
+			boolean live = wet || circuits.fused.containsKey(pos) || isLive(level, pos);
 			if (live != circuits.live.contains(pos)) {
 				if (live) {
 					add(level, hidden, circuits, pos);

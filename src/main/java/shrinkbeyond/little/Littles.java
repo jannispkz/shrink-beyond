@@ -28,6 +28,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.play.BigDispensers;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -58,13 +59,14 @@ public final class Littles {
 		bus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Littles::teachDispensers));
 	}
 
-	/** A tiny thing that flies still does so out of a big dispenser, and stays tiny. */
+	/** A tiny thing that flies still does so out of a big dispenser, and stays tiny. The rest does its tiny job. */
 	private static void teachDispensers() {
 		DispenserBlock.registerBehavior(TinyItem.shrink(new ItemStack(Items.SNOWBALL)).getItem(), new DefaultDispenseItemBehavior() {
 			@Override
 			protected ItemStack execute(BlockSource source, ItemStack stack) {
 				if (!LittleThrown.flies(TinyItem.grow(stack).getItem())) {
-					return super.execute(source, stack);
+					ItemStack done = BigDispensers.dispense(source, stack);
+					return done != null ? done : super.execute(source, stack);
 				}
 				Direction facing = source.state().getValue(DispenserBlock.FACING);
 				Position mouth = DispenserBlock.getDispensePosition(source);
