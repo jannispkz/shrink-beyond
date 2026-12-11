@@ -4,6 +4,8 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- A giant's hoe, shovel and axe, and what they plant, work on a patch as wide as their punch. Crouch for one block.
+- A giant's fishing line and leads are as much longer as they are bigger, and a lead is held in their hand.
 - Little banners, mob heads, decorated pots, beehives, lecterns and chiseled bookshelves can be put down and used.
 - Tiny books, brushes, dye, totems, gold armour and turtle shells work, and tiny food feeds and breeds tiny animals.
 - Normal armour, elytra, weapons and shields are too big to use while tiny. A normal tool still digs, and you can ride along, perched on the edge of a normal boat or minecart or up on a mount, but not steer it.

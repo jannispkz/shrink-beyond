@@ -82,6 +82,7 @@ public final class GiantHand {
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> RESTING.clear());
+		GiantPatch.register();
 	}
 
 	private static ItemStack pickaxe() {
