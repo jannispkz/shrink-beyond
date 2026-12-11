@@ -36,7 +36,6 @@ import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityMountEvent;
-import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -99,6 +98,14 @@ public final class GiantSize {
 	public static void register() {
 		((BiggestValue) Attributes.SCALE.value()).shrinkbeyond$setMaxValue(COLOSSAL);
 		((BiggestValue) Attributes.STEP_HEIGHT.value()).shrinkbeyond$setMaxValue(32.0);
+		((BiggestValue) Attributes.BLOCK_INTERACTION_RANGE.value()).shrinkbeyond$setMaxValue(256.0);
+		((BiggestValue) Attributes.ENTITY_INTERACTION_RANGE.value()).shrinkbeyond$setMaxValue(256.0);
+		// A giant saved before keeps what they could reach then, until it is worked out again.
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+			if (isGiant(event.getEntity())) {
+				setScale(event.getEntity(), scaleOf(event.getEntity()));
+			}
+		});
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Change change = CHANGING.remove(event.getEntity().getUUID());
@@ -143,11 +150,7 @@ public final class GiantSize {
 				event.setCanceled(true);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((EntityTravelToDimensionEvent event) -> {
-			if (event.getEntity() instanceof Player player && isGiant(player)) {
-				event.setCanceled(true);
-			}
-		});
+		GiantTravel.register();
 	}
 
 	public static boolean isGiant(Entity entity) {
@@ -431,8 +434,10 @@ public final class GiantSize {
 		set(player, ForgeMod.SWIM_SPEED.getHolder().get(), pace);
 		set(player, Attributes.JUMP_STRENGTH, Math.cbrt(scale));
 		set(player, Attributes.STEP_HEIGHT, reach);
-		set(player, Attributes.BLOCK_INTERACTION_RANGE, reach);
-		set(player, Attributes.ENTITY_INTERACTION_RANGE, reach);
+		// Whatever the size, they can reach down to the ground and to what stands on it, from up where their eyes are.
+		double eyes = Player.DEFAULT_EYE_HEIGHT * scale;
+		set(player, Attributes.BLOCK_INTERACTION_RANGE, Math.max(reach, eyes * 1.4 / Player.DEFAULT_BLOCK_INTERACTION_RANGE));
+		set(player, Attributes.ENTITY_INTERACTION_RANGE, Math.max(reach, eyes * 1.35 / Player.DEFAULT_ENTITY_INTERACTION_RANGE));
 		set(player, Attributes.BLOCK_BREAK_SPEED, scale);
 		set(player, Attributes.ATTACK_DAMAGE, Math.sqrt(scale));
 		// This one starts at nothing, so it is added instead of multiplied.

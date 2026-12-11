@@ -29,7 +29,9 @@ abstract class LivingEntityMixin {
 	/** Levitation lifts, and slow falling slows, as much as they do for someone big. */
 	@ModifyConstant(method = "travel", constant = {@Constant(doubleValue = 0.05), @Constant(doubleValue = 0.01)})
 	private double shrinkbeyond$floatByHeight(double speed) {
-		return speed * this.shrinkbeyond$scale();
+		// A giant rises as fast as they do everything else.
+		double giant = speed == 0.05 ? GiantSize.pace((Entity) (Object) this) : 1.0;
+		return speed * this.shrinkbeyond$scale() * giant;
 	}
 
 	/** The game stops anything slower than this, which would be normal walking speed for a tiny player. */
@@ -71,13 +73,19 @@ abstract class LivingEntityMixin {
 
 	@ModifyConstant(method = "handleRelativeFrictionAndCalculateMovement", constant = @Constant(doubleValue = 0.2))
 	private double shrinkbeyond$climbSlower(double speed) {
+		LivingEntity entity = (LivingEntity) (Object) this;
+		double pace = GiantSize.pace(entity);
+		if (pace > 1.0) {
+			// Gravity takes its share of this speed, and what is left is what grows with them.
+			return entity.getGravity() + (speed - entity.getGravity()) * pace;
+		}
 		double scale = this.shrinkbeyond$scale();
 		return speed * scale * (2.0 - scale);
 	}
 
 	@ModifyConstant(method = "handleOnClimbable", constant = {@Constant(doubleValue = 0.15F), @Constant(doubleValue = -0.15F)})
 	private double shrinkbeyond$holdOnToLadder(double speed) {
-		return speed * this.shrinkbeyond$scale();
+		return speed * this.shrinkbeyond$scale() * GiantSize.pace((Entity) (Object) this);
 	}
 
 	/** Crumbs of food fall from the mouth, which is a lot closer to the eyes of a tiny player. */
