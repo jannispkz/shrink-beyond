@@ -92,7 +92,16 @@ vec4 shrinkbeyond_pixels(vec4 color, sampler2D atlas, vec2 position) {
     }
     // 4 for tiny players and 8 for specks.
     float finest = -log2(shrinkbeyond_scale);
-    color.rgb *= 1.0 + shrinkbeyond_grain(position * vec2(textureSize(atlas, 0)), finest);
+    vec2 texel = position * vec2(textureSize(atlas, 0));
+    // Spots are only for texels that look like one big plain square. A little block that someone built shows a whole
+    // texture in the space of one such square, so it has detail enough.
+    vec3 across = dFdx(shrinkbeyond_position);
+    vec3 down = dFdy(shrinkbeyond_position);
+    float squeezed = (dot(dFdx(texel), dFdx(texel)) + dot(dFdy(texel), dFdy(texel))) / max(dot(across, across) + dot(down, down), 1.0e-20);
+    // Texels in the length of one block, for a player of this size: 1 for a normal block, 16 for a little one.
+    if (sqrt(squeezed) * shrinkbeyond_scale < 8.0) {
+        color.rgb *= 1.0 + shrinkbeyond_grain(texel, finest);
+    }
 
     float gap = shrinkbeyond_gap_size * clamp(finest - 7.0, 0.0, 1.0);
     return HAS_GAPS && gap > 0.0 ? vec4(shrinkbeyond_gap(color.rgb, gap), color.a) : color;
