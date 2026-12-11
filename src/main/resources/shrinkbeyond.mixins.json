@@ -17,6 +17,7 @@
     "CircuitFillMixin",
     "CircuitFallingMixin",
     "CircuitFireMixin",
+    "CircuitLavaMixin",
     "CircuitLightMixin",
     "CircuitPistonMixin",
     "CircuitPlateMixin",

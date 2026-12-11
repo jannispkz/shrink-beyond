@@ -1,6 +1,7 @@
 package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.BeforeBatch;
@@ -8,7 +9,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
@@ -251,5 +254,170 @@ public class FireTests {
 			PixelGrid grid = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK));
 			helper.assertTrue(grid != null && !grid.hasFire(), "still burning in the rain");
 		}).thenSucceed();
+	}
+
+	private static ServerPlayer pourer(GameTestHelper helper, Item bucket) {
+		ServerPlayer player = worker(helper);
+		Testing.hold(player, bucket, 1);
+		return player;
+	}
+
+	/** Walls of little stone along a short channel, so that what is poured can only run along it. */
+	private static void channel(GameTestHelper helper, int from, int to) {
+		for (int x = from - 1; x <= to + 1; x++) {
+			set(helper, x, 0, 7, Blocks.STONE.defaultBlockState());
+			set(helper, x, 0, 9, Blocks.STONE.defaultBlockState());
+		}
+		set(helper, from - 1, 0, 8, Blocks.STONE.defaultBlockState());
+		set(helper, to + 1, 0, 8, Blocks.STONE.defaultBlockState());
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void lavaIsPouredRunsAndIsScoopedUp(GameTestHelper helper) {
+		floor(helper);
+		channel(helper, 6, 10);
+		ServerPlayer player = pourer(helper, Items.LAVA_BUCKET);
+		clickFloor(helper, player, 6, 8);
+		helper.assertTrue(at(helper, 6, 0, 8).is(Blocks.LAVA), "not poured: " + at(helper, 6, 0, 8));
+		helper.assertTrue(TinyItem.grow(player.getMainHandItem()).is(Items.BUCKET), "no empty bucket back");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 7, 0, 8).is(Blocks.LAVA) && at(helper, 8, 0, 8).is(Blocks.LAVA), "did not run"))
+			.thenExecute(() -> {
+				Testing.move(helper, player, Testing.pixel(BLOCK, 6.5, 2.0, 8.5));
+				player.lookAt(EntityAnchorArgument.Anchor.EYES, helper.absoluteVec(Testing.pixel(BLOCK, 6.5, 0.5, 8.5)));
+				player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
+				helper.assertTrue(TinyItem.grow(player.getMainHandItem()).is(Items.LAVA_BUCKET) && TinyItem.isTiny(player.getMainHandItem()),
+					"nothing scooped: " + player.getMainHandItem());
+				helper.assertTrue(!at(helper, 6, 0, 8).getFluidState().isSource(), "the source is still there");
+			})
+			// Without its source the rest drains away.
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 7, 0, 8).isAir() && at(helper, 8, 0, 8).isAir(), "did not drain"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void littleLavaBurnsTinyPlayersAndThings(GameTestHelper helper) {
+		floor(helper);
+		channel(helper, 8, 8);
+		set(helper, 8, 0, 8, Blocks.LAVA.defaultBlockState());
+		Vec3 there = helper.absoluteVec(Testing.pixel(BLOCK, 8.5, 0.0, 8.5));
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 0.0, 8.5), Items.AIR);
+		ItemEntity item = new ItemEntity(helper.getLevel(), there.x, there.y, there.z, TinyItem.shrink(new ItemStack(Items.STICK)), 0, 0, 0);
+		helper.getLevel().addFreshEntity(item);
+		for (int i = 0; i < 100; i++) {
+			player.setPos(there);
+			player.tick();
+			player.doTick();
+		}
+		helper.assertTrue(player.isInLava(), "not in lava");
+		helper.assertTrue(player.getHealth() <= player.getMaxHealth() - 4.0F, "lava hurts more than that: " + player.getHealth());
+		helper.assertTrue(player.isOnFire(), "not on fire");
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(!item.isAlive(), "the stick did not burn up")).thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void waterOntoALavaSourceMakesObsidian(GameTestHelper helper) {
+		floor(helper);
+		channel(helper, 8, 9);
+		set(helper, 9, 0, 8, Blocks.STONE.defaultBlockState());
+		ServerPlayer player = pourer(helper, Items.LAVA_BUCKET);
+		clickFloor(helper, player, 8, 8);
+		Testing.hold(player, Items.WATER_BUCKET, 1);
+		clickTop(helper, player, 9, 0, 8);
+		helper.startSequence().thenWaitUntil(() -> set(helper, 9, 0, 8, Blocks.AIR.defaultBlockState()))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.OBSIDIAN), "no obsidian: " + at(helper, 8, 0, 8)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void runningLavaAndWaterMakeCobblestone(GameTestHelper helper) {
+		floor(helper);
+		channel(helper, 4, 12);
+		set(helper, 4, 0, 8, Blocks.LAVA.defaultBlockState());
+		set(helper, 12, 0, 8, Blocks.WATER.defaultBlockState());
+		helper.startSequence().thenWaitUntil(() -> {
+			boolean cobble = false;
+			for (int x = 5; x < 12; x++) {
+				cobble |= at(helper, x, 0, 8).is(Blocks.COBBLESTONE);
+			}
+			helper.assertTrue(cobble, "no cobblestone");
+			helper.assertTrue(at(helper, 4, 0, 8).is(Blocks.LAVA) && at(helper, 12, 0, 8).is(Blocks.WATER), "a source was lost");
+		}).thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void bigLavaRunsIntoADugHole(GameTestHelper helper) {
+		floor(helper);
+		BlockPos lava = BLOCK.west();
+		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
+		helper.setBlock(BLOCK.north(), Blocks.STONE);
+		helper.setBlock(BLOCK.south(), Blocks.STONE);
+		helper.setBlock(lava.north(), Blocks.STONE);
+		helper.setBlock(lava.south(), Blocks.STONE);
+		helper.setBlock(lava.west(), Blocks.STONE);
+		helper.setBlock(lava, Blocks.LAVA);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		for (int x = 0; x < 3; x++) {
+			pixels.set(first(helper, BLOCK).offset(x, 4, 8), Pixel.AIR);
+		}
+		pixels.updateNeighbours();
+		helper.assertTrue(pixels.write(), "could not dig");
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(at(helper, 1, 4, 8).is(Blocks.LAVA), "no lava ran in: " + at(helper, 0, 4, 8)))
+			.thenExecute(() -> helper.assertTrue(helper.getBlockState(lava).is(Blocks.LAVA), "the big lava is gone"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void waterAgainstBigLavaTurnsToObsidian(GameTestHelper helper) {
+		floor(helper);
+		BlockPos lava = BLOCK.west();
+		helper.setBlock(lava.north(), Blocks.STONE);
+		helper.setBlock(lava.south(), Blocks.STONE);
+		helper.setBlock(lava.west(), Blocks.STONE);
+		helper.setBlock(lava, Blocks.LAVA);
+		ServerPlayer player = pourer(helper, Items.WATER_BUCKET);
+		// Close enough to reach to the edge of the block.
+		Testing.move(helper, player, Testing.pixel(BLOCK, 2.5, 0.0, 11.5));
+		clickFloor(helper, player, 0, 8);
+		helper.assertTrue(at(helper, 0, 0, 8).is(Blocks.WATER), "not poured: " + at(helper, 0, 0, 8));
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(at(helper, 0, 0, 8).is(Blocks.OBSIDIAN), "no obsidian: " + at(helper, 0, 0, 8)))
+			.thenExecute(() -> helper.assertTrue(helper.getBlockState(lava).is(Blocks.LAVA), "the big lava is gone"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void lavaFallingIntoBigWaterTurnsToStone(GameTestHelper helper) {
+		floor(helper);
+		for (Direction direction : Direction.Plane.HORIZONTAL) {
+			helper.setBlock(BLOCK.below().relative(direction), Blocks.STONE);
+		}
+		helper.setBlock(BLOCK.below(), Blocks.WATER);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		pixels.set(first(helper, BLOCK).offset(8, 0, 8), Pixel.built(Blocks.LAVA.defaultBlockState()));
+		pixels.updateNeighbours();
+		helper.assertTrue(pixels.write(), "could not pour");
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.STONE), "no stone: " + at(helper, 8, 0, 8)))
+			.thenExecute(() -> helper.assertTrue(helper.getBlockState(BLOCK.below()).is(Blocks.WATER), "the big water is gone"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, batch = BATCH)
+	public void littleLavaSetsLittleWoodAlight(GameTestHelper helper) {
+		floor(helper);
+		for (int x = 5; x < 12; x++) {
+			for (int z = 5; z < 12; z++) {
+				set(helper, x, 0, z, Blocks.OAK_PLANKS.defaultBlockState());
+			}
+		}
+		set(helper, 8, 0, 8, Blocks.LAVA.defaultBlockState());
+		BlockPos block = helper.absolutePos(BLOCK);
+		boolean burning = false;
+		// Its turn comes about once a minute, so it is given a good many at once.
+		for (int i = 0; i < 200 && !burning; i++) {
+			helper.getLevel().getBlockState(block).randomTick(helper.getLevel(), block, helper.getLevel().random);
+			burning = Pixels.read(helper.getLevel(), block).hasFire();
+		}
+		helper.assertTrue(burning, "nothing caught");
+		helper.succeed();
 	}
 }

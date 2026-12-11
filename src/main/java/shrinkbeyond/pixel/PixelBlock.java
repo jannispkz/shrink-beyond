@@ -55,6 +55,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleBlocks;
+import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
 import shrinkbeyond.size.TinySize;
@@ -246,6 +247,9 @@ public class PixelBlock extends BaseEntityBlock {
 	/** Dug leaves wither like whole ones. */
 	@Override
 	protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity lava) {
+			LittleFire.lavaCatches(level, pos, lava.grid(), random);
+		}
 		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.isWithering()) {
 			dropResources(state, level, pos, pixels);
 			level.removeBlock(pos, false);
