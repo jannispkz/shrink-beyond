@@ -20,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
-/** A tiny arrow from a dispenser. To someone tiny it is as bad as a normal one, to anyone else it is a pinprick. */
+/** A tiny arrow, from a dispenser or a tiny bow. To someone tiny it is as bad as a normal one, to anyone else it is a pinprick. */
 public class LittleArrow extends Arrow {
 	private static final double SCALE = TinySize.TINY_SCALE;
 	/** Shot by something big, so it flies as fast and far as a normal one, only it is small. */
@@ -66,8 +66,16 @@ public class LittleArrow extends Arrow {
 	protected void onHitEntity(EntityHitResult hit) {
 		// The game works out damage from speed, and these may fly a sixteenth as fast.
 		double slow = this.entityData.get(FAR) ? 1.0 : SCALE;
-		this.setBaseDamage(TinySize.fitsInTinyPlaces(hit.getEntity()) ? 2.0 / slow : 0.5);
+		if (!TinySize.fitsInTinyPlaces(hit.getEntity())) {
+			this.setBaseDamage(0.5);
+			super.onHitEntity(hit);
+			return;
+		}
+		// So for someone tiny it counts as the speed of a big one, or what Power adds would count for next to nothing.
+		this.setBaseDamage(2.0);
+		this.setDeltaMovement(this.getDeltaMovement().scale(1.0 / slow));
 		super.onHitEntity(hit);
+		this.setDeltaMovement(this.getDeltaMovement().scale(slow));
 	}
 
 	@Override

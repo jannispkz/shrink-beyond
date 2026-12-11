@@ -17,6 +17,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ElytraItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -42,6 +43,7 @@ import shrinkbeyond.depth.Depth;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import shrinkbeyond.little.LittleThrown;
+import shrinkbeyond.little.TinyHands;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
 
@@ -146,7 +148,8 @@ public final class TinyItem extends Item {
 		if (context.getPlayer() instanceof ServerPlayer player && blockOf(held) != null && !held.has(DataComponents.FOOD)) {
 			player.displayClientMessage(Component.translatable(TinySize.isTiny(player) ? "message.shrinkbeyond.not_yet" : "message.shrinkbeyond.too_small_to_place"), true);
 		}
-		return InteractionResult.PASS;
+		InteractionResult travel = TinyHands.useOn(context);
+		return travel != null ? travel : InteractionResult.PASS;
 	}
 
 	@Override
@@ -173,6 +176,10 @@ public final class TinyItem extends Item {
 			stack.consume(1, player);
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
 		}
+		InteractionResultHolder<ItemStack> travel = TinyHands.use(level, player, hand);
+		if (travel != null) {
+			return travel;
+		}
 		// Potions, milk and honey go down even on a full stomach.
 		if (getUseAnimation(stack) == UseAnim.DRINK) {
 			player.startUsingItem(hand);
@@ -193,9 +200,47 @@ public final class TinyItem extends Item {
 		return grow(stack).getUseDuration(user);
 	}
 
+	@Override
+	public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int left) {
+		TinyHands.release(stack, level, user, left);
+	}
+
+	@Override
+	public void onUseTick(Level level, LivingEntity user, ItemStack stack, int left) {
+		TinyHands.useTick(level, user, stack, left);
+	}
+
+	@Override
+	public boolean useOnRelease(ItemStack stack) {
+		return grow(stack).useOnRelease();
+	}
+
+	@Override
+	public boolean canElytraFly(ItemStack stack, LivingEntity wearer) {
+		return TinyHands.canGlide(stack, wearer);
+	}
+
+	@Override
+	public boolean elytraFlightTick(ItemStack stack, LivingEntity wearer, int ticks) {
+		return grow(stack).getItem().elytraFlightTick(stack, wearer, ticks);
+	}
+
+	/** A map in the pockets keeps drawing itself. */
+	@Override
+	public void inventoryTick(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
+		if (stack.has(DataComponents.MAP_ID)) {
+			TinyHands.carry(stack, level, holder, slot, selected);
+		}
+	}
+
 	/** Food does what the normal one does, and an empty bowl or bottle stays tiny. */
 	@Override
 	public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity eater) {
+		// Only food and drink are gone once used. A spyglass lowered after a long look is still there.
+		UseAnim anim = getUseAnimation(stack);
+		if (anim != UseAnim.EAT && anim != UseAnim.DRINK) {
+			return grow(stack).getItem().finishUsingItem(stack, level, eater);
+		}
 		ItemStack one = grow(stack).copyWithCount(1);
 		Item content = one.getItem();
 		ItemStack left = content.finishUsingItem(one, level, eater);
@@ -243,7 +288,11 @@ public final class TinyItem extends Item {
 	@Nullable
 	@Override
 	public EquipmentSlot getEquipmentSlot(ItemStack stack) {
-		return grow(stack).getItem() instanceof ArmorItem armour ? armour.getEquipmentSlot() : null;
+		Item content = grow(stack).getItem();
+		if (content instanceof ElytraItem) {
+			return EquipmentSlot.CHEST;
+		}
+		return content instanceof ArmorItem armour ? armour.getEquipmentSlot() : null;
 	}
 
 	/** Tiny leather boots walk on powder snow like any others. */

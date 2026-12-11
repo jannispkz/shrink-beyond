@@ -49,6 +49,15 @@ public final class Littles {
 	public static final RegistryObject<EntityType<LittleThrown>> THROWN = TYPES.register("little_thrown", () -> EntityType.Builder
 		.<LittleThrown>of(LittleThrown::new, MobCategory.MISC)
 		.sized(0.25F / 16, 0.25F / 16).clientTrackingRange(4).updateInterval(10).build("little_thrown"));
+	public static final RegistryObject<EntityType<LittleTrident>> TRIDENT = TYPES.register("little_trident", () -> EntityType.Builder
+		.<LittleTrident>of(LittleTrident::new, MobCategory.MISC)
+		.sized(0.5F / 16, 0.5F / 16).eyeHeight(0.13F / 16).clientTrackingRange(4).updateInterval(2).build("little_trident"));
+	public static final RegistryObject<EntityType<LittleHook>> HOOK = TYPES.register("little_hook", () -> EntityType.Builder
+		.<LittleHook>of(LittleHook::new, MobCategory.MISC)
+		.noSave().noSummon().sized(0.25F / 16, 0.25F / 16).clientTrackingRange(4).updateInterval(1).build("little_hook"));
+	public static final RegistryObject<EntityType<LittleBoat>> BOAT = TYPES.register("little_boat", () -> EntityType.Builder
+		.<LittleBoat>of(LittleBoat::new, MobCategory.MISC)
+		.sized(1.375F / 16, 0.5625F / 16).eyeHeight(0.5625F / 16).clientTrackingRange(5).build("little_boat"));
 
 	private Littles() {
 	}
@@ -56,6 +65,7 @@ public final class Littles {
 	public static void register(IEventBus bus) {
 		TYPES.register(bus);
 		PARTICLES.register(bus);
+		TinyHands.register();
 		bus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Littles::teachDispensers));
 	}
 

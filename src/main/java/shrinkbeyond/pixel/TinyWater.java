@@ -53,6 +53,18 @@ public final class TinyWater {
 		return isAt(level, pixel) && spot.y < surface(level, pixel);
 	}
 
+	/** Where the water of drops that covers this spot ends, or not a number when it covers none. */
+	public static double top(BlockGetter level, Vec3 spot) {
+		if (!covers(level, spot)) {
+			return Double.NaN;
+		}
+		BlockPos pixel = BlockPos.containing(spot.scale(PixelGrid.SIZE));
+		while (isAt(level, pixel.above())) {
+			pixel = pixel.above();
+		}
+		return surface(level, pixel);
+	}
+
 	/** How deep something with this box stands in drops of water, or -1 when it touches none. */
 	public static double depth(BlockGetter level, AABB box) {
 		AABB pixels = new AABB(box.getMinPosition().scale(PixelGrid.SIZE), box.getMaxPosition().scale(PixelGrid.SIZE));

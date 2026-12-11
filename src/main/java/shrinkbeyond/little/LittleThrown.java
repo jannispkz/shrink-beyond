@@ -2,6 +2,7 @@ package shrinkbeyond.little;
 
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -13,6 +14,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -43,6 +45,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import net.minecraftforge.event.ForgeEventFactory;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
@@ -52,13 +55,15 @@ import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /**
- * A tiny snowball, egg, bottle, charge or rocket in the air. Each does what the normal one does, to what is small enough
- * to be bothered by it.
+ * A tiny snowball, egg, bottle, pearl, charge or rocket in the air. Each does what the normal one does, to what is small
+ * enough to be bothered by it.
  */
 public class LittleThrown extends ThrowableItemProjectile {
 	private static final double SCALE = TinySize.TINY_SCALE;
 	/** Shot by something big, so it flies as fast and far as a normal one, only it is small. */
 	private static final EntityDataAccessor<Boolean> FAR = SynchedEntityData.defineId(LittleThrown.class, EntityDataSerializers.BOOLEAN);
+	/** A rocket set off from the ground, which climbs ever faster. One shot out of something keeps its speed. */
+	private static final EntityDataAccessor<Boolean> LAUNCHED = SynchedEntityData.defineId(LittleThrown.class, EntityDataSerializers.BOOLEAN);
 
 	private int life;
 
@@ -106,10 +111,35 @@ public class LittleThrown extends ThrowableItemProjectile {
 			|| item == Items.SPLASH_POTION || item == Items.LINGERING_POTION;
 	}
 
+	/** A tiny player sets a rocket down, and up it goes. */
+	static void launch(ServerLevel level, Player player, ItemStack normal, Vec3 from) {
+		LittleThrown rocket = new LittleThrown(Littles.THROWN.get(), level);
+		rocket.setItem(normal.copyWithCount(1));
+		rocket.setOwner(player);
+		rocket.entityData.set(LAUNCHED, true);
+		rocket.setPos(from);
+		rocket.setDeltaMovement(
+			level.random.triangle(0.0, 0.002297 * SCALE), 0.05 * SCALE, level.random.triangle(0.0, 0.002297 * SCALE)
+		);
+		level.addFreshEntity(rocket);
+		level.playSound(null, from.x, from.y, from.z, SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 0.35F, 1.6F);
+	}
+
+	/** Shot out of a tiny crossbow, straight to where it was aimed. */
+	static void shootRocket(ServerLevel level, Player player, ItemStack normal, Vec3 way, float speed) {
+		LittleThrown rocket = new LittleThrown(Littles.THROWN.get(), level);
+		rocket.setItem(normal.copyWithCount(1));
+		rocket.setOwner(player);
+		rocket.setPos(player.getX(), player.getEyeY() - 0.15 * SCALE, player.getZ());
+		rocket.shoot(way.x, way.y, way.z, speed, 1.0F);
+		level.addFreshEntity(rocket);
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 0.35F, 1.6F);
+	}
+
 	/** A tiny player throws a tiny thing, the way anyone throws the normal one. */
 	public static void throwBy(Player player, ItemStack normal) {
 		Item item = normal.getItem();
-		boolean bottle = item != Items.SNOWBALL && item != Items.EGG;
+		boolean bottle = item == Items.SPLASH_POTION || item == Items.LINGERING_POTION || item == Items.EXPERIENCE_BOTTLE;
 		LittleThrown thrown = new LittleThrown(Littles.THROWN.get(), player.level());
 		thrown.setItem(normal.copyWithCount(1));
 		thrown.setOwner(player);
@@ -123,6 +153,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 	protected void defineSynchedData(SynchedEntityData.Builder data) {
 		super.defineSynchedData(data);
 		data.define(FAR, false);
+		data.define(LAUNCHED, false);
 	}
 
 	@Override
@@ -135,12 +166,15 @@ public class LittleThrown extends ThrowableItemProjectile {
 		Item item = this.getItem().getItem();
 		double gravity = item == Items.SPLASH_POTION || item == Items.LINGERING_POTION ? 0.05
 			: item == Items.EXPERIENCE_BOTTLE ? 0.07
-			: item == Items.SNOWBALL || item == Items.EGG ? 0.03 : 0.0;
+			: item == Items.SNOWBALL || item == Items.EGG || item == Items.ENDER_PEARL ? 0.03 : 0.0;
 		return gravity * (this.entityData.get(FAR) ? 1.0 : SCALE);
 	}
 
 	@Override
 	public void tick() {
+		if (this.entityData.get(LAUNCHED)) {
+			this.setDeltaMovement(this.getDeltaMovement().multiply(1.15, 1.0, 1.15).add(0.0, 0.04 * SCALE, 0.0));
+		}
 		this.strike();
 		if (this.isRemoved()) {
 			return;
@@ -155,7 +189,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 			level.sendParticles(ParticleTypes.FIREWORK, this.getX(), this.getY(), this.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
 			Fireworks rocket = this.getItem().get(DataComponents.FIREWORKS);
 			if (this.life > 10 * (1 + (rocket == null ? 0 : rocket.flightDuration())) + 5) {
-				this.burst(level);
+				burst(level, this, this.getItem(), this.getOwner());
 				this.discard();
 			}
 		} else if (this.life > 200 && this.getGravity() == 0.0) {
@@ -191,7 +225,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 		super.onHitEntity(hit);
 		Item item = this.getItem().getItem();
 		Entity struck = hit.getEntity();
-		if (item == Items.SNOWBALL || item == Items.EGG) {
+		if (item == Items.SNOWBALL || item == Items.EGG || item == Items.ENDER_PEARL) {
 			struck.hurt(this.damageSources().thrown(this, this.getOwner()), 0.0F);
 		} else if (item == Items.FIRE_CHARGE && !this.level().isClientSide && TinySize.fitsInTinyPlaces(struck)) {
 			struck.igniteForSeconds(5.0F);
@@ -227,7 +261,9 @@ public class LittleThrown extends ThrowableItemProjectile {
 			Vec3 off = hit instanceof BlockHitResult wall ? Vec3.atLowerCornerOf(wall.getDirection().getNormal()).scale(0.25 * SCALE) : Vec3.ZERO;
 			this.gust(level, hit.getLocation().add(off));
 		} else if (item == Items.FIREWORK_ROCKET) {
-			this.burst(level);
+			burst(level, this, this.getItem(), this.getOwner());
+		} else if (item == Items.ENDER_PEARL) {
+			this.takeOwnerHere(level, hit);
 		} else {
 			this.pieces(level);
 			if (item == Items.EGG) {
@@ -235,6 +271,27 @@ public class LittleThrown extends ThrowableItemProjectile {
 			}
 		}
 		this.discard();
+	}
+
+	/** Where the pearl comes down, its thrower is. It hurts them as much as a big one does. */
+	private void takeOwnerHere(ServerLevel level, HitResult hit) {
+		if (!(this.getOwner() instanceof ServerPlayer player) || !player.isAlive() || player.isSleeping() || player.level() != level
+			|| !player.connection.isAcceptingMessages()) {
+			return;
+		}
+		Vec3 spot = hit.getLocation();
+		if (hit instanceof BlockHitResult wall) {
+			// Out of what it hit by enough to stand there, or under it when that was a ceiling.
+			Direction face = wall.getDirection();
+			double half = player.getBbWidth() / 2 + 1.0E-4;
+			spot = spot.add(face.getStepX() * half, face == Direction.DOWN ? -player.getBbHeight() : 0.0, face.getStepZ() * half);
+		}
+		player.stopRiding();
+		player.teleportTo(spot.x, spot.y, spot.z);
+		player.resetFallDistance();
+		player.hurt(this.damageSources().fall(), 5.0F);
+		level.sendParticles(ParticleTypes.PORTAL, spot.x, spot.y, spot.z, 12, SCALE / 2, SCALE, SCALE / 2, 0.02);
+		level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS, 0.35F, 1.6F);
 	}
 
 	private void pieces(ServerLevel level) {
@@ -324,8 +381,8 @@ public class LittleThrown extends ThrowableItemProjectile {
 	}
 
 	/** A firework goes off in the colors of its stars, and hurts whoever is tiny and close when it has any. */
-	private void burst(ServerLevel level) {
-		Fireworks rocket = this.getItem().get(DataComponents.FIREWORKS);
+	public static void burst(ServerLevel level, Entity shot, ItemStack stack, @Nullable Entity owner) {
+		Fireworks rocket = stack.get(DataComponents.FIREWORKS);
 		if (rocket == null || rocket.explosions().isEmpty()) {
 			return;
 		}
@@ -334,17 +391,17 @@ public class LittleThrown extends ThrowableItemProjectile {
 			for (int i = 0; i < colors.size(); i++) {
 				level.sendParticles(
 					new DustParticleOptions(Vec3.fromRGB24(colors.getInt(i)).toVector3f(), 1.0F),
-					this.getX(), this.getY(), this.getZ(), 40 / colors.size(), 2 * SCALE, 2 * SCALE, 2 * SCALE, 0.0
+					shot.getX(), shot.getY(), shot.getZ(), 40 / colors.size(), 2 * SCALE, 2 * SCALE, 2 * SCALE, 0.0
 				);
 			}
 		}
-		this.sound(level, SoundEvents.FIREWORK_ROCKET_BLAST);
+		level.playSound(null, shot.getX(), shot.getY(), shot.getZ(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 0.35F, 1.6F);
 		double reach = 5 * SCALE;
 		float damage = 5.0F + 2.0F * rocket.explosions().size();
-		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(reach), TinySize::fitsInTinyPlaces)) {
-			double distance = this.distanceTo(near);
+		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, shot.getBoundingBox().inflate(reach), TinySize::fitsInTinyPlaces)) {
+			double distance = shot.distanceTo(near);
 			if (distance < reach) {
-				near.hurt(this.damageSources().explosion(this, this.getOwner()), damage * (float) Math.sqrt((reach - distance) / reach));
+				near.hurt(shot.damageSources().explosion(shot, owner), damage * (float) Math.sqrt((reach - distance) / reach));
 			}
 		}
 	}
@@ -354,6 +411,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 		super.addAdditionalSaveData(tag);
 		tag.putBoolean("Far", this.entityData.get(FAR));
 		tag.putInt("Life", this.life);
+		tag.putBoolean("Launched", this.entityData.get(LAUNCHED));
 	}
 
 	@Override
@@ -361,5 +419,6 @@ public class LittleThrown extends ThrowableItemProjectile {
 		super.readAdditionalSaveData(tag);
 		this.entityData.set(FAR, tag.getBoolean("Far"));
 		this.life = tag.getInt("Life");
+		this.entityData.set(LAUNCHED, tag.getBoolean("Launched"));
 	}
 }
