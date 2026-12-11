@@ -120,7 +120,7 @@ public final class DugBlock extends Item {
 
 	/** A block of pixels as one item. */
 	static ItemStack of(ServerLevel level, BlockPos pos, BlockState block, PixelGrid grid) {
-		return stack(level, block, grid.save(), block.isAir() ? 0.0F : left(block, grid.natural(), pos));
+		return stack(level, block, LittleStores.withoutBoxes(grid).save(), block.isAir() ? 0.0F : left(block, grid.natural(), pos));
 	}
 
 	private static ItemStack stack(ServerLevel level, BlockState block, CompoundTag pixels, float left) {

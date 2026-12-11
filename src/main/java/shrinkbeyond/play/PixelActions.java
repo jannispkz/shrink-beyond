@@ -116,6 +116,7 @@ public final class PixelActions {
 		});
 		TinyInventory.register();
 		TinyDrops.register();
+		LittleStores.register();
 		Materials.register();
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Brush.forget(event.getEntity());
@@ -437,6 +438,9 @@ public final class PixelActions {
 	/** What the thing in this hand is placed as, or null when it cannot be placed tiny. */
 	@Nullable
 	private static Block materialInHand(Player player, InteractionHand hand) {
+		if (LittleStores.isFullBigBox(player.getItemInHand(hand))) {
+			return null;
+		}
 		Block block = TinyItem.blockOf(player.getItemInHand(hand));
 		// Some are wet by default, but go down dry, see LittleBlocks.
 		return block != null && Pixels.canBuildWith(block.defaultBlockState().trySetValue(BlockStateProperties.WATERLOGGED, false)) ? block : null;
@@ -466,7 +470,9 @@ public final class PixelActions {
 		// Scaffolding clicked onto scaffolding goes to the end of it, which may be further than you can reach.
 		boolean extending = block == Blocks.SCAFFOLDING && clicked.isBuilt() && clicked.state().is(block);
 		if (more == null && !extending) {
-			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() ? Brush.of(player) : 1);
+			// A shulker box goes down one at a time, each with its own insides.
+			boolean one = block instanceof ShulkerBoxBlock;
+			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() && !one ? Brush.of(player) : 1);
 		}
 		if (!canWorkOn(player, region)) {
 			return refuse(player, region, null);
@@ -497,9 +503,11 @@ public final class PixelActions {
 		}
 		List<ItemStack> price = free ? List.of() : TinyInventory.price(player, held, needed);
 		List<ItemStack> emptied = TinyInventory.emptied(price);
+		ItemStack used = held.copyWithCount(1);
 		if (!apply(player, region, pixels, price, emptied)) {
 			return refuse(player, region, null);
 		}
+		LittleStores.placed(player.level(), region, used);
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
 			TinyInventory.handBack(player, hand, emptied);
@@ -656,8 +664,8 @@ public final class PixelActions {
 			Materials.collect(serverPlayer, parts, change).forEach(stack -> add(gained, stack));
 			TinyDrops.drop(player.level(), region, gained);
 			back.forEach(stack -> add(gained, stack.copy()));
-			// Eaten cake does not come back, or the same piece could be eaten over and over.
-			if (Cakes.eat(serverPlayer, gone)) {
+			// Eaten cake does not come back, or the same piece could be eaten over and over. Nor do shulker boxes.
+			if (Cakes.eat(serverPlayer, gone) || LittleStores.movesBoxes(pixels)) {
 				return true;
 			}
 

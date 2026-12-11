@@ -22,6 +22,7 @@ import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.GrassColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
@@ -88,10 +89,13 @@ public final class ShrinkBeyondClient {
 			MenuScreens.register(LittleContainer.DISPENSER_MENU.get(), DispenserScreen::new);
 			MenuScreens.register(LittleContainer.HOPPER_MENU.get(), HopperScreen::new);
 			MenuScreens.register(LittleContainer.CHEST_MENU.get(), ContainerScreen::new);
+			MenuScreens.register(LittleContainer.DOUBLE_CHEST_MENU.get(), ContainerScreen::new);
 			// A tiny shield is raised like a normal one. The game only looks for the very thing in the hand.
 			ItemProperties.register(Items.SHIELD, ResourceLocation.withDefaultNamespace("blocking"), (stack, level, holder, seed) ->
 				holder != null && holder.isUsingItem() && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.SHIELD)) ? 1.0F : 0.0F);
 		}));
+		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
+			event.registerBlockEntityRenderer(Pixels.BLOCK_ENTITY.get(), context -> new LittleEntityBlocks()));
 		TurfModels.register(modBus);
 		FallingPixelsRenderer.register(modBus);
 		modBus.addListener((RegisterColorHandlersEvent.Block event) -> event.register(

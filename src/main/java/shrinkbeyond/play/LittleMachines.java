@@ -68,7 +68,7 @@ public final class LittleMachines {
 		}
 		if (level.getBlockEntity(block) instanceof PixelBlockEntity pixels) {
 			int index = PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
-			LittleContainer little = pixels.container(index);
+			Container little = LittleStores.whole(pixels, index);
 			if (little != null) {
 				return new Store(little, Kind.LITTLE);
 			}
@@ -86,8 +86,7 @@ public final class LittleMachines {
 			return HopperBlockEntity.addItem(null, container, one, movement.getOpposite()).isEmpty();
 		}
 		if (store.kind() == Kind.LITTLE) {
-			LittleContainer little = (LittleContainer) container;
-			return little.canAddItem(one) && little.addItem(one).isEmpty();
+			return HopperBlockEntity.addItem(null, container, one, null).isEmpty();
 		}
 		// A furnace takes what is smelted from above, and what it burns from the side.
 		if (movement == Direction.UP) {

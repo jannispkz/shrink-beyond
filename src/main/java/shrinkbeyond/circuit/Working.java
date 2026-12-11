@@ -45,6 +45,7 @@ import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.TargetBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
@@ -71,7 +72,7 @@ public final class Working {
 			|| block instanceof DaylightDetectorBlock || block instanceof DoorBlock || block instanceof TrapDoorBlock
 			|| block instanceof FenceGateBlock || block instanceof LightningRodBlock
 			|| block instanceof DispenserBlock || block instanceof HopperBlock || block instanceof BaseRailBlock
-			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock;
+			|| block instanceof TripWireBlock || block instanceof TripWireHookBlock || block instanceof TrappedChestBlock;
 	}
 
 	public static boolean isCrop(BlockState state) {

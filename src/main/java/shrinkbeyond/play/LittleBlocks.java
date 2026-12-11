@@ -13,12 +13,14 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
@@ -138,8 +140,11 @@ public final class LittleBlocks {
 			RailShape along = ahead.getAxis() == Direction.Axis.X ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
 			return state.setValue(rail.getShapeProperty(), along);
 		}
-		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock || block instanceof DispenserBlock) {
-			// These go by where you look: an observer watches that way, and a piston or dispenser works back at you.
+		if (block instanceof ChestBlock) {
+			return LittleStores.joined(state.setValue(ChestBlock.FACING, ahead.getOpposite()), player, face, pixels, at);
+		}
+		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock || block instanceof DispenserBlock || block instanceof BarrelBlock) {
+			// These go by where you look: an observer watches that way, and a piston, dispenser or barrel is turned back at you.
 			Direction looked = Direction.orderedByNearest(player)[0];
 			return state.setValue(BlockStateProperties.FACING, block instanceof ObserverBlock ? looked : looked.getOpposite());
 		}
@@ -235,6 +240,12 @@ public final class LittleBlocks {
 		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);
+			}
+			return true;
+		}
+		if (pixel.isBuilt() && LittleStores.isStore(state)) {
+			if (!level.isClientSide) {
+				LittleStores.open(player, region, state);
 			}
 			return true;
 		}

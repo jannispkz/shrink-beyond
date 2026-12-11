@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -160,7 +161,8 @@ public final class Materials {
 		boolean upperHalf = state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
 		// A cake that was dug into is eaten, see Cakes. Powder snow breaks into nothing, as it does at normal size, or
 		// digging it would hand out buckets of it.
-		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW)) {
+		// A shulker box falls out by itself, with what is in it, see LittleContainer.
+		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW) || state.getBlock() instanceof ShulkerBoxBlock) {
 			return List.of();
 		}
 		Block block = state.is(Blocks.FARMLAND) ? Blocks.DIRT : state.getBlock();

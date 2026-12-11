@@ -28,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleMachines;
+import shrinkbeyond.play.LittleStores;
 import shrinkbeyond.play.TinyFurnace;
 
 public class PixelBlockEntity extends BlockEntity {
@@ -35,6 +36,7 @@ public class PixelBlockEntity extends BlockEntity {
 	private static final String CONTAINERS = "containers";
 	private static final String SIGNALS = "signals";
 	private static final String LOG_DISTANCE = "log_distance";
+	private static final String LIDS = "lids";
 	private static final int ALL_SIDES = 63;
 	/** The time the game gives sand to start falling. */
 	private static final int LOOK_DELAY = 2;
@@ -45,7 +47,7 @@ public class PixelBlockEntity extends BlockEntity {
 	private byte[] signals = new byte[24];
 	/** What is in the little furnaces in here, by the pixel they are. Only the server knows. */
 	private final Map<Integer, TinyFurnace> furnaces = new HashMap<>();
-	/** The same for the little dispensers, droppers and hoppers. */
+	/** The same for the little dispensers, droppers, hoppers, chests, barrels and shulker boxes. */
 	private final Map<Integer, LittleContainer> containers = new HashMap<>();
 	/** Whether each of those has its insides, so that a hopper works before anyone has looked into it. */
 	private boolean furnished;
@@ -53,6 +55,10 @@ public class PixelBlockEntity extends BlockEntity {
 	private int disturbed;
 	/** How far dug leaves are from a log, or 0 when that has not been counted since they were whole. */
 	private int logDistance;
+	/** The little chests and the like that stand open, so that everyone sees them open. */
+	private volatile int[] lids = new int[0];
+	/** Set when everything was taken along by a falling block, so that nothing comes out twice. */
+	private boolean taken;
 
 	public PixelBlockEntity(BlockPos pos, BlockState state) {
 		super(Pixels.BLOCK_ENTITY.get(), pos, state);
@@ -112,7 +118,7 @@ public class PixelBlockEntity extends BlockEntity {
 		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(this::setChanged));
 	}
 
-	/** The insides of the little dispenser, dropper or hopper at this pixel, or null when there is none. */
+	/** The insides of the little container at this pixel, or null when there is none. */
 	@Nullable
 	public LittleContainer container(int index) {
 		BlockState state = this.grid.get(index);
@@ -127,17 +133,38 @@ public class PixelBlockEntity extends BlockEntity {
 			this.setChanged();
 			// A little comparator may be reading how full it is.
 			Circuits.contentsChanged(this, index);
+			LittleStores.changed(this, index);
 		});
+	}
+
+	/** Gives every little container in here its insides. */
+	private void furnish() {
+		this.furnished = true;
+		if (this.grid.hasContainers()) {
+			for (int i = 0; i < PixelGrid.VOLUME; i++) {
+				this.container(i);
+			}
+		}
+	}
+
+	/** The pixels of the little chests and the like that stand open. */
+	public int[] lids() {
+		return this.lids;
+	}
+
+	public void setLid(int index, boolean open) {
+		int[] now = Arrays.stream(this.lids).filter(lid -> lid != index).toArray();
+		if (open) {
+			now = Arrays.copyOf(now, now.length + 1);
+			now[now.length - 1] = index;
+		}
+		this.lids = now;
+		this.redraw();
 	}
 
 	private void tickContainers(ServerLevel level) {
 		if (!this.furnished) {
-			this.furnished = true;
-			if (this.grid.hasContainers()) {
-				for (int i = 0; i < PixelGrid.VOLUME; i++) {
-					this.container(i);
-				}
-			}
+			this.furnish();
 		}
 		for (Map.Entry<Integer, LittleContainer> entry : List.copyOf(this.containers.entrySet())) {
 			BlockState state = this.grid.get(entry.getKey());
@@ -173,6 +200,13 @@ public class PixelBlockEntity extends BlockEntity {
 
 	/** Empties the little furnaces and containers that are not there any more, or all of them. */
 	void spill(boolean all) {
+		if (this.taken) {
+			return;
+		}
+		// A shulker box comes out as one thing with its insides, also one that has none yet.
+		if (all) {
+			this.furnish();
+		}
 		this.containers.entrySet().removeIf(entry -> {
 			if (!all && this.grid.get(entry.getKey()).is(entry.getValue().block())) {
 				return false;
@@ -190,6 +224,10 @@ public class PixelBlockEntity extends BlockEntity {
 	}
 
 	void setGrid(PixelGrid grid) {
+		if (this.level != null && !this.level.isClientSide) {
+			// What goes away now has to have its insides to spill.
+			this.furnish();
+		}
 		this.grid = grid;
 		this.furnished = false;
 		if (this.level != null && !this.level.isClientSide) {
@@ -258,10 +296,12 @@ public class PixelBlockEntity extends BlockEntity {
 
 	/** Everything in here, for a block that starts to fall. Nothing spills out when the block is removed after this. */
 	CompoundTag takeAll(HolderLookup.Provider registries) {
+		this.furnish();
 		CompoundTag all = this.saveWithoutMetadata(registries);
 		all.remove(SIGNALS);
 		this.furnaces.clear();
 		this.containers.clear();
+		this.taken = true;
 		return all;
 	}
 
@@ -331,6 +371,7 @@ public class PixelBlockEntity extends BlockEntity {
 		byte[] signals = tag.getByteArray(SIGNALS);
 		this.signals = signals.length == 24 ? signals : new byte[24];
 		this.logDistance = tag.getInt(LOG_DISTANCE);
+		this.lids = tag.getIntArray(LIDS);
 		this.furnaces.clear();
 		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
 			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);
@@ -355,6 +396,9 @@ public class PixelBlockEntity extends BlockEntity {
 		tag.remove(FURNACES);
 		tag.remove(CONTAINERS);
 		tag.remove(SIGNALS);
+		if (this.lids.length > 0) {
+			tag.putIntArray(LIDS, this.lids);
+		}
 		return tag;
 	}
 

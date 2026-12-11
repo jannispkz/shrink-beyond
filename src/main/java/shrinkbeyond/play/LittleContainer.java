@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -16,16 +17,20 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -37,7 +42,10 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
-/** What is in a dispenser, dropper or hopper made of a single pixel, or in a little minecart. It only holds tiny things. */
+/**
+ * What is in a dispenser, hopper, chest, barrel or shulker box made of a single pixel, or in a little minecart. Only
+ * tiny things can be put in.
+ */
 public final class LittleContainer extends SimpleContainer {
 	private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ShrinkBeyond.ID);
 	public static final RegistryObject<MenuType<DispenserMenu>> DISPENSER_MENU = MENUS.register(
@@ -49,6 +57,9 @@ public final class LittleContainer extends SimpleContainer {
 	public static final RegistryObject<MenuType<ChestMenu>> CHEST_MENU = MENUS.register(
 		"tiny_chest", () -> IForgeMenuType.create((id, inventory, data) -> new Storing(id, inventory, new SimpleContainer(27), player -> true))
 	);
+	public static final RegistryObject<MenuType<ChestMenu>> DOUBLE_CHEST_MENU = MENUS.register(
+		"tiny_double_chest", () -> IForgeMenuType.create((id, inventory, data) -> new Storing(id, inventory, new SimpleContainer(54), player -> true))
+	);
 
 	/** The block this is the inside of. */
 	private final Block block;
@@ -56,9 +67,12 @@ public final class LittleContainer extends SimpleContainer {
 	private final Runnable changed;
 	/** How long a hopper waits before it moves the next thing. */
 	int cooldown;
+	/** What an anvil named it. */
+	@Nullable
+	private Component name;
 
 	public LittleContainer(Block block, @Nullable Runnable changed) {
-		super(block instanceof HopperBlock ? 5 : block instanceof ChestBlock ? 27 : 9);
+		super(block instanceof HopperBlock ? 5 : isStorage(block) ? 27 : 9);
 		this.block = block;
 		this.changed = changed;
 	}
@@ -68,7 +82,23 @@ public final class LittleContainer extends SimpleContainer {
 	}
 
 	public static boolean isOne(BlockState state) {
-		return state.getBlock() instanceof DispenserBlock || state.getBlock() instanceof HopperBlock;
+		return state.getBlock() instanceof DispenserBlock || state.getBlock() instanceof HopperBlock || isStorage(state.getBlock());
+	}
+
+	private static boolean isStorage(Block block) {
+		return block instanceof ChestBlock || block instanceof BarrelBlock || block instanceof ShulkerBoxBlock;
+	}
+
+	@Nullable
+	public Component name() {
+		return this.name;
+	}
+
+	/** Takes over the name, and what was already in it, from the item this was placed with. */
+	public void fillFrom(ItemStack placed) {
+		this.name = placed.get(DataComponents.CUSTOM_NAME);
+		placed.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(this.getItems());
+		this.setChanged();
 	}
 
 	public Block block() {
@@ -85,13 +115,17 @@ public final class LittleContainer extends SimpleContainer {
 
 	@Override
 	public boolean canPlaceItem(int slot, ItemStack stack) {
-		return TinyItem.isTiny(stack);
+		// No box goes into a box.
+		return TinyItem.isTiny(stack) && !(this.block instanceof ShulkerBoxBlock && Block.byItem(TinyItem.grow(stack).getItem()) instanceof ShulkerBoxBlock);
 	}
 
 	public CompoundTag save(HolderLookup.Provider registries) {
 		CompoundTag tag = ContainerHelper.saveAllItems(new CompoundTag(), this.getItems(), registries);
 		tag.putString("block", BuiltInRegistries.BLOCK.getKey(this.block).toString());
 		tag.putInt("cooldown", this.cooldown);
+		if (this.name != null) {
+			tag.putString("name", Component.Serializer.toJson(this.name, registries));
+		}
 		return tag;
 	}
 
@@ -102,10 +136,24 @@ public final class LittleContainer extends SimpleContainer {
 	public void load(CompoundTag tag, HolderLookup.Provider registries) {
 		ContainerHelper.loadAllItems(tag, this.getItems(), registries);
 		this.cooldown = tag.getInt("cooldown");
+		this.name = tag.contains("name") ? Component.Serializer.fromJson(tag.getString("name"), registries) : null;
 	}
 
-	/** Everything in it falls to the floor, when the block is gone. */
+	/**
+	 * Everything in it falls to the floor, when the block is gone. A shulker box falls as one thing with all of it still
+	 * inside, which is the only way to get one back, so that it is never there twice.
+	 */
 	public void spill(Level level, PixelRegion pixel) {
+		if (this.block instanceof ShulkerBoxBlock) {
+			ItemStack box = new ItemStack(this.block);
+			box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(this.getItems()));
+			if (this.name != null) {
+				box.set(DataComponents.CUSTOM_NAME, this.name);
+			}
+			this.clearContent();
+			TinyDrops.scatter(level, pixel, List.of(TinyItem.shrink(box)));
+			return;
+		}
 		List<ItemStack> inside = this.removeAllItems().stream().filter(stack -> !stack.isEmpty()).toList();
 		TinyDrops.scatter(level, pixel, inside);
 	}
@@ -116,14 +164,19 @@ public final class LittleContainer extends SimpleContainer {
 
 	/** Shows what is in it, for as long as it can still be used. */
 	public void open(Player player, Component title, Predicate<Player> still) {
+		if (this.getContainerSize() == 27) {
+			openStorage(player, this, title, still);
+			return;
+		}
 		player.openMenu(new SimpleMenuProvider(
-			(id, inventory, opener) -> switch (this.getContainerSize()) {
-				case 5 -> new Hopping(id, inventory, this, still);
-				case 27 -> new Storing(id, inventory, this, still);
-				default -> new Dispensing(id, inventory, this, still);
-			},
+			(id, inventory, opener) -> this.getContainerSize() == 5 ? new Hopping(id, inventory, this, still) : new Dispensing(id, inventory, this, still),
 			title
 		));
+	}
+
+	/** The chest screen, for three or six rows of anything that holds tiny things. */
+	static void openStorage(Player player, Container container, Component title, Predicate<Player> still) {
+		player.openMenu(new SimpleMenuProvider((id, inventory, opener) -> new Storing(id, inventory, container, still), title));
 	}
 
 	/** Puts a slot that only takes tiny things where each of the container's slots is. */
@@ -133,7 +186,7 @@ public final class LittleContainer extends SimpleContainer {
 			Slot slot = new Slot(container, i, old.x, old.y) {
 				@Override
 				public boolean mayPlace(ItemStack stack) {
-					return TinyItem.isTiny(stack);
+					return TinyItem.isTiny(stack) && container.canPlaceItem(this.getContainerSlot(), stack);
 				}
 			};
 			slot.index = old.index;
@@ -187,12 +240,12 @@ public final class LittleContainer extends SimpleContainer {
 		}
 	}
 
-	/** The normal chest screen, for the chest on a little minecart. */
+	/** The normal chest screen, for little chests and the like, and the chest on a little minecart. */
 	private static final class Storing extends ChestMenu {
 		private final Predicate<Player> still;
 
 		private Storing(int id, Inventory inventory, Container container, Predicate<Player> still) {
-			super(CHEST_MENU.get(), id, inventory, container, 3);
+			super(container.getContainerSize() > 27 ? DOUBLE_CHEST_MENU.get() : CHEST_MENU.get(), id, inventory, container, container.getContainerSize() / 9);
 			this.still = still;
 			onlyTiny(this, container);
 		}
@@ -200,6 +253,13 @@ public final class LittleContainer extends SimpleContainer {
 		@Override
 		public boolean stillValid(Player player) {
 			return this.still.test(player);
+		}
+
+		/** The game adds to a pile that is there without asking the slot, which an ender chest may hold normal ones in. */
+		@Override
+		public ItemStack quickMoveStack(Player player, int index) {
+			boolean putting = index >= this.getRowCount() * 9;
+			return putting && !TinyItem.isTiny(this.slots.get(index).getItem()) ? ItemStack.EMPTY : super.quickMoveStack(player, index);
 		}
 	}
 }

@@ -71,6 +71,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.TickEvent;
@@ -99,6 +101,7 @@ import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.play.LittleStores;
 
 /**
  * Makes tiny redstone and tiny gardens work, by the game's own rules. Every block with such things in it, and the blocks
@@ -326,8 +329,15 @@ public final class Circuits {
 
 	/** How full the little container at this spot is, as a comparator reads it. */
 	public static int fill(BlockPos hidden) {
-		LittleContainer inside = containerAt(hidden);
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		Container inside = pixels == null ? null : LittleStores.whole(pixels, Hidden.index(hidden));
 		return inside == null ? 0 : AbstractContainerMenu.getRedstoneSignalFromContainer(inside);
+	}
+
+	/** How many have the little trapped chest at this spot open. */
+	public static int viewers(BlockPos hidden) {
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		return pixels == null ? 0 : LittleStores.viewers(pixels.getLevel(), pixels.getBlockPos(), Hidden.index(hidden));
 	}
 
 	public static void contentsChanged(BlockEntity pixels, int index) {
@@ -337,12 +347,16 @@ public final class Circuits {
 	}
 
 	private static LittleContainer containerAt(BlockPos hidden) {
+		PixelBlockEntity pixels = pixelsAt(hidden);
+		return pixels == null ? null : pixels.container(Hidden.index(hidden));
+	}
+
+	/** The block of pixels out in the real world that this spot is a copy of. */
+	private static PixelBlockEntity pixelsAt(BlockPos hidden) {
 		Hidden.Owner owner = Hidden.owner(hidden);
 		MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
 		ServerLevel level = owner == null || server == null ? null : server.getLevel(owner.world());
-		return level != null && level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels
-			? pixels.container(Hidden.index(hidden))
-			: null;
+		return level != null && level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels ? pixels : null;
 	}
 
 	/** Lets little dispensers do their job, and little comparators see what changed in containers. */
@@ -361,7 +375,13 @@ public final class Circuits {
 		for (long packed : FILLED.toLongArray()) {
 			BlockPos at = BlockPos.of(packed);
 			if (Hidden.owner(at) != null) {
-				hidden.updateNeighbourForOutputSignal(at, hidden.getBlockState(at).getBlock());
+				Block block = hidden.getBlockState(at).getBlock();
+				hidden.updateNeighbourForOutputSignal(at, block);
+				// A trapped chest gives power by who has it open, also through the block under it.
+				if (block instanceof TrappedChestBlock) {
+					hidden.updateNeighborsAt(at, block);
+					hidden.updateNeighborsAt(at.below(), block);
+				}
 			}
 		}
 		FILLED.clear();

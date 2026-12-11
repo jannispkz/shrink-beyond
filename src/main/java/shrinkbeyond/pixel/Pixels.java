@@ -26,6 +26,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.play.LittleStores;
 
 /** Reads and writes the pixels of any block in the world, whether or not it has been changed before. */
 public final class Pixels {
@@ -127,6 +128,8 @@ public final class Pixels {
 			|| state.is(Blocks.DISPENSER)
 			|| state.is(Blocks.DROPPER)
 			|| state.is(Blocks.HOPPER)
+			// Chests, barrels and shulker boxes keep what is in them too.
+			|| LittleStores.isStore(state)
 			// These two keep a little something of their own, which the hidden world looks after.
 			|| state.is(Blocks.COMPARATOR)
 			|| state.is(Blocks.DAYLIGHT_DETECTOR)
