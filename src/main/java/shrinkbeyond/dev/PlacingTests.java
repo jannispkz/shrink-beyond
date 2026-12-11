@@ -305,7 +305,8 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	// Away from the others, or a giant landing in the test next door takes it down first.
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "quiet")
 	public static void littleScaffoldingComesDownWithoutItsFoot(GameTestHelper helper) {
 		ServerPlayer player = tower(helper);
 		helper.startSequence()

@@ -157,7 +157,7 @@ public class TinyLifeTests {
 	}
 
 	// On its own, or a giant landing in the test next door takes the chicks with it.
-	@GameTest(template = EMPTY, batch = "eggs", timeoutTicks = 300)
+	@GameTest(template = EMPTY, batch = "quiet", timeoutTicks = 300)
 	public static void tinyEggsThrownByHandHatchTinyChicks(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();
