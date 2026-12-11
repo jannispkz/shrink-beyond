@@ -367,7 +367,7 @@ public class PixelBlockEntity extends BlockEntity {
 		tag.remove(FURNACES);
 		tag.remove(CONTAINERS);
 		tag.remove(SIGNALS);
-		this.stations.forClient(tag, registries);
+		this.stations.forClient(tag);
 		return tag;
 	}
 

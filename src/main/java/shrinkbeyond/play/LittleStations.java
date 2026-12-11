@@ -2,6 +2,7 @@ package shrinkbeyond.play;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.extensions.IForgeMenuType;
@@ -57,6 +59,12 @@ public final class LittleStations {
 
 	/** Opens the little station that is clicked, and says whether it is one of these. */
 	static boolean use(Player player, PixelRegion pixel, BlockState state) {
+		if (state.is(Blocks.COMPOSTER) && state.getValue(ComposterBlock.LEVEL) == ComposterBlock.READY) {
+			if (player.level() instanceof ServerLevel server) {
+				LittleComposter.harvest(server, pixel, state);
+			}
+			return true;
+		}
 		if (state.is(Blocks.BREWING_STAND)) {
 			if (player.level().getBlockEntity(pixel.pos()) instanceof PixelBlockEntity pixels && !player.level().isClientSide
 				&& pixels.stations().at(pixel.corner(), state) instanceof TinyBrewing brewing) {

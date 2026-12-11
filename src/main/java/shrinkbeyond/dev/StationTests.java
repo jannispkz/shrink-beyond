@@ -22,11 +22,15 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -356,6 +360,121 @@ public class StationTests {
 		entity.container(PixelGrid.index(4, 1, 4)).addItem(tiny(Items.NETHER_WART, 1));
 		AbstractContainerMenu menu = open(helper, player, 4, 0, 4);
 		helper.succeedWhen(() -> helper.assertTrue(!menu.getSlot(3).getItem().isEmpty(), "the wart went in from above"));
+	}
+
+	/** Holds this tiny thing and clicks the top of the pixel with it. */
+	private static ItemStack useOn(GameTestHelper helper, ServerPlayer player, ItemStack tiny, int x, int y, int z) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny);
+		click(helper, player, x, y, z, Direction.UP);
+		return player.getMainHandItem();
+	}
+
+	private static PixelBlockEntity pixelsAbove(GameTestHelper helper) {
+		return (PixelBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(FLOOR.above()));
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 800, batch = "slow")
+	public static void tinyFoodCooksOnLittleCampfire(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.CAMPFIRE, 4, 4);
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.CAMPFIRE) && above(helper, 4, 0, 4).getValue(CampfireBlock.LIT), "a burning little campfire");
+		int index = PixelGrid.index(4, 0, 4);
+		useOn(helper, player, new ItemStack(Items.BEEF), 4, 0, 4);
+		helper.assertTrue(pixelsAbove(helper).stations().foodOn(index).stream().allMatch(ItemStack::isEmpty), "a normal steak does not fit");
+		ItemStack left = useOn(helper, player, tiny(Items.BEEF, 2), 4, 0, 4);
+		helper.assertValueEqual(left.getCount(), 1, "beef left in hand");
+		// A potato is also something you plant, and still goes on the fire.
+		useOn(helper, player, tiny(Items.POTATO, 1), 4, 0, 4);
+		helper.assertValueEqual((int) pixelsAbove(helper).stations().foodOn(index).stream().filter(food -> !food.isEmpty()).count(), 2, "things on the fire");
+		helper.assertTrue(pixelsAbove(helper).getUpdateTag(helper.getLevel().registryAccess()).toString().contains("shrinkbeyond:tiny"), "players are told what is on it");
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		helper.runAfterDelay(620, () -> {
+			helper.assertTrue(pixelsAbove(helper).stations().foodOn(index).stream().allMatch(ItemStack::isEmpty), "it came off");
+			helper.assertValueEqual(Testing.tinyCount(player, Items.COOKED_BEEF), 1, "cooked beef");
+			helper.assertValueEqual(Testing.tinyCount(player, Items.BAKED_POTATO), 1, "baked potato");
+			helper.succeed();
+		});
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 200, batch = "slow")
+	public static void littleComposterGivesTinyBoneMeal(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.COMPOSTER, 4, 4);
+		useOn(helper, player, new ItemStack(Items.PUMPKIN_PIE), 4, 0, 4);
+		helper.assertValueEqual(above(helper, 4, 0, 4).getValue(ComposterBlock.LEVEL), 0, "a normal pie does not go in");
+		// Pie always counts.
+		useOn(helper, player, tiny(Items.PUMPKIN_PIE, 9), 4, 0, 4);
+		for (int i = 1; i < 7; i++) {
+			click(helper, player, 4, 0, 4, Direction.UP);
+		}
+		helper.assertValueEqual(above(helper, 4, 0, 4).getValue(ComposterBlock.LEVEL), 7, "full");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "pies left");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(above(helper, 4, 0, 4).getValue(ComposterBlock.LEVEL), 8, "ready"))
+			.thenExecute(() -> {
+				player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				click(helper, player, 4, 0, 4, Direction.UP);
+				helper.assertValueEqual(above(helper, 4, 0, 4).getValue(ComposterBlock.LEVEL), 0, "emptied");
+				helper.assertValueEqual(Testing.tinyCount(player, Items.BONE_MEAL), 1, "tiny bone meal");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 200, batch = "slow")
+	public static void littleHoppersWorkLittleComposter(GameTestHelper helper) {
+		onStone(helper);
+		BlockPos block = helper.absolutePos(FLOOR.above());
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		BlockPos corner = new PixelRegion(block, 0, 1).first();
+		// A hopper over an empty one, and one under a ready one.
+		pixels.set(corner.offset(4, 0, 4), Pixel.built(Blocks.COMPOSTER.defaultBlockState()));
+		pixels.set(corner.offset(4, 1, 4), Pixel.built(Blocks.HOPPER.defaultBlockState()));
+		pixels.set(corner.offset(8, 0, 8), Pixel.built(Blocks.HOPPER.defaultBlockState()));
+		pixels.set(corner.offset(8, 1, 8), Pixel.built(Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 8)));
+		pixels.write();
+		pixelsAbove(helper).container(PixelGrid.index(4, 1, 4)).addItem(tiny(Items.PUMPKIN_PIE, 1));
+		helper.succeedWhen(() -> {
+			helper.assertValueEqual(above(helper, 4, 0, 4).getValue(ComposterBlock.LEVEL), 1, "the pie went in");
+			helper.assertValueEqual(above(helper, 8, 1, 8).getValue(ComposterBlock.LEVEL), 0, "the bone meal came out");
+			helper.assertTrue(pixelsAbove(helper).container(PixelGrid.index(8, 0, 8)).hasAnyMatching(stack -> ItemStack.matches(stack, tiny(Items.BONE_MEAL, 1))), "into the hopper");
+		});
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleCauldronHoldsTinyBuckets(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.CAULDRON, 4, 4);
+		ItemStack hand = useOn(helper, player, tiny(Items.WATER_BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.WATER_CAULDRON) && ItemStack.matches(hand, tiny(Items.BUCKET, 1)), "filled with a bucket: " + above(helper, 4, 0, 4) + " " + hand);
+		hand = useOn(helper, player, tiny(Items.GLASS_BOTTLE, 1), 4, 0, 4);
+		helper.assertTrue(holds(hand, Potions.WATER) && above(helper, 4, 0, 4).getValue(LayeredCauldronBlock.LEVEL) == 2, "a bottle of it: " + hand);
+		hand = useOn(helper, player, tiny(Items.BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(ItemStack.matches(hand, tiny(Items.BUCKET, 1)), "not a full bucket left");
+		hand = useOn(helper, player, potion(Potions.WATER), 4, 0, 4);
+		helper.assertTrue(ItemStack.matches(hand, tiny(Items.GLASS_BOTTLE, 1)) && above(helper, 4, 0, 4).getValue(LayeredCauldronBlock.LEVEL) == 3, "poured back: " + hand);
+
+		ItemStack dyed = tiny(Items.LEATHER_HELMET, 1);
+		dyed.set(DataComponents.DYED_COLOR, new DyedItemColor(0xFF0000, true));
+		hand = useOn(helper, player, dyed, 4, 0, 4);
+		helper.assertTrue(!hand.has(DataComponents.DYED_COLOR) && above(helper, 4, 0, 4).getValue(LayeredCauldronBlock.LEVEL) == 2, "washed");
+		hand = useOn(helper, player, potion(Potions.WATER), 4, 0, 4);
+
+		hand = useOn(helper, player, tiny(Items.BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(ItemStack.matches(hand, tiny(Items.WATER_BUCKET, 1)) && above(helper, 4, 0, 4).is(Blocks.CAULDRON), "scooped out: " + hand);
+		useOn(helper, player, tiny(Items.LAVA_BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.LAVA_CAULDRON), "lava");
+		hand = useOn(helper, player, tiny(Items.BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(ItemStack.matches(hand, tiny(Items.LAVA_BUCKET, 1)), "lava back: " + hand);
+		useOn(helper, player, tiny(Items.POWDER_SNOW_BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.POWDER_SNOW_CAULDRON), "powder snow: " + above(helper, 4, 0, 4));
+		hand = useOn(helper, player, tiny(Items.BUCKET, 1), 4, 0, 4);
+		helper.assertTrue(ItemStack.matches(hand, tiny(Items.POWDER_SNOW_BUCKET, 1)), "snow back: " + hand);
+
+		useOn(helper, player, tiny(Items.WATER_BUCKET, 1), 4, 0, 4);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+		PixelActions.remove(player, new PixelRegion(helper.absolutePos(FLOOR.above()), PixelGrid.index(4, 0, 4), 1));
+		helper.assertValueEqual(Testing.tinyCount(player, Items.CAULDRON), 1, "the cauldron comes back");
+		helper.succeed();
 	}
 
 	private static Holder<Enchantment> enchantment(GameTestHelper helper, ResourceKey<Enchantment> key) {

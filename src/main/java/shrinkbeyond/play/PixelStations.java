@@ -1,6 +1,7 @@
 package shrinkbeyond.play;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -10,9 +11,11 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
@@ -36,7 +39,10 @@ public final class PixelStations {
 		if (block == Blocks.BREWING_STAND) {
 			return new TinyBrewing(this.changed);
 		}
-		return null;
+		if (block instanceof CampfireBlock) {
+			return new LittleCampfire(block, this.changed);
+		}
+		return block == Blocks.COMPOSTER ? new LittleComposter() : null;
 	}
 
 	/** The inside of the station at this pixel, which looks like this, or null when it is none. */
@@ -116,8 +122,14 @@ public final class PixelStations {
 		}
 	}
 
-	/** Takes out of what is sent to players everything they have no use for. */
-	public void forClient(CompoundTag tag, HolderLookup.Provider registries) {
-		tag.remove(KEY);
+	/** What lies on the campfire at this pixel, which players can see. */
+	public List<ItemStack> foodOn(int index) {
+		return this.stations.get(index) instanceof LittleCampfire campfire ? campfire.food() : List.of();
+	}
+
+	/** Takes out of what is sent to players everything they have no use for: they only see what cooks. */
+	public void forClient(CompoundTag tag) {
+		ListTag list = tag.getList(KEY, Tag.TAG_COMPOUND);
+		list.removeIf(saved -> !((CompoundTag) saved).getString("block").endsWith("campfire"));
 	}
 }

@@ -54,6 +54,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleBlocks;
+import shrinkbeyond.play.LittleUses;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
 import shrinkbeyond.size.TinySize;
@@ -198,6 +199,10 @@ public class PixelBlock extends BaseEntityBlock {
 	protected ItemInteractionResult useItemOn(
 		ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit
 	) {
+		ItemInteractionResult little = LittleUses.use(stack, player, hand, hit);
+		if (little != null) {
+			return little;
+		}
 		return isDugTnt(level, pos)
 			? Blocks.TNT.defaultBlockState().useItemOn(stack, level, player, hand, hit)
 			: super.useItemOn(stack, state, level, pos, player, hand, hit);

@@ -72,6 +72,9 @@ public final class LittleMachines {
 			if (little != null) {
 				return new Store(little, Kind.LITTLE);
 			}
+			if (pixels.grid().pixel(index).isBuilt() && pixels.grid().get(index).is(Blocks.COMPOSTER)) {
+				return new Store(LittleComposter.forHoppers(level, new PixelRegion(block, index, 1), pixels.grid().get(index)), Kind.BIG);
+			}
 			if (pixels.grid().pixel(index).isBuilt() && pixels.stations().at(index, pixels.grid().get(index)) instanceof Container station) {
 				// Which side takes what is for the station to say, as with a big one.
 				return new Store(station, Kind.BIG);
