@@ -138,6 +138,8 @@
     "client.FaceBakeryMixin",
     "client.GameRendererMixin",
     "client.GiantSightMixin",
+    "client.GiantEarsMixin",
+    "client.GiantNameRangeMixin",
     "client.GuiGraphicsMixin",
     "client.GuiMixin",
     "client.HumanoidArmorLayerMixin",

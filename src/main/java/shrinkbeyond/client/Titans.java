@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -16,15 +17,22 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Team;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.MinecraftForge;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.giant.GiantLooks;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.net.Network;
+import shrinkbeyond.size.TinyNameTag;
 
 /**
  * The biggest giants as everyone sees them where the game itself does not show them: walking far away, taller than the
@@ -148,9 +156,39 @@ public final class Titans {
 			RenderType type = RenderType.entityCutoutNoCull(skin.texture());
 			model.renderToBuffer(stack, buffers.getBuffer(type), LightTexture.pack(0, 15), OverlayTexture.NO_OVERLAY);
 			buffers.endBatch(type);
+			if (info != null && titan.jumpedAt == 0 && Minecraft.renderNames()) {
+				name(info, spot.subtract(camera), titan.scale, buffers);
+			}
 		});
 		RenderSystem.setShaderFogStart(fogStart);
 		RenderSystem.setShaderFogEnd(fogEnd);
+	}
+
+	/** Their name over their head, the same as the game shows it when they are close enough. */
+	private static void name(PlayerInfo info, Vec3 feet, float scale, MultiBufferSource.BufferSource buffers) {
+		Minecraft client = Minecraft.getInstance();
+		PlayerTeam team = info.getTeam();
+		if (team != null) {
+			boolean ours = client.player != null && client.player.getTeam() != null && team.isAlliedTo(client.player.getTeam());
+			Team.Visibility shown = team.getNameTagVisibility();
+			if (shown == Team.Visibility.NEVER || shown == Team.Visibility.HIDE_FOR_OTHER_TEAMS && !ours
+				|| shown == Team.Visibility.HIDE_FOR_OWN_TEAM && ours) {
+				return;
+			}
+		}
+		Component name = PlayerTeam.formatNameForTeam(team, Component.literal(info.getProfile().getName()));
+		Entity reader = client.getCameraEntity();
+		double letters = GiantLooks.letters(scale, reader == null ? 1.0 : GiantSize.scaleOf(reader));
+		float size = (float) (0.025 * letters);
+		PoseStack stack = new PoseStack();
+		stack.translate(feet.x, feet.y + TinyNameTag.height(1.8 * scale, scale, letters), feet.z);
+		stack.mulPose(client.getEntityRenderDispatcher().cameraOrientation());
+		stack.scale(size, -size, size);
+		int behind = (int) (client.options.getBackgroundOpacity(0.25F) * 255.0F) << 24;
+		client.font.drawInBatch(
+			name, -client.font.width(name) / 2.0F, 0.0F, -1, false, stack.last().pose(), buffers, Font.DisplayMode.NORMAL, behind, LightTexture.pack(15, 15)
+		);
+		buffers.endBatch();
 	}
 
 	/** Arms and legs the way the game swings them for someone walking. */

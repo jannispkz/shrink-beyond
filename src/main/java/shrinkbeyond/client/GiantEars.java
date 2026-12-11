@@ -19,11 +19,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.common.MinecraftForge;
+import shrinkbeyond.giant.GiantHearing;
 import shrinkbeyond.giant.GiantSize;
 
 /**
  * The game plays the sounds a player makes, like chewing, at their feet. The ears of a giant are too far up from there to
- * hear any of it. So a giant hears what they do themselves right where they listen.
+ * hear any of it. So a giant hears what they do themselves right where they listen. The biggest two sizes listen from
+ * down by their feet, see {@link GiantHearing}.
  */
 final class GiantEars {
 	/** How far from the middle of the giant a sound still counts as their own. Anything else down there is too far to hear. */
@@ -38,7 +40,21 @@ final class GiantEars {
 			Minecraft client = Minecraft.getInstance();
 			Entity giant = client.getCameraEntity();
 			if (sound == null || giant == null || !GiantSize.isGiant(giant) || sound instanceof TickableSoundInstance
-				|| !isOfPlayers(sound) || sound.isRelative() || sound.getAttenuation() == SoundInstance.Attenuation.NONE) {
+				|| sound.isRelative() || sound.getAttenuation() == SoundInstance.Attenuation.NONE) {
+				return;
+			}
+			if (GiantSize.isHuge(giant)) {
+				// A jukebox is told to stop by the very sound it started, so its music is left as it is.
+				if (sound.getSource() != SoundSource.RECORDS) {
+					Vec3 spot = new Vec3(sound.getX(), sound.getY(), sound.getZ());
+					Vec3 heard = GiantHearing.heardAt(spot, GiantHearing.ears(giant.position()), giant.getEyeY());
+					if (!heard.equals(spot)) {
+						event.setSound(new Heard(sound, heard));
+					}
+				}
+				return;
+			}
+			if (!isOfPlayers(sound)) {
 				return;
 			}
 			double x = sound.getX() - giant.getX();
