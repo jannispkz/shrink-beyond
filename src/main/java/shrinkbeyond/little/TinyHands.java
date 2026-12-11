@@ -1,6 +1,10 @@
 package shrinkbeyond.little;
 
+import java.util.Optional;
 import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,10 +35,12 @@ import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
+import net.minecraft.world.item.component.LodestoneTracker;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -131,9 +137,13 @@ public final class TinyHands {
 		}
 		ItemStack stack = context.getItemInHand();
 		Item item = TinyItem.grow(stack).getItem();
-		// Ties what is on the lead to a fence, or starts brushing what is looked at.
-		if (item == Items.LEAD || item == Items.BRUSH) {
+		// Ties what is on the lead to a fence, starts brushing what is looked at, or marks a banner on a map.
+		if (item == Items.LEAD || item == Items.BRUSH || item == Items.FILLED_MAP) {
 			return item.useOn(context);
+		}
+		if (item == Items.COMPASS && context.getLevel().getBlockState(context.getClickedPos()).is(Blocks.LODESTONE)) {
+			bind(player, stack, context.getClickedPos());
+			return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
 		}
 		if (item != Items.FIREWORK_ROCKET) {
 			return null;
@@ -144,6 +154,26 @@ public final class TinyHands {
 		}
 		stack.consume(1, player);
 		return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+	}
+
+	/**
+	 * Points a tiny compass at the lodestone here. The game would hand back a normal compass for one of a stack, so this
+	 * does it by the same rule itself.
+	 */
+	public static void bind(Player player, ItemStack held, BlockPos lodestone) {
+		Level level = player.level();
+		level.playSound(null, lodestone, SoundEvents.LODESTONE_COMPASS_LOCK, SoundSource.PLAYERS, 1.0F, 1.0F);
+		LodestoneTracker tracker = new LodestoneTracker(Optional.of(GlobalPos.of(level.dimension(), lodestone)), true);
+		if (!player.hasInfiniteMaterials() && held.getCount() == 1) {
+			held.set(DataComponents.LODESTONE_TRACKER, tracker);
+			return;
+		}
+		ItemStack bound = held.copyWithCount(1);
+		held.consume(1, player);
+		bound.set(DataComponents.LODESTONE_TRACKER, tracker);
+		if (!player.getInventory().add(bound)) {
+			player.drop(bound, false);
+		}
 	}
 
 	/** Letting go of what was being drawn, raised or looked through. */

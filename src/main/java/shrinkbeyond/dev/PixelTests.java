@@ -708,7 +708,7 @@ public class PixelTests {
 			grid.getSlot(slot).set(new ItemStack(Items.OAK_PLANKS));
 		}
 		grid.getSlot(3).set(TinyItem.shrink(new ItemStack(Items.OAK_PLANKS)));
-		helper.assertTrue(TinyItem.isTiny(grid.getSlot(0).getItem()), "a crafting table with a tiny part is tiny");
+		helper.assertTrue(grid.getSlot(0).getItem().isEmpty(), "tiny and normal planks together make nothing");
 		for (int slot = 1; slot <= 4; slot++) {
 			grid.getSlot(slot).set(ItemStack.EMPTY);
 		}

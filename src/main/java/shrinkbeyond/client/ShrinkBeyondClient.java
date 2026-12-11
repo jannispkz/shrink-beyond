@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
 import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
 import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.gui.screens.inventory.SmokerScreen;
+import net.minecraft.client.gui.screens.inventory.StonecutterScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockModelShaper;
@@ -96,6 +97,7 @@ public final class ShrinkBeyondClient {
 			MenuScreens.register(TinyFurnace.SMOKER_MENU.get(), SmokerScreen::new);
 			MenuScreens.register(TinyFurnace.BLAST_MENU.get(), BlastFurnaceScreen::new);
 			MenuScreens.register(LittleStations.SMITHING_MENU.get(), TinySmithingScreen::new);
+			MenuScreens.register(LittleStations.STONECUTTER_MENU.get(), StonecutterScreen::new);
 			MenuScreens.register(LittleStations.ENCHANTING_MENU.get(), EnchantmentScreen::new);
 			MenuScreens.register(LittleStations.BREWING_MENU.get(), BrewingStandScreen::new);
 			MenuScreens.register(LittleContainer.DISPENSER_MENU.get(), DispenserScreen::new);

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.BlockFamilies;
 import net.minecraft.data.BlockFamily;
 import net.minecraft.nbt.CompoundTag;
@@ -14,12 +15,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -36,6 +40,8 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
+import shrinkbeyond.pixel.Ores;
+import shrinkbeyond.pixel.PixelGrid;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
@@ -44,6 +50,8 @@ import shrinkbeyond.circuit.Working;
 public final class Materials {
 	/** A whole tiny item, counted in parts. */
 	private static final long PIECE = 1_000_000_000L;
+	/** Experience is counted in parts along with the items, under an item there is none of. */
+	private static final Item EXPERIENCE = Items.AIR;
 	private static final String SAVED = "shrinkbeyond:pieces";
 
 	/**
@@ -109,6 +117,19 @@ public final class Materials {
 				? 1.0
 				: Fortune.times(player.serverLevel(), pos, madeOf(player.serverLevel(), material), player, tool, item);
 			parts.merge(item, Math.round(PIECE * times), Long::sum);
+		}
+		experience(player.serverLevel(), pos, material, tool, parts);
+	}
+
+	/** Mining ore teaches as much as it does at normal size, shared over its flecks. Silk touch gets none. */
+	private static void experience(ServerLevel level, BlockPos pos, BlockState material, ItemStack tool, Map<Item, Long> parts) {
+		var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		int fortune = EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.FORTUNE), tool);
+		int silkTouch = EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.SILK_TOUCH), tool);
+		int whole = material.getExpDrop(level, level.random, pos, fortune, silkTouch);
+		if (whole > 0) {
+			int pixels = Ores.has(material) ? Ores.scatter(material, pos).cardinality() : PixelGrid.VOLUME;
+			parts.merge(EXPERIENCE, Math.round((double) PIECE * whole / Math.max(1, pixels)), Long::sum);
 		}
 	}
 
@@ -207,7 +228,11 @@ public final class Materials {
 			long after = before + more - pieces * PIECE;
 			left.putLong(id, after);
 			change.put(item, after - before);
-			if (pieces > 0) {
+			if (item == EXPERIENCE) {
+				if (pieces > 0) {
+					ExperienceOrb.award(player.serverLevel(), player.position(), pieces);
+				}
+			} else if (pieces > 0) {
 				ItemStack stack = TinyItem.shrink(new ItemStack(item));
 				stack.setCount(pieces);
 				whole.add(stack);

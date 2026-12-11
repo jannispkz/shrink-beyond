@@ -1,6 +1,7 @@
 package shrinkbeyond.play;
 
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -31,6 +32,7 @@ import net.minecraft.world.item.component.WritableBookContent;
 import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.AbstractSkullBlock;
@@ -48,6 +50,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.block.state.properties.RotationSegment;
+import net.minecraft.world.level.saveddata.maps.MapBanner;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ToolActions;
@@ -96,6 +99,20 @@ public final class LittleKeepsakes {
 		return !TinyItem.isTiny(stack) && canBuild(block.defaultBlockState())
 			&& (!stack.getOrDefault(DataComponents.BEES, List.of()).isEmpty()
 				|| stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().findAny().isPresent());
+	}
+
+	/** The first little banner in this block of pixels, as maps see banners, or null. */
+	@Nullable
+	public static MapBanner onMaps(BlockGetter level, BlockPos pos) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().hasKeepsakes()) {
+			for (int i = 0; i < PixelGrid.VOLUME; i++) {
+				if (pixels.grid().pixel(i).isBuilt() && pixels.grid().get(i).getBlock() instanceof AbstractBannerBlock banner) {
+					Component name = pixels.keepsakes().shown(i).get(DataComponents.CUSTOM_NAME);
+					return new MapBanner(pos, banner.getColor(), Optional.ofNullable(name));
+				}
+			}
+		}
+		return null;
 	}
 
 	// Placing

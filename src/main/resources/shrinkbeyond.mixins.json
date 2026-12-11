@@ -98,6 +98,8 @@
     "LittleStandMixin",
     "LittleTrappedChestMixin",
     "LevelStorageSourceMixin",
+    "LodestoneTrackerMixin",
+    "MapBannerMixin",
     "LivingEntityMixin",
     "MachinesDispenserMixin",
     "MobMixin",

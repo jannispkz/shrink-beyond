@@ -1,5 +1,7 @@
 package shrinkbeyond.play;
 
+import java.util.stream.IntStream;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -9,28 +11,38 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.little.TinyHands;
 import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.Pixels;
 
-/** Tiny things used on a little campfire, composter or cauldron. */
+/** Tiny things used on a little campfire, composter, cauldron, lodestone or banner. */
 public final class LittleUses {
 	private LittleUses() {
 	}
@@ -47,6 +59,16 @@ public final class LittleUses {
 			return null;
 		}
 		BlockState state = pixel.state();
+		Item item = TinyItem.grow(held).getItem();
+		if (state.is(Blocks.LODESTONE) && item == Items.COMPASS) {
+			if (!player.level().isClientSide) {
+				TinyHands.bind(player, held, region.pos());
+			}
+			return ItemInteractionResult.sidedSuccess(player.level().isClientSide);
+		}
+		if (state.getBlock() instanceof AbstractBannerBlock && item == Items.FILLED_MAP) {
+			return mark(held, player, region);
+		}
 		if (state.getBlock() instanceof CampfireBlock) {
 			return cook(held, player, region, state);
 		}
@@ -54,6 +76,24 @@ public final class LittleUses {
 			return compost(held, player, region, state);
 		}
 		return state.getBlock() instanceof AbstractCauldronBlock ? cauldron(held, player, hand, region, state) : null;
+	}
+
+	/** Whether there is a little lodestone in this block of pixels. */
+	public static boolean hasLodestone(Level level, BlockPos pos) {
+		PixelGrid grid = Pixels.read(level, pos);
+		return grid != null && IntStream.range(0, PixelGrid.VOLUME).anyMatch(i -> grid.pixel(i).isBuilt() && grid.get(i).is(Blocks.LODESTONE));
+	}
+
+	/** A little banner shows up on a map like a big one, see MapBannerMixin. */
+	private static ItemInteractionResult mark(ItemStack held, Player player, PixelRegion region) {
+		Level level = player.level();
+		if (!level.isClientSide) {
+			MapItemSavedData map = MapItem.getSavedData(held, level);
+			if (map != null && !map.toggleBanner(level, region.pos())) {
+				return ItemInteractionResult.FAIL;
+			}
+		}
+		return ItemInteractionResult.sidedSuccess(level.isClientSide);
 	}
 
 	@Nullable
@@ -86,7 +126,7 @@ public final class LittleUses {
 		return ItemInteractionResult.sidedSuccess(player.level().isClientSide);
 	}
 
-	/** Buckets and bottles in and out, and dye washed off, as with a big cauldron. */
+	/** Buckets and bottles in and out, and dye and patterns washed off, as with a big cauldron. */
 	@Nullable
 	private static ItemInteractionResult cauldron(ItemStack held, Player player, InteractionHand hand, PixelRegion region, BlockState state) {
 		ItemStack normal = TinyItem.grow(held);
@@ -97,7 +137,10 @@ public final class LittleUses {
 
 		BlockState after;
 		ItemStack back;
-		SoundEvent sound;
+		SoundEvent sound = null;
+		// Of a stack of banners only one is washed.
+		boolean keepsTheRest = false;
+		BannerPatternLayers patterns = normal.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
 		if (item == Items.WATER_BUCKET) {
 			after = filled(Blocks.WATER_CAULDRON.defaultBlockState());
 			back = new ItemStack(Items.BUCKET);
@@ -125,7 +168,14 @@ public final class LittleUses {
 		} else if (water && normal.is(ItemTags.DYEABLE) && normal.has(DataComponents.DYED_COLOR)) {
 			after = lowered(state);
 			back = null;
-			sound = null;
+		} else if (water && item instanceof BannerItem && !patterns.layers().isEmpty()) {
+			after = lowered(state);
+			back = normal.copyWithCount(1);
+			back.set(DataComponents.BANNER_PATTERNS, patterns.removeLast());
+			keepsTheRest = true;
+		} else if (water && Block.byItem(item) instanceof ShulkerBoxBlock box && box.getColor() != null) {
+			after = lowered(state);
+			back = normal.transmuteCopy(Blocks.SHULKER_BOX, 1);
 		} else {
 			return null;
 		}
@@ -135,7 +185,7 @@ public final class LittleUses {
 			if (back == null) {
 				held.remove(DataComponents.DYED_COLOR);
 			} else {
-				player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, TinyItem.shrink(back)));
+				player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, TinyItem.shrink(back), !keepsTheRest));
 			}
 			PixelLevel pixels = new PixelLevel(level);
 			pixels.set(region.first(), Pixel.built(after));
