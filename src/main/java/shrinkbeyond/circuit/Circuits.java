@@ -791,7 +791,7 @@ public final class Circuits {
 		long now = level.getGameTime();
 		for (var entry : new ArrayList<>(circuits.stirred.entrySet())) {
 			// Nothing moves before the hidden world there has loaded, so the wait starts after that.
-			if (!hidden.isPositionEntityTicking(Hidden.of(level.dimension(), entry.getKey()))) {
+			if (!isTickingAround(level, hidden, entry.getKey())) {
 				circuits.stirred.put(entry.getKey(), now);
 			} else if (now - entry.getValue() >= STILL_AFTER
 				&& (now - entry.getValue() >= LAVA_STILL_AFTER || !isByLava(level, entry.getKey()))) {
@@ -800,6 +800,19 @@ public final class Circuits {
 				circuits.touched.add(entry.getKey());
 			}
 		}
+	}
+
+	/** Water and lava next door run in from chunks of their own, which may take longer to load. */
+	private static boolean isTickingAround(ServerLevel level, ServerLevel hidden, BlockPos pos) {
+		if (!hidden.isPositionEntityTicking(Hidden.of(level.dimension(), pos))) {
+			return false;
+		}
+		for (Direction side : Direction.Plane.HORIZONTAL) {
+			if (Hidden.has(level, pos.relative(side)) && !hidden.isPositionEntityTicking(Hidden.of(level.dimension(), pos.relative(side)))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static boolean isLive(ServerLevel level, BlockPos pos) {

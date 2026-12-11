@@ -4,6 +4,7 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- Build little chests, barrels, ender chests, shulker boxes, beds you can sleep in, signs, flower pots, jukeboxes, crafters, bells, item frames, paintings and armour stands.
 - Tiny tools work: a tiny flint and steel lights little TNT, candles and campfires, a tiny shovel makes paths, a tiny axe strips and scrapes, honeycomb waxes, shears carve pumpkins, and Fortune counts on ore.
 - With tiny hands you can snip a bit of wool, milk cows and goats, fill bottles with water or honey, and get stew from a mooshroom.
 - Light little fires and pour tiny lava. They burn, spread and flow like the big ones, lava and water make stone, and big lava runs into holes you dig next to it.
@@ -13,6 +14,7 @@ Changes that players notice, newest first.
 - Little slime bounces, honey sticks, soul sand slows and ice slides. Magma, cactus, berry bushes and the like hurt, powder snow swallows you, and little pistons with slime or honey fling and carry you.
 - Little sand, gravel and anvils fall.
 - Little mushrooms, vines, kelp and grass grow and spread, bone meal works on more things, and little water freezes while ice and snow melt.
+- Little grass, ferns and vines now drop what the big ones drop.
 - Big hoppers, droppers, dispensers, crafters and comparators work with the little things next to them, little comparators and observers see big blocks, and arrows press little wooden buttons.
 - Silverfish come out of stone you dig into, tiny eggs can hatch tiny chicks, and tiny feet no longer crack turtle eggs.
 - While tiny you can hop onto a friend yourself, you sound small to them, and frogs, cats and foxes may go for you.

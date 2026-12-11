@@ -160,8 +160,8 @@ public class TravelTests {
 		helper.getLevel().getServer().setPvpAllowed(pvp);
 		float lost = target.getMaxHealth() - target.getHealth();
 		helper.getLevel().removePlayerImmediately(target, Entity.RemovalReason.DISCARDED);
-		// Three times the five a Power V bow adds up to.
-		helper.assertTrue(lost >= 15.0F, "lost " + lost);
+		// A plain bow does 11 at the very most. Power V does some 15, a little less when the aim wobbles.
+		helper.assertTrue(lost >= 12.0F, "lost " + lost);
 		helper.succeed();
 	}
 
