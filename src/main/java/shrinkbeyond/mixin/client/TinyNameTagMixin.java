@@ -13,10 +13,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import shrinkbeyond.giant.GiantLooks;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinyNameTag;
 import shrinkbeyond.size.TinySize;
 
-/** Around the whole of a player's name, so that a score under it moves along. */
+/** Around the whole of a player's name, so that a score under it moves along. Giants' names are seen to here too. */
 @Mixin(PlayerRenderer.class)
 abstract class TinyNameTagMixin {
 	private static final String DRAW = "renderNameTag(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/network/chat/Component;"
@@ -28,12 +30,15 @@ abstract class TinyNameTagMixin {
 	) {
 		pose.pushPose();
 		Vec3 head = player.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, player.getViewYRot(partialTick));
-		if (head == null || !TinySize.isTiny(player)) {
+		boolean giant = GiantSize.isGiant(player);
+		if (head == null || !giant && !TinySize.isTiny(player)) {
 			return;
 		}
 		Entity reader = Minecraft.getInstance().getCameraEntity();
-		double letters = reader == null ? 1.0 : TinySize.scaleOf(reader);
-		pose.translate(0.0, TinyNameTag.height(head.y, TinySize.scaleOf(player), letters), 0.0);
+		double wearer = giant ? GiantSize.scaleOf(player) : TinySize.scaleOf(player);
+		double letters = giant ? GiantLooks.letters(wearer, reader == null ? 1.0 : GiantSize.scaleOf(reader))
+			: reader == null ? 1.0 : TinySize.scaleOf(reader);
+		pose.translate(0.0, TinyNameTag.height(head.y, wearer, letters), 0.0);
 		pose.scale((float) letters, (float) letters, (float) letters);
 		// The game moves up this far itself.
 		pose.translate(0.0, -(head.y + TinyNameTag.ABOVE_HEAD), 0.0);
