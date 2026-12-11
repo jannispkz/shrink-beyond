@@ -97,7 +97,7 @@ public final class GiantClient {
 	/** How close the camera is to space, from 0 for everyone up to the size the game knows, to 1 for the biggest giants. */
 	public static float space() {
 		Entity giant = Minecraft.getInstance().getCameraEntity();
-		return giant == null || !GiantSize.isColossal(giant) ? 0.0F
+		return giant == null || !GiantSize.isColossal(giant) || !SkyBodies.hasSky(giant.level()) ? 0.0F
 			: Mth.clamp((float) ((GiantSize.scaleOf(giant) - GiantSize.HUGE) / (GiantSize.COLOSSAL - GiantSize.HUGE)), 0.0F, 1.0F);
 	}
 

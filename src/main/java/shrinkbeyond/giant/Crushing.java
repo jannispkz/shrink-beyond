@@ -57,6 +57,11 @@ public final class Crushing {
 
 	/** The same for a block at a spot: terracotta is the land itself in the badlands, and a wall anywhere else. */
 	public static boolean isGround(BlockState state, BlockGetter level, BlockPos pos) {
+		// Dug into or trodden down, it is still the same ground.
+		if (state.getBlock() instanceof PixelBlock) {
+			return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.grid().hasBuildings()
+				&& isGround(pixels.grid().mainMaterial(), level, pos);
+		}
 		if (state.is(BlockTags.TERRACOTTA)) {
 			return level instanceof LevelReader world && world.getBiome(pos).is(BiomeTags.IS_BADLANDS);
 		}
@@ -149,6 +154,23 @@ public final class Crushing {
 			}
 			VoxelShape shape = state.getCollisionShape(level, pos);
 			if (!shape.isEmpty() && Shapes.joinIsNotEmpty(shape.move(pos.getX(), pos.getY(), pos.getZ()), space, BooleanOp.AND)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether nothing solid reaches into the box, leaves of a tree aside: those give way to every giant.
+	 *
+	 * @param builtOnly whether the land itself does not count either, only what a giant would walk through
+	 */
+	static boolean isClear(Level level, AABB box, boolean builtOnly) {
+		VoxelShape space = Shapes.create(box);
+		for (BlockPos pos : inside(box)) {
+			BlockState state = level.getBlockState(pos);
+			VoxelShape shape = state.getCollisionShape(level, pos);
+			if (!shape.isEmpty() && !isGrownLeaves(state) && (!builtOnly || isPassable(state, level, pos)) && Shapes.joinIsNotEmpty(shape.move(pos.getX(), pos.getY(), pos.getZ()), space, BooleanOp.AND)) {
 				return false;
 			}
 		}

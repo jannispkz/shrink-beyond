@@ -38,7 +38,10 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import shrinkbeyond.net.Network;
+import shrinkbeyond.pixel.PixelBlock;
+import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -119,12 +122,20 @@ public final class Stomping {
 				walk.airborne = true;
 			}
 		});
+		// Before the world is saved, or what is on its way down would be lost with what it held.
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> finishWork());
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
 			WALKS.clear();
 			Collapse.forgetAll();
 			Earthworks.forgetAll();
 			Protection.forgetAll();
 		});
+	}
+
+	/** Brings down what is still falling, and leaves what was dug but not yet given. */
+	public static void finishWork() {
+		Collapse.finishAll();
+		Earthworks.finishAll();
 	}
 
 	/** Whoever is moved somewhere else did not walk or fall there. */
@@ -410,15 +421,16 @@ public final class Stomping {
 				break;
 			}
 			work += Earthworks.TAKEN;
-			if (state.is(Tags.Blocks.ORES)) {
+			BlockState material = Pixels.mainMaterial(level, pos, state);
+			if (material.is(Tags.Blocks.ORES)) {
 				// Nobody loses what was in the ground. It lies in the crater afterwards.
 				level.destroyBlock(pos, true, giant);
-			} else if (i == 0 && thrown[0] < MOST_THROWN_FROM_CRATERS && random.nextInt(6) == 0 && state.isCollisionShapeFullBlock(level, pos)) {
+			} else if (i == 0 && thrown[0] < MOST_THROWN_FROM_CRATERS && random.nextInt(6) == 0 && !state.hasBlockEntity() && state.isCollisionShapeFullBlock(level, pos)) {
 				thrown[0]++;
 				Collapse.throwAway(level, pos.immutable(), state, from);
 			} else {
 				if (random.nextInt(12) == 0) {
-					level.levelEvent(2001, pos, Block.getId(state));
+					level.levelEvent(2001, pos, Block.getId(material));
 				}
 				level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
 			}
@@ -433,7 +445,14 @@ public final class Stomping {
 
 	private static boolean isDiggable(ServerLevel level, BlockPos pos, BlockState state) {
 		float hardness = state.getDestroySpeed(level, pos);
-		return hardness >= 0.0F && hardness < TOO_HARD_TO_DIG && !state.hasBlockEntity() && (Crushing.isGround(state, level, pos) || Crushing.isCrushable(state, level, pos));
+		if (hardness < 0.0F || hardness >= TOO_HARD_TO_DIG) {
+			return false;
+		}
+		// Dug ground has its pixels to keep track of, but is ground all the same.
+		if (state.getBlock() instanceof PixelBlock) {
+			return Crushing.isGround(state, level, pos);
+		}
+		return !state.hasBlockEntity() && (Crushing.isGround(state, level, pos) || Crushing.isCrushable(state, level, pos));
 	}
 
 	/** Giants only squash what is a lot smaller than they are, and never their own pets. */

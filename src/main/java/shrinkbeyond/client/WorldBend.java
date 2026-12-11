@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -67,8 +68,6 @@ public final class WorldBend {
 		        vertexColor.a *= 1.0 - shrinkbeyond_thinning * min(1.0, shrinkbeyond_curve * 1200.0);
 		    }
 		""";
-	/** The crosshair follows the curve in pieces this long. */
-	private static final double PIECE = 4.0;
 	/** How quickly the bend follows a change. */
 	private static final double SETTLES_IN = 150.0;
 
@@ -117,7 +116,7 @@ public final class WorldBend {
 		double step = Math.min(1.0, (now - lastFrame) / SETTLES_IN);
 		lastFrame = now;
 
-		double wanted = Bend.curveFor(GiantSize.scaleOf(entity));
+		double wanted = Bend.curveFor(entity.level(), GiantSize.scaleOf(entity));
 		if (wanted != target) {
 			target = wanted;
 			// Other parts of the world are in view now.
@@ -231,8 +230,8 @@ public final class WorldBend {
 		Vec3 eye = entity.getEyePosition(partialTick);
 		Vec3 view = entity.getViewVector(partialTick);
 		Vec3 from = eye;
-		for (double far = 0.0; far < range; far += PIECE) {
-			Vec3 seen = eye.add(view.scale(Math.min(range, far + PIECE)));
+		for (double far = 0.0; far < range; far += Bend.PIECE) {
+			Vec3 seen = eye.add(view.scale(Math.min(range, far + Bend.PIECE)));
 			// The eye itself does not move, only where the line goes from there.
 			Vec3 to = Bend.unbend(seen.subtract(middle), curve).add(middle);
 			BlockHitResult hit = entity.level().clip(new ClipContext(
@@ -244,5 +243,35 @@ public final class WorldBend {
 			from = to;
 		}
 		return BlockHitResult.miss(from, Direction.getNearest(view.x, view.y, view.z), BlockPos.containing(from));
+	}
+
+	/**
+	 * The same for creatures and friends, which the game only looks for along a straight line.
+	 *
+	 * @param straight what the game found
+	 * @return what is under the crosshair instead, or null to leave it at that
+	 */
+	@Nullable
+	public static HitResult pickEntity(Entity entity, double blockRange, double entityRange, float partialTick, HitResult straight) {
+		if (curve <= 0.0 || entity != Minecraft.getInstance().getCameraEntity()) {
+			return null;
+		}
+		Vec3 eye = entity.getEyePosition(partialTick);
+		double range = Math.max(blockRange, entityRange);
+		EntityHitResult found = Bend.pickEntity(entity, eye, entity.getViewVector(partialTick), range, middle, curve);
+		if (found != null) {
+			return within(found, eye, entityRange);
+		}
+		// What is only in the way of the straight line is somewhere else on screen.
+		return straight instanceof EntityHitResult ? within(entity.pick(range, partialTick, false), eye, blockRange) : null;
+	}
+
+	/** Too far away to touch counts as nothing, as the game has it. */
+	private static HitResult within(HitResult hit, Vec3 eye, double range) {
+		Vec3 at = hit.getLocation();
+		if (at.closerThan(eye, range)) {
+			return hit;
+		}
+		return BlockHitResult.miss(at, Direction.getNearest(at.x - eye.x, at.y - eye.y, at.z - eye.z), BlockPos.containing(at));
 	}
 }

@@ -203,8 +203,7 @@ public final class GiantHand {
 			List<BlockPos> part = hole.subList(from, Math.min(hole.size(), from + PER_PART));
 			parts.add(() -> punch.take(part));
 		}
-		parts.add(punch::finish);
-		Earthworks.start(player, false, parts);
+		Earthworks.start(player, false, parts, punch::finish);
 	}
 
 	/** What one punch is taking, which for the biggest goes on for a few ticks. */
@@ -304,13 +303,13 @@ public final class GiantHand {
 			}
 		}
 
-		int finish() {
+		/** Leaves what the punch got, however far it got. */
+		void finish() {
 			this.piles.forEach(stack -> Block.popResource(this.level, this.middle, stack));
 			this.piles.clear();
 			if (this.experience > 0) {
 				this.aimed.getBlock().popExperience(this.level, this.middle, this.experience);
 			}
-			return 1;
 		}
 	}
 

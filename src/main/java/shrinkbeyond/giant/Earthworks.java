@@ -23,12 +23,15 @@ final class Earthworks {
 	private final ServerLevel level;
 	private final boolean plowing;
 	private final ArrayDeque<IntSupplier> columns;
+	/** What has to happen once it is over, finished or not. */
+	private final Runnable end;
 
-	private Earthworks(ServerPlayer giant, boolean plowing, List<IntSupplier> columns) {
+	private Earthworks(ServerPlayer giant, boolean plowing, List<IntSupplier> columns, Runnable end) {
 		this.giant = giant;
 		this.level = giant.serverLevel();
 		this.plowing = plowing;
 		this.columns = new ArrayDeque<>(columns);
+		this.end = end;
 	}
 
 	/**
@@ -37,9 +40,17 @@ final class Earthworks {
 	 * @param columns each digs its part and says how much work that was
 	 */
 	static void start(ServerPlayer giant, boolean plowing, List<IntSupplier> columns) {
-		Earthworks works = new Earthworks(giant, plowing, columns);
+		start(giant, plowing, columns, () -> {
+		});
+	}
+
+	/** @param end runs when the last column is done, and also when the rest is called off */
+	static void start(ServerPlayer giant, boolean plowing, List<IntSupplier> columns, Runnable end) {
+		Earthworks works = new Earthworks(giant, plowing, columns, end);
 		works.dig(PER_TICK);
-		if (!works.columns.isEmpty()) {
+		if (works.columns.isEmpty()) {
+			end.run();
+		} else {
 			WAITING.add(works);
 		}
 	}
@@ -57,13 +68,21 @@ final class Earthworks {
 			// Gone, or the game rule has been switched off in the meantime.
 			if (works.giant.hasDisconnected() || works.giant.serverLevel() != works.level || !Crushing.isAllowed(works.level)) {
 				waiting.remove();
+				works.end.run();
 				continue;
 			}
 			left -= works.dig(left);
 			if (works.columns.isEmpty()) {
 				waiting.remove();
+				works.end.run();
 			}
 		}
+	}
+
+	/** Before the world is saved: nothing more gets dug, but what already was is not lost. */
+	static void finishAll() {
+		WAITING.forEach(works -> works.end.run());
+		WAITING.clear();
 	}
 
 	static void forgetAll() {

@@ -143,6 +143,15 @@ public final class Collapse {
 		}
 	}
 
+	/** Before the world is saved: what is still on its way down comes down now, and leaves what it held. */
+	static void finishAll() {
+		for (Collapse collapse : FALLING) {
+			collapse.fall(Integer.MAX_VALUE);
+			collapse.finish();
+		}
+		FALLING.clear();
+	}
+
 	static void forgetAll() {
 		FALLING.clear();
 		QUEUED.clear();

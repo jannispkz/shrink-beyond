@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.Tags;
+import shrinkbeyond.pixel.Pixels;
 
 /**
  * Growing while dug into the ground, or with earth or ice overhead. Instead of being moved to a free spot, they stay
@@ -164,17 +165,18 @@ public final class Bursting {
 					if (!plant && !isEarth(level, pos) || !isSoftEnough(level, pos, state) || !Crushing.mayBreak(giant, pos)) {
 						continue;
 					}
-					if (state.is(Tags.Blocks.ORES)) {
+					BlockState material = Pixels.mainMaterial(level, pos, state);
+					if (material.is(Tags.Blocks.ORES)) {
 						// Nobody loses what was in the ground.
 						level.destroyBlock(pos, true, giant);
-					} else if (!plant && thrown < THROWN_AT_ONCE && state.isCollisionShapeFullBlock(level, pos)
+					} else if (!plant && thrown < THROWN_AT_ONCE && !state.hasBlockEntity() && state.isCollisionShapeFullBlock(level, pos)
 						&& level.getBlockState(pos.above()).isAir() && random.nextInt(12) == 0) {
 						thrown++;
 						fling(level, pos.immutable(), state, middle);
 					} else {
 						if (random.nextInt(30) == 0) {
-							level.levelEvent(2001, pos, Block.getId(state));
-							Stomping.particles(level, new BlockParticleOption(ParticleTypes.BLOCK, state), Vec3.atCenterOf(pos), 12, 0.8, 0.3);
+							level.levelEvent(2001, pos, Block.getId(material));
+							Stomping.particles(level, new BlockParticleOption(ParticleTypes.BLOCK, material), Vec3.atCenterOf(pos), 12, 0.8, 0.3);
 						}
 						level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
 					}

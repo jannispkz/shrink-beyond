@@ -153,6 +153,7 @@
     "TinySeatMixin"
   ],
   "client": [
+    "client.BentEntityPickMixin",
     "client.BentFrustumMixin",
     "client.BentPickMixin",
     "client.CameraMixin",

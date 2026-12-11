@@ -123,7 +123,8 @@ public final class Plowing {
 					return Math.max(1, Math.min(surface, floor + tall) - floor);
 				}
 				int slope = past > 0.0 ? Math.max(0, (int) Math.round(past * past * SLOPE + (4.0 * fine + 3.0 * coarse) * rough)) : 0;
-				boolean open = surface - floor <= reach;
+				// Under a roof of bedrock there is no top to come down from, however close the roof is.
+				boolean open = !level.dimensionType().hasCeiling() && surface - floor <= reach;
 				// The sides never come down to something they could step onto, or the path would climb up there.
 				int from = open && past > 0.0 ? floor + Mth.ceil(step) + 1 + slope : floor;
 				int to = open ? surface : floor + tall + (int) Math.round(2.0 + 2.0 * coarse) - slope;
