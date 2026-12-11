@@ -58,6 +58,7 @@ import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleBlocks;
+import shrinkbeyond.play.LittleCopper;
 import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.play.LittleGround;
@@ -114,7 +115,17 @@ public class PixelBlock extends BaseEntityBlock {
 	@Nullable
 	@Override
 	public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-		return level.isClientSide ? null : createTickerHelper(type, Pixels.BLOCK_ENTITY.get(), (world, pos, current, pixels) -> pixels.tick((ServerLevel) world));
+		return level.isClientSide
+			? createTickerHelper(type, Pixels.BLOCK_ENTITY.get(), (world, pos, current, pixels) -> LittleAmbience.campfires(world, pos, pixels.grid()))
+			: createTickerHelper(type, Pixels.BLOCK_ENTITY.get(), (world, pos, current, pixels) -> pixels.tick((ServerLevel) world));
+	}
+
+	/** Only the client asks, now and then, for what flickers and smokes. */
+	@Override
+	public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			LittleAmbience.animate(level, pos, pixels.grid(), random);
+		}
 	}
 
 	@Override
@@ -278,6 +289,7 @@ public class PixelBlock extends BaseEntityBlock {
 		}
 		LittleGround.randomTick(level, pos, random);
 		LittleWeather.randomTick(level, pos);
+		LittleCopper.randomTick(level, pos, random);
 	}
 
 	/** Little drops of water cannot be looked at, and can be built over like water. */

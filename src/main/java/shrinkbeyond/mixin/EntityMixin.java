@@ -21,6 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.little.LittleBoat;
+import shrinkbeyond.pixel.LittleChoking;
+import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinyClipContext;
 import shrinkbeyond.size.TinyMovement;
@@ -120,6 +122,10 @@ abstract class EntityMixin {
 		AABB head = AABB.ofSize(self.getEyePosition(), width, 1.0E-6, width);
 		info.setReturnValue(BlockPos.betweenClosedStream(head).anyMatch(pos -> {
 			BlockState state = self.level().getBlockState(pos);
+			// A block of pixels does not choke as a whole, but what is in it can.
+			if (state.getBlock() instanceof PixelBlock) {
+				return LittleChoking.chokes(self.level(), pos, head);
+			}
 			if (state.isAir() || !state.isSuffocating(self.level(), pos)) {
 				return false;
 			}

@@ -33,7 +33,9 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -216,7 +218,9 @@ public final class DugBlock extends Item {
 		if (upper != null) {
 			holes.putIntArray(UPPER, upper.pixels().stream().toArray());
 		}
-		return List.of(stack(level, Holes.kind(state.getBlock()).defaultBlockState(), holes, 0.0F));
+		// A cauldron comes out empty. Copper keeps how weathered it is.
+		Block left = state.getBlock() instanceof AbstractCauldronBlock ? Blocks.CAULDRON : state.getBlock();
+		return List.of(stack(level, left.defaultBlockState(), holes, 0.0F));
 	}
 
 	/** Without what came from where it stood. */

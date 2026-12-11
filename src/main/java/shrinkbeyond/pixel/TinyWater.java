@@ -6,6 +6,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
@@ -13,8 +14,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The water that tiny players pour. To anyone small enough it is water to swim in, and its current takes them along.
- * Their lava is the same to them as big lava is to everyone.
+ * The water that tiny players pour, and the water in a big cauldron. To anyone small enough it is water to swim in, and
+ * its current takes them along. Their lava is the same to them as big lava is to everyone.
  */
 public final class TinyWater {
 	private TinyWater() {
@@ -22,16 +23,30 @@ public final class TinyWater {
 
 	private static boolean isAt(BlockGetter level, BlockPos pixel, Block liquid) {
 		if (!(level.getBlockEntity(PixelLevel.blockOf(pixel)) instanceof PixelBlockEntity pixels)) {
-			return false;
+			return liquid == Blocks.WATER && isInCauldron(level, pixel);
 		}
 		BlockState state = pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
 		// Little kelp and the like stand in water too, and would be bubbles of air in it otherwise.
 		return liquid == Blocks.WATER ? state.getFluidState().is(FluidTags.WATER) : state.is(liquid);
 	}
 
+	/** Whether this pixel is in the water of a big cauldron, which fills the inside up to a height the game draws it at. */
+	private static boolean isInCauldron(BlockGetter level, BlockPos pixel) {
+		int x = pixel.getX() & 15;
+		int y = pixel.getY() & 15;
+		int z = pixel.getZ() & 15;
+		if (x < 2 || x > 13 || z < 2 || z > 13 || y < 4) {
+			return false;
+		}
+		BlockState state = level.getBlockState(PixelLevel.blockOf(pixel));
+		return state.is(Blocks.WATER_CAULDRON) && y < 6 + 3 * state.getValue(LayeredCauldronBlock.LEVEL);
+	}
+
 	/** How high up the liquid in this pixel reaches, in blocks. */
 	private static double surface(BlockGetter level, BlockPos pixel, Block liquid) {
-		return (pixel.getY() + (isAt(level, pixel.above(), liquid) ? 1.0 : fluidAt(level, pixel).getOwnHeight())) / PixelGrid.SIZE;
+		FluidState fluid = fluidAt(level, pixel);
+		// The water of a cauldron has no fluid of its own, and ends right at the top of its pixel.
+		return (pixel.getY() + (isAt(level, pixel.above(), liquid) || fluid.isEmpty() ? 1.0 : fluid.getOwnHeight())) / PixelGrid.SIZE;
 	}
 
 	private static FluidState fluidAt(BlockGetter level, BlockPos pixel) {

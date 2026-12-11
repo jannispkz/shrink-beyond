@@ -18,8 +18,10 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
+import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -112,9 +114,13 @@ public final class Holes {
 		}
 	}
 
-	/** The block holes are kept for: a cauldron stays the same cauldron whatever is in it. */
+	/**
+	 * The block holes are kept for: a cauldron stays the same cauldron whatever is in it, and copper the same door or
+	 * trapdoor as it weathers, is scraped or is waxed.
+	 */
 	public static Block kind(Block block) {
-		return block instanceof AbstractCauldronBlock ? Blocks.CAULDRON : block;
+		return block instanceof AbstractCauldronBlock ? Blocks.CAULDRON
+			: WeatheringCopper.getFirst(HoneycombItem.WAX_OFF_BY_BLOCK.get().getOrDefault(block, block));
 	}
 
 	private static Map<Long, Dug> all(Level level) {
@@ -225,7 +231,7 @@ public final class Holes {
 			for (int i = 0; i < list.size(); i++) {
 				CompoundTag one = list.getCompound(i);
 				BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(one.getString("block")))
-					.ifPresent(block -> holes.put(one.getLong("pos"), new Dug(block, Shells.unpack(one.getIntArray("pixels")))));
+					.ifPresent(block -> holes.put(one.getLong("pos"), new Dug(kind(block), Shells.unpack(one.getIntArray("pixels")))));
 			}
 			return new Saved(holes);
 		}

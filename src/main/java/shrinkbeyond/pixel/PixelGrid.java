@@ -8,6 +8,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
@@ -475,6 +476,11 @@ public final class PixelGrid {
 	/** Whether a little block of this kind was built in here. */
 	public boolean hasBuilt(Block block) {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && pixel.state().is(block));
+	}
+
+	/** The same for any little block that passes this. Cheap enough to ask every tick. */
+	boolean hasBuilt(Predicate<BlockState> kind) {
+		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && kind.test(pixel.state()));
 	}
 
 	/** Whether tiny players built something in here. */
