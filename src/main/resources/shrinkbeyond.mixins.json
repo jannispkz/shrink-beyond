@@ -30,6 +30,7 @@
     "FixtureDetectorRailMixin",
     "FixtureLeverMixin",
     "FixtureMinecartMixin",
+    "FoxTrustAccessor",
     "FixturePlateMixin",
     "FixturePoweredRailMixin",
     "EntityMixin",

@@ -154,6 +154,8 @@ public class TinyLifeTests {
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
 		player.setXRot(90.0F);
 		for (int i = 0; i < 640; i++) {
+			// Each from a spot of its own, or the chicks would crush each other as too many in one place do.
+			Testing.move(helper, player, new Vec3(1.15 + i % 26 * 0.1, 2, 1.15 + i / 26 * 0.1));
 			Testing.hold(player, Items.EGG, 1);
 			player.gameMode.useItem(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND);
 		}
@@ -205,14 +207,16 @@ public class TinyLifeTests {
 		BlockState dispenser = Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.EAST);
 		helper.setBlock(at, dispenser);
 		DispenserBlockEntity inside = helper.getBlockEntity(at);
-		for (int i = 0; i < 640; i++) {
+		// Not too many, as the chicks all land in the same place and would crush each other.
+		for (int i = 0; i < 200; i++) {
 			inside.setItem(0, TinyItem.shrink(new ItemStack(Items.EGG)));
 			helper.getBlockState(at).tick(level, helper.absolutePos(at), level.random);
 		}
 		helper.startSequence()
-			.thenExecuteAfter(40, () -> {
+			.thenExecuteAfter(10, () -> {
 				List<Chicken> chicks = chicks(helper);
-				helper.assertTrue(chicks.size() > 45 && chicks.size() < 140, "the game's own odds, not " + chicks.size() + " chicks");
+				// About 27 out of 200.
+				helper.assertTrue(chicks.size() > 8 && chicks.size() < 60, "the game's own odds, not " + chicks.size() + " chicks");
 				chicks.forEach(chick -> checkTiny(helper, chick, 0.35));
 				chicks.forEach(Entity::discard);
 			})
@@ -234,6 +238,13 @@ public class TinyLifeTests {
 		List<Chicken> young = chicks(helper).stream().filter(Chicken::isBaby).toList();
 		helper.assertValueEqual(young.size(), 1, "young ones");
 		checkTiny(helper, young.getFirst(), 0.35);
+
+		ServerPlayer holder = Testing.survivor(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
+		first.setLeashedTo(holder, false);
+		first.dropLeash(false, true);
+		List<ItemEntity> lead = around(helper, ItemEntity.class);
+		helper.assertTrue(lead.stream().anyMatch(item -> item.getItem().is(Items.LEAD)), "a lead comes back the size it was");
+		lead.forEach(Entity::discard);
 		chicks(helper).forEach(Entity::discard);
 		helper.succeed();
 	}
