@@ -72,6 +72,10 @@ public final class LittleMachines {
 			if (little != null) {
 				return new Store(little, Kind.LITTLE);
 			}
+			if (pixels.grid().pixel(index).isBuilt() && pixels.stations().at(index, pixels.grid().get(index)) instanceof Container station) {
+				// Which side takes what is for the station to say, as with a big one.
+				return new Store(station, Kind.BIG);
+			}
 			boolean furnace = pixels.grid().pixel(index).isBuilt() && TinyFurnace.isOne(pixels.grid().get(index));
 			return furnace ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
 		}

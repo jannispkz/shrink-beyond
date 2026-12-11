@@ -1,0 +1,123 @@
+package shrinkbeyond.play;
+
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
+
+/** The little brewing stands, campfires and composters in one block of pixels, by the pixel they are. */
+public final class PixelStations {
+	private static final String KEY = "stations";
+
+	private final Map<Integer, LittleStation> stations = new HashMap<>();
+	private final Runnable changed;
+
+	public PixelStations(Runnable changed) {
+		this.changed = changed;
+	}
+
+	@Nullable
+	private LittleStation create(Block block) {
+		if (block == Blocks.BREWING_STAND) {
+			return new TinyBrewing(this.changed);
+		}
+		return null;
+	}
+
+	/** The inside of the station at this pixel, which looks like this, or null when it is none. */
+	@Nullable
+	LittleStation at(int index, BlockState state) {
+		LittleStation station = this.stations.get(index);
+		if (station != null && state.is(station.block())) {
+			return station;
+		}
+		station = this.create(state.getBlock());
+		if (station != null) {
+			this.stations.put(index, station);
+		}
+		return station;
+	}
+
+	public void tick(ServerLevel level, BlockPos pos, PixelGrid grid) {
+		if (this.stations.isEmpty()) {
+			return;
+		}
+		// Changed after going over them all, as changing a pixel looks through them again.
+		Map<Integer, BlockState> changes = new HashMap<>();
+		this.stations.forEach((index, station) -> {
+			BlockState state = grid.get(index);
+			if (state.is(station.block())) {
+				BlockState after = station.tick(level, new PixelRegion(pos, index, 1), state);
+				if (after != state) {
+					changes.put(index, after);
+				}
+			}
+		});
+		if (!changes.isEmpty()) {
+			PixelLevel pixels = new PixelLevel(level);
+			changes.forEach((index, state) -> pixels.set(new PixelRegion(pos, index, 1).first(), Pixel.built(state)));
+			pixels.updateNeighbours();
+			pixels.write();
+		}
+	}
+
+	/** Empties the stations that are not there any more, or all of them. */
+	public void spill(boolean all, Level level, BlockPos pos, PixelGrid grid) {
+		this.stations.entrySet().removeIf(entry -> {
+			if (!all && grid.get(entry.getKey()).is(entry.getValue().block())) {
+				return false;
+			}
+			entry.getValue().spill(level, new PixelRegion(pos, entry.getKey(), 1));
+			return true;
+		});
+	}
+
+	public void clear() {
+		this.stations.clear();
+	}
+
+	public void save(CompoundTag tag, HolderLookup.Provider registries) {
+		ListTag list = new ListTag();
+		this.stations.forEach((index, station) -> {
+			CompoundTag saved = station.save(registries);
+			saved.putInt("at", index);
+			saved.putString("block", BuiltInRegistries.BLOCK.getKey(station.block()).toString());
+			list.add(saved);
+		});
+		if (!list.isEmpty()) {
+			tag.put(KEY, list);
+		}
+	}
+
+	public void load(CompoundTag tag, HolderLookup.Provider registries) {
+		this.stations.clear();
+		for (Tag entry : tag.getList(KEY, Tag.TAG_COMPOUND)) {
+			CompoundTag saved = (CompoundTag) entry;
+			LittleStation station = this.create(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(saved.getString("block"))));
+			if (station != null) {
+				station.load(saved, registries);
+				this.stations.put(saved.getInt("at"), station);
+			}
+		}
+	}
+
+	/** Takes out of what is sent to players everything they have no use for. */
+	public void forClient(CompoundTag tag, HolderLookup.Provider registries) {
+		tag.remove(KEY);
+	}
+}

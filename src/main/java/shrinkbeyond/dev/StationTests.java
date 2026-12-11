@@ -19,17 +19,27 @@ import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleStations;
+import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
@@ -293,6 +303,59 @@ public class StationTests {
 		anvil.getSlot(1).set(ItemStack.EMPTY);
 		player.closeContainer();
 		helper.succeed();
+	}
+
+	private static ItemStack potion(Holder<Potion> potion) {
+		return TinyItem.shrink(PotionContents.createItemStack(Items.POTION, potion));
+	}
+
+	private static boolean holds(ItemStack stack, Holder<Potion> potion) {
+		return TinyItem.isTiny(stack) && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion);
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 600, batch = "slow")
+	public static void tinyBrewingStandBrews(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.BREWING_STAND, 4, 4);
+		helper.assertTrue(above(helper, 4, 0, 4).is(Blocks.BREWING_STAND), "a little brewing stand");
+		AbstractContainerMenu menu = open(helper, player, 4, 0, 4);
+		helper.assertTrue(menu.getType() == LittleStations.BREWING_MENU.get(), "the brewing screen");
+		give(player, menu, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+		helper.assertTrue(menu.getSlot(0).getItem().isEmpty(), "a normal bottle does not go in");
+		player.getInventory().clearContent();
+		give(player, menu, potion(Potions.WATER));
+		give(player, menu, potion(Potions.AWKWARD));
+		give(player, menu, tiny(Items.BLAZE_POWDER, 2));
+		give(player, menu, tiny(Items.NETHER_WART, 1));
+		helper.assertTrue(!menu.getSlot(3).getItem().isEmpty() && !menu.getSlot(4).getItem().isEmpty(), "wart and powder");
+		helper.runAfterDelay(20, () -> helper.assertTrue(above(helper, 4, 0, 4).getValue(BrewingStandBlock.HAS_BOTTLE[1]), "the bottles show"));
+		helper.runAfterDelay(430, () -> {
+			helper.assertTrue(holds(menu.getSlot(0).getItem(), Potions.AWKWARD), "an awkward potion, not " + menu.getSlot(0).getItem().getComponents());
+			helper.assertTrue(holds(menu.getSlot(1).getItem(), Potions.AWKWARD), "the other bottle stays what it was");
+			helper.assertTrue(menu.getSlot(3).getItem().isEmpty(), "the wart is used up");
+			helper.assertValueEqual(menu.getSlot(4).getItem().getCount(), 1, "powder left");
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+			PixelActions.remove(player, new PixelRegion(helper.absolutePos(FLOOR.above()), PixelGrid.index(4, 0, 4), 1));
+			helper.assertValueEqual(Testing.tinyCount(player, Items.BLAZE_POWDER), 1, "powder spills out");
+			helper.assertValueEqual(Testing.tinyCount(player, Items.BREWING_STAND), 1, "the stand");
+			helper.succeed();
+		});
+	}
+
+	// Long enough for the hopper to pass its things on.
+	@GameTest(template = EMPTY, timeoutTicks = 200, batch = "slow")
+	public static void littleHopperFeedsBrewingStand(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		put(helper, player, Items.BREWING_STAND, 4, 4);
+		BlockPos block = helper.absolutePos(FLOOR.above());
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		BlockPos stand = new PixelRegion(block, PixelGrid.index(4, 0, 4), 1).first();
+		pixels.set(stand.above(), Pixel.built(Blocks.HOPPER.defaultBlockState()));
+		pixels.write();
+		PixelBlockEntity entity = (PixelBlockEntity) helper.getLevel().getBlockEntity(block);
+		entity.container(PixelGrid.index(4, 1, 4)).addItem(tiny(Items.NETHER_WART, 1));
+		AbstractContainerMenu menu = open(helper, player, 4, 0, 4);
+		helper.succeedWhen(() -> helper.assertTrue(!menu.getSlot(3).getItem().isEmpty(), "the wart went in from above"));
 	}
 
 	private static Holder<Enchantment> enchantment(GameTestHelper helper, ResourceKey<Enchantment> key) {

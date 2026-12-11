@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
@@ -25,9 +26,10 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelRegion;
 
-/** A grindstone, stonecutter, smithing or enchanting table made of a single pixel, with the normal screens. */
+/** The little stations with a screen of their own, other than the furnaces and the anvil. */
 public final class LittleStations {
 	private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ShrinkBeyond.ID);
 	/** The normal smithing screen, but its slots take tiny things. */
@@ -40,6 +42,11 @@ public final class LittleStations {
 		"tiny_enchanting", () -> IForgeMenuType.create((id, inventory, data) -> new TinyEnchanting(id, inventory, ContainerLevelAccess.NULL, null))
 	);
 
+	/** The normal brewing screen, but its slots take tiny things. */
+	public static final RegistryObject<MenuType<BrewingStandMenu>> BREWING_MENU = MENUS.register(
+		"tiny_brewing_stand", () -> IForgeMenuType.create((id, inventory, data) -> new TinyBrewing.Menu(id, inventory))
+	);
+
 	private LittleStations() {
 	}
 
@@ -50,6 +57,13 @@ public final class LittleStations {
 
 	/** Opens the little station that is clicked, and says whether it is one of these. */
 	static boolean use(Player player, PixelRegion pixel, BlockState state) {
+		if (state.is(Blocks.BREWING_STAND)) {
+			if (player.level().getBlockEntity(pixel.pos()) instanceof PixelBlockEntity pixels && !player.level().isClientSide
+				&& pixels.stations().at(pixel.corner(), state) instanceof TinyBrewing brewing) {
+				brewing.open(player, pixel);
+			}
+			return true;
+		}
 		ContainerLevelAccess access = ContainerLevelAccess.create(player.level(), pixel.pos());
 		MenuConstructor menu;
 		String title;

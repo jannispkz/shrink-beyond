@@ -126,6 +126,7 @@ public final class Pixels {
 			|| state.is(Blocks.SMOKER)
 			|| state.is(Blocks.BLAST_FURNACE)
 			|| state.is(Blocks.ENCHANTING_TABLE)
+			|| state.is(Blocks.BREWING_STAND)
 			// These keep what is in them, like the furnace does.
 			|| state.is(Blocks.DISPENSER)
 			|| state.is(Blocks.DROPPER)

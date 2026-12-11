@@ -28,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleMachines;
+import shrinkbeyond.play.PixelStations;
 import shrinkbeyond.play.TinyFurnace;
 
 public class PixelBlockEntity extends BlockEntity {
@@ -45,6 +46,7 @@ public class PixelBlockEntity extends BlockEntity {
 	private byte[] signals = new byte[24];
 	/** What is in the little furnaces in here, by the pixel they are. Only the server knows. */
 	private final Map<Integer, TinyFurnace> furnaces = new HashMap<>();
+	private final PixelStations stations = new PixelStations(this::setChanged);
 	/** The same for the little dispensers, droppers and hoppers. */
 	private final Map<Integer, LittleContainer> containers = new HashMap<>();
 	/** Whether each of those has its insides, so that a hopper works before anyone has looked into it. */
@@ -107,6 +109,11 @@ public class PixelBlockEntity extends BlockEntity {
 		}
 	}
 
+	/** The little brewing stands, campfires and composters in here. */
+	public PixelStations stations() {
+		return this.stations;
+	}
+
 	/** The insides of the little furnace at this pixel. */
 	public TinyFurnace furnace(int index) {
 		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(this::setChanged));
@@ -149,6 +156,7 @@ public class PixelBlockEntity extends BlockEntity {
 
 	void tick(ServerLevel level) {
 		this.tickContainers(level);
+		this.stations.tick(level, this.worldPosition, this.grid);
 		if (this.furnaces.isEmpty()) {
 			return;
 		}
@@ -173,6 +181,7 @@ public class PixelBlockEntity extends BlockEntity {
 
 	/** Empties the little furnaces and containers that are not there any more, or all of them. */
 	void spill(boolean all) {
+		this.stations.spill(all, this.level, this.worldPosition, this.grid);
 		this.containers.entrySet().removeIf(entry -> {
 			if (!all && this.grid.get(entry.getKey()).is(entry.getValue().block())) {
 				return false;
@@ -262,6 +271,7 @@ public class PixelBlockEntity extends BlockEntity {
 		all.remove(SIGNALS);
 		this.furnaces.clear();
 		this.containers.clear();
+		this.stations.clear();
 		return all;
 	}
 
@@ -316,6 +326,7 @@ public class PixelBlockEntity extends BlockEntity {
 		if (!inside.isEmpty()) {
 			tag.put(CONTAINERS, inside);
 		}
+		this.stations.save(tag, registries);
 		if (this.grid.isWired()) {
 			tag.putByteArray(SIGNALS, this.signals);
 		}
@@ -344,6 +355,7 @@ public class PixelBlockEntity extends BlockEntity {
 			container.load(inside, registries);
 			this.containers.put(index, container);
 		}
+		this.stations.load(tag, registries);
 		if (this.level != null && this.level.isClientSide) {
 			this.redraw();
 		}
@@ -355,6 +367,7 @@ public class PixelBlockEntity extends BlockEntity {
 		tag.remove(FURNACES);
 		tag.remove(CONTAINERS);
 		tag.remove(SIGNALS);
+		this.stations.forClient(tag, registries);
 		return tag;
 	}
 
