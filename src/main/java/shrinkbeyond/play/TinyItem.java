@@ -161,8 +161,8 @@ public final class TinyItem extends Item {
 			player.startUsingItem(hand);
 			return InteractionResultHolder.consume(stack);
 		}
-		// Looking into deep water there is no block to click, so the bucket is filled from here.
-		if (content == Items.BUCKET && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
+		// Looking into deep water there is no block to click, so the bucket or bottle is filled from here.
+		if ((content == Items.BUCKET || content == Items.GLASS_BOTTLE) && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
 			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
 		}
 		if (LittleThrown.isThrowable(content) && TinySize.isTiny(player) && !TinySize.isSpeck(player)) {

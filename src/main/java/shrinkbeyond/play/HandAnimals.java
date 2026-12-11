@@ -1,0 +1,112 @@
+package shrinkbeyond.play;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.MushroomCow;
+import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUtils;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SuspiciousStewEffects;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.ToolActions;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import shrinkbeyond.mixin.MushroomCowAccessor;
+import shrinkbeyond.size.TinySize;
+
+/** Tiny shears, buckets and bowls on big animals. The game only knows the normal ones. */
+final class HandAnimals {
+	/** A fleece is one to three blocks of wool, which is this many snips of one to three tiny ones. */
+	private static final int SNIPS_PER_FLEECE = 64;
+	private static final String SNIPS = "shrinkbeyond:snips";
+
+	private HandAnimals() {
+	}
+
+	static void register() {
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+			if (use(event.getEntity(), event.getHand(), event.getTarget())) {
+				event.setCanceled(true);
+				event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+			}
+		});
+	}
+
+	private static boolean use(Player player, InteractionHand hand, Entity target) {
+		ItemStack held = player.getItemInHand(hand);
+		if (!TinyItem.isTiny(held) || !TinySize.isTiny(player) || TinySize.isSpeck(player) || player.isSpectator() || !target.isAlive()) {
+			return false;
+		}
+		Item item = TinyItem.grow(held).getItem();
+		if (target instanceof Sheep sheep && sheep.readyForShearing() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+			snip(player, hand, sheep);
+			return true;
+		}
+		if (item == Items.BUCKET && target instanceof Cow cow && !cow.isBaby()) {
+			fill(player, hand, target, Items.MILK_BUCKET.getDefaultInstance(), SoundEvents.COW_MILK);
+			return true;
+		}
+		if (item == Items.BUCKET && target instanceof Goat goat && !goat.isBaby()) {
+			fill(player, hand, target, Items.MILK_BUCKET.getDefaultInstance(), goat.isScreamingGoat() ? SoundEvents.GOAT_SCREAMING_MILK : SoundEvents.GOAT_MILK);
+			return true;
+		}
+		if (item == Items.BOWL && target instanceof MushroomCow cow && !cow.isBaby()) {
+			stew(player, hand, cow);
+			return true;
+		}
+		return false;
+	}
+
+	/** Takes a little off. The fleece is only gone once as much came off as a normal pair of shears would take. */
+	private static void snip(Player player, InteractionHand hand, Sheep sheep) {
+		player.level().playSound(player, sheep.getX(), sheep.getY(), sheep.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		Item wool = BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(sheep.getColor().getName() + "_wool"));
+		// It falls from where the shears are, not from the top of the sheep.
+		AABB body = sheep.getBoundingBox();
+		Vec3 eye = player.getEyePosition();
+		Vec3 at = new Vec3(Mth.clamp(eye.x, body.minX, body.maxX), Mth.clamp(eye.y, body.minY, body.maxY), Mth.clamp(eye.z, body.minZ, body.maxZ));
+		PixelActions.dropTiny(level, at, new ItemStack(wool, 1 + level.random.nextInt(3)));
+		int snips = sheep.getPersistentData().getInt(SNIPS) + 1;
+		if (snips >= SNIPS_PER_FLEECE) {
+			sheep.setSheared(true);
+			snips = 0;
+		}
+		sheep.getPersistentData().putInt(SNIPS, snips);
+		player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+	}
+
+	private static void fill(Player player, InteractionHand hand, Entity animal, ItemStack full, SoundEvent sound) {
+		player.level().playSound(player, animal.getX(), animal.getY(), animal.getZ(), sound, SoundSource.PLAYERS, 0.5F, 1.4F);
+		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(full)));
+	}
+
+	/** Mushroom stew, or the odd one when it was fed a flower. */
+	private static void stew(Player player, InteractionHand hand, MushroomCow cow) {
+		SuspiciousStewEffects effects = ((MushroomCowAccessor) cow).shrinkbeyond$stewEffects();
+		ItemStack stew = new ItemStack(effects == null ? Items.MUSHROOM_STEW : Items.SUSPICIOUS_STEW);
+		if (effects != null) {
+			stew.set(DataComponents.SUSPICIOUS_STEW_EFFECTS, effects);
+			((MushroomCowAccessor) cow).shrinkbeyond$setStewEffects(null);
+		}
+		fill(player, hand, cow, stew, effects == null ? SoundEvents.MOOSHROOM_MILK : SoundEvents.MOOSHROOM_MILK_SUSPICIOUSLY);
+	}
+}

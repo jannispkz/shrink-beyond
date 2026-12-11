@@ -116,6 +116,7 @@ public final class PixelActions {
 		});
 		TinyInventory.register();
 		TinyDrops.register();
+		HandAnimals.register();
 		Materials.register();
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
 			Brush.forget(event.getEntity());
@@ -380,6 +381,19 @@ public final class PixelActions {
 		// A click eats a mushroom, and placing one takes sneaking, the same as with a big one.
 		if (Mushrooms.isMushroom(player.getItemInHand(hand)) && !player.isSecondaryUseActive()) {
 			return InteractionResult.PASS;
+		}
+		if (HandTools.harvest(player, hand, hit)) {
+			return InteractionResult.sidedSuccess(level.isClientSide);
+		}
+		Runnable work = HandTools.work(player, hand, hit);
+		if (work != null) {
+			// What opens or switches does that first, as with the tools below.
+			InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
+			if (used.consumesAction()) {
+				return used;
+			}
+			work.run();
+			return InteractionResult.sidedSuccess(level.isClientSide);
 		}
 		if (isCart(player, player.getItemInHand(hand)) && setDownCart(player, hand, hit)) {
 			return InteractionResult.SUCCESS;
