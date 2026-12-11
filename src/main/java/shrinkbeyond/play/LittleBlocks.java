@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.ChestBlock;
@@ -265,7 +266,8 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
-		if (pixel.isBuilt() && LittleContainer.isOne(state)) {
+		// A jukebox has no screen, see LittleDecor.
+		if (pixel.isBuilt() && LittleContainer.isOne(state) && !(state.getBlock() instanceof JukeboxBlock)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixelsThere) {
 				pixelsThere.container(region.corner()).open(player, region);
 			}

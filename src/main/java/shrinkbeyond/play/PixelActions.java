@@ -379,6 +379,9 @@ public final class PixelActions {
 		if (mendFixture(player, hand, hit)) {
 			return InteractionResult.SUCCESS;
 		}
+		if (LittleDecor.use(player, hand, hit)) {
+			return InteractionResult.SUCCESS;
+		}
 		// A click eats a mushroom, and placing one takes sneaking, the same as with a big one.
 		if (Mushrooms.isMushroom(player.getItemInHand(hand)) && !player.isSecondaryUseActive()) {
 			return InteractionResult.PASS;

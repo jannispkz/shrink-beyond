@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -168,6 +169,10 @@ public final class Materials {
 		upperHalf |= state.getBlock() instanceof BedBlock && state.getValue(BedBlock.PART) == BedPart.FOOT;
 		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW) || state.getBlock() instanceof ShulkerBoxBlock) {
 			return List.of();
+		}
+		// A pot with something in it is two things, and has no item of its own.
+		if (state.getBlock() instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) {
+			return List.of(TinyItem.shrink(new ItemStack(Blocks.FLOWER_POT)), TinyItem.shrink(new ItemStack(pot.getPotted())));
 		}
 		Block block = state.is(Blocks.FARMLAND) ? Blocks.DIRT : state.getBlock();
 		ItemStack stack = new ItemStack(block, LittleBlocks.itemsIn(state));

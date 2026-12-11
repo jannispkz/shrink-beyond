@@ -131,6 +131,8 @@ public final class Pixels {
 			|| state.is(Blocks.HOPPER)
 			// Chests, barrels and shulker boxes keep what is in them too.
 			|| LittleStores.isStore(state)
+			// A jukebox keeps its disc.
+			|| state.is(Blocks.JUKEBOX)
 			// And beds can be slept in.
 			|| state.getBlock() instanceof BedBlock
 			// These two keep a little something of their own, which the hidden world looks after.

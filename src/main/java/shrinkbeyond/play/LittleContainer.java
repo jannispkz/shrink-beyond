@@ -30,6 +30,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.extensions.IForgeMenuType;
@@ -72,7 +73,7 @@ public final class LittleContainer extends SimpleContainer {
 	private Component name;
 
 	public LittleContainer(Block block, @Nullable Runnable changed) {
-		super(block instanceof HopperBlock ? 5 : isStorage(block) ? 27 : 9);
+		super(block instanceof HopperBlock ? 5 : isStorage(block) ? 27 : block instanceof JukeboxBlock ? 1 : 9);
 		this.block = block;
 		this.changed = changed;
 	}
@@ -82,7 +83,8 @@ public final class LittleContainer extends SimpleContainer {
 	}
 
 	public static boolean isOne(BlockState state) {
-		return state.getBlock() instanceof DispenserBlock || state.getBlock() instanceof HopperBlock || isStorage(state.getBlock());
+		return state.getBlock() instanceof DispenserBlock || state.getBlock() instanceof HopperBlock || isStorage(state.getBlock())
+			|| state.getBlock() instanceof JukeboxBlock;
 	}
 
 	private static boolean isStorage(Block block) {
@@ -115,6 +117,10 @@ public final class LittleContainer extends SimpleContainer {
 
 	@Override
 	public boolean canPlaceItem(int slot, ItemStack stack) {
+		// A jukebox takes one disc.
+		if (this.block instanceof JukeboxBlock) {
+			return TinyItem.isTiny(stack) && stack.has(DataComponents.JUKEBOX_PLAYABLE) && this.getItem(slot).isEmpty();
+		}
 		// No box goes into a box.
 		return TinyItem.isTiny(stack) && !(this.block instanceof ShulkerBoxBlock && Block.byItem(TinyItem.grow(stack).getItem()) instanceof ShulkerBoxBlock);
 	}
@@ -153,6 +159,9 @@ public final class LittleContainer extends SimpleContainer {
 			this.clearContent();
 			TinyDrops.scatter(level, pixel, List.of(TinyItem.shrink(box)));
 			return;
+		}
+		if (this.block instanceof JukeboxBlock && !this.isEmpty()) {
+			LittleDecor.stopMusic(level, pixel);
 		}
 		List<ItemStack> inside = this.removeAllItems().stream().filter(stack -> !stack.isEmpty()).toList();
 		TinyDrops.scatter(level, pixel, inside);

@@ -38,7 +38,6 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.GameRules;
@@ -98,6 +97,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
@@ -331,7 +331,7 @@ public final class Circuits {
 	public static int fill(BlockPos hidden) {
 		PixelBlockEntity pixels = pixelsAt(hidden);
 		Container inside = pixels == null ? null : LittleStores.whole(pixels, Hidden.index(hidden));
-		return inside == null ? 0 : AbstractContainerMenu.getRedstoneSignalFromContainer(inside);
+		return inside == null ? 0 : LittleDecor.signal(pixels.getLevel(), inside);
 	}
 
 	/** How many have the little trapped chest at this spot open. */

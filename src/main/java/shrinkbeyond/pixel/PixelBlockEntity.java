@@ -21,12 +21,14 @@ import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.LittleStores;
 import shrinkbeyond.play.TinyFurnace;
@@ -170,6 +172,8 @@ public class PixelBlockEntity extends BlockEntity {
 			BlockState state = this.grid.get(entry.getKey());
 			if (state.getBlock() instanceof HopperBlock) {
 				LittleMachines.hop(level, new PixelRegion(this.worldPosition, entry.getKey(), 1), state, entry.getValue());
+			} else if (state.getBlock() instanceof JukeboxBlock) {
+				LittleDecor.tickJukebox(level, new PixelRegion(this.worldPosition, entry.getKey(), 1), state, entry.getValue());
 			}
 		}
 	}

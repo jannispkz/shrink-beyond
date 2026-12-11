@@ -1,0 +1,181 @@
+package shrinkbeyond.dev;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ComparatorBlock;
+import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.JukeboxBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.gametest.GameTestHolder;
+import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.play.TinyItem;
+
+/** Little flower pots and jukeboxes, and that what goes into them comes out once. */
+@GameTestHolder(ShrinkBeyond.ID)
+public class DecorTests {
+	private static final String EMPTY = Testing.EMPTY;
+	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
+	private static final int TIMEOUT = 300;
+
+	private static void floor(GameTestHelper helper) {
+		for (int x = 0; x < 5; x++) {
+			for (int z = 0; z < 5; z++) {
+				helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+			}
+		}
+	}
+
+	private static BlockPos first(GameTestHelper helper) {
+		BlockPos origin = helper.absolutePos(BLOCK);
+		return new BlockPos(origin.getX() * 16, origin.getY() * 16, origin.getZ() * 16);
+	}
+
+	private static void build(GameTestHelper helper, int x, int y, int z, BlockState state) {
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		pixels.set(first(helper).offset(x, y, z), Pixel.built(state));
+		pixels.updateNeighbours();
+		helper.assertTrue(pixels.write(), "could not build");
+	}
+
+	private static BlockState at(GameTestHelper helper, int x) {
+		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(x, 0, 8);
+	}
+
+	private static LittleContainer inside(GameTestHelper helper, int x, int y) {
+		PixelBlockEntity pixels = (PixelBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
+		return pixels.container(PixelGrid.index(x, y, 8));
+	}
+
+	private static ItemStack tiny(Item item, int count) {
+		return TinyItem.shrink(new ItemStack(item, count));
+	}
+
+	/** How many of these tiny things lie around or are carried. */
+	private static int found(GameTestHelper helper, ServerPlayer player, Item item) {
+		ItemStack wanted = tiny(item, 1);
+		int lying = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.5)).stream()
+			.map(ItemEntity::getItem).filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+		return lying + player.getInventory().items.stream()
+			.filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+	}
+
+	private static ServerPlayer player(GameTestHelper helper) {
+		return Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 6.0), Items.AIR);
+	}
+
+	private static void place(GameTestHelper helper, ServerPlayer player, Item item, int x) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(item, 1));
+		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, x + 0.5, 16, 8.5));
+	}
+
+	/** Uses what is held on top of the little thing there. */
+	private static void click(GameTestHelper helper, ServerPlayer player, ItemStack held, int x) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, held);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, x + 0.5, 0.3, 8.5));
+	}
+
+	private static void dig(GameTestHelper helper, ServerPlayer player, int x) {
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(x, 0, 8), 1));
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittlePotTakesAPlantAndGivesItBack(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, Items.FLOWER_POT, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.FLOWER_POT), "no pot");
+
+		ItemStack flowers = tiny(Items.POPPY, 3);
+		click(helper, player, flowers, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.POTTED_POPPY), "not planted");
+		helper.assertValueEqual(flowers.getCount(), 2, "flowers left");
+		click(helper, player, flowers, 4);
+		helper.assertValueEqual(flowers.getCount(), 2, "flowers after clicking a full pot");
+
+		player.getInventory().clearContent();
+		click(helper, player, ItemStack.EMPTY, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.FLOWER_POT), "pot not emptied");
+		helper.assertValueEqual(found(helper, player, Items.POPPY), 1, "flower back");
+
+		player.getInventory().clearContent();
+		click(helper, player, tiny(Items.CACTUS, 1), 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.POTTED_CACTUS), "no cactus");
+		player.getInventory().clearContent();
+		dig(helper, player, 4);
+		helper.assertValueEqual(found(helper, player, Items.FLOWER_POT), 1, "pots");
+		helper.assertValueEqual(found(helper, player, Items.CACTUS), 1, "cacti");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleJukeboxTakesADiscAndGivesItBack(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, Items.JUKEBOX, 4);
+		helper.assertTrue(at(helper, 4).is(Blocks.JUKEBOX), "no jukebox");
+
+		click(helper, player, new ItemStack(Items.MUSIC_DISC_CAT), 4);
+		helper.assertTrue(inside(helper, 4, 0).isEmpty(), "took a normal disc");
+
+		ItemStack disc = tiny(Items.MUSIC_DISC_CAT, 1);
+		click(helper, player, disc, 4);
+		helper.assertTrue(disc.isEmpty(), "disc still in hand");
+		helper.assertTrue(at(helper, 4).getValue(JukeboxBlock.HAS_RECORD), "not playing");
+		helper.assertTrue(TinyItem.grow(inside(helper, 4, 0).getItem(0)).is(Items.MUSIC_DISC_CAT), "disc not in");
+
+		click(helper, player, ItemStack.EMPTY, 4);
+		helper.assertTrue(inside(helper, 4, 0).isEmpty(), "disc stuck");
+		helper.assertFalse(at(helper, 4).getValue(JukeboxBlock.HAS_RECORD), "still playing");
+		helper.assertValueEqual(found(helper, player, Items.MUSIC_DISC_CAT), 1, "discs out");
+
+		helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.5)).forEach(ItemEntity::discard);
+		player.getInventory().clearContent();
+		click(helper, player, tiny(Items.MUSIC_DISC_CAT, 1), 4);
+		player.getInventory().clearContent();
+		dig(helper, player, 4);
+		helper.assertValueEqual(found(helper, player, Items.MUSIC_DISC_CAT), 1, "discs after digging");
+		helper.assertValueEqual(found(helper, player, Items.JUKEBOX), 1, "jukeboxes");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleHoppersAndComparatorsWorkALittleJukebox(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 4, 0, 8, Blocks.JUKEBOX.defaultBlockState());
+		build(helper, 5, 0, 8, Blocks.COMPARATOR.defaultBlockState().setValue(ComparatorBlock.FACING, Direction.WEST));
+		build(helper, 6, 0, 8, Blocks.REDSTONE_WIRE.defaultBlockState());
+		build(helper, 4, 1, 8, Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.DOWN));
+		inside(helper, 4, 1).setItem(0, tiny(Items.STICK, 1));
+		inside(helper, 4, 1).setItem(1, tiny(Items.MUSIC_DISC_WARD, 1));
+		inside(helper, 4, 1).setItem(2, tiny(Items.MUSIC_DISC_CAT, 1));
+		helper.startSequence()
+			// A disc that plays "ward" reads as ten, however full the jukebox is.
+			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, 6).getValue(RedStoneWireBlock.POWER), 10, "signal"))
+			.thenIdle(30)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, 4).getValue(JukeboxBlock.HAS_RECORD), "not playing");
+				helper.assertFalse(inside(helper, 4, 1).getItem(0).isEmpty(), "a stick went in");
+				helper.assertFalse(inside(helper, 4, 1).getItem(2).isEmpty(), "a second disc went in");
+			})
+			.thenSucceed();
+	}
+}
