@@ -127,7 +127,7 @@ public final class LittleFire {
 	}
 
 	/** Puts a little flame in this pixel, when one can burn there. */
-	static boolean kindle(Level level, BlockPos at) {
+	public static boolean kindle(Level level, BlockPos at) {
 		PixelLevel pixels = new PixelLevel(level);
 		if (!pixels.canChange(at) || !pixels.pixel(at).isAir()) {
 			return false;

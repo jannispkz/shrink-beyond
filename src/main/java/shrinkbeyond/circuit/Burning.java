@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import shrinkbeyond.pixel.Pixel;
@@ -66,7 +67,8 @@ public final class Burning {
 
 	/** It does not rain in the hidden world, so rain is looked for where the flames really are. */
 	static void rain(ServerLevel level, Set<BlockPos> burning) {
-		if (!level.isRaining() || level.getGameTime() % RAIN_EVERY != 0) {
+		// Like the game's own fire, none of this happens while fire is told to keep still.
+		if (!level.isRaining() || level.getGameTime() % RAIN_EVERY != 0 || !level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) {
 			return;
 		}
 		RandomSource random = level.random;
