@@ -45,12 +45,12 @@ public final class LittleMachines {
 	private LittleMachines() {
 	}
 
-	private enum Kind {
+	enum Kind {
 		LITTLE, FURNACE, BIG
 	}
 
 	/** Something that holds items: a little container or furnace, or a big one. */
-	private record Store(Container container, Kind kind) {
+	record Store(Container container, Kind kind) {
 	}
 
 	/** What holds items at this pixel: a little thing or cart there, or the big block that the pixel is part of. */
@@ -67,16 +67,21 @@ public final class LittleMachines {
 			}
 		}
 		if (level.getBlockEntity(block) instanceof PixelBlockEntity pixels) {
-			int index = PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
-			LittleContainer little = pixels.container(index);
-			if (little != null) {
-				return new Store(little, Kind.LITTLE);
-			}
-			boolean furnace = pixels.grid().pixel(index).isBuilt() && pixels.grid().get(index).is(Blocks.FURNACE);
-			return furnace ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
+			return built(pixels, PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15));
 		}
 		Container big = HopperBlockEntity.getContainerAt(level, block);
 		return big == null ? null : new Store(big, Kind.BIG);
+	}
+
+	/** What holds items among the little blocks of a block of pixels, at this one. */
+	@Nullable
+	static Store built(PixelBlockEntity pixels, int index) {
+		LittleContainer little = pixels.container(index);
+		if (little != null) {
+			return new Store(little, Kind.LITTLE);
+		}
+		boolean furnace = pixels.grid().pixel(index).isBuilt() && pixels.grid().get(index).is(Blocks.FURNACE);
+		return furnace ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
 	}
 
 	/** Puts one thing in, which moves this way to get there. */
@@ -89,12 +94,8 @@ public final class LittleMachines {
 			LittleContainer little = (LittleContainer) container;
 			return little.canAddItem(one) && little.addItem(one).isEmpty();
 		}
-		// A furnace takes what is smelted from above, and what it burns from the side.
-		if (movement == Direction.UP) {
-			return false;
-		}
-		int slot = movement == Direction.DOWN ? FURNACE_INPUT : FURNACE_FUEL;
-		if (slot == FURNACE_FUEL && ForgeHooks.getBurnTime(TinyItem.grow(one), RecipeType.SMELTING) <= 0) {
+		int slot = furnaceSlot(one, movement);
+		if (slot < 0) {
 			return false;
 		}
 		ItemStack there = container.getItem(slot);
@@ -107,6 +108,16 @@ public final class LittleMachines {
 			return false;
 		}
 		return true;
+	}
+
+	/** Where a furnace puts something that moves this way into it, or -1 when it does not take it. */
+	static int furnaceSlot(ItemStack one, Direction movement) {
+		// A furnace takes what is smelted from above, and what it burns from the side.
+		if (movement == Direction.UP) {
+			return -1;
+		}
+		int slot = movement == Direction.DOWN ? FURNACE_INPUT : FURNACE_FUEL;
+		return slot == FURNACE_FUEL && ForgeHooks.getBurnTime(TinyItem.grow(one), RecipeType.SMELTING) <= 0 ? -1 : slot;
 	}
 
 	/** Takes one tiny thing out from underneath and puts it in a hopper. */
@@ -127,7 +138,7 @@ public final class LittleMachines {
 		return false;
 	}
 
-	private static boolean canTake(Store store, int slot, ItemStack stack) {
+	static boolean canTake(Store store, int slot, ItemStack stack) {
 		if (store.kind() == Kind.FURNACE) {
 			return slot == FURNACE_OUTPUT || slot == FURNACE_FUEL && TinyItem.grow(stack).is(Items.BUCKET);
 		}
@@ -226,8 +237,8 @@ public final class LittleMachines {
 				return;
 			}
 			spit(level, region, facing, inside.removeItem(slot, 1));
-		} else {
-			dispense(level, region, facing, front, inside, slot);
+		} else if (!dispense(level, region, facing, front, inside, slot)) {
+			spit(level, region, facing, inside.removeItem(slot, 1));
 		}
 		sound(level, region, SoundEvents.DISPENSER_DISPENSE);
 	}
@@ -243,7 +254,11 @@ public final class LittleMachines {
 		return picked;
 	}
 
-	private static void dispense(ServerLevel level, PixelRegion region, Direction facing, BlockPos front, LittleContainer inside, int slot) {
+	/**
+	 * Does what a dispenser does with the thing in this slot, at the pixel in front. False when there is nothing it can
+	 * do with it, which leaves the thing where it is.
+	 */
+	static boolean dispense(ServerLevel level, PixelRegion region, Direction facing, BlockPos front, LittleContainer inside, int slot) {
 		ItemStack stack = inside.getItem(slot);
 		Item item = TinyItem.grow(stack).getItem();
 		BlockPos block = PixelLevel.blockOf(front);
@@ -293,8 +308,9 @@ public final class LittleMachines {
 			&& (LittleCart.place(level, front, LittleCart.Kind.of(item)) || LittleCart.place(level, front.below(), LittleCart.Kind.of(item)))) {
 			inside.removeItem(slot, 1);
 		} else {
-			spit(level, region, facing, inside.removeItem(slot, 1));
+			return false;
 		}
+		return true;
 	}
 
 	private static Vec3 mouth(PixelRegion region, Direction facing) {

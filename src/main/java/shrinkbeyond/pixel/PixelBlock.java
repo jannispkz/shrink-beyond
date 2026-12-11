@@ -53,6 +53,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
@@ -158,10 +159,19 @@ public class PixelBlock extends BaseEntityBlock {
 	/** Something next to it changed. */
 	@Override
 	protected BlockState updateShape(BlockState state, Direction side, BlockState neighbour, LevelAccessor level, BlockPos pos, BlockPos from) {
-		if (level instanceof ServerLevel && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+		if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			pixels.disturb(1 << side.ordinal());
+			BigNeighbours.watch(server, pos, side, neighbour);
 		}
 		return state;
+	}
+
+	/** A container next to it got fuller or emptier. */
+	@Override
+	public void onNeighborChange(BlockState state, LevelReader level, BlockPos pos, BlockPos neighbour) {
+		if (level instanceof ServerLevel server) {
+			BigNeighbours.reread(server, pos, neighbour);
+		}
 	}
 
 	@Override

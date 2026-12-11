@@ -24,8 +24,11 @@ import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.util.LazyOptional;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.TinyFurnace;
@@ -91,6 +94,13 @@ public class PixelBlockEntity extends BlockEntity {
 		return true;
 	}
 
+	/** Big hoppers and droppers next to this block reach the little containers in it. */
+	@Override
+	public <T> LazyOptional<T> getCapability(Capability<T> capability, @Nullable Direction side) {
+		LazyOptional<T> little = BigNeighbours.capability(this, capability, side);
+		return little != null ? little : super.getCapability(capability, side);
+	}
+
 	@Override
 	public void onLoad() {
 		super.onLoad();
@@ -109,7 +119,11 @@ public class PixelBlockEntity extends BlockEntity {
 
 	/** The insides of the little furnace at this pixel. */
 	public TinyFurnace furnace(int index) {
-		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(this::setChanged));
+		return this.furnaces.computeIfAbsent(index, at -> new TinyFurnace(() -> {
+			this.setChanged();
+			// A little comparator may be reading how full it is.
+			Circuits.contentsChanged(this, at);
+		}));
 	}
 
 	/** The insides of the little dispenser, dropper or hopper at this pixel, or null when there is none. */
