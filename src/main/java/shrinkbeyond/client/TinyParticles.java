@@ -10,6 +10,7 @@ import net.minecraft.client.particle.SmokeParticle;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.pixel.LittleAmbience;
 import shrinkbeyond.size.TinySize;
 
 /** Keeps particles as small as whoever is looking at them, so a bit of dust does not fill a tiny player's screen. */
@@ -27,9 +28,20 @@ public final class TinyParticles {
 		void shrinkbeyond$resize(float factor);
 
 		Vec3 shrinkbeyond$position();
+
+		/** Puts it in a pixel and makes it that small, for good. */
+		void shrinkbeyond$makeLittle(Vec3 spot);
+
+		boolean shrinkbeyond$isLittle();
 	}
 
 	public static void onAdd(Particle particle) {
+		// What a little flame gives off is little, whoever is looking.
+		if (LittleAmbience.isLittle()) {
+			Resizable little = (Resizable) particle;
+			little.shrinkbeyond$makeLittle(LittleAmbience.place(little.shrinkbeyond$position()));
+			return;
+		}
 		double scale = scaleFor(((Resizable) particle).shrinkbeyond$position());
 		if (scale != 1.0) {
 			resize(particle, scale);
@@ -70,7 +82,7 @@ public final class TinyParticles {
 	}
 
 	private static void resize(Particle particle, double factor) {
-		if (!belongsToSomethingBig(particle)) {
+		if (!belongsToSomethingBig(particle) && !((Resizable) particle).shrinkbeyond$isLittle()) {
 			((Resizable) particle).shrinkbeyond$resize((float) factor);
 		}
 	}
