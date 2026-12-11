@@ -72,7 +72,7 @@ public final class LittleMachines {
 			if (little != null) {
 				return new Store(little, Kind.LITTLE);
 			}
-			boolean furnace = pixels.grid().pixel(index).isBuilt() && pixels.grid().get(index).is(Blocks.FURNACE);
+			boolean furnace = pixels.grid().pixel(index).isBuilt() && TinyFurnace.isOne(pixels.grid().get(index));
 			return furnace ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
 		}
 		Container big = HopperBlockEntity.getContainerAt(level, block);

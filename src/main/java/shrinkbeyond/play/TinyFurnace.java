@@ -5,22 +5,35 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.inventory.BlastFurnaceMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.FurnaceResultSlot;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.SmokerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -33,8 +46,8 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
 /**
- * What is in a furnace made of a single pixel. It smelts and burns tiny things, as fast as a normal furnace does
- * normal ones.
+ * What is in a furnace, smoker or blast furnace made of a single pixel. It smelts and burns tiny things, as fast as a
+ * normal one does normal ones.
  */
 public final class TinyFurnace extends SimpleContainer {
 	private static final int INPUT = 0;
@@ -46,12 +59,20 @@ public final class TinyFurnace extends SimpleContainer {
 	public static final RegistryObject<MenuType<FurnaceMenu>> MENU = MENUS.register(
 		"tiny_furnace", () -> IForgeMenuType.create((id, inventory, data) -> new Menu(id, inventory))
 	);
+	public static final RegistryObject<MenuType<SmokerMenu>> SMOKER_MENU = MENUS.register(
+		"tiny_smoker", () -> IForgeMenuType.create((id, inventory, data) -> new Smoking(id, inventory))
+	);
+	public static final RegistryObject<MenuType<BlastFurnaceMenu>> BLAST_MENU = MENUS.register(
+		"tiny_blast_furnace", () -> IForgeMenuType.create((id, inventory, data) -> new Blasting(id, inventory))
+	);
 
 	private final Runnable changed;
 	private int litTime;
 	private int litDuration;
 	private int progress;
 	private int cookingTime = COOKING_TICKS;
+	/** How many times each recipe was used since the last time something was taken out, which is worth experience. */
+	private final CompoundTag used = new CompoundTag();
 
 	/** What the screen shows, in the order the furnace screen expects. */
 	private final ContainerData data = new ContainerData() {
@@ -84,6 +105,21 @@ public final class TinyFurnace extends SimpleContainer {
 		MENUS.register(bus);
 	}
 
+	public static boolean isOne(BlockState state) {
+		return state.getBlock() instanceof AbstractFurnaceBlock;
+	}
+
+	/** The recipes this kind of furnace knows. */
+	static RecipeType<? extends AbstractCookingRecipe> recipesOf(Block block) {
+		return block == Blocks.SMOKER ? RecipeType.SMOKING : block == Blocks.BLAST_FURNACE ? RecipeType.BLASTING : RecipeType.SMELTING;
+	}
+
+	/** Smokers and blast furnaces work twice as fast, and burn through their fuel twice as fast. */
+	private static int burnTime(Block block, ItemStack fuel) {
+		int time = ForgeHooks.getBurnTime(TinyItem.grow(fuel), recipesOf(block));
+		return block == Blocks.FURNACE ? time : time / 2;
+	}
+
 	public boolean isLit() {
 		return this.litTime > 0;
 	}
@@ -105,8 +141,8 @@ public final class TinyFurnace extends SimpleContainer {
 		super.setItem(slot, stack);
 	}
 
-	/** One tick of burning and smelting. */
-	public void tick(ServerLevel level) {
+	/** One tick of burning and smelting in a furnace of this kind. */
+	public void tick(ServerLevel level, Block block) {
 		boolean wasLit = this.isLit();
 		int before = this.progress;
 		if (wasLit) {
@@ -115,9 +151,10 @@ public final class TinyFurnace extends SimpleContainer {
 
 		ItemStack input = this.getItem(INPUT);
 		ItemStack result = ItemStack.EMPTY;
+		RecipeHolder<? extends AbstractCookingRecipe> recipe = null;
 		if (TinyItem.isTiny(input)) {
 			SingleRecipeInput normal = new SingleRecipeInput(TinyItem.grow(input));
-			var recipe = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, normal, level).orElse(null);
+			recipe = recipeFor(level, block, normal);
 			if (recipe != null) {
 				this.cookingTime = recipe.value().getCookingTime();
 				result = TinyItem.shrink(recipe.value().assemble(normal, level.registryAccess()));
@@ -127,7 +164,7 @@ public final class TinyFurnace extends SimpleContainer {
 
 		ItemStack fuel = this.getItem(FUEL);
 		if (!this.isLit() && canSmelt && TinyItem.isTiny(fuel)) {
-			this.litTime = ForgeHooks.getBurnTime(TinyItem.grow(fuel), RecipeType.SMELTING);
+			this.litTime = burnTime(block, fuel);
 			this.litDuration = this.litTime;
 			if (this.isLit()) {
 				ItemStack rest = TinyItem.shrink(TinyItem.grow(fuel).getCraftingRemainingItem());
@@ -148,6 +185,8 @@ public final class TinyFurnace extends SimpleContainer {
 					output.grow(result.getCount());
 				}
 				input.shrink(1);
+				String id = recipe.id().toString();
+				this.used.putInt(id, this.used.getInt(id) + 1);
 			}
 		} else {
 			this.progress = canSmelt ? Math.max(0, this.progress - 2) : 0;
@@ -157,10 +196,34 @@ public final class TinyFurnace extends SimpleContainer {
 		}
 	}
 
+	@Nullable
+	@SuppressWarnings("unchecked")
+	private static RecipeHolder<? extends AbstractCookingRecipe> recipeFor(Level level, Block block, SingleRecipeInput input) {
+		RecipeType<AbstractCookingRecipe> type = (RecipeType<AbstractCookingRecipe>) recipesOf(block);
+		return level.getRecipeManager().getRecipeFor(type, input, level).orElse(null);
+	}
+
 	private boolean hasRoomFor(ItemStack result) {
 		ItemStack output = this.getItem(OUTPUT);
 		return output.isEmpty()
 			|| ItemStack.isSameItemSameComponents(output, result) && output.getCount() + result.getCount() <= output.getMaxStackSize();
+	}
+
+	/** Hands out the experience for everything smelted so far, as a big furnace does, and the recipes with it. */
+	private void giveExperience(ServerLevel level, Vec3 at, @Nullable ServerPlayer player) {
+		for (String id : this.used.getAllKeys()) {
+			level.getRecipeManager().byKey(ResourceLocation.parse(id)).ifPresent(recipe -> {
+				if (recipe.value() instanceof AbstractCookingRecipe cooking) {
+					float worth = this.used.getInt(id) * cooking.getExperience();
+					int whole = Mth.floor(worth);
+					ExperienceOrb.award(level, at, level.random.nextFloat() < worth - whole ? whole + 1 : whole);
+					if (player != null) {
+						player.awardRecipes(List.of(recipe));
+					}
+				}
+			});
+		}
+		List.copyOf(this.used.getAllKeys()).forEach(this.used::remove);
 	}
 
 	public CompoundTag save(HolderLookup.Provider registries) {
@@ -168,6 +231,7 @@ public final class TinyFurnace extends SimpleContainer {
 		tag.putInt("lit", this.litTime);
 		tag.putInt("lit_for", this.litDuration);
 		tag.putInt("progress", this.progress);
+		tag.put("used", this.used.copy());
 		return tag;
 	}
 
@@ -176,22 +240,65 @@ public final class TinyFurnace extends SimpleContainer {
 		this.litTime = tag.getInt("lit");
 		this.litDuration = tag.getInt("lit_for");
 		this.progress = tag.getInt("progress");
+		CompoundTag used = tag.getCompound("used");
+		used.getAllKeys().forEach(id -> this.used.putInt(id, used.getInt(id)));
 	}
 
 	/** Everything in it falls to the floor, when the furnace is gone. */
 	public void spill(Level level, PixelRegion pixel) {
 		List<ItemStack> inside = this.removeAllItems().stream().filter(stack -> !stack.isEmpty()).toList();
 		TinyDrops.scatter(level, pixel, inside);
+		if (level instanceof ServerLevel server) {
+			this.giveExperience(server, pixel.box().getCenter(), null);
+		}
 	}
 
 	public void open(Player player, PixelRegion pixel) {
+		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
+		Block block = grid == null ? Blocks.FURNACE : grid.get(pixel.corner()).getBlock();
 		player.openMenu(new SimpleMenuProvider(
-			(id, inventory, opener) -> new Menu(id, inventory, this, pixel), Component.translatable("container.furnace")
+			(id, inventory, opener) -> {
+				if (block == Blocks.SMOKER) {
+					return new Smoking(id, inventory, this, pixel);
+				}
+				return block == Blocks.BLAST_FURNACE ? new Blasting(id, inventory, this, pixel) : new Menu(id, inventory, this, pixel);
+			},
+			block.getName()
 		));
 	}
 
-	/** The normal furnace screen, but it takes tiny things. */
-	public static final class Menu extends FurnaceMenu {
+	/** Takes the place of the output slot, to hand out the experience when something is taken. */
+	private static Slot result(Player player, Slot old, TinyFurnace furnace) {
+		Slot slot = new FurnaceResultSlot(player, furnace, OUTPUT, old.x, old.y) {
+			@Override
+			protected void checkTakeAchievements(ItemStack stack) {
+				super.checkTakeAchievements(stack);
+				if (player instanceof ServerPlayer serverPlayer) {
+					furnace.giveExperience(serverPlayer.serverLevel(), serverPlayer.position(), serverPlayer);
+				}
+			}
+		};
+		slot.index = old.index;
+		return slot;
+	}
+
+	private static boolean isStillThere(Player player, Block block, @Nullable PixelRegion pixel) {
+		if (pixel == null) {
+			return true;
+		}
+		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
+		return grid != null && grid.get(pixel.corner()).is(block) && PixelActions.canReach(player, pixel);
+	}
+
+	private static boolean isTinyFuel(ItemStack stack) {
+		return TinyItem.isTiny(stack) && ForgeHooks.getBurnTime(TinyItem.grow(stack), RecipeType.SMELTING) > 0;
+	}
+
+	/** Marks the menus of little furnaces of all three kinds. */
+	public interface Little {
+	}
+
+	public static final class Menu extends FurnaceMenu implements Little {
 		@Nullable
 		private final PixelRegion pixel;
 
@@ -203,6 +310,7 @@ public final class TinyFurnace extends SimpleContainer {
 		private Menu(int id, Inventory inventory, TinyFurnace furnace, PixelRegion pixel) {
 			super(id, inventory, furnace, furnace.data);
 			this.pixel = pixel;
+			this.slots.set(OUTPUT, result(inventory.player, this.slots.get(OUTPUT), furnace));
 		}
 
 		@Override
@@ -217,7 +325,7 @@ public final class TinyFurnace extends SimpleContainer {
 
 		@Override
 		protected boolean isFuel(ItemStack stack) {
-			return TinyItem.isTiny(stack) && super.isFuel(TinyItem.grow(stack));
+			return isTinyFuel(stack);
 		}
 
 		@Override
@@ -227,11 +335,89 @@ public final class TinyFurnace extends SimpleContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			if (this.pixel == null) {
-				return true;
-			}
-			PixelGrid grid = Pixels.read(player.level(), this.pixel.pos());
-			return grid != null && grid.get(this.pixel.corner()).is(Blocks.FURNACE) && PixelActions.canReach(player, this.pixel);
+			return isStillThere(player, Blocks.FURNACE, this.pixel);
+		}
+	}
+
+	private static final class Smoking extends SmokerMenu implements Little {
+		@Nullable
+		private final PixelRegion pixel;
+
+		private Smoking(int id, Inventory inventory) {
+			super(id, inventory);
+			this.pixel = null;
+		}
+
+		private Smoking(int id, Inventory inventory, TinyFurnace furnace, PixelRegion pixel) {
+			super(id, inventory, furnace, furnace.data);
+			this.pixel = pixel;
+			this.slots.set(OUTPUT, result(inventory.player, this.slots.get(OUTPUT), furnace));
+		}
+
+		@Override
+		public MenuType<?> getType() {
+			return SMOKER_MENU.get();
+		}
+
+		@Override
+		protected boolean canSmelt(ItemStack stack) {
+			return TinyItem.isTiny(stack) && super.canSmelt(TinyItem.grow(stack));
+		}
+
+		@Override
+		protected boolean isFuel(ItemStack stack) {
+			return isTinyFuel(stack);
+		}
+
+		@Override
+		public boolean recipeMatches(RecipeHolder<AbstractCookingRecipe> recipe) {
+			return recipe.value().matches(new SingleRecipeInput(TinyItem.grow(this.getSlot(INPUT).getItem())), this.level);
+		}
+
+		@Override
+		public boolean stillValid(Player player) {
+			return isStillThere(player, Blocks.SMOKER, this.pixel);
+		}
+	}
+
+	private static final class Blasting extends BlastFurnaceMenu implements Little {
+		@Nullable
+		private final PixelRegion pixel;
+
+		private Blasting(int id, Inventory inventory) {
+			super(id, inventory);
+			this.pixel = null;
+		}
+
+		private Blasting(int id, Inventory inventory, TinyFurnace furnace, PixelRegion pixel) {
+			super(id, inventory, furnace, furnace.data);
+			this.pixel = pixel;
+			this.slots.set(OUTPUT, result(inventory.player, this.slots.get(OUTPUT), furnace));
+		}
+
+		@Override
+		public MenuType<?> getType() {
+			return BLAST_MENU.get();
+		}
+
+		@Override
+		protected boolean canSmelt(ItemStack stack) {
+			return TinyItem.isTiny(stack) && super.canSmelt(TinyItem.grow(stack));
+		}
+
+		@Override
+		protected boolean isFuel(ItemStack stack) {
+			return isTinyFuel(stack);
+		}
+
+		@Override
+		public boolean recipeMatches(RecipeHolder<AbstractCookingRecipe> recipe) {
+			return recipe.value().matches(new SingleRecipeInput(TinyItem.grow(this.getSlot(INPUT).getItem())), this.level);
+		}
+
+		@Override
+		public boolean stillValid(Player player) {
+			return isStillThere(player, Blocks.BLAST_FURNACE, this.pixel);
 		}
 	}
 }

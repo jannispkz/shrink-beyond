@@ -232,7 +232,7 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
-		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
+		if (pixel.isBuilt() && TinyFurnace.isOne(state)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);
 			}

@@ -155,8 +155,8 @@ public class PixelBlockEntity extends BlockEntity {
 		List<Integer> relight = new ArrayList<>();
 		this.furnaces.forEach((index, furnace) -> {
 			BlockState state = this.grid.get(index);
-			if (state.is(Blocks.FURNACE)) {
-				furnace.tick(level);
+			if (TinyFurnace.isOne(state)) {
+				furnace.tick(level, state.getBlock());
 				if (state.getValue(AbstractFurnaceBlock.LIT) != furnace.isLit()) {
 					relight.add(index);
 				}
@@ -181,7 +181,7 @@ public class PixelBlockEntity extends BlockEntity {
 			return true;
 		});
 		this.furnaces.entrySet().removeIf(entry -> {
-			if (!all && this.grid.get(entry.getKey()).is(Blocks.FURNACE)) {
+			if (!all && TinyFurnace.isOne(this.grid.get(entry.getKey()))) {
 				return false;
 			}
 			entry.getValue().spill(this.level, new PixelRegion(this.worldPosition, entry.getKey(), 1));
