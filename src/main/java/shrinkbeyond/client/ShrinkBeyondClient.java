@@ -105,6 +105,10 @@ public final class ShrinkBeyondClient {
 			// A tiny shield is raised like a normal one. The game only looks for the very thing in the hand.
 			ItemProperties.register(Items.SHIELD, ResourceLocation.withDefaultNamespace("blocking"), (stack, level, holder, seed) ->
 				holder != null && holder.isUsingItem() && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.SHIELD)) ? 1.0F : 0.0F);
+			// Likewise the strokes of a tiny brush.
+			ItemProperties.register(Items.BRUSH, ResourceLocation.withDefaultNamespace("brushing"), (stack, level, holder, seed) ->
+				holder != null && (holder.getUseItem() == stack || TinyItem.grow(holder.getUseItem()).is(Items.BRUSH))
+					? holder.getUseItemRemainingTicks() % 10 / 10.0F : 0.0F);
 		}));
 		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
 			event.registerBlockEntityRenderer(Pixels.BLOCK_ENTITY.get(), LittleEntityBlocks::new));

@@ -73,6 +73,7 @@ public final class TinyItem extends Item {
 	public static void register(IEventBus bus) {
 		ITEMS.register(bus);
 		COMPONENTS.register(bus);
+		TinyGear.register();
 		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) -> {
 			if (event.getSource().getDirectEntity() instanceof Player player && isTooBigFor(player)) {
 				event.setAmount(event.getAmount() * WEAK);
@@ -161,6 +162,10 @@ public final class TinyItem extends Item {
 		}
 		Item content = grow(stack).getItem();
 		if (content instanceof ShieldItem) {
+			// What an axe knocked down takes a while to come up again, see TinyGearPlayerMixin.
+			if (player.getCooldowns().isOnCooldown(content)) {
+				return InteractionResultHolder.fail(stack);
+			}
 			player.startUsingItem(hand);
 			return InteractionResultHolder.consume(stack);
 		}
@@ -305,6 +310,12 @@ public final class TinyItem extends Item {
 	@Override
 	public boolean canWalkOnPowderedSnow(ItemStack stack, LivingEntity wearer) {
 		return grow(stack).canWalkOnPowderedSnow(wearer);
+	}
+
+	/** Piglins like tiny gold on someone tiny as much as any. */
+	@Override
+	public boolean makesPiglinsNeutral(ItemStack stack, LivingEntity wearer) {
+		return TinySize.isTiny(wearer) && grow(stack).makesPiglinsNeutral(wearer);
 	}
 
 	@Override

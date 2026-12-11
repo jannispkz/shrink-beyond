@@ -1,0 +1,18 @@
+package shrinkbeyond.mixin;
+
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.play.TinyGear;
+
+@Mixin(LivingEntity.class)
+abstract class TinyTotemMixin {
+	/** A tiny totem saves a tiny life. It is too little for anyone big. */
+	@Redirect(method = "checkTotemDeathProtection", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;is(Lnet/minecraft/world/item/Item;)Z"))
+	private boolean shrinkbeyond$tinyTotem(ItemStack held, Item totem) {
+		return TinyGear.counts(held, totem, (LivingEntity) (Object) this);
+	}
+}
