@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.PowderSnowBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -34,6 +35,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.interact.TinyShapes;
 
 /**
@@ -44,6 +46,8 @@ public final class PixelGrid {
 	public static final int SIZE = 16;
 	public static final int VOLUME = SIZE * SIZE * SIZE;
 	private static final int MAX_MATERIALS = 255;
+	/** Where in the key for {@link #collision} the powder snow part sits, above the one bit and the edges. */
+	private static final int SNOW = SIZE + 2;
 	/** Pixels saved without this are from when blocks of grass were still green all the way through. */
 	private static final String GRASS_ON_TOP = "grass_on_top";
 	private static final String SEEDED = "seeded";
@@ -366,7 +370,8 @@ public final class PixelGrid {
 	 * through everyone else and whoever sneaks.
 	 */
 	VoxelShape collision(BlockPos pos, CollisionContext context) {
-		if (this.palette.stream().noneMatch(pixel -> pixel.state().getBlock() instanceof ScaffoldingBlock)) {
+		if (this.palette.stream().noneMatch(pixel -> pixel.state().getBlock() instanceof ScaffoldingBlock
+			|| pixel.state().getBlock() instanceof PowderSnowBlock)) {
 			return this.collision();
 		}
 		// Whether it sneaks, and then which edges between layers of pixels it is above.
@@ -376,12 +381,18 @@ public final class PixelGrid {
 				stands |= 2 << edge;
 			}
 		}
+		// Powder snow holds up leather boots, see PixelContact.
+		stands |= PixelContact.footing(context) << SNOW;
 		return this.scaffolded.computeIfAbsent(stands, this::collisionFor);
 	}
 
 	private VoxelShape collisionFor(int stands) {
 		return PixelShape.exact(i -> {
 			Pixel pixel = this.pixel(i);
+			if (pixel.state().getBlock() instanceof PowderSnowBlock) {
+				boolean above = (stands & 1) == 0 && (stands & 2 << (i >> 8) + 1) != 0;
+				return PixelContact.snowShape(stands >> SNOW, above);
+			}
 			return pixel.state().getBlock() instanceof ScaffoldingBlock
 				? pixel.state().getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, asSeenFrom(i >> 8, stands))
 				: pixel.collision();

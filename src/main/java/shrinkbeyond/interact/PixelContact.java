@@ -1,0 +1,402 @@
+package shrinkbeyond.interact;
+
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CactusBlock;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.HoneyBlock;
+import net.minecraft.world.level.block.MagmaBlock;
+import net.minecraft.world.level.block.PowderSnowBlock;
+import net.minecraft.world.level.block.SlimeBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.WitherRoseBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlockEntity;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinySize;
+
+/**
+ * What pixels do to a body that stands on them or is in them: slime bounces, ice slides, magma burns and so on. For
+ * tiny players and tiny items every pixel is a block of its own. Anything bigger only feels what a whole block of
+ * pixels is made of, so a dug block of ice stays slippery but one little cactus does not sting a cow.
+ * <p>
+ * Little slime and honey that someone built are as big to them as real ones are at normal size, and act like it: an
+ * equal bounce and a slow slide. Pieces dug out of a big block stay that big block, which bounces tiny players higher
+ * and can be climbed.
+ * <p>
+ * How someone moves is decided by their own game, so everything here reads only the pixels, which both sides know.
+ */
+public final class PixelContact {
+	/** How far under the feet something still counts as being stood on, in blocks. */
+	private static final double UNDER = 1.0E-4;
+	/** The same for something that only has to be touched, like a cactus. */
+	private static final double TOUCH = 1.0E-4;
+	/** Whether someone was on soul pixels the last time they were looked at. */
+	private static final String ON_SOULS = "shrinkbeyond.on_souls";
+
+	private PixelContact() {
+	}
+
+	static void register() {
+		// The game only looks at Soul Speed again when someone enters another block, but pixels are smaller than that.
+		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
+			if (event.player instanceof ServerPlayer player && TinySize.isTiny(player)) {
+				BlockState on = movementState(player);
+				boolean souls = on != null && on.is(BlockTags.SOUL_SPEED_BLOCKS);
+				if (souls != player.getPersistentData().getBoolean(ON_SOULS)) {
+					player.getPersistentData().putBoolean(ON_SOULS, souls);
+					EnchantmentHelper.runLocationChangedEffects(player.serverLevel(), player);
+				}
+			}
+		});
+	}
+
+	private static BlockState air() {
+		return Blocks.AIR.defaultBlockState();
+	}
+
+	/** The pixel at a spot counted in pixels, or null when the block there is not made of them. */
+	@Nullable
+	private static Pixel pixel(BlockGetter level, BlockPos at) {
+		return level.getBlockEntity(PixelLevel.blockOf(at)) instanceof PixelBlockEntity pixels
+			? pixels.grid().pixel(at.getX() & 15, at.getY() & 15, at.getZ() & 15)
+			: null;
+	}
+
+	private static BlockPos pixelAt(Vec3 at) {
+		return BlockPos.containing(at.scale(PixelGrid.SIZE));
+	}
+
+	/** Every pixel a box reaches into. */
+	private static Iterable<BlockPos> pixelsIn(AABB box) {
+		return BlockPos.betweenClosed(
+			BlockPos.containing(box.minX * PixelGrid.SIZE, box.minY * PixelGrid.SIZE, box.minZ * PixelGrid.SIZE),
+			BlockPos.containing(box.maxX * PixelGrid.SIZE, box.maxY * PixelGrid.SIZE, box.maxZ * PixelGrid.SIZE)
+		);
+	}
+
+	/** A box of a pixel's own shape, where it really is. */
+	private static AABB inWorld(AABB box, BlockPos pixel) {
+		double size = 1.0 / PixelGrid.SIZE;
+		return new AABB(
+			(pixel.getX() + box.minX) * size, (pixel.getY() + box.minY) * size, (pixel.getZ() + box.minZ) * size,
+			(pixel.getX() + box.maxX) * size, (pixel.getY() + box.maxY) * size, (pixel.getZ() + box.maxZ) * size
+		);
+	}
+
+	/** The pixel that holds someone tiny up, the one nearest their middle when there are several. Null for none. */
+	@Nullable
+	private static Pixel holding(BlockGetter level, Entity entity) {
+		AABB body = entity.getBoundingBox();
+		AABB under = new AABB(body.minX, body.minY - UNDER, body.minZ, body.maxX, body.minY, body.maxZ);
+		Pixel nearest = null;
+		double best = Double.MAX_VALUE;
+		for (BlockPos at : pixelsIn(under)) {
+			Pixel pixel = pixel(level, at);
+			if (pixel == null || pixel.isAir()) {
+				continue;
+			}
+			double x = (at.getX() + 0.5) / PixelGrid.SIZE - entity.getX();
+			double z = (at.getZ() + 0.5) / PixelGrid.SIZE - entity.getZ();
+			double distance = x * x + z * z;
+			if (distance < best && pixel.collision().toAabbs().stream()
+				.map(box -> inWorld(box, at))
+				.anyMatch(box -> box.maxY <= body.minY + 1.0E-5 && box.intersects(under))) {
+				nearest = pixel;
+				best = distance;
+			}
+		}
+		return nearest;
+	}
+
+	/** What someone standing on this block of pixels stands on, or air. */
+	private static BlockState under(BlockGetter level, BlockPos pos, Entity entity) {
+		if (!TinySize.fitsInTinyPlaces(entity)) {
+			return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().material() : air();
+		}
+		Pixel pixel = holding(level, entity);
+		return pixel == null ? air() : pixel.state();
+	}
+
+	/**
+	 * The pixels that decide how someone moves, like the block below them does for the game, or null when there are no
+	 * pixels there.
+	 */
+	@Nullable
+	public static BlockState movementState(Entity entity) {
+		Level level = entity.level();
+		if (!TinySize.fitsInTinyPlaces(entity)) {
+			BlockPos pos = entity.getBlockPosBelowThatAffectsMyMovement();
+			if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+				return null;
+			}
+			return pixels.grid().material();
+		}
+		Pixel held = entity.onGround() ? holding(level, entity) : null;
+		if (held != null) {
+			return held.state();
+		}
+		// In the air it is what is half a block of their own size below, as it is at normal size.
+		Pixel below = pixel(level, pixelAt(entity.position().subtract(0.0, 0.500001 / PixelGrid.SIZE, 0.0)));
+		return below == null ? null : below.state();
+	}
+
+	/** What someone is up to their ankles in: soul sand and honey are not quite full height. */
+	private static BlockState feetIn(Entity entity) {
+		if (!TinySize.fitsInTinyPlaces(entity)) {
+			return Pixels.material(entity.level(), entity.blockPosition());
+		}
+		Pixel pixel = pixel(entity.level(), pixelAt(entity.position()));
+		return pixel == null ? air() : pixel.state();
+	}
+
+	/** How fast the ground lets someone go, given what the game made of it without the pixels. */
+	public static float speedFactor(Entity entity, float usual) {
+		float factor = feetIn(entity).getBlock().getSpeedFactor();
+		if (factor != 1.0F) {
+			return factor;
+		}
+		BlockState on = movementState(entity);
+		return on == null || on.getBlock().getSpeedFactor() == 1.0F ? usual : on.getBlock().getSpeedFactor();
+	}
+
+	/** The same for jumping. */
+	public static float jumpFactor(Entity entity, float usual) {
+		float factor = feetIn(entity).getBlock().getJumpFactor();
+		if (factor != 1.0F) {
+			return factor;
+		}
+		BlockState on = movementState(entity);
+		return on == null || on.getBlock().getJumpFactor() == 1.0F ? usual : on.getBlock().getJumpFactor();
+	}
+
+	/** How slippery a block of pixels is for whoever is on it. */
+	public static float friction(LevelReader level, BlockPos pos, @Nullable Entity entity) {
+		BlockState on;
+		if (entity == null || !TinySize.fitsInTinyPlaces(entity)) {
+			on = level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().material() : air();
+		} else {
+			on = movementState(entity);
+		}
+		return on == null || on.isAir() ? Blocks.STONE.getFriction() : on.getFriction(level, pos, entity);
+	}
+
+	/** Someone walks on a block of pixels. */
+	public static void stepOn(Level level, BlockPos pos, Entity entity) {
+		BlockState on = under(level, pos, entity);
+		Block block = on.getBlock();
+		if (block instanceof SlimeBlock || block instanceof MagmaBlock) {
+			block.stepOn(level, pos, on, entity);
+		} else if (block instanceof CactusBlock) {
+			// The top stings as well, and a whole pixel of it is not something anyone gets into.
+			on.entityInside(level, pos, entity);
+		}
+	}
+
+	/** Slime and honey take the harm out of a fall. False for everything else. */
+	public static boolean fallOn(Level level, BlockPos pos, Entity entity, float distance) {
+		BlockState on = under(level, pos, entity);
+		if (!(on.getBlock() instanceof SlimeBlock || on.getBlock() instanceof HoneyBlock)) {
+			return false;
+		}
+		on.getBlock().fallOn(level, on, pos, entity, distance);
+		return true;
+	}
+
+	/** Bounces whoever landed on slime. False when nothing special happens. */
+	public static boolean bounce(BlockGetter level, Entity entity) {
+		if (!entity.onGround() || !(under(level, entity.getOnPosLegacy(), entity).getBlock() instanceof SlimeBlock)) {
+			return false;
+		}
+		Pixel pixel = TinySize.fitsInTinyPlaces(entity) ? holding(level, entity) : null;
+		if (pixel == null || !pixel.isBuilt()) {
+			Blocks.SLIME_BLOCK.updateEntityAfterFallOn(level, entity);
+			return true;
+		}
+		// The game's own bounce, which little slime is the right size for.
+		Vec3 movement = entity.getDeltaMovement();
+		if (entity.isSuppressingBounce() || movement.y >= 0.0) {
+			return false;
+		}
+		entity.setDeltaMovement(movement.x, -movement.y * (entity instanceof LivingEntity ? 1.0 : 0.8), movement.z);
+		return true;
+	}
+
+	/** Someone is in a block of pixels, and may be up against a cactus, standing in a campfire and so on. */
+	public static void inside(Level level, BlockPos pos, Entity entity) {
+		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			return;
+		}
+		if (!TinySize.fitsInTinyPlaces(entity)) {
+			BlockState material = pixels.grid().material();
+			if (material.getBlock() instanceof CactusBlock) {
+				material.entityInside(level, pos, entity);
+			}
+			return;
+		}
+		AABB body = entity.getBoundingBox();
+		AABB near = body.inflate(TOUCH);
+		AABB in = body.deflate(1.0E-7);
+		// Each thing once, however many of its pixels they are in, as a big block would.
+		Set<Block> felt = new HashSet<>();
+		for (BlockPos at : pixelsIn(near)) {
+			if (!PixelLevel.blockOf(at).equals(pos)) {
+				continue;
+			}
+			Pixel pixel = pixels.grid().pixel(at.getX() & 15, at.getY() & 15, at.getZ() & 15);
+			BlockState state = pixel.state();
+			Block block = state.getBlock();
+			if (block instanceof HoneyBlock && pixel.isBuilt() && in.intersects(inWorld(Shapes.block().bounds(), at)) && felt.add(block)) {
+				slide(at, entity);
+				continue;
+			}
+			if (!(block instanceof CactusBlock || block instanceof CampfireBlock || block instanceof WitherRoseBlock
+				|| block instanceof SweetBerryBushBlock || block instanceof PowderSnowBlock)) {
+				continue;
+			}
+			// A cactus only has to be touched, the others have to be stood in.
+			AABB reach = block instanceof CactusBlock ? near : in;
+			if (!reach.intersects(inWorld(Shapes.block().bounds(), at)) || !felt.add(block)) {
+				continue;
+			}
+			if (block instanceof SweetBerryBushBlock) {
+				prick(level, state, entity);
+			} else if (block instanceof PowderSnowBlock) {
+				sink(level, at, state, entity);
+			} else {
+				state.entityInside(level, pos, entity);
+			}
+		}
+	}
+
+	/** The game's slow slide down the side of honey, for a pixel of it. */
+	private static void slide(BlockPos at, Entity entity) {
+		double size = TinySize.TINY_SCALE;
+		Vec3 movement = entity.getDeltaMovement();
+		if (entity.onGround() || entity.getY() > (at.getY() + 0.9375) * size - 1.0E-7 || movement.y >= -0.08 * size) {
+			return;
+		}
+		// Beside it, not above it.
+		double side = 0.4375 * size + entity.getBbWidth() / 2.0;
+		if (Math.abs((at.getX() + 0.5) * size - entity.getX()) + 1.0E-7 <= side
+			&& Math.abs((at.getZ() + 0.5) * size - entity.getZ()) + 1.0E-7 <= side) {
+			return;
+		}
+		double along = movement.y < -0.13 * size ? -0.05 * size / movement.y : 1.0;
+		entity.setDeltaMovement(movement.x * along, -0.05 * size, movement.z * along);
+		entity.resetFallDistance();
+	}
+
+	/** The game's berry bush, which tells moving from standing still by steps far bigger than tiny ones. */
+	private static void prick(Level level, BlockState state, Entity entity) {
+		if (!(entity instanceof LivingEntity) || entity.getType() == EntityType.FOX || entity.getType() == EntityType.BEE) {
+			return;
+		}
+		entity.makeStuckInBlock(state, new Vec3(0.8F, 0.75, 0.8F));
+		double step = 0.003 * TinySize.TINY_SCALE;
+		if (!level.isClientSide && state.getValue(SweetBerryBushBlock.AGE) > 0
+			&& (Math.abs(entity.getX() - entity.xOld) >= step || Math.abs(entity.getZ() - entity.zOld) >= step)) {
+			entity.hurt(level.damageSources().sweetBerryBush(), 1.0F);
+		}
+	}
+
+	/** The game's powder snow, for a single pixel of it. */
+	private static void sink(Level level, BlockPos at, BlockState state, Entity entity) {
+		BlockState feet = feetIn(entity);
+		if (!(entity instanceof LivingEntity) || feet.is(Blocks.POWDER_SNOW)) {
+			entity.makeStuckInBlock(state, new Vec3(0.9F, 1.5, 0.9F));
+		}
+		entity.setIsInPowderSnow(true);
+		if (level instanceof ServerLevel server) {
+			BlockPos block = PixelLevel.blockOf(at);
+			if (entity.isOnFire() && (server.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) || entity instanceof Player)
+				&& entity.mayInteract(server, block)) {
+				PixelLevel pixels = new PixelLevel(server);
+				pixels.set(at, Pixel.AIR);
+				pixels.write();
+			}
+			entity.setSharedFlagOnFire(false);
+		}
+	}
+
+	/** Leather boots climb up through powder snow, the way they do at normal size. */
+	public static boolean climbsSnow(LivingEntity entity) {
+		return TinySize.isTiny(entity) && feetIn(entity).is(Blocks.POWDER_SNOW) && PowderSnowBlock.canEntityWalkOnPowderSnow(entity);
+	}
+
+	/** Whether any of this armour, tiny or not, keeps the frost out. */
+	public static boolean wearsWarmTinyClothes(LivingEntity entity) {
+		for (EquipmentSlot slot : EquipmentSlot.values()) {
+			if (slot.isArmor() && TinyItem.isTiny(entity.getItemBySlot(slot))
+				&& TinyItem.grow(entity.getItemBySlot(slot)).is(ItemTags.FREEZE_IMMUNE_WEARABLES)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether the box reaches the side of a piece of a big honey block, which tiny players can climb. */
+	static boolean touchesHoney(Level level, AABB reach) {
+		for (BlockPos at : pixelsIn(reach)) {
+			Pixel pixel = pixel(level, at);
+			if (pixel != null && !pixel.isBuilt() && pixel.state().is(Blocks.HONEY_BLOCK) && pixel.collision().toAabbs().stream()
+				.map(box -> inWorld(box, at))
+				.anyMatch(box -> reach.minY < box.maxY - 1.0E-5 && reach.intersects(box))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static final VoxelShape SNOW_AFTER_A_FALL = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.9F, 1.0);
+
+	/** Whether this one can stand on powder snow (1), and whether they come down on it hard (2). */
+	public static int footing(CollisionContext context) {
+		Entity entity = context instanceof EntityCollisionContext of ? of.getEntity() : null;
+		if (entity == null || !TinySize.fitsInTinyPlaces(entity)) {
+			return 0;
+		}
+		return (PowderSnowBlock.canEntityWalkOnPowderSnow(entity) ? 1 : 0) | (entity.fallDistance > 2.5F * TinySize.TINY_SCALE ? 2 : 0);
+	}
+
+	/**
+	 * @param footing from {@link #footing}
+	 * @param above whether they are above this pixel and not sneaking
+	 */
+	public static VoxelShape snowShape(int footing, boolean above) {
+		if ((footing & 2) != 0) {
+			return SNOW_AFTER_A_FALL;
+		}
+		return (footing & 1) != 0 && above ? Shapes.block() : Shapes.empty();
+	}
+}

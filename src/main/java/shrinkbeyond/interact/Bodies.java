@@ -14,6 +14,7 @@ public final class Bodies {
 		Carrying.register();
 		Webs.register();
 		Touching.register();
+		PixelContact.register();
 		Solids.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			BodiesClient.register();

@@ -52,7 +52,7 @@ public final class Bounces {
 		}
 		double near = player.getBbWidth() * 0.2;
 		AABB reach = player.getBoundingBox().inflate(near, 0.0, near);
-		return BlockPos.betweenClosedStream(reach).anyMatch(
+		return PixelContact.touchesHoney(player.level(), reach) || BlockPos.betweenClosedStream(reach).anyMatch(
 			pos -> player.level().getBlockState(pos).is(Blocks.HONEY_BLOCK)
 				&& reach.minY < pos.getY() + HONEY.maxY - 1.0E-5
 				&& reach.intersects(HONEY.move(pos))

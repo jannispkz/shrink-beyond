@@ -246,6 +246,12 @@ public final class TinyItem extends Item {
 		return grow(stack).getItem() instanceof ArmorItem armour ? armour.getEquipmentSlot() : null;
 	}
 
+	/** Tiny leather boots walk on powder snow like any others. */
+	@Override
+	public boolean canWalkOnPowderedSnow(ItemStack stack, LivingEntity wearer) {
+		return grow(stack).canWalkOnPowderedSnow(wearer);
+	}
+
 	@Override
 	public boolean canEquip(ItemStack stack, EquipmentSlot slot, Entity wearer) {
 		return TinySize.isTiny(wearer) && super.canEquip(stack, slot, wearer);
