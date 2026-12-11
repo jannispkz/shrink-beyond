@@ -26,6 +26,8 @@ Changes that players notice, newest first.
 - The grey pebbles in dirt are real stone, inside the block too. Bring a pickaxe if you want to collect them.
 - Digging gives you what a block is made of, not the block. Logs, barrels and signs give planks, and an anvil gives iron.
 - Every pixel you dig is a tiny piece.
+- A block you have dug into still acts like what it is made of: sand and gravel fall, wood burns, obsidian stands up to explosions and leaves wither without a log. While at least half of it is there it also carries redstone power and lets creatures appear on it.
+- Little torches, flowers and other things come off when what holds them is gone.
 - Digging a pixel now takes as long as breaking a block does at normal size, so tools matter again.
 - Digging a pixel shows the same cracks and flying bits as breaking a block.
 - What you dig falls on the floor like any item.
