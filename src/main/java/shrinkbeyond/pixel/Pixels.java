@@ -123,6 +123,12 @@ public final class Pixels {
 	 */
 	public static boolean canBuildWith(BlockState state) {
 		return state.is(Blocks.FURNACE)
+			|| state.is(Blocks.SMOKER)
+			|| state.is(Blocks.BLAST_FURNACE)
+			|| state.is(Blocks.ENCHANTING_TABLE)
+			|| state.is(Blocks.BREWING_STAND)
+			|| state.is(Blocks.CAMPFIRE)
+			|| state.is(Blocks.SOUL_CAMPFIRE)
 			// These keep what is in them, like the furnace does.
 			|| state.is(Blocks.DISPENSER)
 			|| state.is(Blocks.DROPPER)

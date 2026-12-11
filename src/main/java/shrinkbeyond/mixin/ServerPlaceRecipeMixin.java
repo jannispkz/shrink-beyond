@@ -22,7 +22,7 @@ abstract class ServerPlaceRecipeMixin {
 	/** The recipe book gives tiny players their tiny items first, and never puts both sizes on one pile. */
 	@Redirect(method = "moveItemToGrid", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Inventory;findSlotMatchingUnusedItem(Lnet/minecraft/world/item/ItemStack;)I"))
 	private int shrinkbeyond$useTinyItems(Inventory inventory, ItemStack wanted, Slot slot, ItemStack item, int amount) {
-		if (this.menu instanceof TinyFurnace.Menu) {
+		if (this.menu instanceof TinyFurnace.Little) {
 			return inventory.findSlotMatchingUnusedItem(TinyItem.shrink(wanted));
 		}
 		if (!TinySize.isTiny(inventory.player) || this.menu instanceof AbstractFurnaceMenu) {

@@ -38,6 +38,7 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.CartographyTableBlock;
 import net.minecraft.world.level.block.CraftingTableBlock;
 import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.level.block.FletchingTableBlock;
@@ -130,7 +131,7 @@ public final class PixelActions {
 		Block block = state.getBlock();
 		return block instanceof CraftingTableBlock && !(block instanceof FletchingTableBlock) || block instanceof AbstractFurnaceBlock
 			|| block instanceof StonecutterBlock || block instanceof GrindstoneBlock || block instanceof AnvilBlock || block instanceof LoomBlock
-			|| block instanceof EnchantingTableBlock || block instanceof BrewingStandBlock;
+			|| block instanceof EnchantingTableBlock || block instanceof BrewingStandBlock || block instanceof CartographyTableBlock;
 	}
 
 	private static void refuseStation(Player player, InteractionHand hand) {

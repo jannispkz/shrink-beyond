@@ -58,6 +58,7 @@ import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleBlocks;
 import shrinkbeyond.play.LittleFalling;
 import shrinkbeyond.play.LittleGround;
+import shrinkbeyond.play.LittleUses;
 import shrinkbeyond.play.LittleWeather;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.Support;
@@ -213,6 +214,10 @@ public class PixelBlock extends BaseEntityBlock {
 	protected ItemInteractionResult useItemOn(
 		ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit
 	) {
+		ItemInteractionResult little = LittleUses.use(stack, player, hand, hit);
+		if (little != null) {
+			return little;
+		}
 		return isDugTnt(level, pos)
 			? Blocks.TNT.defaultBlockState().useItemOn(stack, level, player, hand, hit)
 			: super.useItemOn(stack, state, level, pos, player, hand, hit);

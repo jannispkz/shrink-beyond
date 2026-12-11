@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -200,6 +201,10 @@ public final class BigNeighbours {
 			if (!TinyItem.isTiny(stack) || !spot.store().container().canPlaceItem(spot.slot(), stack)) {
 				return false;
 			}
+			if (spot.store().container() instanceof WorldlyContainer sided) {
+				Direction face = this.movement.getOpposite();
+				return LittleMachines.reaches(sided, spot.slot(), face) && sided.canPlaceItemThroughFace(spot.slot(), stack, face);
+			}
 			return spot.store().kind() != LittleMachines.Kind.FURNACE || spot.slot() == LittleMachines.furnaceSlot(stack, this.movement);
 		}
 	}
@@ -232,6 +237,11 @@ public final class BigNeighbours {
 		Integer most = null;
 		// Not carts: a comparator only ever hears of those through a detector rail.
 		for (LittleMachines.Store store : stores(pixels, way.getOpposite(), false)) {
+			if (store.container() instanceof LittleComposter.Opening composter) {
+				int full = composter.fullness();
+				most = most == null ? full : Math.max(most, full);
+				continue;
+			}
 			int full = AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
 			most = most == null ? full : Math.max(most, full);
 		}
@@ -248,7 +258,8 @@ public final class BigNeighbours {
 		}
 		if (level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
 			LittleMachines.Store store = LittleMachines.built(pixels, Hidden.index(hidden));
-			return store == null ? null : AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
+			// A little composter is a real one in the hidden world, which little comparators read by themselves.
+			return store == null || store.container() instanceof LittleComposter.Opening ? null : AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
 		}
 		// Any part of a big chest, composter or cake is that thing.
 		BlockState state = level.getBlockState(owner.block());

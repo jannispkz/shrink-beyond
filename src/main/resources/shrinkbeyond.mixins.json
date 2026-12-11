@@ -103,7 +103,12 @@
     "LittleBoatMixin",
     "LittleBoatMoveMixin",
     "ThrownTridentMixin",
-    "TravelPlayerMixin"
+    "TravelPlayerMixin",
+    "EnchantmentHelperMixin",
+    "GrindstoneMenuMixin",
+    "SingleItemRecipeMixin",
+    "StonecutterMenuMixin",
+    "StonecutterRecipeMixin"
   ],
   "client": [
     "client.BentFrustumMixin",

@@ -80,8 +80,18 @@ public final class LittleMachines {
 		if (little != null) {
 			return new Store(little, Kind.LITTLE);
 		}
-		boolean furnace = pixels.grid().pixel(index).isBuilt() && pixels.grid().get(index).is(Blocks.FURNACE);
-		return furnace ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
+		if (!pixels.grid().pixel(index).isBuilt()) {
+			return null;
+		}
+		BlockState state = pixels.grid().get(index);
+		if (state.is(Blocks.COMPOSTER) && pixels.getLevel() instanceof ServerLevel level) {
+			return new Store(LittleComposter.forHoppers(level, new PixelRegion(pixels.getBlockPos(), index, 1), state), Kind.BIG);
+		}
+		if (pixels.stations().at(index, state) instanceof Container station) {
+			// Which side takes what is for the station to say, as with a big one.
+			return new Store(station, Kind.BIG);
+		}
+		return TinyFurnace.isOne(state) ? new Store(pixels.furnace(index), Kind.FURNACE) : null;
 	}
 
 	/** Puts one thing in, which moves this way to get there. */
@@ -138,11 +148,24 @@ public final class LittleMachines {
 		return false;
 	}
 
+	/** Whether something that comes at this face of a sided thing gets at the slot at all. */
+	static boolean reaches(WorldlyContainer sided, int slot, Direction face) {
+		for (int open : sided.getSlotsForFace(face)) {
+			if (open == slot) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static boolean canTake(Store store, int slot, ItemStack stack) {
 		if (store.kind() == Kind.FURNACE) {
 			return slot == FURNACE_OUTPUT || slot == FURNACE_FUEL && TinyItem.grow(stack).is(Items.BUCKET);
 		}
-		return !(store.container() instanceof WorldlyContainer sided) || sided.canTakeItemThroughFace(slot, stack, Direction.DOWN);
+		if (!(store.container() instanceof WorldlyContainer sided)) {
+			return true;
+		}
+		return reaches(sided, slot, Direction.DOWN) && sided.canTakeItemThroughFace(slot, stack, Direction.DOWN);
 	}
 
 	// Hoppers

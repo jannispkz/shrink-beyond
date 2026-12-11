@@ -38,6 +38,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.play.LittleStations;
 import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.play.TinyTab;
@@ -76,6 +77,7 @@ public class ShrinkBeyond {
 		TinyItem.register(context.getModEventBus());
 		DugBlock.register(context.getModEventBus());
 		TinyFurnace.register(context.getModEventBus());
+		LittleStations.register(context.getModEventBus());
 		LittleContainer.register(context.getModEventBus());
 		Littles.register(context.getModEventBus());
 		TinySize.register();

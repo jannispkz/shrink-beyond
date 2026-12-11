@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
@@ -120,6 +121,10 @@ public final class LittleBlocks {
 		}
 		if (block instanceof VineBlock || block instanceof MultifaceBlock) {
 			state = state.trySetValue(PipeBlock.PROPERTY_BY_DIRECTION.get(face.getOpposite()), true);
+		}
+		if (block instanceof CampfireBlock) {
+			// Faces the way you do, and goes down burning unless it goes into water.
+			return state.setValue(CampfireBlock.FACING, ahead).setValue(CampfireBlock.LIT, !state.getValue(CampfireBlock.WATERLOGGED));
 		}
 		if (block instanceof RedStoneWireBlock) {
 			// A lone bit of dust is a cross, until something next to it says otherwise.
@@ -245,7 +250,10 @@ public final class LittleBlocks {
 			}
 			return true;
 		}
-		if (pixel.isBuilt() && state.is(Blocks.FURNACE)) {
+		if (pixel.isBuilt() && LittleStations.use(player, region, state)) {
+			return true;
+		}
+		if (pixel.isBuilt() && TinyFurnace.isOne(state)) {
 			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);
 			}
