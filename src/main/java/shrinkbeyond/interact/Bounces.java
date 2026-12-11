@@ -20,9 +20,9 @@ public final class Bounces {
 	private static final double HONEY_UP = 0.5;
 	private static final double HONEY_SLIDE = 0.15;
 	/** To someone tiny a piston is a hammer as big as a house, so how hard it hits does not shrink with them. */
-	private static final double FLING_ALONG = 1.8;
+	static final double FLING_ALONG = 1.8;
 	private static final double FLING_LIFT = 0.2;
-	private static final double FLING_UP = 0.6;
+	static final double FLING_UP = 0.6;
 	/** The part of a honey block you can bump into. */
 	private static final AABB HONEY = new AABB(1.0 / 16, 0.0, 1.0 / 16, 15.0 / 16, 15.0 / 16, 15.0 / 16);
 

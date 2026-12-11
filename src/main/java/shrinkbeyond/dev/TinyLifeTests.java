@@ -156,7 +156,8 @@ public class TinyLifeTests {
 		helper.assertTrue(Math.abs(chick.getBbHeight() - height / 16) < 1.0E-4, "a tiny chicken should be " + height / 16 + " high, not " + chick.getBbHeight());
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 300)
+	// On its own, or a giant landing in the test next door takes the chicks with it.
+	@GameTest(template = EMPTY, batch = "eggs", timeoutTicks = 300)
 	public static void tinyEggsThrownByHandHatchTinyChicks(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();

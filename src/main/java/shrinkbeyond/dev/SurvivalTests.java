@@ -359,6 +359,8 @@ public class SurvivalTests {
 		ServerPlayer player = onStone(helper);
 		TinySize.setScale(player, scale);
 		player.refreshDimensions();
+		// Someone big only picks up tiny things crouching.
+		player.setShiftKeyDown(scale == 1.0 && TinyItem.isTiny(stack));
 		ItemEntity item = new ItemEntity(helper.getLevel(), 0.0, 0.0, 0.0, stack);
 		item.setPos(player.getX() + player.getBbWidth() / 2.0 + away * scale + item.getBbWidth() / 2.0, player.getY(), player.getZ());
 		item.setDeltaMovement(Vec3.ZERO);
