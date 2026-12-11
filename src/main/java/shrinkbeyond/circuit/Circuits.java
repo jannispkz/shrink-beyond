@@ -189,6 +189,7 @@ public final class Circuits {
 			FILLED.clear();
 			MOVED.clear();
 			COLUMNS.clear();
+			LittlePush.clear();
 			Hidden.clear();
 		});
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, Circuits::onJoin);
@@ -1034,6 +1035,7 @@ public final class Circuits {
 				}
 			});
 		});
+		LittlePush.shove();
 	}
 
 	/**
@@ -1117,15 +1119,7 @@ public final class Circuits {
 		if (editor != null) {
 			Pixels.write(level, block, editor.build());
 		}
-		pushed.forEach((index, direction) -> push(level, new PixelRegion(block, index, 1), direction));
-	}
-
-	/** A little piston takes along whoever is small enough. */
-	private static void push(ServerLevel level, PixelRegion region, Direction direction) {
-		double step = 1.0 / PixelGrid.SIZE;
-		for (Entity entity : level.getEntities((Entity) null, region.box(), entity -> entity instanceof ItemEntity || TinySize.isTiny(entity))) {
-			entity.teleportRelative(direction.getStepX() * step, direction.getStepY() * step, direction.getStepZ() * step);
-		}
+		pushed.forEach((index, direction) -> LittlePush.moved(level, new PixelRegion(block, index, 1), direction, copy.states[index]));
 	}
 
 	/** Tells the world what power the live blocks give out now. */
