@@ -130,6 +130,21 @@ public class DugTests {
 		helper.succeed();
 	}
 
+	/** Or what is built in there would be gone. */
+	@GameTest(template = EMPTY)
+	public static void aDugBlockWithSomethingBuiltInItIsNotCraftedAway(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.IRON_BLOCK);
+		PixelGrid.Editor editor = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).edit();
+		editor.set(PixelGrid.index(4, 15, 4), Pixel.built(Blocks.DIAMOND_BLOCK.defaultBlockState()));
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), editor.build());
+		breakIt(helper, big(helper, Items.IRON_PICKAXE));
+		helper.assertValueEqual(picked(helper).size(), 1, "dug blocks lying there");
+		CraftingInput input = CraftingInput.of(1, 1, List.of(picked(helper).getFirst().copy()));
+		helper.assertTrue(helper.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel()).isEmpty(), "crafted the diamonds away");
+		helper.succeed();
+	}
+
 	@GameTest(template = EMPTY)
 	public static void stoneNeedsSilkTouchToKeepItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);

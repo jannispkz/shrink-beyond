@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -338,6 +339,10 @@ public class StationTests {
 			helper.assertTrue(holds(menu.getSlot(1).getItem(), Potions.AWKWARD), "the other bottle stays what it was");
 			helper.assertTrue(menu.getSlot(3).getItem().isEmpty(), "the wart is used up");
 			helper.assertValueEqual(menu.getSlot(4).getItem().getCount(), 1, "powder left");
+			helper.assertFalse(Testing.hasAdvancement(player, "nether/brew_potion"), "an advancement for nothing");
+			menu.clicked(0, 0, ClickType.QUICK_MOVE, player);
+			helper.assertTrue(Testing.hasAdvancement(player, "nether/brew_potion"), "no advancement for the first potion");
+			helper.assertTrue(menu.getSlot(0).getItem().isEmpty() && player.getInventory().items.stream().filter(stack -> holds(stack, Potions.AWKWARD)).count() == 1, "one potion taken");
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
 			PixelActions.remove(player, new PixelRegion(helper.absolutePos(FLOOR.above()), PixelGrid.index(4, 0, 4), 1));
 			helper.assertValueEqual(Testing.tinyCount(player, Items.BLAZE_POWDER), 1, "powder spills out");

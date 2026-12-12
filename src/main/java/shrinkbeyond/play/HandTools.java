@@ -159,7 +159,7 @@ final class HandTools {
 				}
 			} else {
 				sound(player, region.box().getCenter(), sound);
-				if (player.level() instanceof ServerLevel level && !Circuits.ignite(level, region.pos(), region.corner())) {
+				if (player.level() instanceof ServerLevel level && !Circuits.igniteNow(level, region.pos(), region.corner())) {
 					return;
 				}
 			}
@@ -199,7 +199,7 @@ final class HandTools {
 			return () -> {
 				// A path is lower than the ground around it, so it is a little block of its own, like farmland.
 				pixels.set(region.first(), Pixel.built(path));
-				if (write(pixels)) {
+				if (Support.settle(player.level(), pixels, player)) {
 					sound(player, region.box().getCenter(), SoundEvents.SHOVEL_FLATTEN);
 					wear(player, hand);
 				}
@@ -247,7 +247,7 @@ final class HandTools {
 				Vec3 out = region.box().getCenter().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.65 / 16));
 				PixelActions.dropTiny(level, out, new ItemStack(Items.PUMPKIN_SEEDS, 4));
 				// Carving the head of one wakes it too.
-				LittleGolems.build(level, region.first());
+				LittleGolems.build(level, region.first(), player);
 			}
 			wear(player, hand);
 		};
@@ -257,16 +257,11 @@ final class HandTools {
 	private static boolean change(Player player, PixelRegion region, PixelLevel pixels, BlockState state, SoundEvent sound) {
 		boolean built = pixels.pixel(region.first()).isBuilt();
 		pixels.set(region.first(), built ? Pixel.built(state) : Pixel.natural(state));
-		if (!write(pixels)) {
+		if (!Support.settle(player.level(), pixels, player)) {
 			return false;
 		}
 		sound(player, region.box().getCenter(), sound);
 		return true;
-	}
-
-	private static boolean write(PixelLevel pixels) {
-		pixels.updateNeighbours();
-		return pixels.write();
 	}
 
 	private static void wear(Player player, InteractionHand hand) {

@@ -4,6 +4,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackLinkedSet;
+import net.minecraft.world.item.SpawnEggItem;
 
 /** What the creative tab of tiny things shows: everything the tabs before it do, only tiny. */
 public final class TinyTab {
@@ -16,7 +17,8 @@ public final class TinyTab {
 		BuiltInRegistries.CREATIVE_MODE_TAB.stream()
 			.filter(tab -> tab.getType() == CreativeModeTab.Type.CATEGORY)
 			.forEach(tab -> tab.getSearchTabDisplayItems().forEach(stack -> {
-				if (!TinyItem.isTiny(stack) && !(stack.getItem() instanceof DugBlock)) {
+				// Nothing comes out of a tiny spawn egg.
+				if (!TinyItem.isTiny(stack) && !(stack.getItem() instanceof DugBlock) && !(stack.getItem() instanceof SpawnEggItem)) {
 					seen.add(TinyItem.shrink(stack.copyWithCount(1)));
 				}
 			}));

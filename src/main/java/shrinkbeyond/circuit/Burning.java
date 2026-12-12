@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -73,7 +74,7 @@ public final class Burning {
 		}
 		RandomSource random = level.random;
 		for (BlockPos pos : List.copyOf(burning)) {
-			if (level.isRainingAt(pos.above()) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			if (level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos)) && level.isRainingAt(pos.above()) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 				PixelGrid grid = pixels.grid();
 				douse(level, pos, grid, i -> isInTheOpen(level, pos, grid, i) && random.nextFloat() < 0.35F);
 			}
@@ -88,7 +89,8 @@ public final class Burning {
 			}
 		}
 		int below = index - PixelGrid.SIZE * PixelGrid.SIZE;
-		BlockState under = below >= 0 ? grid.get(below) : level.getBlockState(pos.below());
+		PixelGrid next = below >= 0 ? grid : level.getBlockEntity(pos.below()) instanceof PixelBlockEntity pixels ? pixels.grid() : null;
+		BlockState under = next == null ? level.getBlockState(pos.below()) : next.get(Math.floorMod(below, PixelGrid.VOLUME));
 		return !under.isFireSource(level, pos.below(), Direction.UP);
 	}
 

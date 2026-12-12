@@ -1,5 +1,6 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.effect.MobEffectInstance;
 import java.util.List;
@@ -24,6 +25,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -219,17 +221,39 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
+	/** What a blow of this strength does to the chestplate. */
+	private static void wearChestplate(ServerPlayer player, float damage) {
+		try {
+			Method hurt = LivingEntity.class.getDeclaredMethod("doHurtEquipment", DamageSource.class, float.class, EquipmentSlot[].class);
+			hurt.setAccessible(true);
+			hurt.invoke(player, player.level().damageSources().cactus(), damage, new EquipmentSlot[] {EquipmentSlot.CHEST});
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	/** It keeps about three in ten of the wear away from armour, at any size, and three in four from tools. */
+	@GameTest(template = EMPTY)
+	public static void unbreakingDoesForTinyArmourWhatItDoesForArmour(GameTestHelper helper) {
+		ServerPlayer player = onStone(helper);
+		ItemStack chestplate = new ItemStack(Items.IRON_CHESTPLATE);
+		chestplate.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.UNBREAKING), 3);
+		player.setItemSlot(EquipmentSlot.CHEST, TinyItem.shrink(chestplate));
+		int worn = 0;
+		for (int i = 0; i < 1000; i++) {
+			wearChestplate(player, 1.0F);
+			worn += player.getItemBySlot(EquipmentSlot.CHEST).getDamageValue();
+			player.getItemBySlot(EquipmentSlot.CHEST).setDamageValue(0);
+		}
+		helper.assertTrue(worn > 600 && worn < 800, worn + " of 1000 blows wore it down");
+		helper.succeed();
+	}
+
 	@GameTest(template = EMPTY)
 	public static void tinyArmourWearsAndShieldsBlock(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setItemSlot(EquipmentSlot.CHEST, tiny(Items.IRON_CHESTPLATE, 1));
-		try {
-			Method hurt = LivingEntity.class.getDeclaredMethod("doHurtEquipment", DamageSource.class, float.class, EquipmentSlot[].class);
-			hurt.setAccessible(true);
-			hurt.invoke(player, helper.getLevel().damageSources().cactus(), 8.0F, new EquipmentSlot[] {EquipmentSlot.CHEST});
-		} catch (ReflectiveOperationException e) {
-			throw new AssertionError(e);
-		}
+		wearChestplate(player, 8.0F);
 		helper.assertValueEqual(player.getItemBySlot(EquipmentSlot.CHEST).getDamageValue(), 2, "wear on the chestplate");
 
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.SHIELD, 1));

@@ -5,8 +5,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import shrinkbeyond.play.TinyGear;
+import shrinkbeyond.play.TinyItem;
 
 @Mixin(LivingEntity.class)
 abstract class TinyTotemMixin {
@@ -14,5 +16,11 @@ abstract class TinyTotemMixin {
 	@Redirect(method = "checkTotemDeathProtection", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;is(Lnet/minecraft/world/item/Item;)Z"))
 	private boolean shrinkbeyond$tinyTotem(ItemStack held, Item totem) {
 		return TinyGear.counts(held, totem, (LivingEntity) (Object) this);
+	}
+
+	/** It counts for the advancement as well. */
+	@ModifyArg(method = "checkTotemDeathProtection", at = @At(value = "INVOKE", target = "Lnet/minecraft/advancements/critereon/UsedTotemTrigger;trigger(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/item/ItemStack;)V"), index = 1)
+	private ItemStack shrinkbeyond$countTotem(ItemStack used) {
+		return TinyItem.grow(used);
 	}
 }

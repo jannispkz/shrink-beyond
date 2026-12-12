@@ -11,7 +11,9 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MobBucketItem;
 import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -80,7 +82,10 @@ public final class LittleStonecutter extends StonecutterMenu {
 		return !stack.isEmpty() && !TinyItem.isTiny(stack) && !(stack.getItem() instanceof DugBlock) && !(stack.getItem() instanceof SkyItem)
 			&& stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().findAny().isEmpty()
 			&& stack.getOrDefault(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY).isEmpty()
-			&& stack.getOrDefault(DataComponents.BEES, List.of()).isEmpty();
+			&& stack.getOrDefault(DataComponents.BEES, List.of()).isEmpty()
+			&& stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).isEmpty()
+			// Nor with someone in it, who could never get out of a tiny bucket.
+			&& !(stack.getItem() instanceof MobBucketItem);
 	}
 
 	/** The first stack of what one of these is cut into. */

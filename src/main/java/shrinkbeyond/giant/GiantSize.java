@@ -48,8 +48,10 @@ import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.interact.Carrying;
 
 /**
  * Being a giant is one attribute modifier, like being tiny. There are three sizes, 4, 16 and 64 times as big as normal.
@@ -114,19 +116,9 @@ public final class GiantSize {
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
-			Change change = CHANGING.remove(event.getEntity().getUUID());
-			if (change != null) {
-				setScale(event.getEntity(), change.to);
-				if (change.buried && event.getEntity() instanceof ServerPlayer player) {
-					Bursting.open(player, change.to, true);
-				}
-				if (change.to < change.from && event.getEntity() instanceof ServerPlayer player) {
-					player.refreshDimensions();
-					GiantTravel.stepClear(player);
-				}
-			}
-		});
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> finishChanging(event.getEntity()));
+		// A server that stops saves everybody first, and not all of them leave the usual way after that.
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(GiantSize::finishChanging));
 		// Leaving the End makes a new player object without modifiers, which would reset the size.
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
 			if (!event.isWasDeath() && isGiant(event.getOriginal())) {
@@ -144,7 +136,7 @@ public final class GiantSize {
 		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
 			Entity attacker = event.getSource().getEntity();
 			if (isColossal(event.getEntity()) && softness(event.getEntity(), event.getSource()) > HUGE * 1.01
-				&& !(attacker instanceof Warden || attacker instanceof WitherBoss)) {
+				&& !isBoss(attacker)) {
 				event.setCanceled(true);
 			}
 		});
@@ -193,7 +185,9 @@ public final class GiantSize {
 			return 1.0;
 		}
 		double theirs = attacker instanceof LivingEntity living ? size(living) : 1.0;
-		return Math.max(1.0, scaleOf(giant) / theirs);
+		// Nobody is too big for a warden or a wither. They hurt the biggest as much as the size before that.
+		double scale = isBoss(attacker) ? Math.min(HUGE, scaleOf(giant)) : scaleOf(giant);
+		return Math.max(1.0, scale / theirs);
 	}
 
 	/**
@@ -208,6 +202,10 @@ public final class GiantSize {
 			return 0.0;
 		}
 		return 1.0 - ((Player) shoved).getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
+	}
+
+	private static boolean isBoss(Entity attacker) {
+		return attacker instanceof Warden || attacker instanceof WitherBoss;
 	}
 
 	/** How big a body is next to a normal player's: a warden or a golem is far more than their size setting says. */
@@ -301,18 +299,36 @@ public final class GiantSize {
 
 	/** Where the next size up would stand. Empty when there is none or no room for it. */
 	public static Optional<Vec3> roomToGrow(Player player) {
+		Optional<Vec3> room = Optional.empty();
+		if (player.getVehicle() instanceof Player carrier) {
+			// Off a friend's shoulder first: room is looked for where they will be standing, not up there.
+			Vec3 seat = player.position();
+			for (Vec3 spot : Carrying.besideCarrier(player, carrier)) {
+				player.setPos(spot);
+				room = roomHere(player);
+				if (room.isPresent()) {
+					break;
+				}
+			}
+			player.setPos(seat);
+		} else {
+			room = roomHere(player);
+		}
+		if (room.isEmpty() && player instanceof ServerPlayer server && target(server) < COLOSSAL * 0.99) {
+			tell(player, "no_room");
+		}
+		return room;
+	}
+
+	private static Optional<Vec3> roomHere(Player player) {
 		double from = player instanceof ServerPlayer server ? target(server) : scaleOf(player);
 		boolean biggest = from >= COLOSSAL * 0.99;
 		double to = nextSize(from);
 		// Whoever has dug themselves in stays there and comes up through the ground, and then the sky is open too.
 		boolean buried = !biggest && Bursting.isBuried(player, to);
-		Optional<Vec3> room = biggest || to > HUGE && !buried && !hasOpenSky(player) ? Optional.empty()
+		return biggest || to > HUGE && !buried && !hasOpenSky(player) ? Optional.empty()
 			: buried ? Optional.of(player.position())
 			: findRoom(player, to, Crushing.isAllowed(player.level()) && player.mayBuild());
-		if (!biggest && room.isEmpty() && !player.level().isClientSide) {
-			tell(player, "no_room");
-		}
-		return room;
 	}
 
 	private static double nextSize(double from) {
@@ -345,18 +361,11 @@ public final class GiantSize {
 			Orbit.enter(player);
 			return true;
 		}
-		// Off a friend's shoulder first: room is looked for where they will be standing, not up there.
-		if (player.getVehicle() instanceof Player) {
-			player.stopRiding();
-		}
 		Optional<Vec3> room = roomToGrow(player);
 		if (room.isEmpty()) {
 			return false;
 		}
 		double to = nextSize(target(player));
-		Change before = CHANGING.get(player.getUUID());
-		boolean buried = before != null && before.buried || Bursting.isBuried(player, to);
-
 		player.stopRiding();
 		if (player.isSleeping()) {
 			player.stopSleeping();
@@ -365,6 +374,8 @@ public final class GiantSize {
 		if (!spot.equals(player.position())) {
 			player.teleportTo(spot.x, spot.y, spot.z);
 		}
+		Change before = CHANGING.get(player.getUUID());
+		boolean buried = before != null && before.buried || Bursting.isBuried(player, to);
 		start(player, scaleOf(player), to, buried);
 		if (buried) {
 			Bursting.begin(player, to);
@@ -422,6 +433,24 @@ public final class GiantSize {
 		}
 		offsets.sort(Comparator.comparingDouble(Vec3::lengthSqr));
 		return offsets;
+	}
+
+	/** Whoever leaves in the middle of it comes back at the size they were on their way to. */
+	public static void finishChanging(Player leaving) {
+		Change change = CHANGING.remove(leaving.getUUID());
+		if (change == null) {
+			return;
+		}
+		setScale(leaving, change.to);
+		if (leaving instanceof ServerPlayer player) {
+			if (change.buried) {
+				Bursting.open(player, change.to, true);
+			}
+			if (change.to < change.from) {
+				player.refreshDimensions();
+				GiantTravel.stepClear(player);
+			}
+		}
 	}
 
 	/** Changes the size step by step. */
@@ -486,6 +515,14 @@ public final class GiantSize {
 	private static double paceAt(double scale) {
 		// Past the size the game knows, the world could not keep up with any more speed than this.
 		return scale <= HUGE ? Math.sqrt(scale) : Math.sqrt(HUGE) * Math.pow(scale / HUGE, 0.25);
+	}
+
+	/** Back to normal at once, whatever size they were on their way to. */
+	public static void stopBeingOne(ServerPlayer player) {
+		CHANGING.remove(player.getUUID());
+		if (isGiant(player)) {
+			setScale(player, 1.0);
+		}
 	}
 
 	/** Changes the size at once, without the animation. */

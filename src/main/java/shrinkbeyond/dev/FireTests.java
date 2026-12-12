@@ -10,22 +10,31 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinySize;
 
 /** Little flames and little lava. */
 @GameTestHolder(ShrinkBeyond.ID)
@@ -197,6 +206,61 @@ public class FireTests {
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void burningTntCannotBeTakenBack(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = worker(helper);
+		Testing.hold(player, Items.TNT, 1);
+		clickFloor(helper, player, 8, 8);
+		helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.TNT), "no TNT");
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				Testing.hold(player, Items.FLINT_AND_STEEL, 1);
+				clickTop(helper, player, 8, 0, 8);
+				helper.assertTrue(at(helper, 8, 0, 8).isAir(), "still there");
+				PixelActions.undo(player);
+				PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 8), 1));
+				helper.assertValueEqual(Testing.tinyCount(player, Items.TNT), 0, "TNT while it burns");
+			})
+			.thenSucceed();
+	}
+
+	/** Redstone lights it at once too, and then it is no longer there to take. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void tntLitByALeverOrPlateCannotBeTakenBack(GameTestHelper helper) {
+		floor(helper);
+		set(helper, 5, 0, 8, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR));
+		set(helper, 11, 0, 8, Blocks.STONE_PRESSURE_PLATE.defaultBlockState());
+		ServerPlayer player = worker(helper);
+		ServerPlayer friend = worker(helper);
+		for (int x : new int[] {4, 12}) {
+			Testing.hold(player, Items.TNT, 1);
+			clickFloor(helper, player, x, 8);
+			helper.assertTrue(at(helper, x, 0, 8).is(Blocks.TNT), "no TNT at " + x);
+		}
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				ArmorStand stand = new ArmorStand(EntityType.ARMOR_STAND, helper.getLevel());
+				stand.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
+				stand.refreshDimensions();
+				stand.setPos(helper.absoluteVec(Testing.pixel(BLOCK, 11.5, 0.0, 8.5)));
+				helper.getLevel().addFreshEntity(stand);
+				Circuits.touch(helper.getLevel(), helper.absolutePos(BLOCK), stand);
+				helper.assertTrue(at(helper, 12, 0, 8).isAir(), "the plate lit nothing");
+				PixelActions.undo(player);
+				helper.assertValueEqual(Testing.tinyCount(player, Items.TNT), 0, "TNT by the plate while it burns");
+
+				clickTop(helper, friend, 5, 0, 8);
+				helper.assertTrue(at(helper, 4, 0, 8).isAir(), "the lever lit nothing");
+				PixelActions.undo(player);
+				PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(4, 0, 8), 1));
+				helper.assertValueEqual(Testing.tinyCount(player, Items.TNT), 0, "TNT by the lever while it burns");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
 	public void waterPutsALittleFlameOut(GameTestHelper helper) {
 		floor(helper);
 		set(helper, 8, 0, 8, Blocks.NETHERRACK.defaultBlockState());
@@ -254,6 +318,26 @@ public class FireTests {
 			PixelGrid grid = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK));
 			helper.assertTrue(grid != null && !grid.hasFire(), "still burning in the rain");
 		}).thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "littlerain", skyAccess = true)
+	public void rainLeavesFlamesOnNetherrack(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK.below(), Blocks.AIR);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		// One across the border between two blocks, and one within.
+		pixels.set(first(helper, BLOCK).offset(4, -1, 8), Pixel.built(Blocks.NETHERRACK.defaultBlockState()));
+		pixels.set(first(helper, BLOCK).offset(4, 0, 8), Pixel.built(Blocks.FIRE.defaultBlockState()));
+		pixels.set(first(helper, BLOCK).offset(12, 0, 8), Pixel.built(Blocks.NETHERRACK.defaultBlockState()));
+		pixels.set(first(helper, BLOCK).offset(12, 1, 8), Pixel.built(Blocks.FIRE.defaultBlockState()));
+		helper.assertTrue(pixels.write(), "could not build");
+		helper.startSequence()
+			.thenIdle(1000)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, 12, 1, 8).is(Blocks.FIRE), "put out within a block");
+				helper.assertTrue(at(helper, 4, 0, 8).is(Blocks.FIRE), "put out across a border");
+			})
+			.thenSucceed();
 	}
 
 	private static ServerPlayer pourer(GameTestHelper helper, Item bucket) {
@@ -398,6 +482,71 @@ public class FireTests {
 		helper.assertTrue(pixels.write(), "could not pour");
 		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.STONE), "no stone: " + at(helper, 8, 0, 8)))
 			.thenExecute(() -> helper.assertTrue(helper.getBlockState(BLOCK.below()).is(Blocks.WATER), "the big water is gone"))
+			.thenSucceed();
+	}
+
+	/** The edge of the water is where it would run out over its own surface, so that is looked after in another way. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void lavaFallingOntoTheEdgeOfBigWaterTurnsToStone(GameTestHelper helper) {
+		floor(helper);
+		for (Direction direction : Direction.Plane.HORIZONTAL) {
+			helper.setBlock(BLOCK.below().relative(direction), Blocks.STONE);
+		}
+		helper.setBlock(BLOCK.below(), Blocks.WATER);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		pixels.set(first(helper, BLOCK).offset(0, 3, 8), Pixel.built(Blocks.LAVA.defaultBlockState()));
+		pixels.updateNeighbours();
+		helper.assertTrue(pixels.write(), "could not pour");
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(at(helper, 0, 0, 8).is(Blocks.STONE), "no stone: " + at(helper, 0, 0, 8)))
+			.thenExecute(() -> helper.assertTrue(helper.getBlockState(BLOCK.below()).is(Blocks.WATER), "the big water is gone"))
+			.thenSucceed();
+	}
+
+	/** With a lamp in there the block is looked after already, so nothing tells the lava to look again but the digging. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void bigLavaRunsIntoAHoleDugNextToALittleLamp(GameTestHelper helper) {
+		floor(helper);
+		BlockPos lava = BLOCK.west();
+		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
+		helper.setBlock(BLOCK.north(), Blocks.STONE);
+		helper.setBlock(BLOCK.south(), Blocks.STONE);
+		helper.setBlock(lava.north(), Blocks.STONE);
+		helper.setBlock(lava.south(), Blocks.STONE);
+		helper.setBlock(lava.west(), Blocks.STONE);
+		set(helper, 12, 4, 8, Blocks.REDSTONE_LAMP.defaultBlockState());
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> helper.setBlock(lava, Blocks.LAVA))
+			.thenIdle(40)
+			.thenExecute(() -> {
+				PixelLevel pixels = new PixelLevel(helper.getLevel());
+				for (int x = 0; x < 3; x++) {
+					pixels.set(first(helper, BLOCK).offset(x, 4, 8), Pixel.AIR);
+				}
+				pixels.updateNeighbours();
+				helper.assertTrue(pixels.write(), "could not dig");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 1, 4, 8).is(Blocks.LAVA), "no lava ran in: " + at(helper, 0, 4, 8)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void bigLavaRunsIntoAHoleThatWasThereBeforeNextToALittleLamp(GameTestHelper helper) {
+		floor(helper);
+		BlockPos lava = BLOCK.west();
+		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
+		helper.setBlock(BLOCK.north(), Blocks.STONE);
+		helper.setBlock(BLOCK.south(), Blocks.STONE);
+		helper.setBlock(lava.north(), Blocks.STONE);
+		helper.setBlock(lava.south(), Blocks.STONE);
+		helper.setBlock(lava.west(), Blocks.STONE);
+		set(helper, 12, 4, 8, Blocks.REDSTONE_LAMP.defaultBlockState());
+		set(helper, 0, 4, 8, Blocks.AIR.defaultBlockState());
+		set(helper, 1, 4, 8, Blocks.AIR.defaultBlockState());
+		helper.startSequence()
+			.thenIdle(40)
+			.thenExecute(() -> helper.setBlock(lava, Blocks.LAVA))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 1, 4, 8).is(Blocks.LAVA), "no lava ran in: " + at(helper, 0, 4, 8)))
 			.thenSucceed();
 	}
 

@@ -122,6 +122,8 @@ public final class GiantClient {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
 			player.stopUsingItem();
+			// Whoever still holds the button would start over right away, and be stopped again.
+			Minecraft.getInstance().options.keyUse.setDown(false);
 		}
 	}
 

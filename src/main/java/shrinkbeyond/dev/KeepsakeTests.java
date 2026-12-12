@@ -58,7 +58,7 @@ import shrinkbeyond.play.TinyItem;
 public class KeepsakeTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 600;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {

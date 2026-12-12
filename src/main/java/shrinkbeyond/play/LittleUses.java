@@ -87,10 +87,11 @@ public final class LittleUses {
 		return state.getBlock() instanceof AbstractCauldronBlock ? cauldron(held, player, hand, region, state) : null;
 	}
 
-	/** Whether there is a little lodestone in this block of pixels. */
+	/** Whether there is a little lodestone in this block of pixels, or most of a big one that was dug into. */
 	public static boolean hasLodestone(Level level, BlockPos pos) {
 		PixelGrid grid = Pixels.read(level, pos);
-		return grid != null && IntStream.range(0, PixelGrid.VOLUME).anyMatch(i -> grid.pixel(i).isBuilt() && grid.get(i).is(Blocks.LODESTONE));
+		return grid != null && (grid.isDugLodestone()
+			|| IntStream.range(0, PixelGrid.VOLUME).anyMatch(i -> grid.pixel(i).isBuilt() && grid.get(i).is(Blocks.LODESTONE)));
 	}
 
 	/** A little banner shows up on a map like a big one, see MapBannerMixin. */
@@ -110,7 +111,9 @@ public final class LittleUses {
 		if (!level.isClientSide) {
 			PixelLevel pixels = new PixelLevel(level);
 			pixels.set(region.first(), Pixel.built(CandleCakeBlock.byCandle(candle)));
-			pixels.write();
+			if (!pixels.write()) {
+				return ItemInteractionResult.CONSUME;
+			}
 			held.consume(1, player);
 			Vec3 at = region.box().getCenter();
 			level.playSound(null, at.x, at.y, at.z, SoundEvents.CAKE_ADD_CANDLE, SoundSource.BLOCKS, 0.5F, 1.4F);
@@ -140,6 +143,9 @@ public final class LittleUses {
 		}
 		if (player.level() instanceof ServerLevel server) {
 			boolean room = state.getValue(ComposterBlock.LEVEL) < ComposterBlock.READY - 1;
+			if (room && !LittleComposter.canBe(server, region, state, state.getValue(ComposterBlock.LEVEL) + 1)) {
+				return ItemInteractionResult.CONSUME;
+			}
 			LittleComposter.fill(server, region, state, held);
 			if (room) {
 				held.consume(1, player);
@@ -204,15 +210,18 @@ public final class LittleUses {
 
 		Level level = player.level();
 		if (!level.isClientSide) {
+			// Nothing is swapped when there is no room for one more kind of thing in the block.
+			PixelLevel pixels = new PixelLevel(level);
+			pixels.set(region.first(), Pixel.built(after));
+			pixels.updateNeighbours();
+			if (!pixels.write()) {
+				return ItemInteractionResult.CONSUME;
+			}
 			if (back == null) {
 				held.remove(DataComponents.DYED_COLOR);
 			} else {
 				player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, TinyItem.shrink(back), !keepsTheRest));
 			}
-			PixelLevel pixels = new PixelLevel(level);
-			pixels.set(region.first(), Pixel.built(after));
-			pixels.updateNeighbours();
-			pixels.write();
 			if (sound != null) {
 				Vec3 at = region.box().getCenter();
 				level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.4F, 1.5F);

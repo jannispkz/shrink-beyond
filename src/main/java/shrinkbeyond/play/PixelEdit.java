@@ -17,8 +17,10 @@ import shrinkbeyond.pixel.Pixel;
  * @param gained the items that came out of it
  * @param parts how much it changed what they have coming of items that are not whole yet
  * @param spent the items it took
+ * @param details what was written on the little blocks that went, and how they were named and set
  */
 record PixelEdit(
-	ResourceKey<Level> dimension, Map<BlockPos, Pixel> before, Map<BlockPos, Pixel> after, List<ItemStack> gained, Map<Item, Long> parts, List<ItemStack> spent
+	ResourceKey<Level> dimension, Map<BlockPos, Pixel> before, Map<BlockPos, Pixel> after, List<ItemStack> gained, Map<Item, Long> parts, List<ItemStack> spent,
+	Map<BlockPos, LittleDetails> details
 ) {
 }

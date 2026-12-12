@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.animal.SnowGolem;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.pattern.BlockPattern;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.mixin.LittleGolemPumpkinAccessor;
 import shrinkbeyond.pixel.Pixel;
@@ -29,8 +31,12 @@ public final class LittleGolems {
 	private LittleGolems() {
 	}
 
-	/** Wakes the golem that the little pumpkin at this pixel completes, when it completes one. */
-	public static void build(ServerLevel level, BlockPos pumpkin) {
+	/**
+	 * Wakes the golem that the little pumpkin at this pixel completes, when it completes one.
+	 *
+	 * @param builder who put the pumpkin there, or null when a dispenser did
+	 */
+	public static void build(ServerLevel level, BlockPos pumpkin, @Nullable Player builder) {
 		PixelLevel pixels = new PixelLevel(level);
 		BlockState head = pixels.getBlockState(pumpkin);
 		if (!(head.getBlock() instanceof CarvedPumpkinBlock)) {
@@ -63,8 +69,8 @@ public final class LittleGolems {
 				}
 			}
 		}
-		pixels.updateNeighbours();
-		if (golem == null || !pixels.write()) {
+		// An arm of it may be on somebody else's land, or a torch that hangs on it.
+		if (golem == null || !Support.settle(level, pixels, builder)) {
 			return;
 		}
 		Vec3 at = new Vec3(feet.getX() + 0.5, feet.getY() + 0.05, feet.getZ() + 0.5).scale(1.0 / PixelGrid.SIZE);

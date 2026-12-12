@@ -2,6 +2,7 @@ package shrinkbeyond.mixin;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Pace;
+import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
 
@@ -24,6 +26,16 @@ abstract class LivingEntityMixin {
 	@Unique
 	private double shrinkbeyond$scale() {
 		return TinySize.scaleOf((Entity) (Object) this);
+	}
+
+	/** Putting on something tiny sounds like putting on the real thing. */
+	@ModifyArg(
+		method = "onEquipItem",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/Equipable;get(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/Equipable;"),
+		require = 0
+	)
+	private ItemStack shrinkbeyond$hearTinyArmour(ItemStack stack) {
+		return TinyItem.isTiny(stack) ? TinyItem.grow(stack) : stack;
 	}
 
 	/** Levitation lifts, and slow falling slows, as much as they do for someone big. */

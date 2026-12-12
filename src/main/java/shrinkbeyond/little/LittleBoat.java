@@ -3,6 +3,8 @@ package shrinkbeyond.little;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -19,6 +21,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.interact.Solids;
+import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
@@ -37,12 +41,13 @@ public class LittleBoat extends Boat {
 	}
 
 	/** Sets a tiny boat down where the player looks, on water or on the ground. */
-	static boolean place(Level level, Player player, Item item) {
+	static boolean place(Level level, Player player, ItemStack stack) {
 		LittleBoat boat = new LittleBoat(Littles.BOAT.get(), level);
 		Vec3 spot = lookedAt(player);
-		if (!boat.become(item) || spot == null) {
+		if (!boat.become(TinyItem.grow(stack).getItem()) || spot == null) {
 			return false;
 		}
+		boat.setCustomName(stack.get(DataComponents.CUSTOM_NAME));
 		boat.setPos(spot);
 		boat.setYRot(player.getYRot());
 		if (!level.noCollision(boat, boat.getBoundingBox())) {
@@ -122,6 +127,16 @@ public class LittleBoat extends Boat {
 		return TinyAnimals.is(rider) || TinySize.isTiny(rider) && !TinySize.isSpeck(rider);
 	}
 
+	/** It stays on top of soft ground, which the game thinks is lower when it does not say who asks. */
+	@Override
+	public float getGroundFriction() {
+		float friction = super.getGroundFriction();
+		BlockPos below = BlockPos.containing(this.getX(), this.getY() - 0.001, this.getZ());
+		BlockState ground = this.level().getBlockState(below);
+		return Float.isNaN(friction) && Solids.isSoft(ground) && this.getY() - 0.001 <= below.getY() + TinyShapes.normal(ground).max(Direction.Axis.Y)
+			? ground.getFriction(this.level(), below, this) : friction;
+	}
+
 	@Override
 	protected double getDefaultGravity() {
 		return super.getDefaultGravity() * SCALE;
@@ -162,7 +177,9 @@ public class LittleBoat extends Boat {
 	public void destroy(Item item) {
 		this.kill();
 		if (this.level() instanceof ServerLevel level && level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
-			PixelActions.dropTiny(level, this.position(), new ItemStack(item));
+			ItemStack left = new ItemStack(item);
+			left.set(DataComponents.CUSTOM_NAME, this.getCustomName());
+			PixelActions.dropTiny(level, this.position(), left);
 		}
 	}
 

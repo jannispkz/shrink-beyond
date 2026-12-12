@@ -8,9 +8,11 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AzaleaBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.BigDripleafStemBlock;
 import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.ChorusPlantBlock;
 import net.minecraft.world.level.block.FungusBlock;
 import net.minecraft.world.level.block.NetherrackBlock;
 import net.minecraft.world.level.block.NyliumBlock;
@@ -40,7 +42,9 @@ import net.minecraft.world.level.levelgen.feature.configurations.RandomPatchConf
 import net.minecraft.world.level.levelgen.feature.configurations.SimpleBlockConfiguration;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.circuit.Working;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 
@@ -51,17 +55,32 @@ final class LittlePlants {
 
 	/**
 	 * Whether breaking a little one of these gives what the game gives for the big one, which for most of them is
-	 * something only shears get.
+	 * something only shears get. The two halves of a tall one come up together, so only the lower one gives anything.
 	 */
 	static boolean dropsAsTheGameDoes(BlockState state) {
 		Block block = state.getBlock();
-		return block instanceof VineBlock || block instanceof GlowLichenBlock || block instanceof SeagrassBlock || block instanceof TallSeagrassBlock
-			|| block instanceof TallGrassBlock || broken(state) != state || block instanceof GrowingPlantHeadBlock || block instanceof GrowingPlantBodyBlock || block instanceof HugeMushroomBlock;
+		return block instanceof VineBlock || block instanceof GlowLichenBlock || block instanceof SeagrassBlock
+			|| block instanceof TallSeagrassBlock && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER
+			|| block instanceof TallGrassBlock || broken(state) != state || block instanceof GrowingPlantHeadBlock || block instanceof GrowingPlantBodyBlock || block instanceof HugeMushroomBlock
+			|| block instanceof ChorusPlantBlock;
 	}
 
 	/** Kelp and seagrass go into still water and nowhere else. */
 	static boolean needsWater(BlockState state) {
 		return state.is(Blocks.KELP) || state.is(Blocks.SEAGRASS) || state.is(Blocks.TALL_SEAGRASS);
+	}
+
+	/** Bamboo starts as a shoot. On top of bamboo it is as thick as what is there. */
+	static BlockState bamboo(BlockState stalk, PixelLevel pixels, BlockPos at) {
+		BlockState below = pixels.getBlockState(at.below());
+		BlockState above = pixels.getBlockState(at.above());
+		if (below.is(Blocks.BAMBOO_SAPLING)) {
+			return stalk;
+		}
+		if (below.is(Blocks.BAMBOO)) {
+			return stalk.setValue(BambooStalkBlock.AGE, Math.min(1, below.getValue(BambooStalkBlock.AGE)));
+		}
+		return above.is(Blocks.BAMBOO) ? stalk.setValue(BambooStalkBlock.AGE, above.getValue(BambooStalkBlock.AGE)) : Blocks.BAMBOO_SAPLING.defaultBlockState();
 	}
 
 	/** Which little plant breaking this one is like: the lower half of tall grass gives what short grass does. */
@@ -135,6 +154,21 @@ final class LittlePlants {
 			return true;
 		}
 		return false;
+	}
+
+	/** Bone meal out of a dispenser on whatever is at this pixel. Returns false when it does nothing there. */
+	static boolean giveBoneMeal(ServerLevel level, BlockPos at) {
+		PixelRegion region = new PixelRegion(PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), 1);
+		PixelLevel pixels = new PixelLevel(level);
+		Pixel pixel = pixels.pixel(at);
+		if (pixel.isBuilt() && Working.grows(pixel.state())) {
+			return Circuits.bonemeal(level, region.pos(), region.corner());
+		}
+		if (!feed(region, pixels, level)) {
+			return false;
+		}
+		pixels.updateNeighbours();
+		return pixels.write();
 	}
 
 	/** Grass and flowers come up around where the bone meal went, as {@link GrassBlock#performBonemeal} does it. */

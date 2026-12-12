@@ -3,6 +3,7 @@ package shrinkbeyond.dev;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -14,6 +15,7 @@ import net.minecraft.network.protocol.game.ServerboundEditBookPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.Filterable;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
@@ -39,7 +41,10 @@ import net.minecraft.world.level.block.entity.BrushableBlockEntity;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.PlayLevelSoundEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.play.TinyItem;
@@ -118,6 +123,37 @@ public class GearTests {
 		player.inventoryMenu.setCarried(tiny(Items.IRON_HELMET));
 		player.inventoryMenu.clicked(HELMET_SLOT, 0, ClickType.PICKUP, player);
 		helper.assertTrue(TinyItem.isTiny(player.getItemBySlot(EquipmentSlot.HEAD)), "the tiny helmet does not go on");
+		helper.succeed();
+	}
+
+	/** Where armour was heard going on. */
+	private static final List<Vec3> PUT_ON = new CopyOnWriteArrayList<>();
+
+	static {
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, PlayLevelSoundEvent.AtPosition.class, event -> {
+			if (event.getSound() != null && event.getSound().value() == SoundEvents.ARMOR_EQUIP_IRON.value()) {
+				PUT_ON.add(event.getPosition());
+			}
+		});
+	}
+
+	@GameTest(template = EMPTY)
+	public static void puttingOnTinyArmourIsHeard(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.doTick();
+		player.getInventory().setItem(0, tiny(Items.IRON_HELMET));
+		use(player);
+		helper.assertTrue(TinyItem.isTiny(player.getItemBySlot(EquipmentSlot.HEAD)), "not put on");
+		helper.assertTrue(PUT_ON.contains(player.position()), "no sound");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aTinyShieldGoesToTheOtherHandWithAShiftClick(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		player.getInventory().setItem(0, tiny(Items.SHIELD));
+		player.inventoryMenu.clicked(FIRST_HOTBAR_SLOT, 0, ClickType.QUICK_MOVE, player);
+		helper.assertTrue(TinyItem.grow(player.getOffhandItem()).is(Items.SHIELD) && player.getInventory().getItem(0).isEmpty(), "not in the other hand");
 		helper.succeed();
 	}
 
@@ -349,6 +385,7 @@ public class GearTests {
 		player.hurt(player.damageSources().magic(), 1000.0F);
 		helper.assertTrue(player.isAlive() && player.getHealth() == 1.0F, "died holding a tiny totem");
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "the totem was not used up");
+		helper.assertTrue(Testing.hasAdvancement(player, "adventure/totem_of_undying"), "no advancement");
 		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 2.0, 1.5), Items.AIR);
 		for (int i = 0; i < 70; i++) {
 			big.tick();

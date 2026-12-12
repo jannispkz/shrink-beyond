@@ -12,10 +12,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.RootedDirtBlock;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleCart;
@@ -51,7 +53,7 @@ public final class BigDispensers {
 		}
 		if (item == Items.BUCKET) {
 			List<BlockPos> liquid = find(level, front, mouth, (pixels, index) -> Gardening.isScoopable(pixels.grid().pixel(index))
-				|| Gardening.isLavaSource(pixels.grid().pixel(index)));
+				|| Gardening.isLavaSource(pixels.grid().pixel(index)) || Gardening.isSoaked(pixels.grid().pixel(index)));
 			return liquid.isEmpty() ? null : use(source, stack, facing, liquid.getFirst());
 		}
 		if (LittleCart.Kind.of(item) != null) {
@@ -71,8 +73,8 @@ public final class BigDispensers {
 			return stack;
 		}
 		if (item == Items.BONE_MEAL) {
-			for (BlockPos plant : find(level, front, mouth, (pixels, index) -> pixels.grid().get(index).getBlock() instanceof BonemealableBlock)) {
-				if (Circuits.bonemeal(level, PixelLevel.blockOf(plant), index(plant))) {
+			for (BlockPos plant : findAny(level, front, mouth, BigDispensers::takesBoneMeal)) {
+				if (LittlePlants.giveBoneMeal(level, plant)) {
 					stack.shrink(1);
 					break;
 				}
@@ -112,12 +114,32 @@ public final class BigDispensers {
 		return PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
 	}
 
+	/** Grass and the like also take it where they are what is left of a big block, as long as there is room for what grows. */
+	private static boolean takesBoneMeal(PixelBlockEntity pixels, int index) {
+		Pixel pixel = pixels.grid().pixel(index);
+		if (pixel.isBuilt() || !(pixel.state().getBlock() instanceof BonemealableBlock)) {
+			return pixel.state().getBlock() instanceof BonemealableBlock;
+		}
+		// Roots hang down from rooted dirt.
+		int next = index + (pixel.state().getBlock() instanceof RootedDirtBlock ? -1 : 1) * (1 << 8);
+		if (next < 0 || next >= PixelGrid.VOLUME || pixels.grid().pixel(next).isAir()) {
+			return true;
+		}
+		// Netherrack takes it under a torch or the like too.
+		return pixel.state().is(Blocks.NETHERRACK) && pixels.grid().get(next).propagatesSkylightDown(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+	}
+
 	/** The little blocks of one kind in a block, nearest first, with positions that count pixels. */
 	private static List<BlockPos> find(ServerLevel level, BlockPos block, BlockPos mouth, BiPredicate<PixelBlockEntity, Integer> wanted) {
+		return findAny(level, block, mouth, (pixels, index) -> pixels.grid().pixel(index).isBuilt() && wanted.test(pixels, index));
+	}
+
+	/** The same with the pieces of big blocks. */
+	private static List<BlockPos> findAny(ServerLevel level, BlockPos block, BlockPos mouth, BiPredicate<PixelBlockEntity, Integer> wanted) {
 		List<BlockPos> found = new ArrayList<>();
 		if (level.getBlockEntity(block) instanceof PixelBlockEntity pixels) {
 			for (int i = 0; i < PixelGrid.VOLUME; i++) {
-				if (pixels.grid().pixel(i).isBuilt() && wanted.test(pixels, i)) {
+				if (wanted.test(pixels, i)) {
 					found.add(new PixelRegion(block, i, 1).first());
 				}
 			}

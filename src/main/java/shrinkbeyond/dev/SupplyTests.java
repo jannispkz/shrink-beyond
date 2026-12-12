@@ -44,6 +44,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantContent;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
@@ -232,11 +233,33 @@ public class SupplyTests {
 		Testing.move(helper, player, new Vec3(FLOOR.getX() + 0.9, FLOOR.getY() + 1, FLOOR.getZ() + 0.5));
 		Testing.hold(player, Items.COMPASS, 2);
 		Testing.rightClick(player, Testing.hit(helper, big, Direction.WEST, 0, 1, 8));
+		helper.assertTrue(Testing.hasAdvancement(player, "nether/use_lodestone"), "no advancement");
 		ItemStack bound = player.getInventory().items.stream().filter(stack -> stack.has(DataComponents.LODESTONE_TRACKER)).findFirst().orElse(ItemStack.EMPTY);
 		helper.assertTrue(TinyItem.isTiny(bound) && TinyItem.grow(bound).is(Items.COMPASS), "a bound tiny compass, not " + bound);
 		helper.assertValueEqual(count(player, tiny(Items.COMPASS, 1)), 1, "plain compasses left");
 		bound.inventoryTick(helper.getLevel(), player, 1, false);
 		helper.assertTrue(pointsAt(bound, helper.absolutePos(big)), "points at the big one");
+		// Somebody dug a little out of it.
+		PixelActions.dig(player, new PixelRegion(helper.absolutePos(big), PixelGrid.index(0, 1, 8), 1));
+		helper.assertTrue(helper.getBlockState(big).getBlock() instanceof PixelBlock, "no hole");
+		bound.inventoryTick(helper.getLevel(), player, 1, false);
+		helper.assertTrue(pointsAt(bound, helper.absolutePos(big)), "points at the one with a hole");
+		Testing.hold(player, Items.COMPASS, 1);
+		Testing.rightClick(player, Testing.hit(helper, big, Direction.WEST, 0, 5, 8));
+		helper.assertTrue(pointsAt(player.getMainHandItem(), helper.absolutePos(big)), "a new tiny one links to it too");
+		ServerPlayer friend = Testing.survivor(helper, new Vec3(FLOOR.getX() + 0.5, FLOOR.getY() + 1, FLOOR.getZ() + 0.5), Items.COMPASS);
+		Testing.rightClick(friend, Testing.hit(helper, big, Direction.WEST, 0, 5, 8));
+		helper.assertTrue(Testing.hasAdvancement(friend, "nether/use_lodestone"), "no advancement for a dug one");
+		helper.assertTrue(friend.getMainHandItem().is(Items.COMPASS) && pointsAt(friend.getMainHandItem(), helper.absolutePos(big)), "and one of normal size");
+		// The same with nobody standing up straight.
+		for (ServerPlayer crouching : new ServerPlayer[] {player, friend}) {
+			ItemStack compass = new ItemStack(Items.COMPASS);
+			crouching.setItemInHand(InteractionHand.MAIN_HAND, crouching == player ? TinyItem.shrink(compass) : compass);
+			crouching.setShiftKeyDown(true);
+			Testing.rightClick(crouching, Testing.hit(helper, big, Direction.WEST, 0, 5, 8));
+			crouching.setShiftKeyDown(false);
+			helper.assertTrue(pointsAt(crouching.getMainHandItem(), helper.absolutePos(big)), "does not link for " + (crouching == player ? "the tiny one" : "a friend") + " who crouches");
+		}
 		helper.setBlock(big, Blocks.AIR);
 		bound.inventoryTick(helper.getLevel(), player, 1, false);
 		helper.assertTrue(bound.get(DataComponents.LODESTONE_TRACKER).target().isEmpty(), "forgets a broken one");
@@ -249,6 +272,11 @@ public class SupplyTests {
 		ItemStack little = player.getMainHandItem();
 		little.inventoryTick(helper.getLevel(), player, 0, true);
 		helper.assertTrue(TinyItem.isTiny(little) && pointsAt(little, helper.absolutePos(FLOOR.above())), "points at the little one");
+		ServerPlayer other = Testing.tiny(helper, Vec3.atBottomCenterOf(FLOOR.above()), Items.COMPASS);
+		helper.assertFalse(Testing.hasAdvancement(other, "nether/use_lodestone"), "has the advancement for nothing");
+		Testing.hold(other, Items.COMPASS, 1);
+		click(helper, other, 4, 4);
+		helper.assertTrue(Testing.hasAdvancement(other, "nether/use_lodestone"), "no advancement for a little one");
 		build(helper, 4, 4, Blocks.AIR.defaultBlockState());
 		little.inventoryTick(helper.getLevel(), player, 0, true);
 		helper.assertTrue(little.get(DataComponents.LODESTONE_TRACKER).target().isEmpty(), "forgets a little one that is gone");

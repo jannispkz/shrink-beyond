@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.PressurePlateBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
@@ -329,6 +330,26 @@ public class FixtureTests {
 		helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
 		helper.assertValueEqual(missing(helper, BLOCK), 1, "holes after putting it down");
 		helper.succeed();
+	}
+
+	/** It would be whole again, for as much iron as anybody wants. */
+	@GameTest(template = EMPTY)
+	public static void aPistonLeavesAHoledCauldronWhereItIs(GameTestHelper helper) {
+		for (BlockPos pos : new BlockPos[] {BLOCK, BLOCK.south(2)}) {
+			helper.setBlock(pos, Blocks.CAULDRON);
+			helper.setBlock(pos.west(), Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST));
+		}
+		cut(helper, BLOCK, (x, y, z, material) -> x == 0 && y == 15 && z == 8);
+		helper.setBlock(BLOCK.west(2), Blocks.REDSTONE_BLOCK);
+		helper.setBlock(BLOCK.south(2).west(2), Blocks.REDSTONE_BLOCK);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				helper.assertBlockPresent(Blocks.CAULDRON, BLOCK.south(2).east());
+				helper.assertBlockPresent(Blocks.CAULDRON, BLOCK);
+				helper.assertValueEqual(missing(helper, BLOCK), 1, "holes");
+			})
+			.thenSucceed();
 	}
 
 	@GameTest(template = EMPTY)

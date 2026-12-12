@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.play.LittleStands;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinySize;
 
 /** A little armour stand takes and gives tiny things, see {@link LittleStands}. */
 @Mixin(ArmorStand.class)
@@ -58,6 +59,14 @@ abstract class LittleStandMixin {
 			info.setReturnValue(true);
 		} else {
 			info.setReturnValue(false);
+		}
+	}
+
+	/** Seen from as far as other tiny things. */
+	@Inject(method = "shouldRenderAtSqrDistance", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$seeFromFurtherOff(double distance, CallbackInfoReturnable<Boolean> info) {
+		if (!info.getReturnValueZ() && LittleStands.isLittle(this.shrinkbeyond$self())) {
+			info.setReturnValue(TinySize.isInSight(this.shrinkbeyond$self(), distance));
 		}
 	}
 

@@ -20,8 +20,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.interact.Solids;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.little.LittleBoat;
+import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittlePainting;
 import shrinkbeyond.pixel.LittleChoking;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.size.TinyAnimals;
@@ -37,11 +40,26 @@ abstract class EntityMixin {
 		return (float) (speed * TinyMovement.speed((Entity) (Object) this));
 	}
 
+	@Inject(method = "baseTick", at = @At("HEAD"))
+	private void shrinkbeyond$standOnTopOfSoftGround(CallbackInfo info) {
+		Solids.rise((Entity) (Object) this);
+	}
+
 	/** Cows, friends and arrows push with the force for someone big, which would send a tiny player across the room. */
 	@Redirect(method = "push(DDD)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 shrinkbeyond$pushGently(Vec3 movement, double x, double y, double z) {
 		double scale = TinySize.scaleOf((Entity) (Object) this);
 		return movement.add(x * scale, y * scale, z * scale);
+	}
+
+	/** Tiny things are seen from as far as the normal ones, though no further than a tiny friend. */
+	@Inject(method = "shouldRenderAtSqrDistance", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$seeTinyThings(double distance, CallbackInfoReturnable<Boolean> info) {
+		Entity self = (Entity) (Object) this;
+		if (!info.getReturnValueZ() && (TinySize.fitsInTinyPlaces(self) || self instanceof LittleBoat || self instanceof LittleCart
+			|| self instanceof LittlePainting)) {
+			info.setReturnValue(TinySize.isInSight(self, distance));
+		}
 	}
 
 	/** A column of bubbles a block wide does nothing to legs that big, just as rivers do not carry them off. */

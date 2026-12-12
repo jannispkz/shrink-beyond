@@ -1,27 +1,36 @@
 package shrinkbeyond.dev;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.depth.Journey;
 import shrinkbeyond.giant.Bend;
 import shrinkbeyond.giant.Bursting;
 import shrinkbeyond.giant.GiantHand;
@@ -29,8 +38,10 @@ import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.GiantTravel;
 import shrinkbeyond.giant.Plowing;
 import shrinkbeyond.giant.Stomping;
+import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinySize;
 
 /** Where giants go, what they see on the way, and what is left behind them. Not part of the finished mod. */
 @GameTestHolder(ShrinkBeyond.ID)
@@ -264,6 +275,285 @@ public class GiantWorldTests {
 		helper.assertTrue(rider.getY() > ground + 20.0, "high up");
 		helper.assertTrue(GiantSize.grow(rider), "there is room to grow");
 		helper.assertTrue(!rider.isPassenger() && rider.getY() < ground + 2.0, "they grow standing on the ground, not at " + (rider.getY() - ground));
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void somebodyTinyOnAShoulderGrowsOnTheGroundToo(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer carrier = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 16.0);
+		ServerPlayer rider = Testing.tiny(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		carrier.positionRider(rider);
+		double ground = carrier.getY();
+		helper.assertTrue(rider.getY() > ground + 20.0, "high up");
+		helper.assertTrue(TinySize.grow(rider), "there is room to grow");
+		helper.assertTrue(!rider.isPassenger() && rider.getY() < ground + 2.0, "they grow standing on the ground, not at " + (rider.getY() - ground));
+		helper.succeed();
+	}
+
+	/** Or the mushroom would feed them for nothing: it is given back when there is no room. */
+	@GameTest(template = YARD)
+	public static void nobodyTinyStartsToGrowOnAShoulderUnderALowCeiling(GameTestHelper helper) {
+		floor(helper);
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
+		ServerPlayer carrier = player(helper, spot, 1.0);
+		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		carrier.positionRider(rider);
+		helper.assertTrue(Journey.hasRoomToGrow(rider), "room in the open");
+		BlockState ceiling = Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND + 1, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND + 1, MIDDLE + 2))) {
+			helper.setBlock(pos, ceiling);
+		}
+		helper.assertFalse(Journey.hasRoomToGrow(rider), "room under the ceiling");
+		helper.assertFalse(TinySize.grow(rider), "grew under the ceiling");
+		helper.assertTrue(rider.getVehicle() == carrier && TinySize.isTiny(rider), "still up there and tiny");
+		helper.succeed();
+	}
+
+	/** A friend would fall down there, also the next time they come back when it was the server that stopped. */
+	@GameTest(template = YARD)
+	public static void aGiantAcrossARavineSetsTheirFriendDownBesideIt(GameTestHelper helper) {
+		floor(helper);
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 3, GROUND - 1, 0), new BlockPos(MIDDLE + 3, GROUND - 1, 23))) {
+			helper.setBlock(pos, Blocks.AIR);
+		}
+		for (double size : new double[] {GiantSize.HUGE, GiantSize.COLOSSAL}) {
+			ServerPlayer giant = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), size);
+			for (boolean tiny : new boolean[] {false, true}) {
+				ServerPlayer friend = tiny ? Testing.tiny(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), Items.AIR) : player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 1.0);
+				helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+				giant.positionRider(friend);
+				giant.ejectPassengers();
+				helper.assertTrue(friend.getY() == giant.getY(), "set down on the ground, not " + (friend.getY() - giant.getY()) + " from it, by size " + size);
+				helper.assertTrue(helper.getLevel().getBlockState(BlockPos.containing(friend.position()).below()).is(Blocks.STONE), "nothing to stand on beside size " + size);
+				helper.assertTrue(helper.getLevel().noCollision(friend), "stuck beside size " + size);
+			}
+		}
+		helper.succeed();
+	}
+
+	/** The floor of a pool is a floor too, but lava is no place to be put, and nobody likes to get wet either. */
+	@GameTest(template = YARD)
+	public static void nobodyIsSetDownInThePoolInFrontOfTheirFriend(GameTestHelper helper) {
+		for (Block pool : new Block[] {Blocks.WATER, Blocks.LAVA}) {
+			floor(helper);
+			for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 3, GROUND - 2, MIDDLE - 2), new BlockPos(MIDDLE + 3, GROUND - 2, MIDDLE + 5))) {
+				helper.setBlock(pos, Blocks.STONE);
+			}
+			for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND - 1, MIDDLE + 1), new BlockPos(MIDDLE + 2, GROUND - 1, MIDDLE + 4))) {
+				helper.setBlock(pos, pool);
+			}
+			for (double size : new double[] {1.0, GiantSize.HUGE}) {
+				// The giant has the middle of the pool between their feet.
+				Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, size > 1.0 ? MIDDLE + 3.0 : MIDDLE + 0.65);
+				ServerPlayer carrier = player(helper, spot, size);
+				carrier.setYRot(0.0F);
+				ServerPlayer rider = size > 1.0 ? player(helper, spot, 1.0) : Testing.tiny(helper, spot, Items.AIR);
+				helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+				carrier.positionRider(rider);
+				carrier.ejectPassengers();
+				helper.assertTrue(rider.getY() == carrier.getY(), "in the " + pool + " beside size " + size + ", " + (rider.getY() - carrier.getY()) + " up");
+				helper.assertTrue(helper.getLevel().getBlockState(BlockPos.containing(rider.position()).below()).is(Blocks.STONE), "over the " + pool + " beside size " + size);
+			}
+		}
+		helper.succeed();
+	}
+
+	/** Magma burns whoever stands on it, also when it is little or was dug into. */
+	@GameTest(template = YARD)
+	public static void nobodyTinyIsSetDownOnMagma(GameTestHelper helper) {
+		floor(helper);
+		BlockPos front = new BlockPos(MIDDLE, GROUND - 1, MIDDLE + 1);
+		PixelGrid.Editor editor = Pixels.read(helper.getLevel(), helper.absolutePos(front)).edit();
+		for (int x = 0; x < 16; x++) {
+			for (int z = 0; z < 16; z++) {
+				editor.set(PixelGrid.index(x, 15, z), Pixel.built(Blocks.MAGMA_BLOCK.defaultBlockState()));
+			}
+		}
+		Pixels.write(helper.getLevel(), helper.absolutePos(front), editor.build());
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.65);
+		ServerPlayer carrier = player(helper, spot, 1.0);
+		carrier.setYRot(0.0F);
+		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		carrier.positionRider(rider);
+		carrier.setShiftKeyDown(true);
+		Testing.rightClick(carrier, Testing.hit(helper, front, Direction.UP, 8, 16, 8));
+		helper.assertTrue(rider.getVehicle() == carrier, "put down on magma");
+		carrier.ejectPassengers();
+		helper.assertTrue(rider.getZ() < helper.absolutePos(front).getZ(), "climbed down onto magma");
+		helper.succeed();
+	}
+
+	/** They would stand right in the flame. */
+	@GameTest(template = YARD)
+	public static void nobodyTinyIsSetDownOnAFlame(GameTestHelper helper) {
+		floor(helper);
+		BlockPos front = new BlockPos(MIDDLE, GROUND, MIDDLE + 1);
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.65);
+		ServerPlayer carrier = player(helper, spot, 1.0);
+		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		carrier.positionRider(rider);
+		carrier.setShiftKeyDown(true);
+		for (boolean burns : new boolean[] {true, false}) {
+			helper.setBlock(front, Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.LIT, burns));
+			Testing.rightClick(carrier, Testing.hit(helper, front, Direction.UP, 8, 6, 8));
+			helper.assertTrue(rider.isPassenger() == burns, "on the candle, lit: " + burns);
+		}
+		helper.succeed();
+	}
+
+	/** The inside of a barrel is dry, but its lid is shut. */
+	@GameTest(template = YARD)
+	public static void nobodyClimbsDownThroughTheLidOfABarrel(GameTestHelper helper) {
+		floor(helper);
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND - 1, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND - 1, MIDDLE + 2))) {
+			helper.setBlock(pos, Blocks.BARREL);
+			helper.setBlock(pos.above(), Blocks.WATER);
+		}
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
+		ServerPlayer carrier = player(helper, spot, 1.0);
+		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		carrier.positionRider(rider);
+		carrier.ejectPassengers();
+		helper.assertTrue(rider.getY() > carrier.getY() - 0.01, "inside the barrel, " + (rider.getY() - carrier.getY()) + " up");
+		helper.succeed();
+	}
+
+	/** A giant can carry somebody who carries somebody. */
+	@GameTest(template = YARD)
+	public static void theUppermostOfThreeGrowsOnTheGroundToo(GameTestHelper helper) {
+		floor(helper);
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
+		ServerPlayer giant = player(helper, spot, GiantSize.HUGE);
+		ServerPlayer carrier = player(helper, spot, 1.0);
+		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true) && carrier.startRiding(giant, true), "up on the shoulders");
+		giant.positionRider(carrier);
+		carrier.positionRider(rider);
+		helper.assertTrue(rider.getY() > giant.getY() + 20.0, "high up");
+		helper.assertTrue(TinySize.grow(rider), "there is room to grow");
+		helper.assertTrue(!rider.isPassenger() && rider.getY() < giant.getY() + 2.0, "grows " + (rider.getY() - giant.getY()) + " up");
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void aFriendIsNotLetGoOfHighUpAWall(GameTestHelper helper) {
+		floor(helper);
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 1, GROUND, MIDDLE + 7), new BlockPos(MIDDLE + 1, GROUND + 15, MIDDLE + 7))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
+		ServerPlayer giant = player(helper, spot, GiantSize.HUGE);
+		giant.setShiftKeyDown(true);
+		ServerPlayer friend = player(helper, spot, 1.0);
+		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+		giant.positionRider(friend);
+		BlockPos wall = new BlockPos(MIDDLE, GROUND + 14, MIDDLE + 7);
+		// Nothing below that wall: they stay where they are.
+		for (int y = GROUND - 1; y >= 0; y--) {
+			for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 1, y, MIDDLE + 5), new BlockPos(MIDDLE + 1, y, MIDDLE + 6))) {
+				helper.setBlock(pos, Blocks.AIR);
+			}
+		}
+		Testing.rightClick(giant, Testing.hit(helper, wall, Direction.NORTH, 8, 8, 0));
+		helper.assertTrue(friend.getVehicle() == giant, "let go of over nothing");
+		floor(helper);
+		friend.stopRiding();
+		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder again");
+		giant.positionRider(friend);
+		Testing.rightClick(giant, Testing.hit(helper, wall, Direction.NORTH, 8, 8, 0));
+		helper.assertTrue(friend.getVehicle() == null, "still up there");
+		helper.assertTrue(friend.getY() == giant.getY(), "let go of " + (friend.getY() - giant.getY()) + " blocks up");
+		helper.assertTrue(friend.getZ() > giant.getZ() + 5.0, "not at the wall");
+		helper.succeed();
+	}
+
+	/** The very biggest walk right through walls, and can stop in the middle of one. */
+	@GameTest(template = YARD)
+	public static void aFriendGetsOutOfTheWallThatTheBiggestStandIn(GameTestHelper helper) {
+		floor(helper);
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND + 4, MIDDLE + 2))) {
+			helper.setBlock(pos, Blocks.OAK_PLANKS);
+		}
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
+		ServerPlayer giant = player(helper, spot, GiantSize.COLOSSAL);
+		ServerPlayer friend = player(helper, spot, 1.0);
+		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+		giant.positionRider(friend);
+		giant.ejectPassengers();
+		helper.assertTrue(helper.getLevel().noCollision(friend), "stuck in the wall");
+		helper.assertTrue(Math.abs(friend.getY() - giant.getY() - 5.0) < 0.01, "not on top of it but " + (friend.getY() - giant.getY()) + " up");
+		helper.succeed();
+	}
+
+	/** A server that stops saves everybody before they leave, and lets only every other one go the usual way. */
+	@GameTest(template = YARD)
+	public static void whoeverIsChangingWhenTheServerStopsIsSavedAtTheirNewSize(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper, new Vec3(4.5, GROUND, 4.5), 1.0);
+		ServerPlayer giant = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 1.0);
+		TinySize.shrink(player);
+		GiantSize.grow(giant);
+		helper.assertTrue(TinySize.isChanging(player) && GiantSize.isChanging(giant), "not on their way");
+		List<ServerPlayer> everybody = List.of(player, giant);
+		everybody.forEach(TinySize::finishChanging);
+		everybody.forEach(GiantSize::finishChanging);
+		helper.assertTrue(TinySize.isTiny(player) && !TinySize.isChanging(player), "saved at " + TinySize.scaleOf(player));
+		helper.assertTrue(GiantSize.scaleOf(giant) == GiantSize.BIG && !GiantSize.isChanging(giant), "saved at " + GiantSize.scaleOf(giant));
+		helper.succeed();
+	}
+
+	/** Or the mushroom would feed them for nothing, as it is given back when there is no room to grow. */
+	@GameTest(template = YARD)
+	public static void nobodyStartsToGrowOnAShoulderWithoutRoomBelow(GameTestHelper helper) {
+		floor(helper);
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
+		ServerPlayer giant = player(helper, spot, GiantSize.HUGE);
+		ServerPlayer friend = player(helper, spot, 1.0);
+		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+		giant.positionRider(friend);
+		Vec3 seat = friend.position();
+		helper.assertTrue(GiantSize.roomToGrow(friend).isPresent(), "no room in the open");
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND - 1, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND + 3, MIDDLE + 2))) {
+			boolean inside = Math.abs(pos.getX() - MIDDLE) < 2 && Math.abs(pos.getZ() - MIDDLE) < 2 && pos.getY() >= GROUND && pos.getY() < GROUND + 3;
+			helper.setBlock(pos, inside ? Blocks.AIR : Blocks.BEDROCK);
+		}
+		helper.assertTrue(GiantSize.roomToGrow(friend).isEmpty(), "room inside a little house");
+		helper.assertTrue(friend.position().equals(seat), "moved by asking");
+		friend.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BROWN_MUSHROOM));
+		friend.startUsingItem(InteractionHand.MAIN_HAND);
+		helper.assertFalse(friend.isUsingItem(), "started to eat");
+		helper.assertFalse(GiantSize.grow(friend), "grew in there");
+		helper.assertTrue(friend.getVehicle() == giant, "taken off the shoulder");
+		helper.succeed();
+	}
+
+	/** Snow in front of a friend leaves too little room on top of it, but they can still grow at the friend's feet. */
+	@GameTest(template = YARD)
+	public static void aStepInFrontOfAFriendKeepsNobodyFromGrowing(GameTestHelper helper) {
+		floor(helper);
+		for (int x = MIDDLE - 2; x <= MIDDLE + 2; x++) {
+			for (int z = MIDDLE - 2; z <= MIDDLE + 2; z++) {
+				helper.setBlock(new BlockPos(x, GROUND + 2, z), Blocks.STONE);
+				if (z > MIDDLE) {
+					helper.setBlock(new BlockPos(x, GROUND, z), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
+				}
+			}
+		}
+		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.69);
+		ServerPlayer carrier = player(helper, spot, 1.0);
+		carrier.setYRot(0.0F);
+		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
+		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		carrier.positionRider(rider);
+		helper.assertTrue(Journey.hasRoomToGrow(rider), "no room at the feet of their friend");
+		helper.assertTrue(TinySize.grow(rider), "did not grow");
+		helper.assertTrue(!rider.isPassenger() && Math.abs(rider.getY() - carrier.getY()) < 0.01, "grows " + (rider.getY() - carrier.getY()) + " up");
 		helper.succeed();
 	}
 

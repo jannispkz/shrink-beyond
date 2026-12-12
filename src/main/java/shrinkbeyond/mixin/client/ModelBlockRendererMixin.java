@@ -69,11 +69,12 @@ abstract class ModelBlockRendererMixin {
 
 	/**
 	 * The walls inside a barrel only have their own light. And the game has none for a face against a solid block, but
-	 * through the holes in a barrel it can be seen.
+	 * through the holes in a barrel it can be seen. OptiFine draws in its own way, without any of this.
 	 */
 	@Redirect(
 		method = "putQuadData",
-		at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexConsumer;putBulkData(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lnet/minecraft/client/renderer/block/model/BakedQuad;[FFFFF[IIZ)V")
+		at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexConsumer;putBulkData(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lnet/minecraft/client/renderer/block/model/BakedQuad;[FFFFF[IIZ)V"),
+		require = 0
 	)
 	private void shrinkbeyond$lightAroundHoles(
 		VertexConsumer vertices, PoseStack.Pose pose, BakedQuad quad, float[] shade, float red, float green, float blue, float alpha,

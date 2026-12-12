@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -70,6 +71,11 @@ final class Testing {
 	/** Uses what is in the main hand on a block, with everything the game checks first. */
 	static void rightClick(ServerPlayer player, BlockHitResult hit) {
 		player.gameMode.useItemOn(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+	}
+
+	/** Whether the player has got this advancement of the game. */
+	static boolean hasAdvancement(ServerPlayer player, String name) {
+		return player.getAdvancements().getOrStartProgress(player.server.getAdvancements().get(ResourceLocation.withDefaultNamespace(name))).isDone();
 	}
 
 	static void hold(ServerPlayer player, Item item, int count) {

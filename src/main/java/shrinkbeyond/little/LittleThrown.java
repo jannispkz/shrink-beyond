@@ -85,6 +85,12 @@ public class LittleThrown extends ThrowableItemProjectile {
 		super(type, level);
 	}
 
+	@Override
+	public boolean shouldRenderAtSqrDistance(double distance) {
+		// The game would stop drawing something this small a few blocks away.
+		return distance < 32.0 * 32.0;
+	}
+
 	/** Whether a dispenser shoots this, instead of dropping it. */
 	public static boolean flies(Item item) {
 		return item instanceof ArrowItem || item == Items.SNOWBALL || item == Items.EGG || item == Items.EXPERIENCE_BOTTLE
@@ -281,10 +287,20 @@ public class LittleThrown extends ThrowableItemProjectile {
 		}
 	}
 
-	/** A fire charge lights what is little where it lands, or else leaves a flame against it. */
+	/** A fire charge lights what is little where it lands, or else leaves a flame against it. A bottle of water puts it out. */
 	@Override
 	protected void onHitBlock(BlockHitResult hit) {
 		super.onHitBlock(hit);
+		if (this.level() instanceof ServerLevel level && this.isPotion()
+			&& this.getItem().getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER)) {
+			BlockPos pixel = Littles.pixelHit(hit);
+			BlockPos before = pixel.relative(hit.getDirection());
+			LittleFire.douse(level, pixel);
+			LittleFire.douse(level, before);
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				LittleFire.douse(level, before.relative(side));
+			}
+		}
 		if (this.level() instanceof ServerLevel level && this.getItem().is(Items.FIRE_CHARGE)) {
 			BlockPos pixel = Littles.pixelHit(hit);
 			if (!LittleFire.catchLight(level, pixel)) {
@@ -299,8 +315,12 @@ public class LittleThrown extends ThrowableItemProjectile {
 		if (!(this.level() instanceof ServerLevel level)) {
 			return;
 		}
+		if (this.entityData.get(FAR)) {
+			// It covers more than a block in a moment, so what it does has to happen where it hit and not where it was.
+			this.setPos(hit.getLocation().subtract(this.getDeltaMovement().normalize().scale(0.25 * SCALE)));
+		}
 		Item item = this.getItem().getItem();
-		if (item == Items.SPLASH_POTION || item == Items.LINGERING_POTION) {
+		if (this.isPotion()) {
 			this.smash(level, hit);
 		} else if (item == Items.EXPERIENCE_BOTTLE) {
 			this.pieces(level);
@@ -380,6 +400,10 @@ public class LittleThrown extends ThrowableItemProjectile {
 			}
 		}
 		return closest;
+	}
+
+	private boolean isPotion() {
+		return this.getItem().is(Items.SPLASH_POTION) || this.getItem().is(Items.LINGERING_POTION);
 	}
 
 	private void pieces(ServerLevel level) {
@@ -498,10 +522,21 @@ public class LittleThrown extends ThrowableItemProjectile {
 		float damage = 5.0F + 2.0F * rocket.explosions().size();
 		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, shot.getBoundingBox().inflate(reach), TinySize::fitsInTinyPlaces)) {
 			double distance = shot.distanceTo(near);
-			if (distance < reach) {
+			if (distance < reach && isInTheOpen(level, shot, near)) {
 				near.hurt(shot.damageSources().explosion(shot, owner), damage * (float) Math.sqrt((reach - distance) / reach));
 			}
 		}
+	}
+
+	/** A wall keeps the sparks out, when neither the feet nor the middle can be seen from there, as with a big rocket. */
+	private static boolean isInTheOpen(ServerLevel level, Entity shot, LivingEntity near) {
+		for (double up : new double[] {0.0, 0.5}) {
+			Vec3 to = new Vec3(near.getX(), near.getY(up), near.getZ());
+			if (level.clip(new ClipContext(shot.position(), to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shot)).getType() == HitResult.Type.MISS) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override

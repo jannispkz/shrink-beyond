@@ -21,6 +21,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.GapGenerator;
+import shrinkbeyond.size.TinySize;
 
 /** The sky, the fog and the colours of the small worlds. */
 public final class DepthEffects {
@@ -83,6 +84,14 @@ public final class DepthEffects {
 				event.setNearPlaneDistance(distances[0]);
 				event.setFarPlaneDistance(distances[1]);
 				event.setCanceled(true);
+			} else if (event.getType() == FogType.LAVA || event.getType() == FogType.POWDER_SNOW) {
+				// In there, someone tiny sees as many pixels far as someone big sees blocks.
+				Entity entity = event.getCamera().getEntity();
+				if (TinySize.isTiny(entity) && !entity.isSpectator()) {
+					event.scaleNearPlaneDistance((float) TinySize.TINY_SCALE);
+					event.scaleFarPlaneDistance((float) TinySize.TINY_SCALE);
+					event.setCanceled(true);
+				}
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {

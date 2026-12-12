@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
@@ -151,6 +152,23 @@ public final class LittleFire {
 		pixels.set(at, Pixel.built(pixel.state().setValue(BlockStateProperties.LIT, true)));
 		pixels.updateNeighbours();
 		return pixels.write();
+	}
+
+	/** What a splash of water does to the little thing in this pixel: no flame, and no lit candle or campfire, stays lit. */
+	public static void douse(ServerLevel level, BlockPos at) {
+		PixelLevel pixels = new PixelLevel(level);
+		Pixel pixel = pixels.pixel(at);
+		BlockState state = pixel.state();
+		boolean flame = state.is(BlockTags.FIRE);
+		if (!pixel.isBuilt() || !(flame || AbstractCandleBlock.isLit(state) || CampfireBlock.isLitCampfire(state)) || !pixels.canChange(at)) {
+			return;
+		}
+		pixels.set(at, flame ? Pixel.AIR : Pixel.built(state.setValue(BlockStateProperties.LIT, false)));
+		pixels.updateNeighbours();
+		if (pixels.write()) {
+			Vec3 middle = Vec3.atCenterOf(at).scale(1.0 / PixelGrid.SIZE);
+			level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.35F, 1.6F);
+		}
 	}
 
 	/** Puts a little flame in this pixel, when one can burn there. */

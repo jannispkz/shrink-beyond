@@ -1,6 +1,7 @@
 package shrinkbeyond.dev;
 
 import java.util.List;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -10,12 +11,16 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -32,6 +37,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.animal.Pig;
@@ -145,8 +151,19 @@ public class TravelTests {
 		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 1, "wear");
 		fly(arrow, 100);
 		arrow.shakeTime = 0;
+		ServerPlayer big = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.1), Items.AIR);
+		arrow.playerTouch(big);
+		helper.assertTrue(!arrow.isRemoved() && big.getInventory().isEmpty(), "somebody big swept it up in passing");
 		arrow.playerTouch(player);
 		helper.assertValueEqual(player.getInventory().getItem(10).getCount(), 3, "picked up again");
+
+		hold(player, 25);
+		LittleArrow second = only(helper, LittleArrow.class);
+		fly(second, 100);
+		second.shakeTime = 0;
+		big.setShiftKeyDown(true);
+		second.playerTouch(big);
+		helper.assertTrue(second.isRemoved() && holds(big.getInventory().getItem(0), Items.ARROW), "somebody big who crouches gets it");
 		helper.succeed();
 	}
 
@@ -264,6 +281,9 @@ public class TravelTests {
 		helper.assertFalse(CrossbowItem.isCharged(player.getMainHandItem()), "still loaded");
 		double speed = only(helper, LittleArrow.class).getDeltaMovement().length();
 		helper.assertTrue(Math.abs(speed - 3.15 * SCALE) < 0.1 * SCALE, "going " + speed);
+		helper.assertTrue(only(helper, LittleArrow.class).shotFromCrossbow(), "not known to be from a crossbow");
+		AdvancementHolder first = helper.getLevel().getServer().getAdvancements().get(ResourceLocation.withDefaultNamespace("adventure/ol_betsy"));
+		helper.assertTrue(player.getAdvancements().getOrStartProgress(first).isDone(), "no advancement for the first shot");
 		helper.succeed();
 	}
 
@@ -420,6 +440,54 @@ public class TravelTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void tinyTridentsHitWhoeverIsRightInFront(GameTestHelper helper) {
+		ServerPlayer player = player(helper);
+		for (int pixels = 1; pixels <= 6; pixels++) {
+			Cow cow = new Cow(EntityType.COW, helper.getLevel());
+			cow.setNoAi(true);
+			cow.setPos(player.position().add(0.0, 0.0, pixels * SCALE + cow.getBbWidth() / 2.0));
+			helper.getLevel().addFreshEntity(cow);
+			player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.TRIDENT, 1));
+			hold(player, 15);
+			LittleTrident trident = only(helper, LittleTrident.class);
+			fly(trident, 20);
+			helper.assertTrue(cow.getHealth() < cow.getMaxHealth(), "missed from " + pixels + " pixels away");
+			trident.discard();
+			cow.discard();
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, skyAccess = true)
+	public static void channelingWorksOnATinyTrident(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = player(helper);
+		Cow cow = new Cow(EntityType.COW, level);
+		cow.setNoAi(true);
+		cow.setPos(player.position().add(0.0, 0.0, 1.0));
+		level.addFreshEntity(cow);
+		player.setItemInHand(InteractionHand.MAIN_HAND, enchanted(helper, Items.TRIDENT, Enchantments.CHANNELING, 1));
+		float rain = level.getRainLevel(1.0F);
+		float thunder = level.getThunderLevel(1.0F);
+		// A thunderstorm for this moment only, the other tests go on in the sun.
+		level.setRainLevel(1.0F);
+		level.setThunderLevel(1.0F);
+		hold(player, 15);
+		LittleTrident trident = only(helper, LittleTrident.class);
+		fly(trident, 40);
+		level.setRainLevel(rain);
+		level.setThunderLevel(thunder);
+		List<LightningBolt> bolts = all(helper, LightningBolt.class);
+		boolean hit = cow.getHealth() < cow.getMaxHealth();
+		bolts.forEach(Entity::discard);
+		trident.discard();
+		cow.discard();
+		helper.assertTrue(hit, "missed the cow");
+		helper.assertValueEqual(bolts.size(), 1, "bolts of lightning");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void tinyTridentsComeBackWithLoyalty(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setXRot(-30.0F);
@@ -558,6 +626,15 @@ public class TravelTests {
 		player.interactOn(cow, InteractionHand.MAIN_HAND);
 		helper.assertTrue(cow.hasCustomName() && cow.getCustomName().getString().equals("Bess"), "not named");
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "tag not used up");
+
+		// An armour stand is asked first in another way, which takes the click for itself.
+		ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new Vec3(3.5, 2.0, 2.5));
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(tag.copy()));
+		if (ForgeHooks.onInteractEntityAt(stand, player, new Vec3(0.0, 1.0, 0.0), InteractionHand.MAIN_HAND) == null) {
+			stand.interactAt(player, new Vec3(0.0, 1.0, 0.0), InteractionHand.MAIN_HAND);
+		}
+		helper.assertTrue(stand.hasCustomName() && stand.getCustomName().getString().equals("Bess"), "the armour stand is not named");
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "tag for the armour stand not used up");
 		helper.succeed();
 	}
 

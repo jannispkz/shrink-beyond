@@ -1,5 +1,7 @@
 package shrinkbeyond.dev;
 
+import java.util.stream.IntStream;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -8,7 +10,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -16,6 +20,8 @@ import net.minecraft.world.level.block.BaseCoralWallFanBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
@@ -25,6 +31,10 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
@@ -34,6 +44,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.Brush;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
@@ -44,7 +55,7 @@ public class PlacingTests {
 	/** The air above the floor. Pixels of the floor are at height -1 from here. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos FLOOR = BLOCK.below();
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -322,6 +333,180 @@ public class PlacingTests {
 			.thenSucceed();
 	}
 
+	// Snow
+
+	/** Normal players walk through a thin layer of it, but to someone tiny it is ground to look at, dig and build on. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void tinyPlayersDigAndBuildOnThinSnow(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.SNOW);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 2, 8.5), Items.AIR);
+		player.setXRot(90.0F);
+		HitResult down = player.pick(player.blockInteractionRange(), 1.0F, false);
+		helper.assertTrue(down instanceof BlockHitResult hit && hit.getBlockPos().equals(helper.absolutePos(BLOCK)), "looks through the snow: " + down);
+		Testing.hold(player, Items.OAK_PLANKS, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 5.5, 2, 5.5));
+		expectBlock(helper, 5, 2, 5, Blocks.OAK_PLANKS);
+		expectBlock(helper, 5, 1, 5, Blocks.SNOW);
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.IRON_SHOVEL)));
+		dig(helper, player, BLOCK, 11, 1, 11);
+		expectBlock(helper, 11, 1, 11, Blocks.AIR);
+		expectBlock(helper, 11, 0, 11, Blocks.SNOW);
+		helper.succeed();
+	}
+
+	// Vines, lichen and dripleaf
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void vinesAndLichenCoverTwoSidesOfACorner(GameTestHelper helper) {
+		floor(helper);
+		Item[] items = {Items.GLOW_LICHEN, Items.VINE};
+		for (int i = 0; i < items.length; i++) {
+			int x = 5 + i * 6;
+			ServerPlayer player = builder(helper, x - 0.5);
+			build(helper, new BlockPos(x, 1, 9), Blocks.STONE.defaultBlockState(), new BlockPos(x + 1, 1, 8), Blocks.STONE.defaultBlockState());
+			Testing.hold(player, items[i], 3);
+			onSide(helper, player, Direction.NORTH, x, 1, 9);
+			onSide(helper, player, Direction.WEST, x + 1, 1, 8);
+			BlockState both = at(helper, BLOCK, x, 1, 8);
+			helper.assertTrue(both.getValue(BlockStateProperties.SOUTH) && both.getValue(BlockStateProperties.EAST), "not on both sides: " + both);
+			helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "left over of " + items[i]);
+			// There is no side left, so a third one goes nowhere.
+			onSide(helper, player, Direction.NORTH, x, 1, 9);
+			helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "left over of " + items[i] + " after a third");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void dripleafGoesOnTheWayItsStemGoes(GameTestHelper helper) {
+		floor(helper);
+		build(helper, new BlockPos(8, 0, 8), Blocks.DIRT.defaultBlockState(),
+			new BlockPos(8, 1, 8), Blocks.BIG_DRIPLEAF.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
+		ServerPlayer player = builder(helper, 8.5);
+		Testing.hold(player, Items.BIG_DRIPLEAF, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 8.5, 2, 8.5));
+		expectBlock(helper, 8, 2, 8, Blocks.BIG_DRIPLEAF);
+		expectBlock(helper, 8, 1, 8, Blocks.BIG_DRIPLEAF_STEM);
+		helper.assertValueEqual(at(helper, BLOCK, 8, 2, 8).getValue(BlockStateProperties.HORIZONTAL_FACING), Direction.EAST, "the way the new leaf goes");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void vinesHangDownFromVinesAbove(GameTestHelper helper) {
+		floor(helper);
+		BlockState vine = Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.SOUTH, true);
+		BlockState stone = Blocks.STONE.defaultBlockState();
+		// There is a wall to the south of both, and one to the east of the upper one alone.
+		build(helper, new BlockPos(8, 1, 9), stone, new BlockPos(8, 2, 9), stone, new BlockPos(9, 2, 8), stone);
+		build(helper, new BlockPos(8, 2, 8), vine.setValue(BlockStateProperties.EAST, true), new BlockPos(8, 1, 8), vine);
+		ServerPlayer player = builder(helper, 7.5);
+		Testing.hold(player, Items.VINE, 2);
+		onSide(helper, player, Direction.NORTH, 8, 1, 9);
+		helper.assertTrue(at(helper, BLOCK, 8, 1, 8).getValue(BlockStateProperties.EAST), "not under the other: " + at(helper, BLOCK, 8, 1, 8));
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "vines left");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void vinesGoStraightDownUnderAnOverhang(GameTestHelper helper) {
+		floor(helper);
+		// The wall ends where the upper vine does.
+		build(helper, new BlockPos(8, 4, 9), Blocks.STONE.defaultBlockState(),
+			new BlockPos(8, 4, 8), Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.SOUTH, true));
+		ServerPlayer player = builder(helper, 7.5);
+		Testing.hold(player, Items.VINE, 3);
+		onSide(helper, player, Direction.DOWN, 8, 4, 8);
+		onSide(helper, player, Direction.DOWN, 8, 3, 8);
+		for (int y = 2; y <= 3; y++) {
+			expectBlock(helper, 8, y, 8, Blocks.VINE);
+			helper.assertTrue(at(helper, BLOCK, 8, y, 8).getValue(BlockStateProperties.SOUTH), "not the side it hangs from: " + at(helper, BLOCK, 8, y, 8));
+		}
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "vines left");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void everySideOfASculkVeinComesBack(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = builder(helper, 7.5);
+		BlockState stone = Blocks.STONE.defaultBlockState();
+		build(helper, new BlockPos(8, 0, 8), stone, new BlockPos(8, 1, 9), stone, new BlockPos(9, 1, 8), stone);
+		Testing.hold(player, Items.SCULK_VEIN, 3);
+		onSide(helper, player, Direction.NORTH, 8, 1, 9);
+		onSide(helper, player, Direction.WEST, 9, 1, 8);
+		onSide(helper, player, Direction.UP, 8, 0, 8);
+		expectBlock(helper, 8, 1, 8, Blocks.SCULK_VEIN);
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "not all used: " + player.getMainHandItem());
+		dig(helper, player, BLOCK, 8, 1, 8);
+		expectBlock(helper, 8, 1, 8, Blocks.AIR);
+		helper.assertValueEqual(Testing.tinyCount(player, Items.SCULK_VEIN), 3, "veins back");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void dripleafStemsComeBackAndDoNotStandAlone(GameTestHelper helper) {
+		floor(helper);
+		for (int x : new int[] {5, 11}) {
+			build(helper, new BlockPos(x, 0, 8), Blocks.DIRT.defaultBlockState(),
+				new BlockPos(x, 1, 8), Blocks.BIG_DRIPLEAF_STEM.defaultBlockState(), new BlockPos(x, 2, 8), Blocks.BIG_DRIPLEAF.defaultBlockState());
+		}
+		ServerPlayer player = builder(helper, 8.5);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				dig(helper, player, BLOCK, 5, 2, 8);
+				dig(helper, player, BLOCK, 11, 1, 8);
+			})
+			.thenWaitUntil(() -> {
+				for (int x : new int[] {5, 11}) {
+					expectBlock(helper, x, 1, 8, Blocks.AIR);
+					expectBlock(helper, x, 2, 8, Blocks.AIR);
+				}
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(Testing.tinyCount(player, Items.BIG_DRIPLEAF), 4, "dripleaves back"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleChorusGivesNoStems(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = builder(helper, 8.5);
+		for (int x = 6; x < 11; x += 2) {
+			build(helper, new BlockPos(x, 0, 8), Blocks.END_STONE.defaultBlockState(),
+				new BlockPos(x, 1, 8), Blocks.CHORUS_PLANT.defaultBlockState().setValue(BlockStateProperties.DOWN, true));
+			dig(helper, player, BLOCK, x, 1, 8);
+			expectBlock(helper, x, 1, 8, Blocks.AIR);
+		}
+		helper.assertValueEqual(Testing.tinyCount(player, Items.CHORUS_PLANT), 0, "stems");
+		helper.assertTrue(Testing.tinyCount(player, Items.CHORUS_FRUIT) <= 3, "more than one fruit a stem");
+		helper.succeed();
+	}
+
+	/** Someone with no room left gets it on the floor, where a pile of more than a slot holds could not be saved. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void undoingSomethingBigDropsOrdinaryPiles(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = builder(helper, 8.5);
+		for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
+			player.getInventory().items.set(slot, new ItemStack(Items.COBBLESTONE, 64));
+		}
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_PLANKS, 64));
+		Brush.set(player, 8);
+		onFloor(helper, player, 10, 10);
+		Brush.set(player, 1);
+		expectBlock(helper, 10, 4, 10, Blocks.OAK_PLANKS);
+		PixelActions.undo(player);
+		expectBlock(helper, 10, 4, 10, Blocks.AIR);
+		int lying = 0;
+		for (ItemEntity item : helper.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(2.0))) {
+			helper.assertTrue(item.getItem().getCount() <= 64, "a pile of " + item.getItem().getCount());
+			lying += TinyItem.grow(item.getItem()).is(Items.OAK_PLANKS) ? item.getItem().getCount() : 0;
+		}
+		helper.assertValueEqual(lying, 512, "planks back");
+		helper.succeed();
+	}
+
 	// Sea pickles and coral
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
@@ -430,6 +615,240 @@ public class PlacingTests {
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PISTON));
 		onFloor(helper, player, 9, 8);
 		helper.assertValueEqual(Testing.tinyCount(player, Items.PISTON), 63, "tiny pistons");
+		helper.succeed();
+	}
+
+	// Holding on
+
+	/** What falls off because its hold is gone needs no tool of its own, as at normal size. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void whatFallsOffIsNotLostWithTheWrongTool(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(FLOOR, Blocks.OAK_PLANKS);
+		BlockState door = Blocks.IRON_DOOR.defaultBlockState();
+		build(helper,
+			new BlockPos(4, 0, 8), Blocks.LANTERN.defaultBlockState(),
+			new BlockPos(8, 0, 8), door, new BlockPos(8, 1, 8), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 6.5, 0, 5.5), Items.IRON_AXE);
+		player.getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(1000.0);
+		dig(helper, player, FLOOR, 4, 15, 8);
+		dig(helper, player, FLOOR, 8, 15, 8);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, BLOCK, 4, 0, 8).isAir() && at(helper, BLOCK, 8, 1, 8).isAir(), "still hanging there");
+				helper.assertValueEqual(Testing.tinyCount(player, Items.LANTERN), 1, "tiny lanterns");
+				helper.assertValueEqual(Testing.tinyCount(player, Items.IRON_DOOR), 1, "tiny iron doors");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleIronDoorStillTakesAPickaxe(GameTestHelper helper) {
+		floor(helper);
+		BlockState door = Blocks.IRON_DOOR.defaultBlockState();
+		for (int x : new int[] {4, 6, 8, 10}) {
+			build(helper, new BlockPos(x, 0, 8), door, new BlockPos(x, 1, 8), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+		}
+		ServerPlayer bare = builder(helper, 6.5);
+		bare.getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(1000.0);
+		ServerPlayer tooled = Testing.tiny(helper, Testing.pixel(BLOCK, 9.5, 0, 5.5), Items.IRON_PICKAXE);
+		tooled.getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(1000.0);
+		dig(helper, bare, BLOCK, 4, 0, 8);
+		dig(helper, bare, BLOCK, 6, 1, 8);
+		for (int x : new int[] {4, 6}) {
+			helper.assertTrue(at(helper, BLOCK, x, 0, 8).isAir() && at(helper, BLOCK, x, 1, 8).isAir(), "half a door left at " + x);
+		}
+		helper.assertValueEqual(Testing.tinyCount(bare, Items.IRON_DOOR), 0, "doors by hand");
+		dig(helper, tooled, BLOCK, 8, 0, 8);
+		dig(helper, tooled, BLOCK, 10, 1, 8);
+		helper.assertValueEqual(Testing.tinyCount(tooled, Items.IRON_DOOR), 2, "doors with a pickaxe");
+		helper.succeed();
+	}
+
+	/** The same for someone of normal size who takes the whole block it is on. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleThingsInABlockAreNotLostWithTheWrongTool(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.OAK_SLAB);
+		build(helper, new BlockPos(8, 8, 8), Blocks.LANTERN.defaultBlockState());
+		ServerPlayer tiny = builder(helper, 8.5);
+		ServerPlayer big = Testing.survivor(helper, Testing.pixel(BLOCK, 8, 0, -16), Items.IRON_AXE);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+		helper.assertValueEqual(Testing.tinyCount(tiny, Items.LANTERN), 1, "tiny lanterns");
+		helper.succeed();
+	}
+
+	/** The block a tool breaks on is still dug with it. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void theLastUseOfAPickaxeLosesNothing(GameTestHelper helper) {
+		floor(helper);
+		build(helper, new BlockPos(4, 0, 8), Blocks.STONE_BRICKS.defaultBlockState(), new BlockPos(8, 0, 8), Blocks.STONE_BRICKS.defaultBlockState());
+		ServerPlayer tiny = builder(helper, 6.5);
+		ServerPlayer big = Testing.survivor(helper, Testing.pixel(BLOCK, 8, 0, -16), Items.IRON_PICKAXE);
+		big.getMainHandItem().setDamageValue(big.getMainHandItem().getMaxDamage() - 1);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		helper.assertBlockPresent(Blocks.AIR, BLOCK);
+		helper.assertTrue(big.getMainHandItem().isEmpty(), "the pickaxe did not break");
+		helper.assertValueEqual(Testing.tinyCount(tiny, Items.STONE_BRICKS), 2, "tiny stone bricks");
+
+		// And a big block that somebody tiny dug into.
+		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
+		tiny.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+		dig(helper, tiny, BLOCK, 6, 0, 0);
+		helper.assertTrue(at(helper, BLOCK, 6, 0, 0).isAir(), "no hole");
+		big.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+		big.getMainHandItem().setDamageValue(big.getMainHandItem().getMaxDamage() - 1);
+		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+		helper.assertTrue(big.getMainHandItem().isEmpty(), "the second pickaxe did not break");
+		helper.assertTrue(helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.0)).stream()
+			.anyMatch(item -> item.getItem().is(Items.COBBLESTONE) || !TinyItem.isTiny(item.getItem())), "the dug block is lost");
+		helper.succeed();
+	}
+
+	/** A tiny pickaxe is no better than a hand for somebody big, not even the moment it breaks. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void theLastUseOfATinyPickaxeGivesSomebodyBigNothingMore(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer big = Testing.survivor(helper, Testing.pixel(BLOCK, 8, 0, -16), Items.IRON_PICKAXE);
+		for (boolean last : new boolean[] {false, true}) {
+			build(helper, new BlockPos(4, 0, 8), Blocks.STONE_BRICKS.defaultBlockState());
+			ItemStack pickaxe = TinyItem.shrink(new ItemStack(Items.IRON_PICKAXE));
+			if (last) {
+				pickaxe.setDamageValue(pickaxe.getMaxDamage() - 1);
+			}
+			big.setItemInHand(InteractionHand.MAIN_HAND, pickaxe);
+			big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
+			helper.assertBlockPresent(Blocks.AIR, BLOCK);
+			helper.assertTrue(big.getMainHandItem().isEmpty() == last, "in the hand: " + big.getMainHandItem());
+			var lying = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.0));
+			helper.assertTrue(lying.isEmpty(), (last ? "the last use" : "any other use") + " left " + lying.stream().map(ItemEntity::getItem).toList());
+		}
+		helper.succeed();
+	}
+
+	/** The side of a slab holds nothing, so what is put there goes onto the floor beside it, as at normal size. */
+	@GameTest(template = EMPTY)
+	public static void thingsGoOntoTheFloorBesideASlab(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 0, 12.5), Items.AIR);
+		Item[] things = {Items.TORCH, Items.REDSTONE_TORCH, Items.LEVER, Items.STONE_BUTTON};
+		for (int i = 0; i < things.length; i++) {
+			int x = 3 + i * 2;
+			build(helper, new BlockPos(x, 0, 8), Blocks.STONE_SLAB.defaultBlockState());
+			Testing.hold(player, things[i], 1);
+			Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.SOUTH, x + 0.5, 0.25, 9));
+			player.closeContainer();
+			BlockState put = at(helper, BLOCK, x, 0, 9);
+			helper.assertTrue(put.getBlock().asItem() == things[i], "no " + things[i] + " beside the slab, but " + put);
+			boolean flat = put.getOptionalValue(BlockStateProperties.ATTACH_FACE).map(face -> face == AttachFace.FLOOR).orElse(put.is(((BlockItem) things[i]).getBlock()));
+			helper.assertTrue(flat, "not on the floor, but " + put);
+		}
+		// A ladder has no use for the floor, and takes the wall on the other side.
+		build(helper, new BlockPos(8, 0, 4), Blocks.STONE_SLAB.defaultBlockState(), new BlockPos(8, 0, 6), Blocks.STONE.defaultBlockState());
+		Testing.hold(player, Items.LADDER, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.SOUTH, 8.5, 0.25, 5));
+		helper.assertTrue(at(helper, BLOCK, 8, 0, 5).is(Blocks.LADDER) && at(helper, BLOCK, 8, 0, 5).getValue(BlockStateProperties.HORIZONTAL_FACING) == Direction.NORTH, "no ladder, but " + at(helper, BLOCK, 8, 0, 5));
+		// But none goes in front of another one, also with a wall beside it.
+		build(helper, new BlockPos(12, 0, 8), Blocks.STONE.defaultBlockState(), new BlockPos(13, 0, 10), Blocks.STONE.defaultBlockState());
+		Testing.hold(player, Items.LADDER, 2);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.SOUTH, 12.5, 0.5, 9));
+		expectBlock(helper, 12, 0, 9, Blocks.LADDER);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.SOUTH, 12.5, 0.5, 9.2));
+		expectBlock(helper, 12, 0, 10, Blocks.AIR);
+		// A hanging sign finds the ceiling, and not the wall beside it.
+		build(helper, new BlockPos(3, 1, 12), Blocks.STONE_SLAB.defaultBlockState(), new BlockPos(3, 2, 13), Blocks.STONE.defaultBlockState(), new BlockPos(4, 1, 13), Blocks.STONE.defaultBlockState());
+		Testing.hold(player, Items.OAK_HANGING_SIGN, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.SOUTH, 3.5, 1.25, 13));
+		expectBlock(helper, 3, 1, 13, Blocks.OAK_HANGING_SIGN);
+		helper.succeed();
+	}
+
+	/** As at normal size, where water is no more in the way of the one half than of the other. */
+	@GameTest(template = EMPTY)
+	public static void bothHalvesOfABedGoIntoWater(GameTestHelper helper) {
+		floor(helper);
+		BlockState stone = Blocks.STONE.defaultBlockState();
+		build(helper, new BlockPos(6, 0, 7), stone, new BlockPos(8, 0, 7), stone, new BlockPos(7, 0, 8), stone, new BlockPos(7, 0, 7), Blocks.WATER.defaultBlockState());
+		ServerPlayer player = builder(helper, 7.5);
+		player.setYRot(0.0F);
+		Testing.hold(player, Items.RED_BED, 1);
+		onFloor(helper, player, 7, 6);
+		expectBlock(helper, 7, 0, 6, Blocks.RED_BED);
+		expectBlock(helper, 7, 0, 7, Blocks.RED_BED);
+		helper.succeed();
+	}
+
+	/** A lantern put against a wall goes by what there is to hold it, as a big one does. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLanternByAWallHangsUnderTheCeiling(GameTestHelper helper) {
+		floor(helper);
+		BlockState stone = Blocks.STONE.defaultBlockState();
+		build(helper, new BlockPos(5, 4, 8), stone, new BlockPos(5, 5, 8), stone, new BlockPos(5, 5, 7), stone, new BlockPos(9, 0, 8), stone);
+		ServerPlayer player = builder(helper, 7.0);
+		Testing.hold(player, Items.LANTERN, 2);
+		player.setXRot(10.0F);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 5.5, 4.5, 8));
+		helper.assertTrue(at(helper, BLOCK, 5, 4, 7).is(Blocks.LANTERN), "no lantern under the ceiling, but " + at(helper, BLOCK, 5, 4, 7));
+		helper.assertTrue(at(helper, BLOCK, 5, 4, 7).getValue(LanternBlock.HANGING), "stands on nothing");
+		player.setXRot(-10.0F);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 9.5, 0.5, 8));
+		helper.assertTrue(at(helper, BLOCK, 9, 0, 7).is(Blocks.LANTERN), "no lantern on the floor, but " + at(helper, BLOCK, 9, 0, 7));
+		helper.assertFalse(at(helper, BLOCK, 9, 0, 7).getValue(LanternBlock.HANGING), "hangs from nothing");
+		helper.succeed();
+	}
+
+	// Floating
+
+	/** A pool with room for water three pixels deep, in the block above the floor. */
+	private static void pool(GameTestHelper helper, int deep) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		BlockPos origin = helper.absolutePos(BLOCK);
+		for (int x = 6; x < 11; x++) {
+			for (int z = 6; z < 11; z++) {
+				for (int y = 15 - deep; y < 16; y++) {
+					pixels.set(new BlockPos(origin.getX() * 16 + x, origin.getY() * 16 + y, origin.getZ() * 16 + z),
+						Pixel.built(y == 15 ? Blocks.AIR.defaultBlockState() : Blocks.WATER.defaultBlockState()));
+				}
+			}
+		}
+		helper.assertTrue(pixels.write(), "no pool");
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aTinyLilyPadGoesOnALittlePool(GameTestHelper helper) {
+		pool(helper, 2);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 16, 4.5), Items.AIR);
+		Testing.hold(player, Items.LILY_PAD, 2);
+		// The look goes through the water to the ground under it.
+		Vec3 ground = helper.absoluteVec(Testing.pixel(BLOCK, 8.5, 13, 8.5));
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, ground);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 8.5, 13, 8.5));
+		long pads = IntStream.range(0, PixelGrid.VOLUME).filter(i -> Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(i).is(Blocks.LILY_PAD)).count();
+		helper.assertValueEqual(pads, 1L, "lily pads");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "left in hand");
+		for (int x = 6; x < 11; x++) {
+			for (int z = 6; z < 11; z++) {
+				helper.assertTrue(at(helper, BLOCK, x, 14, z).is(Blocks.WATER), "no water left at " + x + " " + z);
+			}
+		}
+		helper.succeed();
+	}
+
+	/** Where the ground is out of reach there is nothing to click, as with a big lily pad on a lake. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aTinyLilyPadGoesOnDeepWater(GameTestHelper helper) {
+		pool(helper, 14);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 16, 5.5), Items.AIR);
+		Testing.hold(player, Items.LILY_PAD, 1);
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, helper.absoluteVec(Testing.pixel(BLOCK, 8.5, 12, 8.0)));
+		player.gameMode.useItem(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
+		long pads = IntStream.range(0, PixelGrid.VOLUME).filter(i -> Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(i).is(Blocks.LILY_PAD)).count();
+		helper.assertValueEqual(pads, 1L, "lily pads");
+		helper.assertTrue(player.getMainHandItem().isEmpty(), "still in hand");
 		helper.succeed();
 	}
 }

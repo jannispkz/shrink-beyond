@@ -14,7 +14,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -26,7 +32,8 @@ import shrinkbeyond.net.Network;
 
 /**
  * Land claims and other protection stop players with Forge's break event, so giants ask the same way before they take
- * anything. What they are refused stays solid to them, in their own game too, or they would end up standing inside it.
+ * anything, and tiny players before they dig or build. What giants are refused stays solid to them, in their own game
+ * too, or they would end up standing inside it.
  */
 public final class Protection {
 	/** How long an answer counts, in ticks. A refusal lasts longer, so nobody gets told off over and over. */
@@ -44,6 +51,13 @@ public final class Protection {
 		private ResourceKey<Level> dimension;
 		/** The last spot where they were not inside anything refused. */
 		private Vec3 clear;
+
+		private void allow(long at, long now) {
+			if (this.allowed.size() >= MOST_REMEMBERED) {
+				this.allowed.clear();
+			}
+			this.allowed.put(at, now + ALLOWED_FOR);
+		}
 	}
 
 	private static final Map<UUID, Answers> ANSWERS = new HashMap<>();
@@ -74,11 +88,8 @@ public final class Protection {
 		if (level.mayInteract(giant, spot)) {
 			BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(level, spot, level.getBlockState(spot), giant);
 			MinecraftForge.EVENT_BUS.post(event);
-			if (!event.isCanceled()) {
-				if (answers.allowed.size() >= MOST_REMEMBERED) {
-					answers.allowed.clear();
-				}
-				answers.allowed.put(at, now + ALLOWED_FOR);
+			if (!event.isCanceled() && mayTakeOtherHalf(giant, level, spot)) {
+				answers.allow(at, now);
 				return event.getExpToDrop();
 			}
 		}
@@ -86,6 +97,67 @@ public final class Protection {
 		answers.refused.put(at, now + REFUSED_FOR);
 		answers.news.add(at);
 		return -1;
+	}
+
+	/** A bed, door, tall plant or extended piston goes as one, also when the other half is on somebody else's land. */
+	private static boolean mayTakeOtherHalf(ServerPlayer giant, ServerLevel level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		BlockPos other;
+		if (state.getBlock() instanceof BedBlock) {
+			other = pos.relative(BedBlock.getConnectedDirection(state));
+		} else if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+			other = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER ? pos.above() : pos.below();
+		} else if (state.getBlock() instanceof PistonHeadBlock) {
+			other = pos.relative(state.getValue(PistonHeadBlock.FACING).getOpposite());
+		} else if (state.getBlock() instanceof PistonBaseBlock && state.getValue(PistonBaseBlock.EXTENDED)) {
+			other = pos.relative(state.getValue(PistonBaseBlock.FACING));
+		} else {
+			return true;
+		}
+		if (!level.mayInteract(giant, other)) {
+			return false;
+		}
+		BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(level, other, level.getBlockState(other), giant);
+		MinecraftForge.EVENT_BUS.post(event);
+		return !event.isCanceled();
+	}
+
+	/** Whether someone tiny may dig or build in the block here. Their own game does not know, and finds out when it is put right. */
+	public static boolean letsChange(Player player, BlockPos pos) {
+		if (!player.level().mayInteract(player, pos)) {
+			return false;
+		}
+		if (!(player instanceof ServerPlayer tiny)) {
+			return true;
+		}
+		Answers answers = answers(tiny);
+		long now = tiny.serverLevel().getGameTime();
+		long at = pos.asLong();
+		if (answers.allowed.get(at) > now) {
+			return true;
+		}
+		// The block itself stays, so nothing that fells whole trees or mines whole veins may think it broke.
+		BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(tiny.serverLevel(), pos.immutable(), Blocks.AIR.defaultBlockState(), tiny);
+		MinecraftForge.EVENT_BUS.post(event);
+		if (event.isCanceled()) {
+			return false;
+		}
+		answers.allow(at, now);
+		return true;
+	}
+
+	/** The same for what someone tiny does without meaning to, with every step. A no is remembered, so they are not told off each time. */
+	public static boolean letsHappen(ServerPlayer tiny, BlockPos pos) {
+		Answers answers = answers(tiny);
+		long now = tiny.serverLevel().getGameTime();
+		if (answers.refused.get(pos.asLong()) > now) {
+			return false;
+		}
+		boolean may = letsChange(tiny, pos);
+		if (!may) {
+			answers.refused.put(pos.asLong(), now + REFUSED_FOR);
+		}
+		return may;
 	}
 
 	/** Whether this player was told no here. Asks nobody, so it is cheap enough for every bump into a block. */

@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelRegion;
 
 /**
@@ -233,6 +234,7 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 	static final class Menu extends BrewingStandMenu {
 		@Nullable
 		private final PixelRegion pixel;
+		private final Container inside;
 		private final PotionBrewing recipes;
 
 		Menu(int id, Inventory inventory) {
@@ -242,6 +244,7 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 		private Menu(int id, Inventory inventory, Container inside, ContainerData data, @Nullable PixelRegion pixel) {
 			super(id, inventory, inside, data);
 			this.pixel = pixel;
+			this.inside = inside;
 			this.recipes = inventory.player.level().potionBrewing();
 			for (int index = 0; index <= FUEL; index++) {
 				Slot old = this.slots.get(index);
@@ -254,6 +257,15 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 					@Override
 					public int getMaxStackSize() {
 						return this.getContainerSlot() < BOTTLES ? 1 : super.getMaxStackSize();
+					}
+
+					@Override
+					public void onTake(Player player, ItemStack stack) {
+						if (old instanceof PotionSlot) {
+							// The game knows what counts as brewed.
+							old.onTake(player, TinyItem.grow(stack));
+						}
+						super.onTake(player, stack);
 					}
 				};
 				slot.index = old.index;
@@ -287,6 +299,7 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 			} else {
 				slot.setChanged();
 			}
+			slot.onTake(player, before);
 			return before;
 		}
 
@@ -297,7 +310,13 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 
 		@Override
 		public boolean stillValid(Player player) {
-			return TinyFurnace.isStillThere(player, Blocks.BREWING_STAND, this.pixel);
+			return TinyFurnace.isStillThere(player, Blocks.BREWING_STAND, this.pixel) && (this.pixel == null || this.isIn(player.level(), this.pixel));
+		}
+
+		/** Not when it was broken and another one stands there now, as what is put in here would be lost. */
+		private boolean isIn(Level level, PixelRegion at) {
+			return level.getBlockEntity(at.pos()) instanceof PixelBlockEntity pixels
+				&& pixels.stations().at(at.corner(), Blocks.BREWING_STAND.defaultBlockState()) == this.inside;
 		}
 	}
 }

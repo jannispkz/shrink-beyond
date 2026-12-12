@@ -40,6 +40,12 @@ abstract class TinyGearPlayerMixin {
 			: self.getAttributeValue(attribute);
 	}
 
+	/** Every tiny thing is the same item, so the game would not notice a change of weapon. */
+	@Redirect(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isSameItem(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"))
+	private boolean shrinkbeyond$noticeAnotherWeapon(ItemStack before, ItemStack now) {
+		return ItemStack.isSameItem(before, now) && !TinyItem.areDifferent(before, now);
+	}
+
 	/** Keeps dispensers from dressing someone tiny in normal armour. */
 	@Inject(method = "canTakeItem", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$tooBigToWear(ItemStack stack, CallbackInfoReturnable<Boolean> info) {

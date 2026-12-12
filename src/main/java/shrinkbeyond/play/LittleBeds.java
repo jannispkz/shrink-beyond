@@ -9,8 +9,10 @@ import java.util.UUID;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -42,6 +44,8 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
+import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -61,6 +65,7 @@ public final class LittleBeds {
 	private static final float BLAST = 5.0F;
 	/** The pixels around a bed where someone can wake up, the sides first. */
 	private static final int[][] AROUND = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+	private static final String HOME = "shrinkbeyond:home";
 	/** Who is coming back by a little home right now, and is made tiny once they are there. */
 	private static final Set<UUID> WAKING = new HashSet<>();
 
@@ -115,9 +120,33 @@ public final class LittleBeds {
 	/** The head of the little bed this one lies in, or null. */
 	@Nullable
 	private static PixelRegion bedUnder(LivingEntity sleeper, BlockPos pos) {
-		PixelRegion head = head(sleeper.level(), pos, sleeper.position());
-		// Further off than a bed is long, it is another bed than the one they went to sleep in.
-		return head != null && head.box().getCenter().distanceToSqr(sleeper.position()) < Math.pow(3.0 / PixelGrid.SIZE, 2) ? head : null;
+		if (!(sleeper.level().getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			return null;
+		}
+		PixelRegion closest = null;
+		// Further off than this, it is another bed than the one they went to sleep in.
+		double distance = Math.pow(0.9 / PixelGrid.SIZE, 2);
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			if (isHead(pixels.grid().pixel(i))) {
+				PixelRegion head = new PixelRegion(pos, i, 1);
+				double away = lying(sleeper, head, pixels.grid().get(i).getValue(BedBlock.FACING)).distanceToSqr(sleeper.position());
+				if (away < distance) {
+					closest = head;
+					distance = away;
+				}
+			}
+		}
+		return closest;
+	}
+
+	/**
+	 * Where the game has to think someone is to draw them in this bed. It draws them from their feet towards the head of
+	 * the bed. That is a little less than half the way along it, so that two beds with their feet together are not the same.
+	 */
+	private static Vec3 lying(LivingEntity sleeper, PixelRegion head, Direction facing) {
+		double back = 1.42 * TinySize.scaleOf(sleeper) - (sleeper.getEyeHeight(Pose.STANDING) - 0.1F);
+		Vec3 pixel = head.box().getCenter();
+		return new Vec3(pixel.x, head.box().minY + LYING / PixelGrid.SIZE, pixel.z).relative(facing, -back);
 	}
 
 	/** Which way the head of someone in a little bed points, or null when they are not in one. */
@@ -131,10 +160,6 @@ public final class LittleBeds {
 		return new PixelLevel(level).pixel(region.first()).state();
 	}
 
-	private static PixelRegion pixelAt(BlockPos pixel) {
-		return new PixelRegion(PixelLevel.blockOf(pixel), PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15), 1);
-	}
-
 	// Sleeping
 
 	/** Someone tiny uses either half of a little bed. */
@@ -142,7 +167,7 @@ public final class LittleBeds {
 		ServerLevel level = player.serverLevel();
 		PixelRegion head = region;
 		if (state.getValue(BedBlock.PART) != BedPart.HEAD) {
-			head = pixelAt(region.first().relative(state.getValue(BedBlock.FACING)));
+			head = PixelRegion.of(region.first().relative(state.getValue(BedBlock.FACING)));
 			BlockState there = state(level, head);
 			if (!there.is(state.getBlock()) || there.getValue(BedBlock.PART) != BedPart.HEAD) {
 				return;
@@ -150,10 +175,15 @@ public final class LittleBeds {
 			state = there;
 		}
 		if (!BedBlock.canSetSpawn(level)) {
-			blowUp(level, head, head.first().relative(state.getValue(BedBlock.FACING).getOpposite()));
+			// A blast takes blocks with it, so it is asked for the way digging is.
+			BlockPos foot = head.first().relative(state.getValue(BedBlock.FACING).getOpposite());
+			if (!Protection.letsChange(player, head.pos()) || !Protection.letsChange(player, PixelLevel.blockOf(foot))) {
+				return;
+			}
+			blowUp(level, head, foot);
 			return;
 		}
-		if (state.getValue(BedBlock.OCCUPIED)) {
+		if (state.getValue(BedBlock.OCCUPIED) && hasSleeper(level, head)) {
 			player.displayClientMessage(Component.translatable("block.minecraft.bed.occupied"), true);
 			return;
 		}
@@ -167,10 +197,7 @@ public final class LittleBeds {
 
 		Direction facing = state.getValue(BedBlock.FACING);
 		setOccupied(level, head, true);
-		// Lying down, the game draws someone from their feet towards the head of the bed, so this is where those go.
-		double back = 1.52 * TinySize.scaleOf(player) - (player.getEyeHeight(Pose.STANDING) - 0.1F);
-		Vec3 pixel = head.box().getCenter();
-		Vec3 spot = new Vec3(pixel.x, head.box().minY + LYING / PixelGrid.SIZE, pixel.z).relative(facing, -back);
+		Vec3 spot = lying(player, head, facing);
 		player.teleportTo(spot.x, spot.y, spot.z);
 		player.startSleeping(head.pos());
 		player.awardStat(Stats.SLEEP_IN_BED);
@@ -179,6 +206,14 @@ public final class LittleBeds {
 			player.displayClientMessage(Component.translatable("sleep.not_possible"), true);
 		}
 		level.updateSleepingPlayerList();
+	}
+
+	/** Whether someone really lies in there. A bed that undoing brought back may only look like it. */
+	private static boolean hasSleeper(ServerLevel level, PixelRegion head) {
+		return !level.getEntitiesOfClass(
+			LivingEntity.class, head.box().inflate(0.5),
+			sleeper -> sleeper.getSleepingPos().filter(head.pos()::equals).isPresent() && head.equals(bedUnder(sleeper, head.pos()))
+		).isEmpty();
 	}
 
 	/** Why this player cannot sleep now, or null when they can. The bed becomes their home, as the game does it. */
@@ -202,7 +237,7 @@ public final class LittleBeds {
 				return Player.BedSleepingProblem.OBSTRUCTED;
 			}
 		}
-		player.setRespawnPosition(player.level().dimension(), pos, player.getYRot(), false, true);
+		makeHome(player, head, player.getYRot());
 		if (!ForgeEventFactory.onSleepingTimeCheck(player, Optional.of(pos))) {
 			return Player.BedSleepingProblem.NOT_POSSIBLE_NOW;
 		}
@@ -258,21 +293,57 @@ public final class LittleBeds {
 
 	// Waking up again
 
+	/** Many little beds and anchors fit in the one block the game remembers, so the mod remembers which of them it was. */
+	static void makeHome(ServerPlayer player, PixelRegion region, float angle) {
+		ResourceKey<Level> dimension = player.level().dimension();
+		boolean moves = region.pos().equals(player.getRespawnPosition()) && dimension == player.getRespawnDimension() && !isHome(player, region);
+		player.setRespawnPosition(dimension, region.pos(), angle, false, true);
+		// Something may have stopped that.
+		if (dimension != player.getRespawnDimension() || !region.pos().equals(player.getRespawnPosition())) {
+			return;
+		}
+		CompoundTag data = player.getPersistentData();
+		CompoundTag kept = data.getCompound(ServerPlayer.PERSISTED_NBT_TAG);
+		data.put(ServerPlayer.PERSISTED_NBT_TAG, kept);
+		CompoundTag home = new CompoundTag();
+		home.putString("dimension", dimension.location().toString());
+		home.putLong("pos", region.pos().asLong());
+		home.putInt("pixel", region.corner());
+		kept.put(HOME, home);
+		if (moves) {
+			player.sendSystemMessage(Component.translatable("block.minecraft.set_spawn"));
+		}
+	}
+
+	static boolean isHome(ServerPlayer player, PixelRegion region) {
+		return player.level().dimension() == player.getRespawnDimension() && region.pos().equals(player.getRespawnPosition())
+			&& homePixel(player) == region.corner();
+	}
+
+	/** Which pixel of the block they come back to their home is, or -1 when nobody wrote that down. */
+	static int homePixel(ServerPlayer player) {
+		CompoundTag home = player.getPersistentData().getCompound(ServerPlayer.PERSISTED_NBT_TAG).getCompound(HOME);
+		BlockPos pos = player.getRespawnPosition();
+		return pos != null && home.contains("pixel") && home.getLong("pos") == pos.asLong()
+			&& home.getString("dimension").equals(player.getRespawnDimension().location().toString()) ? home.getInt("pixel") : -1;
+	}
+
 	/**
 	 * Where someone whose home is a little bed or respawn anchor comes back, or null when it is not one, or no longer
 	 * there, or there is no room by it.
 	 *
-	 * @param alive whether they are not coming back from dying, but from the End
+	 * @param keeps whether they keep their things, which the game only says of the first way out of the End
 	 */
 	@Nullable
-	public static DimensionTransition respawn(ServerPlayer player, boolean alive, DimensionTransition.PostDimensionTransition then) {
+	public static DimensionTransition respawn(ServerPlayer player, boolean keeps, DimensionTransition.PostDimensionTransition then) {
+		boolean alive = keeps || player.isAlive();
 		WAKING.remove(player.getUUID());
 		BlockPos pos = player.getRespawnPosition();
 		ServerLevel level = player.server.getLevel(player.getRespawnDimension());
 		if (pos == null || level == null) {
 			return null;
 		}
-		PixelRegion head = BedBlock.canSetSpawn(level) ? head(level, pos, Vec3.atCenterOf(pos)) : null;
+		PixelRegion head = BedBlock.canSetSpawn(level) ? homeBed(player, level, pos) : null;
 		if (head == null) {
 			return LittleAnchors.respawn(player, level, pos, alive, then);
 		}
@@ -287,6 +358,16 @@ public final class LittleBeds {
 		return wakeBy(player, level, pos, List.of(head.first(), head.first().relative(facing.getOpposite())), then);
 	}
 
+	/** The head of the little bed that is their home, or null when there is none, or no longer. */
+	@Nullable
+	private static PixelRegion homeBed(ServerPlayer player, ServerLevel level, BlockPos pos) {
+		int pixel = homePixel(player);
+		if (pixel < 0) {
+			return head(level, pos, Vec3.atCenterOf(pos));
+		}
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && isHead(pixels.grid().pixel(pixel)) ? new PixelRegion(pos, pixel, 1) : null;
+	}
+
 	/** Comes back tiny beside the little thing in these pixels, or null when there is no room by it. */
 	@Nullable
 	static DimensionTransition wakeBy(
@@ -297,11 +378,16 @@ public final class LittleBeds {
 			return null;
 		}
 		WAKING.add(player.getUUID());
-		return transition(level, pos, spot, then);
+		// Only coming back from dying is told of as that. Out of the End, they get there like through any portal.
+		return transition(level, pos, spot, then.then(entity -> {
+			if (entity instanceof ServerPlayer there && WAKING.remove(there.getUUID())) {
+				wakeTiny(there);
+			}
+		}));
 	}
 
 	/** Facing what they came back to. */
-	private static DimensionTransition transition(ServerLevel level, BlockPos pos, Vec3 spot, DimensionTransition.PostDimensionTransition then) {
+	static DimensionTransition transition(ServerLevel level, BlockPos pos, Vec3 spot, DimensionTransition.PostDimensionTransition then) {
 		Vec3 to = Vec3.atBottomCenterOf(pos).subtract(spot).normalize();
 		float yaw = (float) Mth.wrapDegrees(Mth.atan2(to.z, to.x) * 180.0F / (float) Math.PI - 90.0);
 		return new DimensionTransition(level, spot, Vec3.ZERO, yaw, 0.0F, then);
@@ -347,6 +433,8 @@ public final class LittleBeds {
 	}
 
 	private static void wakeTiny(ServerPlayer player) {
+		// Giants come home from the End like this too, and cannot be both.
+		GiantSize.stopBeingOne(player);
 		TinySize.setScale(player, TinySize.TINY_SCALE);
 		player.refreshDimensions();
 		// Their game would only hear of the size a bit later, and push someone big out of the little house.

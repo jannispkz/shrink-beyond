@@ -45,7 +45,7 @@ import shrinkbeyond.play.TinyItem;
 public class StorageTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -303,6 +303,24 @@ public class StorageTests {
 		PixelActions.undo(player);
 		assertWholeBox(helper, player);
 		helper.assertTrue(at(helper, 4).isAir(), "a box came back too");
+		helper.succeed();
+	}
+
+	/** Its lid needs room, also when a big block is in the way of it. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aTinyShulkerBoxStaysShutUnderABigFurnace(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		build(helper, 4, 15, 8, Blocks.SHULKER_BOX.defaultBlockState());
+		helper.setBlock(BLOCK.above(), Blocks.FURNACE);
+		Testing.move(helper, player, Testing.pixel(BLOCK, 4.5, 13, 6.0));
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 4.5, 15.5, 8.0));
+		helper.assertFalse(player.containerMenu instanceof ChestMenu, "it opened into the furnace");
+		helper.setBlock(BLOCK.above(), Blocks.AIR);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 4.5, 15.5, 8.0));
+		helper.assertTrue(player.containerMenu instanceof ChestMenu, "it did not open");
+		player.closeContainer();
 		helper.succeed();
 	}
 

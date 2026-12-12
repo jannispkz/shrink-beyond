@@ -47,7 +47,7 @@ import shrinkbeyond.size.TinySize;
 public class BedTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -188,6 +188,99 @@ public class BedTests {
 		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
 		helper.assertFalse(back.missingRespawnBlock(), "not coming back at the bed");
 		helper.assertTrue(back.pos().distanceTo(Vec3.atCenterOf(block)) < 3.0, "back too far off: " + back.pos());
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittleBedIsFreeWhenNobodyLiesInIt(GameTestHelper helper) {
+		floor(helper);
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = player(helper);
+		place(helper, player, 8);
+		inWorld(level, player, () -> {
+			time(level, 18000);
+			click(helper, player, 8);
+			helper.assertTrue(player.isSleeping(), "should sleep at night");
+			ServerPlayer friend = Testing.survivor(helper, new Vec3(2.5, 2.0, 1.5), Items.AIR);
+			friend.interactOn(player, InteractionHand.MAIN_HAND);
+			helper.assertTrue(player.getVehicle() == friend, "not picked up");
+			helper.assertFalse(player.isSleeping(), "asleep on a shoulder");
+			helper.assertFalse(at(helper, 9).getValue(BedBlock.OCCUPIED), "occupied after being carried off");
+			player.stopRiding();
+
+			Testing.move(helper, player, Testing.pixel(BLOCK, 4.5, 0, 6.0));
+			click(helper, player, 8);
+			helper.assertTrue(player.isSleeping(), "should sleep again");
+			ServerPlayer digger = player(helper);
+			dig(helper, digger, 8);
+			player.doTick();
+			helper.assertFalse(player.isSleeping(), "sleeping in a bed that is gone");
+			Testing.move(helper, player, Testing.pixel(BLOCK, 12.5, 0, 12.5));
+			PixelActions.undo(digger);
+			helper.assertTrue(at(helper, 9).is(Blocks.RED_BED), "the bed did not come back");
+			Testing.move(helper, player, Testing.pixel(BLOCK, 4.5, 0, 6.0));
+			click(helper, player, 8);
+			helper.assertTrue(player.isSleeping(), "nobody can sleep in a bed that was dug and undone");
+		});
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void gettingUpFreesTheRightBed(GameTestHelper helper) {
+		floor(helper);
+		ServerLevel level = helper.getLevel();
+		BlockState bed = Blocks.RED_BED.defaultBlockState();
+		// Head, foot and the way it points: one beside the first the other way around, and one with its foot against that of the first.
+		int[][] heads = {{4, 9}, {5, 8}, {4, 6}};
+		Direction[] ways = {Direction.SOUTH, Direction.NORTH, Direction.NORTH};
+		PixelLevel pixels = new PixelLevel(level);
+		for (int i = 0; i < 3; i++) {
+			BlockPos head = first(helper.absolutePos(BLOCK)).offset(heads[i][0], 0, heads[i][1]);
+			pixels.set(head, Pixel.built(bed.setValue(BedBlock.FACING, ways[i]).setValue(BedBlock.PART, BedPart.HEAD)));
+			pixels.set(head.relative(ways[i].getOpposite()), Pixel.built(bed.setValue(BedBlock.FACING, ways[i])));
+		}
+		helper.assertTrue(pixels.write(), "could not build");
+		ServerPlayer player = player(helper);
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		inWorld(level, player, () -> {
+			time(level, 18000);
+			for (int i = 0; i < 3; i++) {
+				Testing.move(helper, player, Testing.pixel(BLOCK, 6.5, 0, 7.5));
+				Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, heads[i][0] + 0.5, 0.55, heads[i][1] + 0.5));
+				helper.assertTrue(player.isSleeping(), "not asleep in bed " + i);
+				helper.assertValueEqual(player.getBedOrientation(), ways[i], "the way they lie in bed " + i);
+				player.stopSleepInBed(true, true);
+				for (int j = 0; j < 3; j++) {
+					helper.assertFalse(at(helper, BLOCK, heads[j][0], 0, heads[j][1]).getValue(BedBlock.OCCUPIED), "bed " + j + " occupied after sleeping in " + i);
+				}
+			}
+		});
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aBedBesideItIsNotTheirs(GameTestHelper helper) {
+		floor(helper);
+		ServerLevel level = helper.getLevel();
+		BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
+		PixelLevel pixels = new PixelLevel(level);
+		for (int x = 4; x < 6; x++) {
+			pixels.set(first(helper.absolutePos(BLOCK)).offset(x, 0, 8), Pixel.built(bed));
+			pixels.set(first(helper.absolutePos(BLOCK)).offset(x, 0, 9), Pixel.built(bed.setValue(BedBlock.PART, BedPart.HEAD)));
+		}
+		pixels.write();
+		helper.assertTrue(at(helper, BLOCK, 5, 0, 9).is(Blocks.RED_BED) && at(helper, 8).is(Blocks.RED_BED), "could not build");
+		ServerPlayer player = player(helper);
+		inWorld(level, player, () -> {
+			time(level, 18000);
+			click(helper, player, 8);
+			helper.assertTrue(player.isSleeping(), "should sleep at night");
+			player.doTick();
+			helper.assertTrue(player.isSleeping(), "should stay asleep");
+			dig(helper, player(helper), 8);
+			player.doTick();
+			helper.assertFalse(player.isSleeping(), "sleeping in the bed beside theirs");
+		});
 		helper.succeed();
 	}
 

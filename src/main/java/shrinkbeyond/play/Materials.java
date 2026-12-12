@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -108,8 +109,8 @@ public final class Materials {
 	}
 
 	/** Adds the tiny piece one natural pixel of this material gives to what a player is about to get. */
-	static void gather(ServerPlayer player, BlockPos pos, BlockState material, Map<Item, Long> parts) {
-		ItemStack tool = TinyItem.grow(player.getMainHandItem());
+	static void gather(ServerPlayer player, ItemStack held, BlockPos pos, BlockState material, Map<Item, Long> parts) {
+		ItemStack tool = TinyItem.grow(held);
 		Item item = pieceOf(player.serverLevel(), pos, material, player, tool);
 		if (item != null) {
 			// Fortune does nothing for storage blocks and other things made of an item, as at normal size.
@@ -150,6 +151,18 @@ public final class Materials {
 		return ITEMS.get(block);
 	}
 
+	/**
+	 * How many little blocks it takes to mend one pixel of a big one. Where a block is worth less than the piece its pixel
+	 * gives, it takes more than one, or digging and mending would make something out of nothing.
+	 */
+	static int perPixel(Block block) {
+		if (block instanceof SlabBlock && Cut.FROM.containsKey(block)) {
+			return 2;
+		}
+		// Six ingots make sixteen, and four blocks with two bricks make six fences.
+		return block == Blocks.IRON_BARS ? 3 : block == Blocks.NETHER_BRICK_FENCE ? 2 : 1;
+	}
+
 	/** Adds the tiny piece of one pixel that is known to give this item. */
 	static void add(Item item, Map<Item, Long> parts) {
 		parts.merge(item, PIECE, Long::sum);
@@ -188,7 +201,13 @@ public final class Materials {
 			|| LittlePlants.dropsAsTheGameDoes(state);
 		// A cake with a candle in it only gives the candle back, as at normal size.
 		if (grown || state.getBlock() instanceof CandleCakeBlock) {
-			return Block.getDrops(LittlePlants.broken(state), level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList();
+			BlockState broken = LittlePlants.broken(state);
+			List<ItemStack> drops = Block.getDrops(broken, level, pos, null, digger, tool);
+			if (broken != state) {
+				// Tall grass and large ferns are two of the short ones, but never more than one seed.
+				drops.forEach(stack -> stack.setCount(stack.is(broken.getBlock().asItem()) ? 2 : 1));
+			}
+			return drops.stream().map(TinyItem::shrink).toList();
 		}
 		// Banners, heads, pots and hives fall out by themselves, with what makes them what they are, see PixelKeepsakes.
 		if (LittleKeepsakes.comesBackAsItWas(state)) {
@@ -209,8 +228,8 @@ public final class Materials {
 		}
 		Block block = state.is(Blocks.FARMLAND) || state.is(Blocks.DIRT_PATH) ? Blocks.DIRT : state.getBlock();
 		ItemStack stack = new ItemStack(block, LittleBlocks.itemsIn(state));
-		// Water and the like are not items.
-		return stack.isEmpty() ? List.of() : List.of(TinyItem.shrink(stack));
+		// Stems and shoots are another item than they look. Water and the like are none.
+		return stack.isEmpty() ? Block.getDrops(state, level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList() : List.of(TinyItem.shrink(stack));
 	}
 
 	/**
@@ -227,7 +246,8 @@ public final class Materials {
 			int pieces = (int) Math.max(0, (before + more) / PIECE);
 			long after = before + more - pieces * PIECE;
 			left.putLong(id, after);
-			change.put(item, after - before);
+			// Items are handed back when a dig is undone, but experience is spent by then. It is owed until it is dug up again.
+			change.put(item, item == EXPERIENCE ? (Long) more : (Long) (after - before));
 			if (item == EXPERIENCE) {
 				if (pieces > 0) {
 					ExperienceOrb.award(player.serverLevel(), player.position(), pieces);

@@ -82,7 +82,7 @@ public final class TinyShapes {
 		return Shells.isChanged(level, pos, state) ? Shells.shape(level, pos, state) : of(state);
 	}
 
-	/** The pixels of the tiny shape, or null when there is no tiny shape or nothing in it. */
+	/** The pixels of the tiny shape, or null when there is no tiny shape, nothing in it or nothing missing. */
 	@Nullable
 	public static PixelGrid pixels(BlockState state) {
 		return find(state).pixels;
@@ -122,8 +122,10 @@ public final class TinyShapes {
 			for (Rule rule : RULES) {
 				if (rule.blocks.test(state)) {
 					VoxelShape shape = rule.shape.apply(state).optimize();
+					boolean normal = Block.isShapeFullBlock(shape)
+						|| rule.lining == null && !Shapes.joinIsNotEmpty(shape, normal(state), BooleanOp.NOT_SAME);
 					found = new Found(
-						shape, rule.lining == null ? null : rule.lining.apply(state), shape.isEmpty() ? null : PixelGrid.of(state, shape)
+						shape, rule.lining == null ? null : rule.lining.apply(state), shape.isEmpty() || normal ? null : PixelGrid.of(state, shape)
 					);
 					break;
 				}

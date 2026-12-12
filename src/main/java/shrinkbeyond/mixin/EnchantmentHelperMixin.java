@@ -9,6 +9,7 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.play.TinyItem;
 
@@ -20,5 +21,11 @@ abstract class EnchantmentHelperMixin {
 		if (TinyItem.isTiny(stack) && TinyItem.grow(stack).is(Items.ENCHANTED_BOOK)) {
 			info.setReturnValue(DataComponents.STORED_ENCHANTMENTS);
 		}
+	}
+
+	/** Unbreaking does less for armour than for tools, also when it is tiny. */
+	@ModifyVariable(method = "processDurabilityChange", at = @At("HEAD"), argsOnly = true)
+	private static ItemStack shrinkbeyond$tinyArmourIsArmour(ItemStack stack) {
+		return TinyItem.grow(stack);
 	}
 }

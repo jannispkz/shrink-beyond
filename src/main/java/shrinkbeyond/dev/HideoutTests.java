@@ -4,6 +4,7 @@ import java.util.BitSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -17,19 +18,24 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Journey;
@@ -114,6 +120,168 @@ public class HideoutTests {
 		helper.assertTrue(Hideouts.isHidden(player), "a plain click keeps you in");
 		helper.assertTrue(player.containerMenu == player.inventoryMenu, "and opens nothing from inside");
 		helper.succeed();
+	}
+
+	/** Those who may not dig never get in by knocking, but a friend can open the lid they stand on. */
+	@GameTest(template = EMPTY)
+	public static void aLidThatShutsOverAVisitorLetsThemOut(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.CHEST);
+		ChestBlockEntity chest = helper.getBlockEntity(BLOCK);
+		ServerPlayer friend = Testing.survivor(helper, pixel(BLOCK, 8, 0, -16), Items.AIR);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 14, 8), Items.AIR);
+		player.setGameMode(GameType.ADVENTURE);
+		tick(player, 5);
+		helper.assertFalse(Hideouts.isHidden(player), "fell through a shut lid");
+		chest.startOpen(friend);
+		tick(player, 40);
+		helper.assertTrue(Hideouts.isHidden(player), "should fall in, not stand at " + inBlock(helper, player));
+		chest.stopOpen(friend);
+		tick(player, 5);
+		helper.assertTrue(Math.abs(inBlock(helper, player).y - 14) < 0.1, "should be back on the lid, not at " + inBlock(helper, player));
+
+		// With something over it there is still room on the lid.
+		helper.setBlock(BLOCK.above(), Blocks.STONE);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 2);
+		helper.assertFalse(Hideouts.isHidden(player), "still in there");
+		helper.assertTrue(helper.getLevel().noCollision(player), "in a wall at " + inBlock(helper, player));
+
+		// With a hole in it, or for someone who can dig one, nothing happens.
+		player.setGameMode(GameType.SURVIVAL);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 5);
+		helper.assertTrue(Hideouts.isHidden(player), "thrown out of their own");
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+		player.getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(100.0);
+		// A hole up in the wall, or in the lid itself, is no way out for anyone.
+		for (PixelRegion hole : List.of(
+			new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 10, 1), 1), new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 13, 8), 1)
+		)) {
+			Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+			player.setGameMode(GameType.SURVIVAL);
+			Testing.move(helper, player, pixel(BLOCK, 8, 9, 4));
+			PixelActions.dig(player, hole);
+			helper.assertTrue(Shells.dug(chest).get(hole.corner()), "no hole at " + hole.corner());
+			Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+			tick(player, 5);
+			helper.assertTrue(Hideouts.isHidden(player), "thrown out of their own with a hole in it");
+			player.setGameMode(GameType.ADVENTURE);
+			tick(player, 5);
+			helper.assertFalse(Hideouts.isHidden(player), "still in there with a hole they cannot reach");
+		}
+
+		player.setGameMode(GameType.SURVIVAL);
+		digDoor(helper, player, 1);
+		player.setGameMode(GameType.ADVENTURE);
+		tick(player, 5);
+		helper.assertTrue(Hideouts.isHidden(player), "thrown out with the door open");
+		helper.succeed();
+	}
+
+	/** Nobody digs through a locked one without its key, so it lets them out too. */
+	@GameTest(template = EMPTY)
+	public static void aLockedChestKeepsNobodyIn(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.CHEST);
+		ChestBlockEntity chest = helper.getBlockEntity(BLOCK);
+		CompoundTag tag = chest.saveWithoutMetadata(helper.getLevel().registryAccess());
+		tag.putString("Lock", "key");
+		chest.loadWithComponents(tag, helper.getLevel().registryAccess());
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 14, 8), Items.AIR);
+		tick(player, 5);
+		ItemStack key = new ItemStack(Items.TRIPWIRE_HOOK);
+		key.set(DataComponents.CUSTOM_NAME, Component.literal("key"));
+		player.setItemInHand(InteractionHand.MAIN_HAND, key);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 5);
+		helper.assertTrue(Hideouts.isHidden(player), "thrown out with the key in hand");
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		tick(player, 5);
+		helper.assertFalse(Hideouts.isHidden(player), "locked in");
+		helper.succeed();
+	}
+
+	/** A barrel set into a floor with a torch on it. What is under the floor may be somebody else's. */
+	@GameTest(template = EMPTY)
+	public static void aBarrelDropsNobodyThroughTheFloorItIsIn(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(BLOCK.offset(-1, 0, -1), BLOCK.offset(1, 0, 1))) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		helper.setBlock(BLOCK, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+		helper.setBlock(BLOCK.above(), Blocks.TORCH);
+		BarrelBlockEntity barrel = helper.getBlockEntity(BLOCK);
+		ServerPlayer friend = Testing.survivor(helper, pixel(BLOCK, 8, 16, -8), Items.AIR);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 4, 16, 8), Items.AIR);
+		player.setGameMode(GameType.ADVENTURE);
+		tick(player, 5);
+		barrel.startOpen(friend);
+		tick(player, 40);
+		helper.assertTrue(Hideouts.isHidden(player), "should fall in, not stand at " + inBlock(helper, player));
+		barrel.stopOpen(friend);
+		tick(player, 5);
+		helper.assertTrue(inBlock(helper, player).distanceTo(new Vec3(4, 16, 8)) < 0.1, "should be back where they stood, not at " + inBlock(helper, player));
+
+		// When nobody knows where that was, there is still room next to the torch.
+		forget(helper, player);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 1);
+		helper.assertTrue(Math.abs(inBlock(helper, player).y - 16) < 0.1 && helper.getLevel().noCollision(player), "should be on the lid, not at " + inBlock(helper, player));
+
+		// And when there is none, they stay until somebody makes some.
+		helper.setBlock(BLOCK.above(), Blocks.STONE);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 5);
+		helper.assertTrue(Hideouts.isHidden(player), "got out through something solid, to " + inBlock(helper, player));
+
+		// A hole that only leads into rock is no way out, not even one that is two wide.
+		helper.setBlock(BLOCK.above(), Blocks.AIR);
+		for (int x = 7; x <= 8; x++) {
+			for (int y = 1; y <= 2; y++) {
+				Shells.dig(barrel, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(x, y, 0), 1));
+			}
+		}
+		tick(player, 2);
+		helper.assertFalse(Hideouts.isHidden(player), "still in there with a hole into rock");
+		helper.succeed();
+	}
+
+	/** A barrel in the wall of a house, which opens to the outside. */
+	@GameTest(template = EMPTY)
+	public static void aBarrelInAWallLetsNobodyIntoTheHouse(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.NORTH));
+		for (BlockPos pos : List.of(BLOCK.above(), BLOCK.below(), BLOCK.east(), BLOCK.west(), BLOCK.north().below())) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		helper.setBlock(BLOCK.north(), Blocks.STONE_SLAB);
+		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 4, 8, -6), Items.AIR);
+		player.setGameMode(GameType.ADVENTURE);
+		tick(player, 5);
+
+		// Somebody who leaves the game in there still comes out where they went in.
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+		MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(player));
+		tick(player, 2);
+		helper.assertTrue(inBlock(helper, player).distanceTo(new Vec3(4, 8, -6)) < 0.1, "should be back where they stood, not at " + inBlock(helper, player));
+
+		forget(helper, player);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 10);
+		Vec3 at = inBlock(helper, player);
+		helper.assertTrue(at.z < 0 && Math.abs(at.y - 8) < 0.1, "should be on the slab in front, not at " + at);
+
+		// There is room in the house, but that is not theirs.
+		helper.setBlock(BLOCK.north(), Blocks.STONE);
+		forget(helper, player);
+		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
+		tick(player, 5);
+		helper.assertTrue(Hideouts.isHidden(player), "got into the house, at " + inBlock(helper, player));
+		helper.succeed();
+	}
+
+	/** Makes the game forget where they last stood outside, as when they came flying in. */
+	private static void forget(GameTestHelper helper, ServerPlayer player) {
+		Testing.move(helper, player, pixel(BLOCK, 8, 60, 8));
+		MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
 	}
 
 	/** Walks north for a while. */

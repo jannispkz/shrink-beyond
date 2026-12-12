@@ -29,11 +29,13 @@ import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.play.Support;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -92,12 +94,12 @@ public final class TinyFrost {
 				frozen.add(at.immutable());
 			}
 		}
+		frozen.removeIf(at -> !Protection.letsHappen(player, PixelLevel.blockOf(at)));
 		if (frozen.isEmpty()) {
 			return;
 		}
 		frozen.forEach(at -> pixels.set(at, Pixel.built(Blocks.FROSTED_ICE.defaultBlockState())));
-		pixels.updateNeighbours();
-		if (pixels.write()) {
+		if (Support.settle(level, pixels, player)) {
 			frozen.forEach(at -> wait(level, at, Mth.nextInt(level.random, 60, 120)));
 		}
 	}
@@ -170,8 +172,7 @@ public final class TinyFrost {
 			BlockState next = age < FrostedIceBlock.MAX_AGE ? pixel.state().setValue(FrostedIceBlock.AGE, age + 1)
 				: level.dimensionType().ultraWarm() ? Blocks.AIR.defaultBlockState() : Blocks.WATER.defaultBlockState();
 			pixels.set(at, next.isAir() ? Pixel.AIR : Pixel.built(next));
-			pixels.updateNeighbours();
-			pixels.write();
+			Support.settle(level, pixels, null);
 			if (!next.is(Blocks.FROSTED_ICE)) {
 				return;
 			}

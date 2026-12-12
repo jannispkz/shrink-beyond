@@ -32,6 +32,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
@@ -201,7 +202,8 @@ public class InnerLadder extends Entity {
 	/** Punching one takes it back. */
 	@Override
 	public boolean hurt(DamageSource source, float amount) {
-		if (!(source.getEntity() instanceof Player player) || !TinySize.isTiny(player) || !player.mayBuild()) {
+		if (!(source.getEntity() instanceof Player player) || !TinySize.isTiny(player) || !player.mayBuild()
+			|| !Protection.letsChange(player, this.blockPosition())) {
 			return false;
 		}
 		if (!this.level().isClientSide && !this.isRemoved()) {

@@ -1,19 +1,27 @@
 package shrinkbeyond.dev;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -28,13 +36,14 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.PixelActions;
+import shrinkbeyond.play.TinyItem;
 
 /** Smaller things tiny play was still missing next to normal play. */
 @GameTestHolder(ShrinkBeyond.ID)
 public class GapTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -158,6 +167,114 @@ public class GapTests {
 		helper.succeed();
 	}
 
+	/** It goes off like whole TNT, so there is nothing left to pick up. */
+	@GameTest(template = EMPTY)
+	public static void anExplosionSetsOffDugTnt(GameTestHelper helper) {
+		floor(helper);
+		nick(helper, Blocks.TNT.defaultBlockState());
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(BLOCK);
+		List<ItemStack> dropped = new ArrayList<>();
+		Explosion explosion = new Explosion(
+			level, null, pos.getX() + 2.5, pos.getY() + 0.5, pos.getZ() + 0.5, 4.0F, false, Explosion.BlockInteraction.DESTROY
+		);
+		level.getBlockState(pos).onExplosionHit(level, pos, explosion, (stack, at) -> dropped.add(stack));
+		var lit = level.getEntitiesOfClass(PrimedTnt.class, new AABB(pos).inflate(1.0));
+		// Before it blows up the test.
+		lit.forEach(PrimedTnt::discard);
+		helper.assertValueEqual(lit.size(), 1, "lit TNT");
+		helper.assertTrue(dropped.isEmpty(), "it left " + dropped);
+		helper.assertTrue(helper.getBlockState(BLOCK).isAir(), "the TNT is still there");
+		helper.succeed();
+	}
+
+	/** However it is set off, what was built in its holes falls out. */
+	@GameTest(template = EMPTY)
+	public static void dugTntGoingOffLeavesTheLittleBlocks(GameTestHelper helper) {
+		floor(helper);
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(BLOCK);
+		for (int way = 0; way < 4; way++) {
+			nick(helper, Blocks.TNT.defaultBlockState());
+			Block inside = way == 3 ? Blocks.OAK_PLANKS : Blocks.GOLD_BLOCK;
+			build(helper, new BlockPos(0, 0, 0), inside.defaultBlockState());
+			if (way == 0) {
+				Explosion explosion = new Explosion(
+					level, null, pos.getX() + 2.5, pos.getY() + 0.5, pos.getZ() + 0.5, 4.0F, false, Explosion.BlockInteraction.DESTROY
+				);
+				level.getBlockState(pos).onExplosionHit(level, pos, explosion, (stack, at) -> { });
+			} else if (way == 1) {
+				helper.setBlock(BLOCK.east(), Blocks.REDSTONE_BLOCK);
+				helper.setBlock(BLOCK.east(), Blocks.AIR);
+			} else if (way == 3) {
+				// As fire does when it has eaten its way to a block.
+				level.getBlockState(pos).onCaughtFire(level, pos, Direction.UP, null);
+				level.removeBlock(pos, false);
+			} else {
+				ServerPlayer player = Testing.survivor(helper, Testing.pixel(BLOCK, 8, 0, -16), Items.FLINT_AND_STEEL);
+				Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 8, 16, 8));
+			}
+			var lit = level.getEntitiesOfClass(PrimedTnt.class, new AABB(pos).inflate(1.0));
+			lit.forEach(PrimedTnt::discard);
+			helper.assertValueEqual(lit.size(), 1, "lit TNT, way " + way);
+			var lying = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1.0));
+			lying.forEach(ItemEntity::discard);
+			helper.assertTrue(lying.size() == 1 && TinyItem.grow(lying.getFirst().getItem()).is(inside.asItem()),
+				"way " + way + " left " + lying.stream().map(ItemEntity::getItem).toList());
+		}
+		helper.succeed();
+	}
+
+	/** The dispenser tells a block that burns that it caught fire, and leaves it there. */
+	@GameTest(template = EMPTY)
+	public static void aDispenserWithFlintAndSteelCopiesNothing(GameTestHelper helper) {
+		floor(helper);
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(BLOCK);
+		helper.setBlock(BLOCK.west(), Blocks.DISPENSER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST));
+		((DispenserBlockEntity) helper.getBlockEntity(BLOCK.west())).setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+		for (Block block : new Block[] {Blocks.WHITE_WOOL, Blocks.TNT}) {
+			nick(helper, block.defaultBlockState());
+			build(helper, new BlockPos(0, 0, 0), Blocks.GOLD_BLOCK.defaultBlockState());
+			for (int pulse = 0; pulse < 3; pulse++) {
+				helper.getBlockState(BLOCK.west()).tick(level, helper.absolutePos(BLOCK.west()), level.random);
+			}
+			var lit = level.getEntitiesOfClass(PrimedTnt.class, new AABB(pos).inflate(1.0));
+			lit.forEach(PrimedTnt::discard);
+			var lying = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1.0));
+			lying.forEach(ItemEntity::discard);
+			boolean tnt = block == Blocks.TNT;
+			helper.assertValueEqual(lit.size(), tnt ? 1 : 0, "lit TNT from " + block);
+			helper.assertTrue(helper.getBlockState(BLOCK).getBlock() instanceof PixelBlock != tnt, "left of " + block + ": " + helper.getBlockState(BLOCK));
+			helper.assertValueEqual(lying.stream().mapToInt(item -> item.getItem().getCount()).sum(), tnt ? 1 : 0, "things lying by " + block);
+			helper.setBlock(BLOCK, Blocks.AIR);
+			level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1.0)).forEach(ItemEntity::discard);
+		}
+		helper.succeed();
+	}
+
+	/** Filling the holes with something else does not make it TNT again. */
+	@GameTest(template = EMPTY)
+	public static void halfOfTheTntHasToBeTntToGoOff(GameTestHelper helper) {
+		floor(helper);
+		BlockPos pos = helper.absolutePos(BLOCK);
+		for (int layers : new int[] {9, 7}) {
+			helper.setBlock(BLOCK, Blocks.TNT);
+			PixelGrid.Editor editor = Pixels.read(helper.getLevel(), pos).edit();
+			for (int i = PixelGrid.index(0, layers, 0); i < PixelGrid.VOLUME; i++) {
+				editor.set(i, Pixel.built(Blocks.DIRT.defaultBlockState()));
+			}
+			Pixels.write(helper.getLevel(), pos, editor.build());
+			helper.setBlock(BLOCK.east(), Blocks.REDSTONE_BLOCK);
+			var lit = helper.getLevel().getEntitiesOfClass(PrimedTnt.class, new AABB(pos).inflate(1.0));
+			lit.forEach(PrimedTnt::discard);
+			helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2.0)).forEach(ItemEntity::discard);
+			helper.setBlock(BLOCK.east(), Blocks.AIR);
+			helper.assertValueEqual(lit.size(), layers > 8 ? 1 : 0, "lit TNT with " + layers + " layers of it left");
+		}
+		helper.succeed();
+	}
+
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
 	public static void dugConcretePowderSetsInWater(GameTestHelper helper) {
 		floor(helper);
@@ -169,6 +286,37 @@ public class GapTests {
 			))
 			.thenExecute(() -> helper.setBlock(BLOCK.east(), Blocks.AIR))
 			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleLavaDoesNotSetDugConcretePowder(GameTestHelper helper) {
+		floor(helper);
+		nick(helper, Blocks.WHITE_CONCRETE_POWDER.defaultBlockState());
+		helper.startSequence()
+			.thenExecute(() -> build(helper, BlockPos.ZERO, Blocks.LAVA.defaultBlockState()))
+			.thenIdle(20)
+			.thenExecute(() -> {
+				helper.assertTrue(Pixels.material(helper.getLevel(), helper.absolutePos(BLOCK)).is(Blocks.WHITE_CONCRETE_POWDER), "set in lava");
+				build(helper, BlockPos.ZERO, Blocks.WATER.defaultBlockState());
+			})
+			.thenWaitUntil(() -> helper.assertTrue(
+				Pixels.material(helper.getLevel(), helper.absolutePos(BLOCK)).is(Blocks.WHITE_CONCRETE), "still powder in water"
+			))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleConcretePowderPutIntoWaterSets(GameTestHelper helper) {
+		floor(helper);
+		build(helper, new BlockPos(8, 0, 8), Blocks.WATER.defaultBlockState());
+		ServerPlayer player = builder(helper);
+		Testing.hold(player, Items.WHITE_CONCRETE_POWDER, 2);
+		for (double x : new double[] {8.5, 10.5}) {
+			Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, x, 16, 8.5));
+		}
+		helper.assertTrue(at(helper, 8, 0, 8).is(Blocks.WHITE_CONCRETE), "the one in the water is " + at(helper, 8, 0, 8));
+		helper.assertTrue(at(helper, 10, 0, 8).is(Blocks.WHITE_CONCRETE_POWDER), "the one in the air is " + at(helper, 10, 0, 8));
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)

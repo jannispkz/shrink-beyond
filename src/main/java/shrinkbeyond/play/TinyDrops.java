@@ -13,12 +13,14 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.depth.Depth;
+import shrinkbeyond.mixin.ItemThrowerAccessor;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
 /** Tiny items lying around. Anyone can pick them up, someone big only by crouching. */
-final class TinyDrops {
+public final class TinyDrops {
 	private TinyDrops() {
 	}
 
@@ -35,8 +37,7 @@ final class TinyDrops {
 		// Someone big would sweep up what a tiny friend dropped without even noticing, so they have to bend down for it.
 		// Further down players are only drawn big, and are smaller than any of it.
 		MinecraftForge.EVENT_BUS.addListener((EntityItemPickupEvent event) -> {
-			Player player = event.getEntity();
-			if (TinyItem.isTiny(event.getItem().getItem()) && !TinySize.isTiny(player) && !player.isShiftKeyDown() && Depth.of(player.level()) == null) {
+			if (isOverlooked(event.getItem().getItem(), event.getEntity())) {
 				event.setCanceled(true);
 			}
 		});
@@ -52,15 +53,29 @@ final class TinyDrops {
 		});
 	}
 
-	/** What was dug out falls to the floor from where it was. */
+	/** Whether this is something tiny that somebody big walks over without picking it up. */
+	public static boolean isOverlooked(ItemStack stack, Player player) {
+		return TinyItem.isTiny(stack) && !TinySize.isTiny(player) && !player.isShiftKeyDown() && Depth.of(player.level()) == null;
+	}
+
+	/** What came off falls to the floor from where it was. */
 	static void drop(Level level, PixelRegion region, List<ItemStack> stacks) {
+		drop(level, region, stacks, null);
+	}
+
+	/** @param digger whoever dug it out, who can take it back by undoing */
+	static void drop(Level level, PixelRegion region, List<ItemStack> stacks, @Nullable Player digger) {
 		if (level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
-			scatter(level, region, stacks);
+			scatter(level, region, stacks, digger);
 		}
 	}
 
 	/** Puts these on the floor where a pixel was, whatever the world's rules say about digging. */
 	static void scatter(Level level, PixelRegion region, List<ItemStack> stacks) {
+		scatter(level, region, stacks, null);
+	}
+
+	private static void scatter(Level level, PixelRegion region, List<ItemStack> stacks, @Nullable Player digger) {
 		RandomSource random = level.random;
 		AABB box = region.box();
 		double spread = box.getXsize() / 4.0;
@@ -76,20 +91,23 @@ final class TinyDrops {
 					left.split(left.getMaxStackSize())
 				);
 				item.setDefaultPickUpDelay();
+				if (digger != null) {
+					item.setThrower(digger);
+				}
 				level.addFreshEntity(item);
 			}
 		}
 	}
 
-	/** How many of these lie around here. */
-	static int count(Level level, AABB area, ItemStack wanted) {
-		return find(level, area, wanted).stream().mapToInt(item -> item.getItem().getCount()).sum();
+	/** How many of these lie around here that this player dug out or threw there. */
+	static int count(Player player, AABB area, ItemStack wanted) {
+		return find(player, area, wanted).stream().mapToInt(item -> item.getItem().getCount()).sum();
 	}
 
 	/** Removes up to this many of these from the floor and returns how many that were. */
-	static int take(Level level, AABB area, ItemStack wanted, int amount) {
+	static int take(Player player, AABB area, ItemStack wanted, int amount) {
 		int taken = 0;
-		for (ItemEntity item : find(level, area, wanted)) {
+		for (ItemEntity item : find(player, area, wanted)) {
 			ItemStack rest = item.getItem().copy();
 			int here = Math.min(amount - taken, rest.getCount());
 			taken += here;
@@ -103,7 +121,8 @@ final class TinyDrops {
 		return taken;
 	}
 
-	private static List<ItemEntity> find(Level level, AABB area, ItemStack wanted) {
-		return level.getEntitiesOfClass(ItemEntity.class, area, item -> ItemStack.isSameItemSameComponents(item.getItem(), wanted));
+	private static List<ItemEntity> find(Player player, AABB area, ItemStack wanted) {
+		return player.level().getEntitiesOfClass(ItemEntity.class, area, item -> ItemStack.isSameItemSameComponents(item.getItem(), wanted)
+			&& player.getUUID().equals(((ItemThrowerAccessor) item).shrinkbeyond$thrower()));
 	}
 }

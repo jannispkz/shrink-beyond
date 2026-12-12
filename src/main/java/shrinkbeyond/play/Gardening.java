@@ -25,15 +25,21 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractCandleBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.pixel.Pixel;
@@ -92,7 +98,7 @@ final class Gardening {
 		BlockPos at = region.first();
 		Pixel snow = pixels.pixel(at);
 		if (!snow.isBuilt() || !snow.state().is(Blocks.POWDER_SNOW) || !pixels.canChange(at) || !PixelActions.canWorkOn(player, region)
-			|| !change(pixels, at, Pixel.AIR)) {
+			|| !change(player, pixels, at, Pixel.AIR)) {
 			return false;
 		}
 		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(new ItemStack(Items.POWDER_SNOW_BUCKET))));
@@ -108,7 +114,7 @@ final class Gardening {
 		Pixel soil = pixels.pixel(at);
 		BlockState mud = Blocks.MUD.defaultBlockState();
 		if (hit.getDirection() == Direction.DOWN || !soil.state().is(BlockTags.CONVERTABLE_TO_MUD) || !pixels.canChange(at)
-			|| !PixelActions.canWorkOn(player, region) || !change(pixels, at, soil.isBuilt() ? Pixel.built(mud) : Pixel.natural(mud))) {
+			|| !PixelActions.canWorkOn(player, region) || !change(player, pixels, at, soil.isBuilt() ? Pixel.built(mud) : Pixel.natural(mud))) {
 			return false;
 		}
 		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(new ItemStack(Items.GLASS_BOTTLE))));
@@ -150,7 +156,7 @@ final class Gardening {
 		} else {
 			return false;
 		}
-		if (!pixels.canChange(at) || !PixelActions.canWorkOn(player, region) || !change(pixels, at, tilled)) {
+		if (!pixels.canChange(at) || !PixelActions.canWorkOn(player, region) || !change(player, pixels, at, tilled)) {
 			return false;
 		}
 		sound(player, region, SoundEvents.HOE_TILL);
@@ -166,16 +172,19 @@ final class Gardening {
 	/** A bucket holds one drop at this size, which is the source of a little stream. */
 	private static boolean pour(Player player, InteractionHand hand, BlockHitResult hit, Block liquid) {
 		Level level = player.level();
-		PixelRegion region = PixelRegion.inFrontOf(hit, 1);
 		PixelLevel pixels = new PixelLevel(level);
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		// Little stairs, fences and the like take the water in.
+		boolean soaks = liquid == Blocks.WATER && soaks(player, pixels, region.first());
+		region = soaks ? region : PixelRegion.inFrontOf(hit, 1);
 		BlockPos at = region.first();
-		if (!pixels.canChange(at) || !isPourable(pixels.pixel(at), liquid) || !PixelActions.canWorkOn(player, region)) {
+		if (!pixels.canChange(at) || !soaks && !isPourable(pixels.pixel(at), liquid) || !PixelActions.canWorkOn(player, region)) {
 			return false;
 		}
 		boolean lava = liquid == Blocks.LAVA;
 		if (!lava && level.dimensionType().ultraWarm()) {
 			sound(player, region, SoundEvents.FIRE_EXTINGUISH);
-		} else if (change(pixels, at, Pixel.built(liquid.defaultBlockState()))) {
+		} else if (change(player, pixels, at, soaks ? filled(pixels.pixel(at), liquid) : Pixel.built(liquid.defaultBlockState()))) {
 			sound(player, region, lava ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY);
 		} else {
 			return false;
@@ -184,6 +193,29 @@ final class Gardening {
 			player.setItemInHand(hand, TinyItem.shrink(new ItemStack(Items.BUCKET)));
 		}
 		return true;
+	}
+
+	/** What becomes of a pixel that water or lava is poured on: little stairs and the like take the water in. */
+	static Pixel filled(Pixel pixel, Block liquid) {
+		BlockState state = pixel.state();
+		if (!pixel.isBuilt() || liquid != Blocks.WATER || !(state.getBlock() instanceof SimpleWaterloggedBlock)) {
+			return Pixel.built(liquid.defaultBlockState());
+		}
+		return Pixel.built(state.getBlock() instanceof CampfireBlock || state.getBlock() instanceof AbstractCandleBlock
+			? state.setValue(BlockStateProperties.WATERLOGGED, true).setValue(BlockStateProperties.LIT, false)
+			: state.setValue(BlockStateProperties.WATERLOGGED, true));
+	}
+
+	/** Whether the little block here holds water. */
+	static boolean isSoaked(Pixel pixel) {
+		return pixel.isBuilt() && pixel.state().getBlock() instanceof SimpleWaterloggedBlock && pixel.state().getValue(BlockStateProperties.WATERLOGGED);
+	}
+
+	/** Whether the little block here is dry and can hold water. */
+	static boolean soaks(@Nullable Player player, PixelLevel pixels, BlockPos at) {
+		BlockState state = pixels.pixel(at).state();
+		return pixels.pixel(at).isBuilt() && state.getBlock() instanceof SimpleWaterloggedBlock block && !state.getValue(BlockStateProperties.WATERLOGGED)
+			&& block.canPlaceLiquid(player, pixels, at, state, Fluids.WATER);
 	}
 
 	/** Water can be poured where there is nothing, or where water only runs past. */
@@ -218,7 +250,7 @@ final class Gardening {
 		Vec3 from = player.getEyePosition();
 		Vec3 to = from.add(player.getViewVector(1.0F).scale(player.blockInteractionRange()));
 		// Water cannot be looked at, so follow the look through it up to the first thing that can.
-		HitResult wall = level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+		BlockHitResult wall = level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
 		Vec3 way = (wall.getType() == HitResult.Type.MISS ? to : wall.getLocation()).subtract(from);
 		int steps = (int) Math.ceil(way.length() * STEPS);
 		PixelLevel pixels = new PixelLevel(level);
@@ -233,7 +265,7 @@ final class Gardening {
 			if (isScoopable(pixel) || lava) {
 				// A bottle dips into water without taking it, as at normal size, and holds no lava.
 				if (!PixelActions.canWorkOn(player, region) || lava && isBottle(player, hand)
-					|| !isBottle(player, hand) && !change(pixels, at, Pixel.AIR)) {
+					|| !isBottle(player, hand) && !change(player, pixels, at, Pixel.AIR)) {
 					return false;
 				}
 				fill(player, hand, region, lava);
@@ -249,7 +281,20 @@ final class Gardening {
 				return true;
 			}
 		}
-		return false;
+		return wall.getType() == HitResult.Type.BLOCK && wring(player, hand, PixelRegion.lookedAt(wall, 1), pixels);
+	}
+
+	/** Takes the water out of a little block that holds some. A bottle leaves it there. */
+	private static boolean wring(Player player, InteractionHand hand, PixelRegion region, PixelLevel pixels) {
+		BlockPos at = region.first();
+		BlockState state = pixels.pixel(at).state();
+		if (!isSoaked(pixels.pixel(at))
+			|| !PixelActions.canWorkOn(player, region)
+			|| !isBottle(player, hand) && !change(player, pixels, at, Pixel.built(state.setValue(BlockStateProperties.WATERLOGGED, false)))) {
+			return false;
+		}
+		fill(player, hand, region, false);
+		return true;
 	}
 
 	private static void fill(Player player, InteractionHand hand, PixelRegion region, boolean lava) {
@@ -278,7 +323,9 @@ final class Gardening {
 			}
 			if (player.level() instanceof ServerLevel level) {
 				pixels.updateNeighbours();
-				pixels.write();
+				if (!pixels.write()) {
+					return false;
+				}
 				fed(player, hand, region, level);
 			}
 			return true;
@@ -305,10 +352,9 @@ final class Gardening {
 		level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.BONE_MEAL_USE, SoundSource.BLOCKS, 0.35F, 1.6F);
 	}
 
-	private static boolean change(PixelLevel pixels, BlockPos at, Pixel pixel) {
+	private static boolean change(Player player, PixelLevel pixels, BlockPos at, Pixel pixel) {
 		pixels.set(at, pixel);
-		pixels.updateNeighbours();
-		return pixels.write();
+		return Support.settle(player.level(), pixels, player);
 	}
 
 	private static void sound(Player player, PixelRegion region, SoundEvent sound) {

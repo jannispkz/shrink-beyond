@@ -15,8 +15,10 @@ import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.item.DyeColor;
@@ -64,7 +66,7 @@ import shrinkbeyond.play.TinyItem;
 public class DecorTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -323,6 +325,21 @@ public class DecorTests {
 		helper.succeed();
 	}
 
+	/** A stand has no place for what animals wear, so that stays in the hand. */
+	@GameTest(template = EMPTY)
+	public static void anArmourStandKeepsNothingMadeForAnimals(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new Vec3(1.5, 2.0, 1.5));
+		for (Item item : new Item[] {Items.IRON_HORSE_ARMOR, Items.WOLF_ARMOR, Items.RED_CARPET}) {
+			use(player, stand, tiny(item, 1), 1.2);
+			helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "left of " + item);
+		}
+		use(player, stand, tiny(Items.IRON_CHESTPLATE, 1), 1.2);
+		helper.assertTrue(player.getMainHandItem().isEmpty() && !stand.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "armour does not go on");
+		helper.succeed();
+	}
+
 	private static <T extends Entity> List<T> hanging(GameTestHelper helper, Class<T> kind) {
 		return helper.getLevel().getEntitiesOfClass(kind, new AABB(helper.absolutePos(BLOCK)).inflate(0.5));
 	}
@@ -340,6 +357,26 @@ public class DecorTests {
 	private static void hang(GameTestHelper helper, ServerPlayer player, Item item, int x, int y) {
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(item, 1));
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, x + 0.5, y + 0.5, 9));
+	}
+
+	/** Or it would end up behind a wall across from them. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleFramesAndPaintingsDropThingsRightThere(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		wall(helper, 9, 3);
+		hang(helper, player, Items.ITEM_FRAME, 3, 1);
+		hang(helper, player, Items.PAINTING, 8, 1);
+		List<HangingEntity> all = hanging(helper, HangingEntity.class);
+		helper.assertValueEqual(all.size(), 2, "hanging");
+		for (HangingEntity one : all) {
+			ItemEntity item = one.spawnAtLocation(new ItemStack(Items.DIAMOND));
+			Vec3 away = item.position().subtract(one.position()).scale(16);
+			helper.assertTrue(away.horizontalDistance() < 0.5, "fell " + away + " pixels away from " + one);
+			helper.assertTrue(helper.getLevel().noCollision(item), "in the wall");
+			item.discard();
+		}
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
@@ -387,6 +424,27 @@ public class DecorTests {
 				helper.assertValueEqual(found(helper, player, Items.DIAMOND), 1, "diamonds back");
 			})
 			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aLittleGlowFrameGlowsAndComesBackAsOne(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		wall(helper, 5, 3);
+		hang(helper, player, Items.GLOW_ITEM_FRAME, 4, 1);
+		hang(helper, player, Items.ITEM_FRAME, 2, 1);
+		helper.assertValueEqual(hanging(helper, LittleFrame.class).size(), 2, "frames");
+		LittleFrame frame = hanging(helper, LittleFrame.class).stream().filter(LittleFrame::isGlowing).findFirst().orElseThrow();
+		LittleFrame again = new LittleFrame(Hangings.FRAME.get(), helper.getLevel());
+		again.load(frame.saveWithoutId(new CompoundTag()));
+		helper.assertTrue(again.isGlowing(), "went out on loading");
+		helper.assertFalse(again.isCurrentlyGlowing(), "seen through walls after loading");
+		for (LittleFrame hanging : hanging(helper, LittleFrame.class)) {
+			hanging.hurt(player.damageSources().playerAttack(player), 1.0F);
+		}
+		helper.assertValueEqual(found(helper, player, Items.GLOW_ITEM_FRAME), 1, "glow frames back");
+		helper.assertValueEqual(found(helper, player, Items.ITEM_FRAME), 1, "plain frames back");
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY)

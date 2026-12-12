@@ -1,5 +1,6 @@
 package shrinkbeyond.pixel;
 
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -126,7 +127,7 @@ public class FallingPixels extends Entity {
 	private void comeApart(ServerLevel level, BlockPos pos) {
 		this.discard();
 		if (level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
-			PixelActions.leftBy(level, pos, this.grid).forEach(this::spawnAtLocation);
+			PixelActions.leftBy(level, pos, this.grid, Map.of()).forEach(this::spawnAtLocation);
 		}
 		PixelBlockEntity.spill(level, pos, this.block);
 		if (this.isAnvil()) {

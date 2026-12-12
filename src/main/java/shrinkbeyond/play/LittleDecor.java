@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.little.Hangings;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -53,7 +54,7 @@ public final class LittleDecor {
 		}
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
 		Pixel pixel = new PixelLevel(player.level()).pixel(region.first());
-		if (!pixel.isBuilt() || !player.level().mayInteract(player, region.pos())) {
+		if (!pixel.isBuilt() || !Protection.letsChange(player, region.pos())) {
 			return false;
 		}
 		BlockState state = pixel.state();
@@ -69,10 +70,10 @@ public final class LittleDecor {
 		return state.getBlock() instanceof JukeboxBlock && useJukebox(player, hand, region, state);
 	}
 
-	private static void put(Level level, PixelRegion region, BlockState state) {
+	private static boolean put(Level level, PixelRegion region, BlockState state) {
 		PixelLevel pixels = new PixelLevel(level);
 		pixels.set(region.first(), Pixel.built(state));
-		pixels.write();
+		return pixels.write();
 	}
 
 	// Flower pots
@@ -86,8 +87,7 @@ public final class LittleDecor {
 			if (hand != InteractionHand.MAIN_HAND || pot.getPotted() == Blocks.AIR) {
 				return false;
 			}
-			put(player.level(), region, pot.getEmptyPot().defaultBlockState());
-			if (player instanceof ServerPlayer server) {
+			if (put(player.level(), region, pot.getEmptyPot().defaultBlockState()) && player instanceof ServerPlayer server) {
 				TinyInventory.give(server, List.of(TinyItem.shrink(new ItemStack(pot.getPotted()))));
 			}
 			return true;
@@ -99,7 +99,9 @@ public final class LittleDecor {
 		if (!free && !TinyInventory.canPay(player, held, 1)) {
 			return false;
 		}
-		put(player.level(), region, full.get().defaultBlockState());
+		if (!put(player.level(), region, full.get().defaultBlockState())) {
+			return true;
+		}
 		if (!free) {
 			TinyInventory.pay(player, held, 1);
 		}

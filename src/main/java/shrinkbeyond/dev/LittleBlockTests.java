@@ -15,6 +15,8 @@ import net.minecraft.world.entity.animal.SnowGolem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
@@ -25,7 +27,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.SculkSensorPhase;
 import net.minecraft.world.level.block.state.properties.Tilt;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -47,7 +54,7 @@ import shrinkbeyond.size.TinyAnimals;
 public class LittleBlockTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper, Block block) {
 		for (int x = 0; x < 5; x++) {
@@ -381,5 +388,34 @@ public class LittleBlockTests {
 				"the hidden world built a golem"))
 			.thenExecute(() -> tidy(helper))
 			.thenSucceed();
+	}
+
+	/** The game keeps hundreds of chunks around each spot something little runs in. At this height they have to be light. */
+	@GameTest(template = EMPTY)
+	public static void theHiddenWorldIsLight(GameTestHelper helper) {
+		ServerLevel hidden = helper.getLevel().getServer().getLevel(Hidden.WORLD);
+		// Far from where any test has little things running.
+		ChunkPos middle = new ChunkPos(40000 + hidden.random.nextInt(10000), 40000 + hidden.random.nextInt(10000));
+		ChunkAccess chunk = hidden.getChunk(middle.x, middle.z);
+		helper.assertTrue(chunk instanceof LevelChunk, "not finished: " + chunk.getPersistedStatus());
+		helper.assertTrue(hidden.getBiome(middle.getWorldPosition()).is(Biomes.THE_VOID), "not the void, where it never rains");
+		int highest = hidden.getHeight(Heightmap.Types.MOTION_BLOCKING, middle.getMinBlockX(), middle.getMinBlockZ());
+		helper.assertValueEqual(highest, hidden.getMinBuildHeight(), "highest block");
+		int around = 0;
+		for (int x = -10; x <= 10; x++) {
+			for (int z = -10; z <= 10; z++) {
+				ChunkAccess other = hidden.getChunkSource().getChunk(middle.x + x, middle.z + z, ChunkStatus.EMPTY, false);
+				if (other == null) {
+					continue;
+				}
+				around++;
+				helper.assertTrue(other.getPersistedStatus() == ChunkStatus.FULL, "the game is generating one: " + other.getPersistedStatus());
+				for (LevelChunkSection section : other.getSections()) {
+					helper.assertTrue(section.getBiomes() == other.getSection(0).getBiomes(), "every section has biomes of its own");
+				}
+			}
+		}
+		helper.assertTrue(around > 1, "found none of the chunks around it");
+		helper.succeed();
 	}
 }

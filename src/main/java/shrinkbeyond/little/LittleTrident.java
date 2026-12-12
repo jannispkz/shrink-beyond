@@ -11,7 +11,12 @@ import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.depth.Depth;
+import shrinkbeyond.mixin.TridentAccessor;
+import shrinkbeyond.play.TinyDrops;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -64,6 +69,21 @@ public class LittleTrident extends ThrownTrident {
 	public void readAdditionalSaveData(CompoundTag tag) {
 		super.readAdditionalSaveData(tag);
 		this.entityData.set(GLINT, this.getPickupItemStackOrigin().hasFoil());
+	}
+
+	/** Looks for who is in the way by itself, closer than the game does. It only ever hits one. */
+	@Nullable
+	@Override
+	protected EntityHitResult findHitEntity(Vec3 from, Vec3 to) {
+		return ((TridentAccessor) this).shrinkbeyond$dealtDamage() ? null : Littles.entityInPath(this, from, to, this::canHitEntity);
+	}
+
+	/** One that comes back with Loyalty always gets to its owner. */
+	@Override
+	public void playerTouch(Player player) {
+		if (this.isNoPhysics() || !TinyDrops.isOverlooked(this.getPickupItemStackOrigin(), player)) {
+			super.playerTouch(player);
+		}
 	}
 
 	@Override

@@ -209,11 +209,11 @@ public final class LittleKeepsakes {
 		return state.getBlock() instanceof BeehiveBlock && useHive(player, hand, region, state);
 	}
 
-	private static void set(Level level, PixelRegion region, BlockState state) {
+	private static boolean set(Level level, PixelRegion region, BlockState state) {
 		PixelLevel pixels = new PixelLevel(level);
 		pixels.set(region.first(), Pixel.built(state));
 		pixels.updateNeighbours();
-		pixels.write();
+		return pixels.write();
 	}
 
 	private static void sound(Level level, PixelRegion region, SoundEvent sound, float pitch) {
@@ -238,12 +238,14 @@ public final class LittleKeepsakes {
 		}
 		PixelKeepsakes.Keepsake keepsake = pixels.keepsakes().at(region.corner(), state);
 		if (!state.getValue(LecternBlock.HAS_BOOK)) {
+			if (!set(player.level(), region, state.setValue(LecternBlock.HAS_BOOK, true))) {
+				return true;
+			}
 			ItemStack put = held.consumeAndReturn(1, player);
 			WrittenBookItem.resolveBookComponents(put, reader.createCommandSourceStack(), reader);
 			keepsake.item = put;
 			keepsake.page = 0;
 			pixels.keepsakes().changed();
-			set(player.level(), region, state.setValue(LecternBlock.HAS_BOOK, true));
 			sound(player.level(), region, SoundEvents.BOOK_PUT, 1.0F);
 			Circuits.contentsChanged(pixels, region.corner());
 		} else if (keepsake.item.isEmpty()) {
@@ -452,6 +454,9 @@ public final class LittleKeepsakes {
 		if (!(player.level() instanceof ServerLevel level) || !(level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
 			return true;
 		}
+		if (!set(level, region, state.setValue(BeehiveBlock.HONEY_LEVEL, 0))) {
+			return true;
+		}
 		sound(level, region, bottle ? SoundEvents.BOTTLE_FILL : SoundEvents.BEEHIVE_SHEAR, 1.0F);
 		if (bottle) {
 			player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, TinyItem.shrink(new ItemStack(Items.HONEY_BOTTLE))));
@@ -461,7 +466,6 @@ public final class LittleKeepsakes {
 		}
 		pixels.keepsakes().at(region.corner(), state).item.remove(DataComponents.BLOCK_STATE);
 		pixels.keepsakes().changed();
-		set(level, region, state.setValue(BeehiveBlock.HONEY_LEVEL, 0));
 		Circuits.contentsChanged(pixels, region.corner());
 		return true;
 	}

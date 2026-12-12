@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.entity.ItemFrameRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.PaintingTextureManager;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.decoration.PaintingVariant;
 import net.minecraft.world.phys.Vec3;
@@ -51,8 +52,16 @@ final class HangingRenderers {
 		public void render(LittleFrame frame, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
 			pose.pushPose();
 			pose.scale(SCALE, SCALE, SCALE);
+			frame.drawing(true);
 			super.render(frame, yaw, partialTick, pose, buffers, light);
+			frame.drawing(false);
 			pose.popPose();
+		}
+
+		@Override
+		protected int getBlockLightLevel(LittleFrame frame, BlockPos pos) {
+			int light = super.getBlockLightLevel(frame, pos);
+			return frame.isGlowing() ? Math.max(5, light) : light;
 		}
 	}
 

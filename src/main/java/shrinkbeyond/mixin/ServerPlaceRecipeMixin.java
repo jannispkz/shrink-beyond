@@ -62,6 +62,12 @@ abstract class ServerPlaceRecipeMixin {
 		return false;
 	}
 
+	/** All tiny things are the same item, so the game would count on putting two kinds of them away in one slot. */
+	@Redirect(method = "testClearGrid", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isSameItem(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"))
+	private boolean shrinkbeyond$keepKindsApart(ItemStack first, ItemStack second) {
+		return ItemStack.isSameItem(first, second) && !TinyItem.areDifferent(first, second);
+	}
+
 	/** And it is handed out in that size. The little furnaces only take tiny things. */
 	@Redirect(method = "moveItemToGrid", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Inventory;findSlotMatchingUnusedItem(Lnet/minecraft/world/item/ItemStack;)I"))
 	private int shrinkbeyond$useOneSize(Inventory inventory, ItemStack wanted) {

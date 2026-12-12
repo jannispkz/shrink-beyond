@@ -62,8 +62,7 @@ public final class LittleGround {
 			return;
 		}
 		changes.forEach(pixels::set);
-		pixels.updateNeighbours();
-		pixels.write();
+		Support.settle(level, pixels, null);
 	}
 
 	/** Every grass or mycelium pixel that reaches into this block gets its four tries, as a whole block does. */

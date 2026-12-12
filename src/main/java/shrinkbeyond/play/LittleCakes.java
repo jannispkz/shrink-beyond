@@ -1,6 +1,5 @@
 package shrinkbeyond.play;
 
-import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -38,7 +37,7 @@ final class LittleCakes {
 			}
 			boolean onCandle = hit.getLocation().y * 16 - region.first().getY() > 0.5;
 			if (onCandle && state.getValue(CandleCakeBlock.LIT) && held.isEmpty()) {
-				put(level, region, state.setValue(CandleCakeBlock.LIT, false));
+				put(player, region, state.setValue(CandleCakeBlock.LIT, false));
 				Vec3 at = region.box().getCenter();
 				level.playSound(player, at.x, at.y, at.z, SoundEvents.CANDLE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 1.4F);
 				return true;
@@ -48,26 +47,25 @@ final class LittleCakes {
 			return false;
 		}
 		if (level instanceof ServerLevel server) {
+			boolean candle = state.getBlock() instanceof CandleCakeBlock;
+			int bites = candle ? 0 : state.getValue(CakeBlock.BITES);
+			// What stands on the last slice may be on somebody else's land.
+			if (!put(player, region, bites < CakeBlock.MAX_BITES ? Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES, bites + 1) : Blocks.AIR.defaultBlockState())) {
+				return true;
+			}
 			player.awardStat(Stats.EAT_CAKE_SLICE);
 			player.getFoodData().eat(2, 0.1F);
-			Vec3 at = region.box().getCenter();
-			Circuits.hear(level, at, GameEvent.EAT, GameEvent.Context.of(player));
-			if (state.getBlock() instanceof CandleCakeBlock) {
-				List<ItemStack> candle = Block.getDrops(state, server, region.pos(), null).stream().map(TinyItem::shrink).toList();
-				put(level, region, Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES, 1));
-				TinyDrops.drop(server, region, candle);
-			} else {
-				int bites = state.getValue(CakeBlock.BITES);
-				put(level, region, bites < CakeBlock.MAX_BITES ? state.setValue(CakeBlock.BITES, bites + 1) : Blocks.AIR.defaultBlockState());
+			Circuits.hear(level, region.box().getCenter(), GameEvent.EAT, GameEvent.Context.of(player));
+			if (candle) {
+				TinyDrops.drop(server, region, Block.getDrops(state, server, region.pos(), null).stream().map(TinyItem::shrink).toList());
 			}
 		}
 		return true;
 	}
 
-	private static void put(Level level, PixelRegion region, BlockState state) {
-		PixelLevel pixels = new PixelLevel(level);
+	private static boolean put(Player player, PixelRegion region, BlockState state) {
+		PixelLevel pixels = new PixelLevel(player.level());
 		pixels.set(region.first(), Pixel.built(state));
-		pixels.updateNeighbours();
-		pixels.write();
+		return Support.use(player.level(), pixels, player);
 	}
 }

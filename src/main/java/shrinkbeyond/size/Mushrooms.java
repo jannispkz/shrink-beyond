@@ -20,6 +20,7 @@ import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Orbit;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.play.TinyItem;
 
@@ -32,6 +33,7 @@ public final class Mushrooms {
 
 	public static void register() {
 		MinecraftForge.EVENT_BUS.addListener(Mushrooms::onStartEating);
+		MinecraftForge.EVENT_BUS.addListener(Mushrooms::onLastBite);
 		MinecraftForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Finish event) -> {
 			if (event.getEntity() instanceof ServerPlayer player) {
 				onEaten(player, event.getItem());
@@ -65,33 +67,57 @@ public final class Mushrooms {
 
 	/** A brown mushroom that would not make you grow stays uneaten. Otherwise it would be a meal that never runs out. */
 	private static void onStartEating(LivingEntityUseItemEvent.Start event) {
-		if (!(event.getEntity() instanceof Player player) || !event.getItem().is(Items.BROWN_MUSHROOM)
-			|| Depth.of(player.level()) != null || TinySize.isTiny(player)) {
+		if (!(event.getEntity() instanceof Player player) || !TinyItem.grow(event.getItem()).is(Items.BROWN_MUSHROOM)
+			|| Depth.of(player.level()) != null) {
 			return;
 		}
 		ServerPlayer server = player instanceof ServerPlayer found ? found : null;
-		// The player's own game only knows how big they are right now, the server also what they are growing to.
-		boolean biggest = (server == null ? GiantSize.scaleOf(player) : GiantSize.target(server)) >= GiantSize.COLOSSAL * 0.99;
-		if (server != null && (Orbit.isLeaving(server) || Journey.isBusy(server))) {
-			// Already on the way. One more mushroom would be wasted.
+		if (isWasted(player)) {
 			event.setCanceled(true);
-		} else if (Orbit.isIn(player.level()) || biggest && player.level().dimension() != Level.OVERWORLD) {
-			// Past the last size, and with the biggest one where there is no planet to stand on, there is nothing left to grow into.
-			event.setCanceled(true);
-		} else if (!biggest && GiantSize.roomToGrow(player).isEmpty()) {
-			event.setCanceled(true);
-		}
-
-		if (server == null) {
-			return;
-		}
-		if (event.isCanceled()) {
-			// Their own game may have started chewing anyway, and would never stop.
-			Network.sendTo(server, new Network.StopEating());
-		} else if (biggest) {
+			if (server != null) {
+				// Their own game may have started chewing anyway, and would never stop.
+				Network.sendTo(server, new Network.StopEating());
+			}
+		} else if (server != null && isBiggest(server)) {
 			// Leaving the planet has to wait until the growing is over, so this one takes a little longer.
 			event.setDuration(Math.max(event.getDuration(), GiantSize.ticksStillGrowing(server) + 2));
 		}
+	}
+
+	/** Whoever went somewhere without room while chewing does not get to swallow it either, nor who is changing size by now. */
+	private static void onLastBite(LivingEntityUseItemEvent.Tick event) {
+		if (event.getDuration() <= 1 && event.getEntity() instanceof ServerPlayer player && TinyItem.grow(event.getItem()).is(Items.BROWN_MUSHROOM)
+			&& Depth.of(player.level()) == null && (Journey.isBusy(player) || isWasted(player))) {
+			player.stopUsingItem();
+			// Refusing this event would finish it on the spot.
+			event.setDuration(2);
+			Network.sendTo(player, new Network.StopEating());
+		}
+	}
+
+	private static boolean isBiggest(Player player) {
+		// The player's own game only knows how big they are right now, the server also what they are growing to.
+		return (player instanceof ServerPlayer server ? GiantSize.target(server) : GiantSize.scaleOf(player)) >= GiantSize.COLOSSAL * 0.99;
+	}
+
+	/** Whether a brown mushroom would do nothing for this player where they are. Tells them when it is for want of room. */
+	private static boolean isWasted(Player player) {
+		ServerPlayer server = player instanceof ServerPlayer found ? found : null;
+		if (TinySize.isTiny(player)) {
+			if (server == null || Journey.hasRoomToGrow(server)) {
+				return false;
+			}
+			tellNoRoom(server);
+			return true;
+		}
+		if (server != null && (Orbit.isLeaving(server) || Journey.isBusy(server))) {
+			// Already on the way. One more would be wasted.
+			return true;
+		}
+		// Past the last size, and with the biggest one where there is no planet to stand on, there is nothing left to grow into.
+		boolean biggest = isBiggest(player);
+		return Orbit.isIn(player.level()) || biggest && player.level().dimension() != Level.OVERWORLD
+			|| !biggest && GiantSize.roomToGrow(player).isEmpty();
 	}
 
 	/** A tiny player can nibble a brown mushroom that is growing in the world, so they are never stuck for good. */
@@ -100,9 +126,13 @@ public final class Mushrooms {
 		if (event.getEntity().isSpectator() || !TinySize.isTiny(event.getEntity()) || !level.getBlockState(event.getPos()).is(Blocks.BROWN_MUSHROOM)) {
 			return;
 		}
-		if (event.getEntity() instanceof ServerPlayer player) {
+		// While someone is still on the way to another size it would do nothing, and be gone.
+		if (event.getEntity() instanceof ServerPlayer player && !Journey.isBusy(player)) {
 			if (Journey.bigger(player)) {
-				level.removeBlock(event.getPos(), false);
+				// On someone else's land it stays, but nobody has to stay tiny because of that.
+				if (player.mayBuild() && Protection.letsChange(player, event.getPos())) {
+					level.removeBlock(event.getPos(), false);
+				}
 				level.playSound(null, event.getPos(), SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, 1.0F, 1.0F);
 			} else {
 				tellNoRoom(player);

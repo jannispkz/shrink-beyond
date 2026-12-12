@@ -11,6 +11,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.Item;
@@ -20,6 +22,8 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.ComparatorBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DetectorRailBlock;
@@ -37,6 +41,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleArrow;
 import shrinkbeyond.little.LittleCart;
 import shrinkbeyond.little.LittleThrown;
@@ -44,8 +49,10 @@ import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleContainer;
+import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.play.TinyItem;
 
 /** Little water that flows, the other little minecarts, and what dispensers shoot. */
@@ -53,7 +60,9 @@ import shrinkbeyond.play.TinyItem;
 public class FlowTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 400;
+	/** Long, since ticks fly by here while the hidden world is still loading. */
+	private static final int TIMEOUT = 10000;
+	private static final int SETTLED = 140;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -191,6 +200,150 @@ public class FlowTests {
 				set(helper, BLOCK, 14, 4, 8, Pixel.AIR);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 14, 4, 8).is(Blocks.WATER), "hole stayed dry: " + at(helper, BLOCK, 15, 4, 8)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void bigWaterRunsIntoAHoleThatWasThereBefore(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		for (BlockPos wall : List.of(BLOCK.east(2), BLOCK.east().north(), BLOCK.east().south())) {
+			helper.setBlock(wall, Blocks.STONE);
+		}
+		set(helper, BLOCK, 15, 4, 8, Pixel.AIR);
+		set(helper, BLOCK, 14, 4, 8, Pixel.AIR);
+		helper.startSequence()
+			.thenIdle(40)
+			.thenExecute(() -> helper.setBlock(BLOCK.east(), Blocks.WATER))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 14, 4, 8).is(Blocks.WATER), "hole stayed dry: " + at(helper, BLOCK, 15, 4, 8)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void bigWaterWithPlantsInItRunsIntoAHole(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		for (Direction side : new Direction[] {Direction.EAST, Direction.WEST}) {
+			BlockPos plant = BLOCK.relative(side);
+			for (BlockPos wall : List.of(plant.relative(side), plant.north(), plant.south())) {
+				helper.setBlock(wall, Blocks.STONE);
+			}
+			helper.setBlock(plant, side == Direction.EAST ? Blocks.SEAGRASS : Blocks.KELP);
+		}
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				for (int x : new int[] {0, 1, 14, 15}) {
+					set(helper, BLOCK, x, 4, 8, Pixel.AIR);
+				}
+			})
+			.thenWaitUntil(() -> {
+				helper.assertTrue(at(helper, BLOCK, 14, 4, 8).is(Blocks.WATER), "dry next to seagrass");
+				helper.assertTrue(at(helper, BLOCK, 1, 4, 8).is(Blocks.WATER), "dry next to kelp");
+			})
+			.thenExecute(() -> {
+				helper.assertBlockPresent(Blocks.SEAGRASS, BLOCK.east());
+				helper.assertBlockPresent(Blocks.KELP, BLOCK.west());
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aShallowStreamOnlyRunsInBelowItsSurface(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		// The spring is five blocks away, around a corner, so the stream is less than half as high.
+		BlockPos stream = BLOCK.east();
+		for (BlockPos wall : List.of(new BlockPos(1, 2, 0), new BlockPos(2, 2, 1), new BlockPos(3, 2, 1), new BlockPos(3, 2, 3), new BlockPos(4, 2, 3))) {
+			helper.setBlock(wall, Blocks.STONE);
+		}
+		helper.setBlock(new BlockPos(2, 2, 0), Blocks.WATER);
+		for (int y : new int[] {2, 10}) {
+			set(helper, BLOCK, 15, y, 8, Pixel.AIR);
+			set(helper, BLOCK, 14, y, 8, Pixel.AIR);
+		}
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(helper.getBlockState(stream).getFluidState().getAmount() == 3, "no stream"))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 14, 2, 8).is(Blocks.WATER), "no water below the surface"))
+			.thenIdle(20)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, BLOCK, 15, 10, 8).isAir(), "water far above the surface");
+				// With more of it on top, it stands all the way up.
+				helper.setBlock(stream.above(), Blocks.WATER);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 14, 10, 8).is(Blocks.WATER), "still dry under water"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleLavaStaysHotAboveAShallowStream(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.STONE);
+		BlockPos stream = BLOCK.east();
+		for (BlockPos wall : List.of(new BlockPos(1, 2, 0), new BlockPos(2, 2, 1), new BlockPos(3, 2, 1), new BlockPos(3, 2, 3), new BlockPos(4, 2, 3))) {
+			helper.setBlock(wall, Blocks.STONE);
+		}
+		helper.setBlock(new BlockPos(2, 2, 0), Blocks.WATER);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(helper.getBlockState(stream).getFluidState().getAmount() == 3, "no stream"))
+			.thenExecute(() -> {
+				for (int y : new int[] {2, 10}) {
+					set(helper, BLOCK, 15, y, 8, Pixel.AIR);
+					set(helper, BLOCK, 14, y, 8, Pixel.built(Blocks.LAVA.defaultBlockState()));
+				}
+			})
+			// Which one it is goes by whether the water or the lava gets there first.
+			.thenWaitUntil(() -> helper.assertTrue(
+				at(helper, BLOCK, 14, 2, 8).is(Blocks.OBSIDIAN) || at(helper, BLOCK, 15, 2, 8).is(Blocks.COBBLESTONE), "still hot below the surface"
+			))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 15, 10, 8).is(Blocks.LAVA), "did not run to the edge"))
+			.thenIdle(40)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, BLOCK, 15, 10, 8).is(Blocks.LAVA), "went hard at the edge");
+				helper.assertTrue(at(helper, BLOCK, 14, 10, 8).getFluidState().isSource(), "went hard");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleSpongeSoaksUpAPoolThatWasAlreadyThere(GameTestHelper helper) {
+		floor(helper);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		for (int x = 4; x < 12; x++) {
+			for (int z = 4; z < 12; z++) {
+				boolean rim = x == 4 || x == 11 || z == 4 || z == 11;
+				pixels.set(first(helper, BLOCK).offset(x, 0, z), Pixel.built(rim ? stone() : water()));
+			}
+		}
+		helper.assertTrue(pixels.write(), "could not build");
+		helper.startSequence()
+			// By then nothing looks after the water any more, as it stands still.
+			.thenIdle(SETTLED)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, 7).is(Blocks.WATER), "no pool");
+				set(helper, BLOCK, 7, 1, 7, Pixel.built(Blocks.SPONGE.defaultBlockState()));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 7, 1, 7).is(Blocks.WET_SPONGE), "still dry"))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 7, 0, 7).isAir(), "water left"))
+			.thenSucceed();
+	}
+
+	/** The blocks it falls through are only looked after one by one. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleTntFallsToAFloorFarBelow(GameTestHelper helper) {
+		floor(helper);
+		for (int x = 6; x < 11; x++) {
+			set(helper, BLOCK, x, 0, 8, Pixel.built(Blocks.GLASS.defaultBlockState()));
+		}
+		BlockPos high = BLOCK.above(2);
+		set(helper, high, 8, 8, 8, Pixel.built(Blocks.REDSTONE_LAMP.defaultBlockState()));
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				helper.assertTrue(Circuits.prime(helper.getLevel(), helper.absolutePos(high), PixelGrid.index(8, 4, 8)), "not lit");
+				set(helper, high, 8, 8, 8, Pixel.AIR);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 8, 0, 8).isAir(), "fell through the floor"))
 			.thenSucceed();
 	}
 
@@ -430,6 +583,87 @@ public class FlowTests {
 			.thenExecute(() -> shoot(helper, potion))
 			.thenWaitUntil(() -> helper.assertTrue(player.hasEffect(MobEffects.MOVEMENT_SPEED), "nothing happened"))
 			.thenExecute(() -> helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aTinyBottleOfWaterPutsOutWhatIsLittle(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 4, dispenser());
+		build(helper, 7, stone());
+		set(helper, BLOCK, 6, 0, 9, Pixel.built(Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.LIT, true)));
+		set(helper, BLOCK, 6, 0, 7, Pixel.built(Blocks.CAMPFIRE.defaultBlockState()));
+		set(helper, BLOCK, 9, 0, 9, Pixel.built(Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.LIT, true)));
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> shoot(helper, TinyItem.shrink(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.WATER))))
+			.thenWaitUntil(() -> {
+				helper.assertFalse(at(helper, BLOCK, 6, 0, 9).getValue(CandleBlock.LIT), "candle still lit");
+				helper.assertFalse(at(helper, BLOCK, 6, 0, 7).getValue(CampfireBlock.LIT), "campfire still lit");
+			})
+			.thenExecute(() -> helper.assertTrue(at(helper, BLOCK, 9, 0, 9).getValue(CandleBlock.LIT), "one further away went out too"))
+			.thenExecute(() -> {
+				build(helper, 3, Blocks.AIR.defaultBlockState());
+				helper.assertTrue(LittleFire.kindle(helper.getLevel(), new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(6, 0, 8), 1).first()), "no flame");
+			})
+			.thenIdle(8)
+			.thenExecute(() -> shoot(helper, TinyItem.shrink(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.WATER))))
+			.thenIdle(8)
+			.thenExecute(() -> helper.assertTrue(at(helper, 6).isAir(), "still burns: " + at(helper, 6)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleDispenserDressesTinyPlayers(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 4, dispenser());
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 5.5, 0, 8.5), Items.AIR);
+		helper.getLevel().addNewPlayer(player);
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> shoot(helper, tiny(Items.IRON_CHESTPLATE, 1)))
+			.thenWaitUntil(() -> helper.assertTrue(inside(helper, 4).isEmpty(), "still inside"))
+			.thenExecute(() -> {
+				ItemStack worn = player.getItemBySlot(EquipmentSlot.CHEST);
+				helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+				helper.assertTrue(TinyItem.isTiny(worn) && TinyItem.grow(worn).is(Items.IRON_CHESTPLATE), "not put on, but " + worn);
+				helper.assertTrue(all(helper, ItemEntity.class).isEmpty(), "dropped something");
+				helper.getLevel().addNewPlayer(player);
+				build(helper, 3, Blocks.AIR.defaultBlockState());
+			})
+			.thenIdle(10)
+			// Nobody can wear a carpet, so it comes out as a thing.
+			.thenExecute(() -> shoot(helper, tiny(Items.RED_CARPET, 1)))
+			.thenWaitUntil(() -> helper.assertTrue(inside(helper, 4).isEmpty(), "carpet still inside"))
+			.thenExecute(() -> {
+				helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+				long lying = all(helper, ItemEntity.class).stream().filter(there -> TinyItem.grow(there.getItem()).is(Items.RED_CARPET)).count();
+				long carried = player.getInventory().items.stream().filter(there -> TinyItem.grow(there).is(Items.RED_CARPET)).count();
+				helper.assertValueEqual(lying + carried, 1L, "carpets");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleDispenserGivesNoShieldToAnArmourStandWithoutArms(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 4, dispenser());
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 5.5, 0, 3.5), Items.AIR);
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.ARMOR_STAND, 1));
+		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 5.5, 16, 8.5));
+		ArmorStand stand = all(helper, ArmorStand.class).getFirst();
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> shoot(helper, tiny(Items.IRON_CHESTPLATE, 1)))
+			.thenWaitUntil(() -> helper.assertTrue(stand.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE), "not dressed"))
+			.thenExecute(() -> build(helper, 3, Blocks.AIR.defaultBlockState()))
+			.thenIdle(10)
+			.thenExecute(() -> shoot(helper, tiny(Items.SHIELD, 1)))
+			.thenWaitUntil(() -> helper.assertTrue(inside(helper, 4).isEmpty(), "shield still inside"))
+			.thenExecute(() -> {
+				helper.assertTrue(stand.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty(), "holds a shield nobody can take back");
+				helper.assertValueEqual(all(helper, ItemEntity.class).stream().filter(there -> TinyItem.grow(there.getItem()).is(Items.SHIELD)).count(), 1L, "shields");
+			})
 			.thenSucceed();
 	}
 

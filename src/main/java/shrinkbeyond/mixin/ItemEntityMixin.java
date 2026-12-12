@@ -1,13 +1,17 @@
 package shrinkbeyond.mixin;
 
+import java.util.Objects;
+import java.util.UUID;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.play.TinyItem;
@@ -27,6 +32,10 @@ abstract class ItemEntityMixin extends Entity {
 	@Shadow
 	@Final
 	private static EntityDataAccessor<ItemStack> DATA_ITEM;
+
+	@Shadow
+	@Nullable
+	private UUID thrower;
 
 	@Shadow
 	public abstract ItemStack getItem();
@@ -79,6 +88,20 @@ abstract class ItemEntityMixin extends Entity {
 	@ModifyConstant(method = "setUnderwaterMovement", constant = @Constant(floatValue = 5.0E-4F))
 	private float shrinkbeyond$riseGently(float push) {
 		return (float) (push * this.shrinkbeyond$scale());
+	}
+
+	/** No blast breaks a nether star, of any size. */
+	@Redirect(method = "hurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;is(Lnet/minecraft/world/item/Item;)Z"))
+	private boolean shrinkbeyond$tinyStar(ItemStack stack, Item star) {
+		return TinyItem.grow(stack).is(star);
+	}
+
+	/** What a player dug out or threw stays apart from what is somebody else's, or undoing would take that too. */
+	@Inject(method = "tryToMerge", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$keepApart(ItemEntity other, CallbackInfo info) {
+		if (TinyItem.isTiny(this.getItem()) && !Objects.equals(this.thrower, ((ItemThrowerAccessor) other).shrinkbeyond$thrower())) {
+			info.cancel();
+		}
 	}
 
 	/** Otherwise tiny items would jump together from half a block apart. */

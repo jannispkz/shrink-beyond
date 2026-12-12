@@ -15,6 +15,8 @@ from PIL import Image
 
 ROOT = Path(__file__).parent.parent
 OUT = ROOT / "src/main/resources/assets/minecraft/models/block"
+# Grates and spawners only look like this close to a tiny player, see Cages.java.
+CLOSE = ROOT / "src/main/resources/assets/shrinkbeyond/models/block/cage"
 JAR = zipfile.ZipFile(sys.argv[1])
 
 # Where pixel (column, row) of a wall's texture sits in the block, the same way a plain cube shows it.
@@ -154,24 +156,25 @@ def elements(filled, names, cull, around):
             yield {"from": start, "to": end, "faces": {face: side}}
 
 
-def model(name, textures, filled, cull=tuple(FACES), around=()):
+def model(name, textures, filled, cull=tuple(FACES), around=(), out=OUT):
     names = {texture: key for key, texture in textures.items()}
     shared = {key: f"minecraft:block/{texture}" for key, texture in textures.items() if names[texture] == key}
     shared["particle"] = f"minecraft:block/{textures['side']}"
     result = {"parent": "minecraft:block/block", "textures": shared, "elements": list(elements(filled, names, cull, around))}
-    (OUT / f"{name}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
+    (out / f"{name}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
     print(name, len(result["elements"]), "faces")
 
 
 OUT.mkdir(parents=True, exist_ok=True)
+CLOSE.mkdir(parents=True, exist_ok=True)
 spawner = {"side": "spawner", "top": "spawner", "bottom": "spawner"}
-model("spawner", spawner, voxels(spawner, pattern("CAGE"), pattern("CAGE"), 1))
+model("spawner", spawner, voxels(spawner, pattern("CAGE"), pattern("CAGE"), 1), out=CLOSE)
 for path in JAR.namelist():
     found = re.fullmatch(r"assets/minecraft/models/block/(trial_spawner\w*)\.json", path)
     if found:
         textures = json.loads(JAR.read(path))["textures"]
         textures = {key: textures[key].split("/")[-1] for key in ("side", "top", "bottom")}
-        model(found[1], textures, voxels(textures, pattern("TRIAL_CAGE"), pattern("TRIAL_CAGE"), 1))
+        model(found[1], textures, voxels(textures, pattern("TRIAL_CAGE"), pattern("TRIAL_CAGE"), 1), out=CLOSE)
     found = re.fullmatch(r"assets/minecraft/models/block/(vault\w*)\.json", path)
     if found:
         textures = json.loads(JAR.read(path))["textures"]
@@ -181,7 +184,7 @@ for path in JAR.namelist():
 for stage in ("", "exposed_", "weathered_", "oxidized_"):
     grate = f"{stage}copper_grate"
     # Grates do not draw the faces they share with each other, and here the two walls do not cover the same pixels.
-    model(grate, {"side": grate, "top": grate, "bottom": grate}, lattice(grate), cull=())
+    model(grate, {"side": grate, "top": grate, "bottom": grate}, lattice(grate), cull=(), out=CLOSE)
 
 post, north, south = bars("iron_bars")
 iron = {"side": "iron_bars"}

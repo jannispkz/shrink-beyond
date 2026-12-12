@@ -53,10 +53,9 @@ final class TinyAnvil extends AnvilMenu {
 		boolean broke = false;
 		if (anvil.is(BlockTags.ANVIL) && !player.hasInfiniteMaterials() && player.getRandom().nextFloat() < WEAR) {
 			BlockState worn = AnvilBlock.damage(anvil);
-			broke = worn == null;
-			pixels.set(this.pixel.first(), broke ? Pixel.AIR : Pixel.built(worn));
-			pixels.updateNeighbours();
-			pixels.write();
+			pixels.set(this.pixel.first(), worn == null ? Pixel.AIR : Pixel.built(worn));
+			// It holds on when something on somebody else's land stands on it.
+			broke = Support.use(player.level(), pixels, player) && worn == null;
 		}
 		Vec3 at = this.pixel.box().getCenter();
 		player.level().playSound(null, at.x, at.y, at.z, broke ? SoundEvents.ANVIL_DESTROY : SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.3F, 1.8F);

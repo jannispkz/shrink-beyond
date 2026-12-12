@@ -93,18 +93,29 @@ final class LittleComposter implements LittleStation {
 
 	/** Takes the bone meal out, which falls out on top. */
 	static void harvest(ServerLevel level, PixelRegion pixel, BlockState state) {
-		set(level, pixel, state.setValue(ComposterBlock.LEVEL, 0));
+		if (!set(level, pixel, state.setValue(ComposterBlock.LEVEL, 0))) {
+			return;
+		}
 		play(level, pixel, SoundEvents.COMPOSTER_EMPTY);
 		BlockPos top = pixel.first().above();
-		PixelRegion above = new PixelRegion(PixelLevel.blockOf(top), PixelGrid.index(top.getX() & 15, top.getY() & 15, top.getZ() & 15), 1);
+		PixelRegion above = PixelRegion.of(top);
 		TinyDrops.scatter(level, above, List.of(TinyItem.shrink(new ItemStack(Items.BONE_MEAL))));
 	}
 
-	private static void set(Level level, PixelRegion pixel, BlockState state) {
+	private static boolean set(Level level, PixelRegion pixel, BlockState state) {
+		return changed(level, pixel, state).write();
+	}
+
+	/** Whether it can be this full. A block that holds very many different things may have no room for one more. */
+	static boolean canBe(Level level, PixelRegion pixel, BlockState state, int filled) {
+		return changed(level, pixel, state.setValue(ComposterBlock.LEVEL, filled)).fits();
+	}
+
+	private static PixelLevel changed(Level level, PixelRegion pixel, BlockState state) {
 		PixelLevel pixels = new PixelLevel(level);
 		pixels.set(pixel.first(), Pixel.built(state));
 		pixels.updateNeighbours();
-		pixels.write();
+		return pixels;
 	}
 
 	private static void play(Level level, PixelRegion pixel, SoundEvent sound) {
@@ -123,6 +134,8 @@ final class LittleComposter implements LittleStation {
 		private final ServerLevel level;
 		private final PixelRegion pixel;
 		private final BlockState state;
+		/** Every opening takes one thing, like the one of a big composter: after that the composter is no longer what it was. */
+		private boolean used;
 
 		private Opening(ServerLevel level, PixelRegion pixel, BlockState state) {
 			super(1);
@@ -139,21 +152,27 @@ final class LittleComposter implements LittleStation {
 			return this.state.getValue(ComposterBlock.LEVEL);
 		}
 
+		/** One at a time, or a whole stack put in at once would count as one. */
+		@Override
+		public int getMaxStackSize() {
+			return 1;
+		}
+
 		@Override
 		public void setItem(int slot, ItemStack stack) {
-			if (!stack.isEmpty()) {
+			if (!stack.isEmpty() && !this.used) {
+				this.used = true;
 				fill(this.level, this.pixel, this.state, stack);
 			}
 		}
 
 		@Override
 		public ItemStack removeItem(int slot, int count) {
-			ItemStack taken = super.removeItem(slot, count);
-			if (!taken.isEmpty()) {
-				set(this.level, this.pixel, this.state.setValue(ComposterBlock.LEVEL, 0));
-				play(this.level, this.pixel, SoundEvents.COMPOSTER_EMPTY);
+			if (this.getItem(slot).isEmpty() || !set(this.level, this.pixel, this.state.setValue(ComposterBlock.LEVEL, 0))) {
+				return ItemStack.EMPTY;
 			}
-			return taken;
+			play(this.level, this.pixel, SoundEvents.COMPOSTER_EMPTY);
+			return super.removeItem(slot, count);
 		}
 
 		@Override
@@ -163,12 +182,13 @@ final class LittleComposter implements LittleStation {
 
 		@Override
 		public boolean canPlaceItemThroughFace(int slot, ItemStack stack, @Nullable Direction face) {
-			return face == Direction.UP && this.state.getValue(ComposterBlock.LEVEL) < FULL && TinyItem.isTiny(stack) && takes(stack);
+			int filled = this.state.getValue(ComposterBlock.LEVEL);
+			return !this.used && face == Direction.UP && filled < FULL && TinyItem.isTiny(stack) && takes(stack) && canBe(this.level, this.pixel, this.state, filled + 1);
 		}
 
 		@Override
 		public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction face) {
-			return face == Direction.DOWN && this.state.getValue(ComposterBlock.LEVEL) == READY;
+			return face == Direction.DOWN && this.state.getValue(ComposterBlock.LEVEL) == READY && canBe(this.level, this.pixel, this.state, 0);
 		}
 	}
 }

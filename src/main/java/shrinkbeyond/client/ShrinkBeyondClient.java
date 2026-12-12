@@ -1,5 +1,6 @@
 package shrinkbeyond.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -37,6 +38,8 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.settings.KeyConflictContext;
+import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -58,8 +61,12 @@ import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
 public final class ShrinkBeyondClient {
-	private static final KeyMapping SIZE_KEY = key("size", GLFW.GLFW_KEY_V);
-	private static final KeyMapping UNDO_KEY = key("undo", GLFW.GLFW_KEY_Z);
+	private static final KeyMapping SIZE_KEY = key("size", GLFW.GLFW_KEY_R);
+	/** With Ctrl, as a common map mod has Z to itself. */
+	private static final KeyMapping UNDO_KEY = new KeyMapping(
+		"key.shrinkbeyond.undo", KeyConflictContext.IN_GAME, KeyModifier.CONTROL, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z, "key.categories.shrinkbeyond"
+	);
+	private static boolean undoing;
 
 	private ShrinkBeyondClient() {
 	}
@@ -82,6 +89,7 @@ public final class ShrinkBeyondClient {
 		HangingRenderers.register(modBus);
 		RoomView.register(modBus);
 		CloseUp.register();
+		Cages.register(modBus);
 		ButtonView.register(modBus);
 		modBus.addListener((RegisterKeyMappingsEvent event) -> {
 			event.register(SIZE_KEY);
@@ -137,7 +145,8 @@ public final class ShrinkBeyondClient {
 					// Thick first, so that holes are cut into the thick one.
 					event.getModels().computeIfPresent(location, (key, model) -> {
 						BakedModel thick = ThickModel.of(state, model);
-						BakedModel detailed = ThickModel.closeUp(state, model);
+						ModelResourceLocation cage = Cages.of(state);
+						BakedModel detailed = cage != null ? event.getModels().get(cage) : ThickModel.closeUp(state, model);
 						if (detailed != null) {
 							return new CloseUp.Model(thick, detailed);
 						}
@@ -193,8 +202,28 @@ public final class ShrinkBeyondClient {
 				dig == size ? Component.translatable("message.shrinkbeyond.size", size) : Component.translatable("message.shrinkbeyond.size_limited", size, dig), true
 			);
 		}
+		boolean undo = false;
 		while (UNDO_KEY.consumeClick()) {
+			undo = true;
+		}
+		// A key that is held down clicks on and on, and would take a whole build apart.
+		if (undo && !undoing) {
 			Network.sendToServer(new Network.Undo());
 		}
+		undoing = isHeld(UNDO_KEY);
+	}
+
+	/** Whether the key itself is down. The game never notices that a key with Ctrl was let go of when Ctrl went first. */
+	private static boolean isHeld(KeyMapping mapping) {
+		InputConstants.Key key = mapping.getKey();
+		long window = Minecraft.getInstance().getWindow().getWindow();
+		if (mapping.isUnbound()) {
+			return false;
+		}
+		return switch (key.getType()) {
+			case KEYSYM -> InputConstants.isKeyDown(window, key.getValue());
+			case MOUSE -> GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+			case SCANCODE -> mapping.isDown();
+		};
 	}
 }

@@ -19,6 +19,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
@@ -43,11 +44,13 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.Support;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -262,13 +265,12 @@ public final class PixelContact {
 			return;
 		}
 		BlockPos at = holdingAt(level, entity);
-		if (at == null) {
+		if (at == null || entity instanceof Player player && !Protection.letsChange(player, PixelLevel.blockOf(at))) {
 			return;
 		}
 		PixelLevel pixels = new PixelLevel(level);
 		pixels.set(at, Pixel.built(Blocks.DIRT.defaultBlockState()));
-		pixels.updateNeighbours();
-		if (!pixels.write()) {
+		if (!Support.settle(level, pixels, entity instanceof Player player ? player : null)) {
 			return;
 		}
 		// Dirt is a little taller than farmland, so whoever stands there has to come up.
@@ -278,22 +280,28 @@ public final class PixelContact {
 		}
 	}
 
-	/** Bounces whoever landed on slime. False when nothing special happens. */
+	/** Bounces whoever landed on slime or a little bed. False when nothing special happens. */
 	public static boolean bounce(BlockGetter level, Entity entity) {
-		if (!entity.onGround() || !(under(level, entity.getOnPosLegacy(), entity).getBlock() instanceof SlimeBlock)) {
+		if (!entity.onGround()) {
 			return false;
 		}
+		Block under = under(level, entity.getOnPosLegacy(), entity).getBlock();
 		Pixel pixel = TinySize.fitsInTinyPlaces(entity) ? holding(level, entity) : null;
-		if (pixel == null || !pixel.isBuilt()) {
+		boolean little = pixel != null && pixel.isBuilt();
+		boolean bed = little && under instanceof BedBlock;
+		if (!bed && !(under instanceof SlimeBlock)) {
+			return false;
+		}
+		if (!little) {
 			Blocks.SLIME_BLOCK.updateEntityAfterFallOn(level, entity);
 			return true;
 		}
-		// The game's own bounce, which little slime is the right size for.
+		// The game's own bounce, which little slime and beds are the right size for.
 		Vec3 movement = entity.getDeltaMovement();
 		if (entity.isSuppressingBounce() || movement.y >= 0.0) {
 			return false;
 		}
-		entity.setDeltaMovement(movement.x, -movement.y * (entity instanceof LivingEntity ? 1.0 : 0.8), movement.z);
+		entity.setDeltaMovement(movement.x, -movement.y * (entity instanceof LivingEntity ? 1.0 : 0.8) * (bed ? 0.66 : 1.0), movement.z);
 		return true;
 	}
 

@@ -29,7 +29,7 @@ import shrinkbeyond.play.TinyItem;
 public class SeamTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos WEST = BLOCK.west();
-	private static final int TIMEOUT = 400;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {

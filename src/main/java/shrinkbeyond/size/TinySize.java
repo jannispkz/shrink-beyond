@@ -49,8 +49,10 @@ import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Depth;
+import shrinkbeyond.interact.Carrying;
 import shrinkbeyond.play.TinyItem;
 
 /**
@@ -60,6 +62,8 @@ import shrinkbeyond.play.TinyItem;
 public final class TinySize {
 	public static final double TINY_SCALE = 1.0 / 16.0;
 	public static final double SPECK_SCALE = TINY_SCALE * TINY_SCALE;
+	/** How far away the biggest tiny things are still drawn, in blocks. */
+	private static final double SIGHT = 40.0;
 	/** How much of the usual distance a tiny player is noticed from. */
 	public static final double NOTICED = 0.1;
 
@@ -96,15 +100,9 @@ public final class TinySize {
 		((SmallestValue) Attributes.SCALE.value()).shrinkbeyond$setMinValue(SPECK_SCALE);
 		TinyAnimals.register();
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tickChanges(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
-			Change change = CHANGING.remove(event.getEntity().getUUID());
-			if (change != null) {
-				setScale(event.getEntity(), change.to);
-				if (change.to == 1.0 && event.getEntity() instanceof ServerPlayer player) {
-					TinyItem.takeOffArmour(player);
-				}
-			}
-		});
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> finishChanging(event.getEntity()));
+		// A server that stops saves everybody first, and not all of them leave the usual way after that.
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(TinySize::finishChanging));
 		// Leaving the End makes a new player object without modifiers, which would reset the size.
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
 			if (!event.isWasDeath() && isTiny(event.getOriginal())) {
@@ -195,6 +193,12 @@ public final class TinySize {
 		return isTiny(entity) || TinyAnimals.is(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem());
 	}
 
+	/** Whether something tiny is drawn from this far off, squared: as far as the normal one would be, but no further than a tiny friend. */
+	public static boolean isInSight(Entity tiny, double distance) {
+		double far = tiny.getBoundingBox().getSize() / TINY_SCALE * 64.0 * Entity.getViewScale();
+		return distance < SIGHT * SIGHT && distance < far * far;
+	}
+
 	/** Even smaller than tiny, or getting there right now. */
 	public static boolean isSpeck(Entity entity) {
 		return scaleOf(entity) < TINY_SCALE;
@@ -245,8 +249,16 @@ public final class TinySize {
 
 	/** The room there would be with the block at {@code gone} out of the way. */
 	public static Optional<Vec3> findRoomToGrow(Player player, double scale, @Nullable BlockPos gone) {
+		// Off a friend's shoulder first: room is looked for where they will be standing, not up there.
+		if (player.getVehicle() instanceof Player carrier) {
+			return Carrying.besideCarrier(player, carrier).stream().flatMap(feet -> findRoomToGrow(player, feet, scale, gone).stream()).findFirst();
+		}
+		return findRoomToGrow(player, player.position(), scale, gone);
+	}
+
+	private static Optional<Vec3> findRoomToGrow(Player player, Vec3 feet, double scale, @Nullable BlockPos gone) {
 		EntityDimensions size = player.getDefaultDimensions(Pose.STANDING).scale((float) scale);
-		Vec3 eye = player.getEyePosition();
+		Vec3 eye = feet.add(0.0, player.getEyeHeight(), 0.0);
 		Vec3 best = null;
 		double bestDistance = Double.MAX_VALUE;
 
@@ -255,7 +267,7 @@ public final class TinySize {
 				for (int z = -5; z <= 5; z++) {
 					Vec3 offset = new Vec3(x / 10.0, up / 16.0, z / 10.0).scale(scale);
 					double distance = offset.lengthSqr();
-					Vec3 spot = player.position().add(offset);
+					Vec3 spot = feet.add(offset);
 					// Full size again, the holes only tiny players fit through are no room to grow in.
 					if (distance < bestDistance
 						&& isFree(player.level(), scale == 1.0 ? null : player, size.makeBoundingBox(spot).deflate(1.0E-5 * scale), gone)
@@ -310,6 +322,17 @@ public final class TinySize {
 			SoundSource.PLAYERS, 1.0F, to < from ? 1.6F : 0.8F
 		);
 		player.serverLevel().sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + 0.1 * from, player.getZ(), 12, 0.4 * from, 0.05 * from, 0.4 * from, 0.02);
+	}
+
+	/** Whoever leaves in the middle of it comes back at the size they were on their way to. */
+	public static void finishChanging(Player player) {
+		Change change = CHANGING.remove(player.getUUID());
+		if (change != null) {
+			setScale(player, change.to);
+			if (change.to == 1.0 && player instanceof ServerPlayer server) {
+				TinyItem.takeOffArmour(server);
+			}
+		}
 	}
 
 	private static void tickChanges(MinecraftServer server) {

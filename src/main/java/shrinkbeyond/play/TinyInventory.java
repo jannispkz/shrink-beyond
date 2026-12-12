@@ -43,7 +43,7 @@ final class TinyInventory {
 
 	static void give(ServerPlayer player, List<ItemStack> stacks) {
 		for (ItemStack stack : stacks) {
-			player.getInventory().placeItemBackInInventory(stack.copy());
+			putAway(player, stack);
 		}
 		if (!stacks.isEmpty()) {
 			player.level().playSound(
@@ -110,8 +110,16 @@ final class TinyInventory {
 			if (player.getItemInHand(hand).isEmpty()) {
 				player.setItemInHand(hand, stack.copy());
 			} else {
-				player.getInventory().placeItemBackInInventory(stack.copy());
+				putAway(player, stack);
 			}
+		}
+	}
+
+	/** In the inventory, or on the floor when that is full. A pile too big for one slot would be lost there, so it is split. */
+	private static void putAway(Player player, ItemStack stack) {
+		ItemStack left = stack.copy();
+		while (!left.isEmpty()) {
+			player.getInventory().placeItemBackInInventory(left.split(left.getMaxStackSize()));
 		}
 	}
 

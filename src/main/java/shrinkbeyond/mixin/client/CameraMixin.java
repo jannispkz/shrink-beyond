@@ -68,14 +68,25 @@ abstract class CameraMixin {
 		return scale > 1.0 ? (float) (4.0 + 2.2 * (scale - 1.0)) : distance;
 	}
 
-	/** Looking out from inside a drop of water looks like being under water, and the same goes for lava. */
+	/** Looking out from inside a drop of water looks like being under water, and the same goes for lava and powder snow. */
 	@Inject(method = "getFluidInCamera", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$seeUnderDrops(CallbackInfoReturnable<FogType> info) {
 		if (this.initialized && TinyWater.covers(this.level, this.position)) {
 			info.setReturnValue(FogType.WATER);
 		} else if (this.initialized && TinyWater.covers(this.level, this.position, Blocks.LAVA)) {
 			info.setReturnValue(FogType.LAVA);
+		} else if (this.initialized && TinyWater.covers(this.level, this.position, Blocks.POWDER_SNOW)) {
+			info.setReturnValue(FogType.POWDER_SNOW);
 		}
+	}
+
+	/** Big lava and powder snow count as around the camera from 5 cm away, which is a whole step for someone tiny. */
+	@ModifyArg(
+		method = "getFluidInCamera",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;")
+	)
+	private Vec3 shrinkbeyond$lookLessFarAhead(Vec3 ahead) {
+		return ahead.scale(Math.min(1.0, TinySize.scaleOf(this.entity)));
 	}
 
 	/** How much room the camera behind a player needs. */

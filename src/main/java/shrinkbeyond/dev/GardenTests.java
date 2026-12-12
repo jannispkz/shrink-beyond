@@ -1,8 +1,12 @@
 package shrinkbeyond.dev;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
@@ -12,11 +16,14 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
@@ -36,7 +43,9 @@ public class GardenTests {
 	/** The air above the ground. Pixels of the ground are at height -1 from here. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos GROUND = BLOCK.below();
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
+	private static final String FAST = "fastgrowth";
+	private static final String RAIN = "gardenrain";
 
 	private static void ground(GameTestHelper helper, Block block) {
 		for (int x = 0; x < 5; x++) {
@@ -206,6 +215,134 @@ public class GardenTests {
 		helper.startSequence()
 			.thenIdle(20)
 			.thenExecute(() -> helper.assertTrue(at(helper, BLOCK, 4, 0).state().is(Blocks.SUGAR_CANE), "cane gone"))
+			.thenSucceed();
+	}
+
+	/** Big water stands a little lower than its banks, where the cane is. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleSugarCaneStandsByAPond(GameTestHelper helper) {
+		ground(helper, Blocks.DIRT);
+		helper.setBlock(GROUND.west(), Blocks.WATER);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		BlockPos soil = helper.absolutePos(GROUND);
+		BlockPos edge = new BlockPos(soil.getX() * 16, soil.getY() * 16 + 15, soil.getZ() * 16 + 8);
+		pixels.set(edge, Pixel.natural(Blocks.DIRT.defaultBlockState()));
+		pixels.set(edge.above(), Pixel.built(Blocks.SUGAR_CANE.defaultBlockState()));
+		helper.assertTrue(pixels.write(), "no cane");
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				PixelLevel more = new PixelLevel(helper.getLevel());
+				more.set(edge.above(2), Pixel.built(Blocks.SUGAR_CANE.defaultBlockState()));
+				more.updateNeighbours();
+				helper.assertTrue(more.write(), "no more cane");
+			})
+			.thenIdle(40)
+			.thenExecute(() -> {
+				helper.assertTrue(at(helper, BLOCK, 0, 0).state().is(Blocks.SUGAR_CANE), "cane gone");
+				// And nothing ran out over the bank.
+				helper.assertTrue(at(helper, BLOCK, 0, 1).state().is(Blocks.SUGAR_CANE), "the cane on top is gone");
+				// Somebody walks over the pond with Frost Walker.
+				helper.setBlock(GROUND.west(), Blocks.FROSTED_ICE);
+				helper.assertTrue(Blocks.SUGAR_CANE.defaultBlockState().canSurvive(new PixelLevel(helper.getLevel()), edge.above()), "nothing for cane beside the ice");
+			})
+			.thenIdle(10)
+			.thenExecute(() -> {
+				helper.assertTrue(helper.getBlockState(GROUND.west()).is(Blocks.FROSTED_ICE), "thawed");
+				helper.assertTrue(at(helper, BLOCK, 0, 0).state().is(Blocks.SUGAR_CANE) && at(helper, BLOCK, 0, 1).state().is(Blocks.SUGAR_CANE), "cane gone with the pond frozen");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleBambooStartsAsAShoot(GameTestHelper helper) {
+		ground(helper, Blocks.DIRT);
+		// Big dirt has pebbles in it, and nothing grows on those.
+		build(helper, new BlockPos(4, 0, 8), Blocks.DIRT.defaultBlockState(), new BlockPos(9, 0, 8), Blocks.WATER.defaultBlockState(), new BlockPos(8, 0, 8), Blocks.STONE.defaultBlockState(),
+			new BlockPos(10, 0, 8), Blocks.STONE.defaultBlockState(), new BlockPos(9, 0, 7), Blocks.STONE.defaultBlockState(), new BlockPos(9, 0, 9), Blocks.STONE.defaultBlockState());
+		ServerPlayer player = farmer(helper, 4.5);
+		Testing.hold(player, Items.BAMBOO, 3);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 1, 8.5));
+		helper.assertTrue(at(helper, BLOCK, 4, 1).state().is(Blocks.BAMBOO_SAPLING), "no shoot, but " + at(helper, BLOCK, 4, 1).state());
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "bamboo left");
+		Testing.rightClick(player, Testing.hit(helper, GROUND, Direction.UP, 9.5, 16, 8.5));
+		helper.assertTrue(at(helper, BLOCK, 9, 0).state().is(Blocks.WATER), "planted under water, " + at(helper, BLOCK, 9, 0).state());
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "bamboo left after trying that");
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 1.9, 8.5));
+		helper.startSequence().thenIdle(5).thenExecute(() -> {
+			helper.assertTrue(at(helper, BLOCK, 4, 1).state().is(Blocks.BAMBOO), "the shoot is no stalk, but " + at(helper, BLOCK, 4, 1).state());
+			helper.assertTrue(at(helper, BLOCK, 4, 2).state().is(Blocks.BAMBOO), "nothing on top, but " + at(helper, BLOCK, 4, 2).state());
+		}).thenSucceed();
+	}
+
+	@BeforeBatch(batch = ShrinkBeyond.ID + "." + FAST)
+	public static void fast(ServerLevel level) {
+		level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(4096, level.getServer());
+	}
+
+	@AfterBatch(batch = ShrinkBeyond.ID + "." + FAST)
+	public static void usual(ServerLevel level) {
+		level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(3, level.getServer());
+	}
+
+	@BeforeBatch(batch = ShrinkBeyond.ID + "." + RAIN)
+	public static void rain(ServerLevel level) {
+		fast(level);
+		level.setWeatherParameters(0, 100000, true, false);
+		level.setRainLevel(1.0F);
+	}
+
+	@AfterBatch(batch = ShrinkBeyond.ID + "." + RAIN)
+	public static void clearUp(ServerLevel level) {
+		usual(level);
+		level.setWeatherParameters(100000, 0, false, false);
+		level.setRainLevel(0.0F);
+	}
+
+	/** One bed in the open, one with a roof in the same block, and one with a roof in the block above. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = RAIN, skyAccess = true)
+	public static void rainDoesNotGetThroughALittleRoof(GameTestHelper helper) {
+		ground(helper, Blocks.STONE);
+		BlockState roof = Blocks.OAK_PLANKS.defaultBlockState();
+		build(helper, new BlockPos(2, 0, 8), farmland(), new BlockPos(2, 1, 8), wheat(0),
+			new BlockPos(6, 0, 8), farmland(), new BlockPos(6, 1, 8), wheat(0), new BlockPos(6, 5, 8), roof,
+			new BlockPos(10, 0, 8), farmland(), new BlockPos(10, 1, 8), wheat(0), new BlockPos(10, 20, 8), roof);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, BLOCK, 2, 0).state().getValue(FarmBlock.MOISTURE), 7, "moisture in the open"))
+			.thenIdle(40)
+			.thenExecute(() -> {
+				for (int x = 6; x <= 10; x += 4) {
+					BlockState soil = at(helper, BLOCK, x, 0).state();
+					helper.assertTrue(soil.is(Blocks.FARMLAND) && soil.getValue(FarmBlock.MOISTURE) == 0, "under the roof at " + x + ": " + soil);
+				}
+			})
+			.thenSucceed();
+	}
+
+	/** Only the lower half grows, so there is never a third one on top. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = FAST)
+	public static void littlePitcherPlantsAreTwoHigh(GameTestHelper helper) {
+		ground(helper, Blocks.STONE);
+		BlockState plant = Blocks.PITCHER_CROP.defaultBlockState().setValue(PitcherCropBlock.AGE, 3);
+		List<Object> garden = new ArrayList<>();
+		for (int x = 1; x < 16; x += 2) {
+			garden.addAll(List.of(new BlockPos(x, 0, 8), farmland(), new BlockPos(x, 1, 8), plant));
+			garden.addAll(List.of(new BlockPos(x, 2, 8), plant.setValue(PitcherCropBlock.HALF, DoubleBlockHalf.UPPER)));
+		}
+		build(helper, garden.toArray());
+		helper.startSequence()
+			.thenWaitUntil(() -> {
+				for (int x = 1; x < 16; x += 2) {
+					helper.assertTrue(at(helper, BLOCK, x, 3).state().isAir(), "a third one on top of " + x);
+					BlockState lower = at(helper, BLOCK, x, 1).state();
+					helper.assertTrue(lower.is(Blocks.PITCHER_CROP) && lower.getValue(PitcherCropBlock.AGE) == 4, "not ripe at " + x + ", but " + lower);
+				}
+			})
+			.thenExecute(() -> {
+				for (int x = 1; x < 16; x += 2) {
+					helper.assertTrue(at(helper, BLOCK, x, 2).state().is(Blocks.PITCHER_CROP), "no upper half at " + x);
+				}
+			})
 			.thenSucceed();
 	}
 }

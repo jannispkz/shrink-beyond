@@ -48,7 +48,7 @@ public class GiantDigTests {
 	private static final List<BoundingBox> CLAIMS = new ArrayList<>();
 	private static boolean listening;
 
-	private static void claim(GameTestHelper helper, BlockPos from, BlockPos to) {
+	static void claim(GameTestHelper helper, BlockPos from, BlockPos to) {
 		if (!listening) {
 			listening = true;
 			MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {

@@ -49,6 +49,9 @@ public final class GiantPatch {
 
 	/** While a patch is being done, only one in this many of its sounds is heard, or none when it is 0. */
 	private static int quiet;
+	/** What a player is using on a block right now, as long as it has not been used yet. */
+	@Nullable
+	private static ItemStack expected;
 
 	private GiantPatch() {
 	}
@@ -61,8 +64,18 @@ public final class GiantPatch {
 		});
 	}
 
+	public static void expect(@Nullable ItemStack stack) {
+		expected = stack;
+	}
+
+	public static boolean isExpected(ItemStack stack) {
+		return expected == stack;
+	}
+
 	/** Uses an item on a block, as the game is about to, and on the rest of the patch around it. */
 	public static InteractionResult use(ItemStack stack, UseOnContext context) {
+		// The patch is done with the same item, and only the first use of it comes here.
+		expected = null;
 		if (!(context.getPlayer() instanceof ServerPlayer giant) || !giant.mayBuild() || !Crushing.isAllowed(giant.level())) {
 			return stack.useOn(context);
 		}

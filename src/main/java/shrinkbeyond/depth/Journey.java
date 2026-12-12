@@ -235,6 +235,15 @@ public final class Journey {
 		return true;
 	}
 
+	/** Whether {@link #bigger} has the room for someone tiny to grow where they are. */
+	public static boolean hasRoomToGrow(ServerPlayer player) {
+		if (isBusy(player)) {
+			return true;
+		}
+		BlockPos in = TinySize.isSpeck(player) ? null : Hideouts.burstBy(player);
+		return TinySize.findRoomToGrow(player, TinySize.isSpeck(player) ? TinySize.TINY_SCALE : 1.0, in).isPresent();
+	}
+
 	/** Loads the world the player is about to go to, so that it is there as soon as they need it. */
 	public static void prepare(ServerPlayer player, boolean smaller) {
 		Depth depth = Depth.of(player.level());

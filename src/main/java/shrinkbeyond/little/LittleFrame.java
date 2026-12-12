@@ -6,6 +6,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
@@ -30,6 +32,11 @@ public final class LittleFrame extends ItemFrame {
 	/** Which pixel of its block it hangs in. Not where in the world that is, which a block position cannot hold in pixels. */
 	private static final EntityDataAccessor<Integer> PIXEL = SynchedEntityData.defineId(LittleFrame.class, EntityDataSerializers.INT);
 	private static final String SAVED = "Pixel";
+	private static final EntityDataAccessor<Boolean> GLOWING = SynchedEntityData.defineId(LittleFrame.class, EntityDataSerializers.BOOLEAN);
+	/** Not "Glowing", which the game reads as an outline that is seen through walls. */
+	private static final String GLOWS = "GlowFrame";
+
+	private boolean drawing;
 
 	public LittleFrame(EntityType<? extends ItemFrame> type, Level level) {
 		super(type, level);
@@ -45,6 +52,26 @@ public final class LittleFrame extends ItemFrame {
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
 		builder.define(PIXEL, PixelGrid.index(8, 8, 8));
+		builder.define(GLOWING, false);
+	}
+
+	/** Whether it is a little glow item frame. */
+	public boolean isGlowing() {
+		return this.entityData.get(GLOWING);
+	}
+
+	void setGlowing(boolean glowing) {
+		this.entityData.set(GLOWING, glowing);
+	}
+
+	/** The game tells by its type how to draw a frame, so a glowing one is said to be the big kind while it is drawn. */
+	public void drawing(boolean drawing) {
+		this.drawing = drawing;
+	}
+
+	@Override
+	public EntityType<?> getType() {
+		return this.drawing && this.isGlowing() ? EntityType.GLOW_ITEM_FRAME : super.getType();
 	}
 
 	@Override
@@ -90,12 +117,42 @@ public final class LittleFrame extends ItemFrame {
 	/** Both the frame and what was in it come back tiny. */
 	@Override
 	public ItemEntity spawnAtLocation(ItemStack stack, float up) {
-		return super.spawnAtLocation(TinyItem.shrink(stack.copy()), up);
+		return Hangings.inFront(this, super.spawnAtLocation(TinyItem.shrink(stack.copy()), up));
 	}
 
 	@Override
 	public ItemStack getPickResult() {
-		return TinyItem.shrink(this.getItem().isEmpty() ? new ItemStack(Items.ITEM_FRAME) : this.getItem().copy());
+		return TinyItem.shrink(this.getItem().isEmpty() ? this.getFrameItemStack() : this.getItem().copy());
+	}
+
+	@Override
+	protected ItemStack getFrameItemStack() {
+		return new ItemStack(this.isGlowing() ? Items.GLOW_ITEM_FRAME : Items.ITEM_FRAME);
+	}
+
+	@Override
+	public SoundEvent getRemoveItemSound() {
+		return this.isGlowing() ? SoundEvents.GLOW_ITEM_FRAME_REMOVE_ITEM : super.getRemoveItemSound();
+	}
+
+	@Override
+	public SoundEvent getBreakSound() {
+		return this.isGlowing() ? SoundEvents.GLOW_ITEM_FRAME_BREAK : super.getBreakSound();
+	}
+
+	@Override
+	public SoundEvent getPlaceSound() {
+		return this.isGlowing() ? SoundEvents.GLOW_ITEM_FRAME_PLACE : super.getPlaceSound();
+	}
+
+	@Override
+	public SoundEvent getAddItemSound() {
+		return this.isGlowing() ? SoundEvents.GLOW_ITEM_FRAME_ADD_ITEM : super.getAddItemSound();
+	}
+
+	@Override
+	public SoundEvent getRotateItemSound() {
+		return this.isGlowing() ? SoundEvents.GLOW_ITEM_FRAME_ROTATE_ITEM : super.getRotateItemSound();
 	}
 
 	@Override
@@ -107,11 +164,13 @@ public final class LittleFrame extends ItemFrame {
 	public void addAdditionalSaveData(CompoundTag tag) {
 		super.addAdditionalSaveData(tag);
 		tag.putInt(SAVED, this.entityData.get(PIXEL));
+		tag.putBoolean(GLOWS, this.isGlowing());
 	}
 
 	@Override
 	public void readAdditionalSaveData(CompoundTag tag) {
 		super.readAdditionalSaveData(tag);
 		this.entityData.set(PIXEL, tag.getInt(SAVED) & PixelGrid.VOLUME - 1);
+		this.setGlowing(tag.getBoolean(GLOWS));
 	}
 }

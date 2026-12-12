@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -105,6 +106,9 @@ public final class DugBlock extends Item {
 		"dug", () -> new SimpleCraftingRecipeSerializer<>(Uncrafting::new)
 	);
 
+	/** Whether the game is being asked what one without holes drops. */
+	private static boolean asking;
+
 	private DugBlock() {
 		super(new Properties());
 	}
@@ -121,8 +125,15 @@ public final class DugBlock extends Item {
 	}
 
 	/** A block of pixels as one item. */
-	static ItemStack of(ServerLevel level, BlockPos pos, BlockState block, PixelGrid grid) {
-		return stack(level, block, LittleStores.withoutBoxes(grid).save(), block.isAir() ? 0.0F : left(block, grid.natural(), pos));
+	static ItemStack of(ServerLevel level, BlockPos pos, BlockState block, PixelGrid grid, Map<Integer, LittleDetails> details) {
+		PixelGrid kept = LittleStores.withoutBoxes(grid);
+		if (kept.count() == 0) {
+			// Nothing but boxes, which fell out.
+			return ItemStack.EMPTY;
+		}
+		CompoundTag pixels = kept.save();
+		LittleDetails.save(pixels, details, kept, level.registryAccess());
+		return stack(level, block, pixels, block.isAir() ? 0.0F : left(block, grid.natural(), pos));
 	}
 
 	private static ItemStack stack(ServerLevel level, BlockState block, CompoundTag pixels, float left) {
@@ -171,10 +182,14 @@ public final class DugBlock extends Item {
 	/** What a chest, sign or the like with holes in it drops when it breaks. Returns null for everything else. */
 	@Nullable
 	public static List<ItemStack> remainsOf(BlockState state, LootParams.Builder params) {
+		if (asking) {
+			return null;
+		}
 		if (Fixtures.is(state)) {
 			return remainsOfFixture(state, params);
 		}
-		BitSet dug = Shells.dug(params.getOptionalParameter(LootContextParams.BLOCK_ENTITY));
+		BlockEntity entity = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
+		BitSet dug = Shells.dug(entity);
 		// A shulker box stays itself, since digging into it gives nothing.
 		if (dug.isEmpty() || !Shells.isCarvable(state) || state.getBlock() instanceof ShulkerBoxBlock) {
 			return null;
@@ -182,14 +197,22 @@ public final class DugBlock extends Item {
 		ServerLevel level = params.getLevel();
 		BlockPos pos = BlockPos.containing(params.getParameter(LootContextParams.ORIGIN));
 		ItemStack tool = params.getOptionalParameter(LootContextParams.TOOL);
-		// Asked without what is stored in it, the game says what one without holes drops.
-		List<ItemStack> usual = Block.getDrops(
-			state, level, pos, null, params.getOptionalParameter(LootContextParams.THIS_ENTITY), tool == null ? ItemStack.EMPTY : tool
-		);
+		List<ItemStack> usual;
+		asking = true;
+		try {
+			usual = Block.getDrops(
+				state, level, pos, entity, params.getOptionalParameter(LootContextParams.THIS_ENTITY), tool == null ? ItemStack.EMPTY : tool
+			);
+		} finally {
+			asking = false;
+		}
 		if (isItself(usual, state)) {
 			CompoundTag holes = new CompoundTag();
 			holes.putIntArray(HOLES, dug.stream().toArray());
-			return List.of(stack(level, onItsOwn(state), holes, 0.0F));
+			ItemStack remains = stack(level, onItsOwn(state), holes, 0.0F);
+			// Its name, and the sherds of a pot.
+			remains.applyComponents(usual.getFirst().getComponentsPatch());
+			return List.of(remains);
 		}
 		PixelGrid walls = walls(state);
 		long left = walls.count() - dug.stream().filter(walls::isFilled).count();
@@ -286,7 +309,8 @@ public final class DugBlock extends Item {
 		BlockPlaceContext placing = new BlockPlaceContext(context);
 		Level level = placing.getLevel();
 		BlockPos pos = placing.getClickedPos();
-		if (!placing.canPlace() || !(Shells.isCarvable(contents.block()) ? putBackHollow(level, pos, contents) : putBack(level, pos, contents))) {
+		// Past the top of the world it would be gone.
+		if (level.isOutsideBuildHeight(pos) || !placing.canPlace() || !(Shells.isCarvable(contents.block()) ? putBackHollow(level, pos, contents, context.getItemInHand()) : putBack(level, pos, contents))) {
 			return InteractionResult.FAIL;
 		}
 		SoundType sound = pixels(contents).mainMaterial().getSoundType();
@@ -327,12 +351,15 @@ public final class DugBlock extends Item {
 			return false;
 		}
 		Pixels.write(level, pos, grid);
+		if (!level.isClientSide && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			LittleDetails.load(contents.pixels(), pixels, level.registryAccess());
+		}
 		PixelBlockEntity.settle(level, pos);
 		return true;
 	}
 
 	/** It goes down facing the way it did, since the holes are where they are. */
-	private static boolean putBackHollow(Level level, BlockPos pos, Contents contents) {
+	private static boolean putBackHollow(Level level, BlockPos pos, Contents contents, ItemStack stack) {
 		BlockState state = contents.block();
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, level.getFluidState(pos).getType() == Fluids.WATER);
@@ -343,6 +370,9 @@ public final class DugBlock extends Item {
 		level.setBlock(pos, state, Block.UPDATE_ALL);
 		BlockEntity entity = level.getBlockEntity(pos);
 		if (entity != null) {
+			ItemStack whole = new ItemStack(state.getBlock());
+			whole.applyComponents(stack.getComponentsPatch().forget(type -> type == CONTENTS.get()));
+			entity.applyComponentsFromItemStack(whole);
 			Hideouts.restore(level, entity, Shells.unpack(contents.pixels().getIntArray(HOLES)));
 		}
 		return true;
@@ -366,7 +396,8 @@ public final class DugBlock extends Item {
 			}
 			for (ItemStack stack : input.items()) {
 				Contents contents = contents(stack);
-				if (contents != null && contents.into() != Items.AIR) {
+				// What somebody built in there would be gone.
+				if (contents != null && contents.into() != Items.AIR && !pixels(contents).hasBuildings()) {
 					return new ItemStack(contents.into(), contents.amount());
 				}
 			}

@@ -94,7 +94,7 @@ public final class TinyWater {
 		return surface(level, pixel, Blocks.WATER);
 	}
 
-	/** The same for water or lava. */
+	/** The same for water, lava or powder snow. */
 	public static boolean covers(BlockGetter level, Vec3 spot, Block liquid) {
 		BlockPos pixel = BlockPos.containing(spot.scale(PixelGrid.SIZE));
 		return isAt(level, pixel, liquid) && spot.y < surface(level, pixel, liquid);

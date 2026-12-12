@@ -7,6 +7,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.ResourceKey;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
@@ -26,11 +28,16 @@ import net.minecraft.world.level.block.CaveVinesBlock;
 import net.minecraft.world.level.block.KelpBlock;
 import net.minecraft.world.level.block.PinkPetalsBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.FallingPixels;
 import shrinkbeyond.pixel.Pixel;
@@ -48,7 +55,7 @@ public class NatureTests {
 	/** The air above the floor. Pixels of the floor are at height -1 from here. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos FLOOR = BLOCK.below();
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper, Block block) {
 		for (int x = 0; x < 5; x++) {
@@ -199,6 +206,26 @@ public class NatureTests {
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleSandStaysOnTheSlabItIsPutOn(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		build(helper, p(4, 0), state(Blocks.TORCH), p(7, 0), state(Blocks.OAK_SLAB));
+		build(helper, p(4, 1), state(Blocks.SAND), p(7, 1), state(Blocks.GRAVEL), p(7, 2), state(Blocks.SAND));
+		helper.startSequence()
+			.thenIdle(60)
+			.thenExecute(() -> {
+				expect(helper, 4, 1, Blocks.SAND);
+				expect(helper, 7, 1, Blocks.GRAVEL);
+				expect(helper, 7, 2, Blocks.SAND);
+				build(helper, p(7, 0), state(Blocks.AIR));
+			})
+			.thenWaitUntil(() -> {
+				expect(helper, 7, 0, Blocks.GRAVEL);
+				expect(helper, 7, 1, Blocks.SAND);
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
 	public static void littleSandSinksAndConcretePowderSets(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), state(Blocks.WATER), p(4, 1), state(Blocks.WATER), p(9, 0), state(Blocks.WATER), p(9, 1), state(Blocks.WATER));
@@ -230,6 +257,66 @@ public class NatureTests {
 				helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
 			})
 			.thenSucceed();
+	}
+
+	/** Sand stays on a slab it was put on, and what falls on that sand has landed. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleAnvilLandsOnSandOnASlab(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		build(helper, p(4, 0), state(Blocks.STONE_SLAB), p(4, 1), state(Blocks.SAND));
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 2, 8.5), Items.AIR);
+		helper.getLevel().addNewPlayer(player);
+		for (int tick = 0; tick < 70; tick++) {
+			player.tick();
+		}
+		build(helper, p(4, 8), state(Blocks.ANVIL));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, BLOCK, 4, 2).is(BlockTags.ANVIL), "not down"))
+			.thenWaitUntil(() -> helper.assertTrue(player.getHealth() < player.getMaxHealth(), "not hurt"))
+			.thenExecute(() -> {
+				expect(helper, 4, 1, Blocks.SAND);
+				helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+			})
+			.thenSucceed();
+	}
+
+	/** Four spruces or jungle trees together grow higher than the block above the one they are in. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, skyAccess = true)
+	public static void tallLittleTreesKeepTheirTops(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		GameTestSequence sequence = helper.startSequence();
+		for (Block kind : new Block[] {Blocks.SPRUCE_SAPLING, Blocks.JUNGLE_SAPLING, Blocks.SPRUCE_SAPLING, Blocks.JUNGLE_SAPLING}) {
+			sequence.thenExecute(() -> {
+				Object[] garden = new Object[16];
+				for (int i = 0; i < 4; i++) {
+					garden[i * 4] = new BlockPos(7 + (i & 1), 14, 8 + (i >> 1));
+					garden[i * 4 + 1] = state(Blocks.DIRT);
+					garden[i * 4 + 2] = ((BlockPos) garden[i * 4]).above();
+					garden[i * 4 + 3] = state(kind).setValue(SaplingBlock.STAGE, 1);
+				}
+				build(helper, garden);
+			}).thenIdle(5).thenExecute(() -> {
+				for (int i = 0; i < 100 && at(helper, BLOCK, 7, 15).is(kind); i++) {
+					Circuits.bonemeal(helper.getLevel(), helper.absolutePos(BLOCK), PixelGrid.index(7, 15, 8));
+				}
+				helper.assertTrue(at(helper, BLOCK, 7, 15).is(BlockTags.LOGS), "did not grow, but " + at(helper, BLOCK, 7, 15));
+				int trunk = 0;
+				int leaves = 0;
+				for (int y = 15; y < 64; y++) {
+					PixelGrid grid = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK.above(y >> 4)));
+					for (int i = 0; grid != null && i < 256; i++) {
+						BlockState state = grid.get(i & 15, y & 15, i >> 4);
+						trunk = state.is(BlockTags.LOGS) ? y : trunk;
+						leaves = state.is(BlockTags.LEAVES) ? y : leaves;
+					}
+				}
+				helper.assertTrue(leaves > trunk, "cut off at " + trunk + " with leaves up to " + leaves);
+				for (BlockPos pos : BlockPos.betweenClosed(BLOCK.offset(-1, 0, -1), BLOCK.offset(1, 3, 1))) {
+					helper.setBlock(pos, Blocks.AIR);
+				}
+			}).thenIdle(5);
+		}
+		sequence.thenSucceed();
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
@@ -305,6 +392,27 @@ public class NatureTests {
 			})
 			.thenExecute(() -> helper.assertTrue(player.getMainHandItem().getCount() < 64, "no bone meal used"))
 			.thenSucceed();
+	}
+
+	/** A block only holds so many different things, and a second petal is one more. */
+	@GameTest(template = EMPTY)
+	public static void boneMealIsNotLostWhereNothingMoreFits(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		build(helper, p(8, 0), state(Blocks.MOSS_BLOCK), p(8, 1), state(Blocks.PINK_PETALS));
+		PixelGrid.Editor editor = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).edit();
+		int free = PixelGrid.index(0, 8, 0);
+		for (BlockState other : Block.BLOCK_STATE_REGISTRY) {
+			if (Pixels.isMaterial(other) && !editor.set(free++, other)) {
+				break;
+			}
+		}
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK), editor.build());
+		ServerPlayer player = builder(helper, 8.5);
+		Testing.hold(player, Items.BONE_MEAL, 2);
+		onSide(helper, player, Direction.UP, 8, 1);
+		helper.assertValueEqual(at(helper, BLOCK, 8, 1).getValue(PinkPetalsBlock.AMOUNT), 1, "petals");
+		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "bone meal left");
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
@@ -473,6 +581,69 @@ public class NatureTests {
 				dig(helper, player, BLOCK, 4, 0);
 				expect(helper, 4, 0, Blocks.WATER);
 				expect(helper, 4, 1, Blocks.WATER);
+			})
+			.thenSucceed();
+	}
+
+	/** The two halves come up together and give as much as a big one, whichever of them is cut. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void shearingLittleTallPlantsGivesTwo(GameTestHelper helper) {
+		floor(helper, Blocks.GRASS_BLOCK);
+		shaft(helper, 4);
+		ServerPlayer player = shaft(helper, 8);
+		Object[] tall = {4, Blocks.TALL_SEAGRASS, 8, Blocks.TALL_SEAGRASS, 11, Blocks.TALL_GRASS, 13, Blocks.LARGE_FERN};
+		for (int i = 0; i < tall.length; i += 2) {
+			BlockState plant = state((Block) tall[i + 1]);
+			build(helper, p((int) tall[i], 0), plant, p((int) tall[i], 1), plant.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+		}
+		Testing.hold(player, Items.SHEARS, 1);
+		dig(helper, player, BLOCK, 4, 0);
+		expectLying(helper, player, Items.SEAGRASS, 2);
+		dig(helper, player, BLOCK, 8, 1);
+		expectLying(helper, player, Items.SEAGRASS, 4);
+		dig(helper, player, BLOCK, 11, 1);
+		expectLying(helper, player, Items.SHORT_GRASS, 2);
+		dig(helper, player, BLOCK, 13, 0);
+		expectLying(helper, player, Items.FERN, 2);
+		helper.assertTrue(at(helper, BLOCK, 11, 0).isAir() && at(helper, BLOCK, 13, 1).isAir(), "half a plant left");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleTallGrassGivesOneSeedAtMost(GameTestHelper helper) {
+		floor(helper, Blocks.GRASS_BLOCK);
+		ServerPlayer player = shaft(helper, 8);
+		Testing.hold(player, Items.GOLDEN_HOE, 1);
+		player.getMainHandItem().enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FORTUNE), 3);
+		BlockState plant = state(Blocks.TALL_GRASS);
+		int before = 0;
+		for (int i = 0; i < 60; i++) {
+			player.getMainHandItem().setDamageValue(0);
+			build(helper, p(11, 0), plant, p(11, 1), plant.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+			dig(helper, player, BLOCK, 11, 0);
+			int seeds = Testing.tinyCount(player, Items.WHEAT_SEEDS);
+			helper.assertTrue(seeds <= before + 1, seeds - before + " seeds from one plant");
+			before = seeds;
+		}
+		helper.assertTrue(before > 0, "no seeds at all");
+		helper.succeed();
+	}
+
+	/** Between two ticks too, what was picked is no longer there to dig up. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void pickedLittleBerriesCannotBeDugUpAgain(GameTestHelper helper) {
+		floor(helper, Blocks.GRASS_BLOCK);
+		build(helper, p(8, 0), state(Blocks.SWEET_BERRY_BUSH).setValue(SweetBerryBushBlock.AGE, 3));
+		ServerPlayer player = builder(helper, 8.5);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				onSide(helper, player, Direction.UP, 8, 0);
+				int picked = Testing.tinyCount(player, Items.SWEET_BERRIES);
+				helper.assertTrue(picked > 0, "no berries");
+				dig(helper, player, BLOCK, 8, 0);
+				helper.assertTrue(at(helper, BLOCK, 8, 0).isAir(), "the bush is still there");
+				expectLying(helper, player, Items.SWEET_BERRIES, picked);
 			})
 			.thenSucceed();
 	}

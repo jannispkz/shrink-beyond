@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -49,7 +50,7 @@ public final class LittleFalling {
 	/** As far as a column of little things is followed. */
 	private static final int MOST_COLUMN = 256;
 
-	/** How far a falling anvil or stalactite has come, which says how hard it hits. */
+	/** How far something that falls has come, which says how hard an anvil or stalactite hits. */
 	private record Fall(int distance, int length) {
 	}
 
@@ -147,10 +148,13 @@ public final class LittleFalling {
 		if (!pixels.write()) {
 			return;
 		}
-		// What lost its hold comes off.
+		// Or a little piston would still push it from where it was.
+		Circuits.tellNow(level);
+		// What lost its hold comes off, and what was wet leaves its water behind.
 		pixels.before().forEach((at, before) -> {
+			Pixel now = pixels.after().get(at);
 			if (before.isBuilt() && !isLoose(before) && !TinyWater.isLiquid(before.state())
-				&& !before.state().canBeReplaced() && pixels.after().get(at).isAir()) {
+				&& !before.state().canBeReplaced() && (now.isAir() || TinyWater.isLiquid(now.state()))) {
 				broken.put(at, before.state());
 			}
 		});
@@ -167,10 +171,11 @@ public final class LittleFalling {
 		if (to.getY() < pixels.getMinBuildHeight()) {
 			pixels.set(from, Pixel.AIR);
 			left.add(from);
+			falls.remove(from);
 			return;
 		}
 		// What is under it may be on its way down too, and then it is not there to land on yet.
-		if (!level.isLoaded(PixelLevel.blockOf(to)) || isOnItsWay(pixels, to)) {
+		if (!level.isLoaded(PixelLevel.blockOf(to)) || isOnItsWay(pixels, falls, to)) {
 			return;
 		}
 		// Concrete powder sets in the first water it touches.
@@ -183,10 +188,14 @@ public final class LittleFalling {
 					left.add(from);
 				}
 				pixels.set(at, Pixel.built(set));
+				falls.remove(from);
 				return;
 			}
 		}
 
+		if (!falls.containsKey(from) && staysOn(state, pixels.getBlockState(to))) {
+			return;
+		}
 		Below below = below(pixels, to);
 		if (below == Below.REST) {
 			// A stalactite does not stay standing where it comes down.
@@ -196,7 +205,7 @@ public final class LittleFalling {
 				broken.put(from, state);
 			}
 			Fall landed = falls.remove(from);
-			if (landed != null) {
+			if (landed != null && hits(state)) {
 				after.add(() -> land(level, from, state, landed));
 			}
 			return;
@@ -227,9 +236,12 @@ public final class LittleFalling {
 			return;
 		}
 		pixels.set(to, state.hasProperty(PointedDripstoneBlock.WATERLOGGED) ? Pixel.built(state.setValue(PointedDripstoneBlock.WATERLOGGED, false)) : pixel);
-		if (state.is(BlockTags.ANVIL) || isStalactite(state)) {
-			falls.put(to.immutable(), new Fall(fallen.distance + from.getY() - to.getY(), fallen.length));
-		}
+		falls.put(to.immutable(), new Fall(fallen.distance + from.getY() - to.getY(), fallen.length));
+	}
+
+	/** Whether it hurts and sounds when it comes down. */
+	private static boolean hits(BlockState state) {
+		return state.is(BlockTags.ANVIL) || isStalactite(state);
 	}
 
 	/** What stays where it was, which is the water of a wet one. */
@@ -264,12 +276,19 @@ public final class LittleFalling {
 	}
 
 	/** Whether this one and what it stands on are still falling. */
-	private static boolean isOnItsWay(PixelLevel pixels, BlockPos at) {
+	private static boolean isOnItsWay(PixelLevel pixels, Map<BlockPos, Fall> falls, BlockPos at) {
 		BlockPos next = at;
 		for (int i = 0; i < MOST_COLUMN && isFalling(pixels, next); i++) {
 			next = next.below();
 		}
-		return next != at && below(pixels, next) != Below.REST;
+		// The lowest one may have been put on a slab or torch, which is where it stays.
+		return next != at && below(pixels, next) != Below.REST
+			&& (falls.containsKey(next.above()) || !staysOn(pixels.pixel(next.above()).state(), pixels.getBlockState(next)));
+	}
+
+	/** Like a big one it stays on the slab or torch it was put on, and only breaks on one it comes down on. */
+	private static boolean staysOn(BlockState state, BlockState under) {
+		return state.getBlock() instanceof FallingBlock && !FallingBlock.isFree(under);
 	}
 
 	private static boolean isFalling(PixelLevel pixels, BlockPos at) {
@@ -343,7 +362,7 @@ public final class LittleFalling {
 
 	/** What this powder sets to in water, or null when a mod calls it something else. */
 	@Nullable
-	private static BlockState concrete(ConcretePowderBlock powder) {
+	static BlockState concrete(ConcretePowderBlock powder) {
 		ResourceLocation name = BuiltInRegistries.BLOCK.getKey(powder).withPath(path -> path.replace("_concrete_powder", "_concrete"));
 		Block concrete = BuiltInRegistries.BLOCK.get(name);
 		return concrete != powder && concrete != Blocks.AIR ? concrete.defaultBlockState() : null;

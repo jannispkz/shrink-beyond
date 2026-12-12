@@ -2,21 +2,25 @@ package shrinkbeyond.play;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DirtPathBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
-import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.TinyWater;
 
 /**
  * Little torches, flowers and the like lose their hold when what held them goes, also when that was a big block, and
@@ -89,9 +93,42 @@ public final class Support {
 		if (pixels.after().isEmpty() || !pixels.write()) {
 			return;
 		}
+		dropLoose(level, pixels, Set.of());
+	}
+
+	/**
+	 * Writes changes that are not digging. What they hold up comes off and falls to the floor.
+	 *
+	 * @param player who does it, or null when nobody does. Nothing happens when that would take something off land they may
+	 *     not change.
+	 * @return false when nothing happened
+	 */
+	public static boolean settle(Level level, PixelLevel pixels, @Nullable Player player) {
+		return settle(level, pixels, player, Set.of());
+	}
+
+	/** The same for what anyone may do to a little block, like eating a cake. Only what comes off along with it is asked for. */
+	static boolean use(Level level, PixelLevel pixels, Player player) {
+		return settle(level, pixels, player, Set.copyOf(pixels.after().keySet()));
+	}
+
+	private static boolean settle(Level level, PixelLevel pixels, @Nullable Player player, Set<BlockPos> free) {
+		Set<BlockPos> meant = Set.copyOf(pixels.after().keySet());
+		pixels.updateNeighbours();
+		if (player != null && !PixelActions.mayTakeAway(player, pixels, free) || !pixels.write()) {
+			return false;
+		}
+		if (level instanceof ServerLevel server) {
+			dropLoose(server, pixels, meant);
+		}
+		return true;
+	}
+
+	/** What is gone now falls to the floor, other than in these pixels. */
+	private static void dropLoose(ServerLevel level, PixelLevel pixels, Set<BlockPos> except) {
 		pixels.before().forEach((at, pixel) -> {
 			BlockState now = pixels.after().get(at).state();
-			if (pixel.isBuilt() && !TinyWater.isLiquid(pixel.state()) && (now.isAir() || TinyWater.isLiquid(now))) {
+			if (pixel.isBuilt() && !TinyWater.isLiquid(pixel.state()) && (now.isAir() || TinyWater.isLiquid(now)) && !except.contains(at)) {
 				drop(level, PixelLevel.blockOf(at), PixelGrid.index(at.getX() & 15, at.getY() & 15, at.getZ() & 15), pixel.state());
 			}
 		});

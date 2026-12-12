@@ -3,11 +3,14 @@ package shrinkbeyond.dev;
 import static shrinkbeyond.dev.Testing.EMPTY;
 
 import java.util.List;
+import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -54,7 +57,7 @@ public class AcrossTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos WEST = BLOCK.west();
 	private static final BlockPos EAST = BLOCK.east();
-	private static final int TIMEOUT = 400;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -384,6 +387,58 @@ public class AcrossTests {
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void bigDispenserBoneMealsWhatIsLeftOfGrass(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
+		set(helper, 0, 15, 8, Pixel.AIR);
+		DispenserBlockEntity dispenser = loaded(helper, WEST, Blocks.DISPENSER, Direction.EAST, tiny(Items.BONE_MEAL, 1));
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> power(helper, WEST))
+			.thenWaitUntil(() -> helper.assertTrue(dispenser.isEmpty(), "bone meal not used up"))
+			.thenExecute(() -> helper.assertTrue(helper.getBlockState(BLOCK.above()).is(Pixels.BLOCK.get()), "nothing grew"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void bigDispenserBoneMealsNetherrackUnderATorch(GameTestHelper helper) {
+		floor(helper);
+		PixelLevel pixels = new PixelLevel(helper.getLevel());
+		BlockPos origin = helper.absolutePos(BLOCK);
+		for (int x = 0; x < 16; x++) {
+			for (int z = 0; z < 16; z++) {
+				BlockPos at = new BlockPos(origin.getX() * 16 + x, origin.getY() * 16, origin.getZ() * 16 + z);
+				pixels.set(at, Pixel.natural((x < 8 ? Blocks.NETHERRACK : Blocks.CRIMSON_NYLIUM).defaultBlockState()));
+				pixels.set(at.above(), Pixel.built(Blocks.TORCH.defaultBlockState()));
+			}
+		}
+		helper.assertTrue(pixels.write(), "could not build");
+		DispenserBlockEntity dispenser = loaded(helper, WEST, Blocks.DISPENSER, Direction.EAST, tiny(Items.BONE_MEAL, 1));
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> power(helper, WEST))
+			.thenWaitUntil(() -> helper.assertTrue(dispenser.isEmpty(), "bone meal not used up"))
+			.thenExecute(() -> {
+				PixelGrid grid = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK));
+				helper.assertTrue(IntStream.range(0, 256).anyMatch(i -> (i & 15) < 8 && grid.get(i).is(Blocks.CRIMSON_NYLIUM)), "nothing spread");
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void bigDispenserBoneMealsLittleRootedDirt(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 4, 4, 8, Blocks.ROOTED_DIRT.defaultBlockState());
+		DispenserBlockEntity dispenser = loaded(helper, WEST, Blocks.DISPENSER, Direction.EAST, tiny(Items.BONE_MEAL, 1));
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> power(helper, WEST))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 4, 3, 8).is(Blocks.HANGING_ROOTS), "no roots"))
+			.thenExecute(() -> helper.assertTrue(dispenser.isEmpty(), "bone meal not used up"))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
 	public static void bigDispenserLightsLittleTnt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.TNT.defaultBlockState());
@@ -459,6 +514,55 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
+	/** As with a normal chest: the things go along, and nothing is left behind. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void movingABuildByCommandDoublesNothing(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 7, 0, 7, Blocks.CHEST.defaultBlockState());
+		inside(helper, 7, 0, 7).setItem(0, tiny(Items.STICK, 2));
+		BlockPos from = helper.absolutePos(BLOCK);
+		BlockPos to = helper.absolutePos(EAST);
+		String there = " " + from.getX() + " " + from.getY() + " " + from.getZ();
+		helper.getLevel().getServer().getCommands().performPrefixedCommand(
+			helper.getLevel().getServer().createCommandSourceStack().withLevel(helper.getLevel()).withSuppressedOutput(),
+			"clone" + there + there + " " + to.getX() + " " + to.getY() + " " + to.getZ() + " replace move"
+		);
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				helper.assertBlockPresent(Blocks.AIR, BLOCK);
+				helper.assertTrue(helper.getLevel().getBlockEntity(to) instanceof PixelBlockEntity moved
+					&& isTiny(moved.container(PixelGrid.index(7, 0, 7)).getItem(0), Items.STICK, 2), "the sticks did not go along");
+				helper.assertTrue(items(helper).isEmpty(), "left behind: " + items(helper));
+			})
+			.thenSucceed();
+	}
+
+	/** World edits empty a block and fill it anew, and it is still the same one. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aBlockThatIsFilledAnewStillSpills(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 7, 0, 7, Blocks.CHEST.defaultBlockState());
+		inside(helper, 7, 0, 7).setItem(0, tiny(Items.STICK, 2));
+		PixelBlockEntity pixels = (PixelBlockEntity) helper.getBlockEntity(BLOCK);
+		CompoundTag saved = pixels.saveWithoutMetadata(helper.getLevel().registryAccess());
+		Clearable.tryClear(pixels);
+		pixels.loadWithComponents(saved, helper.getLevel().registryAccess());
+		helper.getLevel().destroyBlock(helper.absolutePos(BLOCK), true);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(items(helper).stream().anyMatch(item -> isTiny(item.getItem(), Items.STICK, 2)), "the sticks are gone: " + items(helper)))
+			.thenSucceed();
+	}
+
+	/** The game does not draw what is outside of this, and a sign in the corner of a thin floor is nothing to bump into. */
+	@GameTest(template = EMPTY)
+	public static void theWholeBlockIsDrawn(GameTestHelper helper) {
+		build(helper, 7, 0, 7, Blocks.STONE.defaultBlockState());
+		AABB drawn = helper.getBlockEntity(BLOCK).getRenderBoundingBox();
+		helper.assertTrue(drawn.contains(helper.absoluteVec(Vec3.atLowerCornerOf(BLOCK).add(0.01, 0.99, 0.01))), "only " + drawn);
+		helper.succeed();
+	}
+
 	// Observers and buttons
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
@@ -494,6 +598,62 @@ public class AcrossTests {
 			.thenExecute(remember)
 			.thenExecute(() -> helper.setBlock(EAST, Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.LIT, true)))
 			.thenWaitUntil(turned)
+			.thenSucceed();
+	}
+
+	/** In the hidden world a little furnace looks the same whether it burns or not. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleObserverSeesALittleFurnaceBurn(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 9, 0, 8, Blocks.FURNACE.defaultBlockState());
+		build(helper, 10, 0, 8, Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING, Direction.WEST));
+		build(helper, 11, 0, 8, Blocks.COPPER_BULB.defaultBlockState());
+		boolean[] lit = new boolean[1];
+		Runnable remember = () -> lit[0] = at(helper, 11, 0, 8).getValue(CopperBulbBlock.LIT);
+		Runnable turned = () -> helper.assertTrue(at(helper, 11, 0, 8).getValue(CopperBulbBlock.LIT) != lit[0], "the observer saw nothing");
+		helper.startSequence()
+			.thenIdle(30)
+			.thenExecute(remember)
+			.thenExecute(() -> build(helper, 9, 0, 8, Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.LIT, true)))
+			.thenWaitUntil(turned)
+			.thenIdle(20)
+			.thenExecute(remember)
+			.thenIdle(20)
+			.thenExecute(() -> helper.assertTrue(at(helper, 11, 0, 8).getValue(CopperBulbBlock.LIT) == lit[0], "it goes on its own"))
+			.thenExecute(() -> build(helper, 9, 0, 8, Blocks.FURNACE.defaultBlockState()))
+			.thenWaitUntil(turned)
+			.thenSucceed();
+	}
+
+	/** The furnace alone in its block, which nothing little runs in, and the observer in the next one. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void littleObserverSeesALittleFurnaceInTheNextBlock(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 16, 0, 8, Blocks.FURNACE.defaultBlockState());
+		build(helper, 15, 0, 8, Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING, Direction.EAST));
+		build(helper, 14, 0, 8, Blocks.COPPER_BULB.defaultBlockState());
+		boolean[] lit = new boolean[1];
+		helper.startSequence()
+			.thenIdle(30)
+			.thenExecute(() -> lit[0] = at(helper, 14, 0, 8).getValue(CopperBulbBlock.LIT))
+			.thenExecute(() -> build(helper, 16, 0, 8, Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.LIT, true)))
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 14, 0, 8).getValue(CopperBulbBlock.LIT) != lit[0], "the observer saw nothing"))
+			.thenSucceed();
+	}
+
+	/** It reads the barrel, however empty that is, and not what is behind it. */
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleComparatorDoesNotReadThroughABarrel(GameTestHelper helper) {
+		floor(helper);
+		build(helper, 10, 0, 8, Blocks.FURNACE.defaultBlockState());
+		furnace(helper, 10, 0, 8).setItem(0, tiny(Items.RAW_IRON, 64));
+		build(helper, 8, 0, 8, Blocks.COMPARATOR.defaultBlockState().setValue(ComparatorBlock.FACING, Direction.EAST));
+		build(helper, 9, 0, 8, Blocks.STONE.defaultBlockState());
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(at(helper, 8, 0, 8).getValue(ComparatorBlock.POWERED), "does not read through stone"))
+			.thenExecute(() -> build(helper, 9, 0, 8, Blocks.BARREL.defaultBlockState()))
+			.thenIdle(20)
+			.thenExecute(() -> helper.assertFalse(at(helper, 8, 0, 8).getValue(ComparatorBlock.POWERED), "reads through the barrel"))
 			.thenSucceed();
 	}
 

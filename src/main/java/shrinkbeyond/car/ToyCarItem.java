@@ -2,16 +2,35 @@ package shrinkbeyond.car;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemUtils;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.Vec3;
 
 public class ToyCarItem extends Item {
 	public ToyCarItem(Properties properties) {
 		super(properties);
+	}
+
+	/** It holds things itself, so like a shulker box it does not go into one, nor into another car. */
+	@Override
+	public boolean canFitInsideContainerItems() {
+		return false;
+	}
+
+	/** Nor is what is in it lost when it burns or blows up. */
+	@Override
+	public void onDestroyed(ItemEntity entity) {
+		ItemContainerContents inside = entity.getItem().set(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
+		if (inside != null) {
+			ItemUtils.onContainerDestroyed(entity, inside.nonEmptyItemsCopy());
+		}
 	}
 
 	@Override

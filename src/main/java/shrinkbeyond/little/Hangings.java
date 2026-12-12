@@ -13,6 +13,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.decoration.PaintingVariant;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -22,10 +23,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
@@ -56,7 +59,7 @@ public final class Hangings {
 			return false;
 		}
 		ItemStack normal = TinyItem.grow(held);
-		return normal.is(Items.ITEM_FRAME) || normal.is(Items.PAINTING);
+		return normal.is(Items.ITEM_FRAME) || normal.is(Items.GLOW_ITEM_FRAME) || normal.is(Items.PAINTING);
 	}
 
 	/** Hangs it on the face a tiny player clicked. */
@@ -65,10 +68,10 @@ public final class Hangings {
 		Direction face = hit.getDirection();
 		BlockPos pixel = PixelRegion.inFrontOf(hit, 1).first();
 		boolean painting = TinyItem.grow(held).is(Items.PAINTING);
-		if (painting && face.getAxis().isVertical() || !level.mayInteract(player, PixelLevel.blockOf(pixel))) {
+		if (painting && face.getAxis().isVertical() || !player.mayBuild() || !Protection.letsChange(player, PixelLevel.blockOf(pixel))) {
 			return false;
 		}
-		HangingEntity made = painting ? painting(level, pixel, face) : frame(level, pixel, face);
+		HangingEntity made = painting ? painting(level, pixel, face) : frame(level, pixel, face, TinyItem.grow(held).is(Items.GLOW_ITEM_FRAME));
 		if (made == null) {
 			return false;
 		}
@@ -81,9 +84,10 @@ public final class Hangings {
 		return true;
 	}
 
-	private static LittleFrame frame(Level level, BlockPos pixel, Direction face) {
+	private static LittleFrame frame(Level level, BlockPos pixel, Direction face, boolean glowing) {
 		LittleFrame frame = new LittleFrame(FRAME.get(), level);
 		frame.hangAt(pixel, face);
+		frame.setGlowing(glowing);
 		return frame.survives() ? frame : null;
 	}
 
@@ -103,6 +107,13 @@ public final class Hangings {
 			painting.setVariant(variant);
 			return painting;
 		}).orElse(null);
+	}
+
+	/** Moves what falls out of it as close as it belongs, or it would end up behind the wall across from it. */
+	static ItemEntity inFront(HangingEntity hanging, ItemEntity item) {
+		Vec3 out = Vec3.atLowerCornerOf(hanging.getDirection().getNormal()).multiply(1.0, 0.0, 1.0).scale(0.15 / PixelGrid.SIZE);
+		item.setPos(hanging.getX() + out.x, item.getY(), hanging.getZ() + out.z);
+		return item;
 	}
 
 	/** Whether every pixel behind it holds it, and nothing else hangs there. */

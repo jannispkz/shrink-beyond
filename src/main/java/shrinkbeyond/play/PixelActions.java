@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PlaceOnWaterBlockItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
@@ -44,6 +46,7 @@ import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.CartographyTableBlock;
 import net.minecraft.world.level.block.CraftingTableBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.level.block.FletchingTableBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
@@ -57,6 +60,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -67,6 +71,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.Event;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.interact.Cakes;
 import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
@@ -94,6 +99,8 @@ public final class PixelActions {
 	private static final int ALLOWED_BURST_TICKS = 40;
 	/** How hungry digging one piece makes you, the same as breaking a block. */
 	private static final float EXHAUSTION = 0.005F;
+	/** How near what you did has to be to undo it, in blocks. Further than you can dig, as you may have stepped back to look at it. */
+	private static final double UNDO_REACH = 16.0;
 
 	private static final Map<UUID, Deque<PixelEdit>> HISTORY = new HashMap<>();
 	private static final Map<UUID, Long> DIGGING_UNTIL = new HashMap<>();
@@ -229,8 +236,8 @@ public final class PixelActions {
 		// A shulker box is not made of any block you could take home.
 		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
-			gone.forEach(material -> gather(player, region.pos(), Pixel.natural(material), parts, new ArrayList<>()));
-			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()));
+			gone.forEach(material -> gather(player, player.getMainHandItem(), region.pos(), Pixel.natural(material), null, false, parts, new ArrayList<>()));
+			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()), player);
 		}
 		wearDown(player, gone.size());
 		player.causeFoodExhaustion(EXHAUSTION);
@@ -240,6 +247,11 @@ public final class PixelActions {
 	/** Levers, doors, rails and the like keep working with holes in them, as long as the working part is there. */
 	private static boolean takeApart(ServerPlayer player, BlockState state, PixelRegion region) {
 		ServerLevel level = player.serverLevel();
+		// A door falls as one, also when its other half is on somebody else's land.
+		if (state.getBlock() instanceof DoorBlock
+			&& !Protection.letsChange(player, state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER ? region.pos().above() : region.pos().below())) {
+			return false;
+		}
 		List<BlockState> gone = Fixtures.dig(level, region, player);
 		if (gone.isEmpty()) {
 			return false;
@@ -247,16 +259,16 @@ public final class PixelActions {
 		SoundType sound = gone.getFirst().getSoundType();
 		Vec3 at = region.box().getCenter();
 		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
-		if (!player.hasInfiniteMaterials() && canCollect(player, state)) {
+		if (!player.hasInfiniteMaterials() && canCollect(player, player.getMainHandItem(), state)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			gone.forEach(material -> {
 				if (isStick(state, material)) {
 					Materials.add(Items.STICK, parts);
 				} else {
-					Materials.gather(player, region.pos(), material, parts);
+					Materials.gather(player, player.getMainHandItem(), region.pos(), material, parts);
 				}
 			});
-			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()));
+			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()), player);
 		}
 		wearDown(player, gone.size());
 		player.causeFoodExhaustion(EXHAUSTION);
@@ -317,6 +329,9 @@ public final class PixelActions {
 	}
 
 	public static boolean remove(Player player, PixelRegion region) {
+		if (player.level() instanceof ServerLevel server) {
+			Circuits.beforeTaking(server);
+		}
 		PixelLevel pixels = new PixelLevel(player.level());
 		List<BlockPos> dug = new ArrayList<>(region.pixels());
 		dug.removeIf(at -> pixels.pixel(at).isAir() || isWater(pixels.pixel(at)));
@@ -325,6 +340,12 @@ public final class PixelActions {
 		}
 		BlockState first = pixels.pixel(dug.getFirst()).state();
 		withPistons(pixels, dug);
+		PixelLevel without = new PixelLevel(player.level());
+		dug.forEach(at -> without.set(at, remains(pixels.pixel(at))));
+		without.updateNeighbours();
+		if (!mayTakeAway(player, without)) {
+			return false;
+		}
 		// Shears cut little string without setting it off, as with big string.
 		if (player.level() instanceof ServerLevel server
 			&& TinyItem.grow(player.getMainHandItem()).canPerformAction(ToolActions.SHEARS_DISARM)) {
@@ -335,8 +356,7 @@ public final class PixelActions {
 			}
 		}
 		LittleKeepsakes.digging(player, pixels, dug);
-		// What was wet leaves its water behind.
-		dug.forEach(at -> pixels.set(at, Pixel.built(pixels.pixel(at).state().getFluidState().createLegacyBlock())));
+		dug.forEach(at -> pixels.set(at, remains(pixels.pixel(at))));
 		if (!apply(player, region, pixels, List.of(), List.of())) {
 			return false;
 		}
@@ -346,6 +366,34 @@ public final class PixelActions {
 			serverPlayer.causeFoodExhaustion(EXHAUSTION);
 		}
 		return true;
+	}
+
+	/** What was wet leaves its water behind. */
+	private static Pixel remains(Pixel dug) {
+		return Pixel.built(dug.state().getFluidState().createLegacyBlock());
+	}
+
+	/**
+	 * Whether everything that goes is this player's to take. That includes what comes off along with what they dig, like
+	 * the other half of a bed or a sign on the back, which may be on somebody else's land.
+	 */
+	static boolean mayTakeAway(Player player, PixelLevel pixels) {
+		return mayTakeAway(player, pixels, Set.of());
+	}
+
+	/** @param free pixels that may go whoever they belong to */
+	static boolean mayTakeAway(Player player, PixelLevel pixels, Set<BlockPos> free) {
+		Set<BlockPos> touched = new HashSet<>();
+		pixels.before().forEach((at, pixel) -> {
+			if (!free.contains(at) && isGone(pixel, pixels.after().get(at))) {
+				touched.add(PixelLevel.blockOf(at));
+			}
+		});
+		return touched.stream().allMatch(block -> Protection.letsChange(player, block));
+	}
+
+	private static boolean isGone(Pixel before, Pixel now) {
+		return (now.isAir() || isWater(now)) && !before.isAir() && !isWater(before);
 	}
 
 	/** Digging the head of a little piston takes the piston along, as with a big one, and undoing brings back both. */
@@ -464,8 +512,7 @@ public final class PixelActions {
 	/** Puts a tiny minecart on the little rail that was clicked. */
 	private static boolean setDownCart(Player player, InteractionHand hand, BlockHitResult hit) {
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
-		LittleCart.Kind kind = LittleCart.Kind.of(TinyItem.grow(player.getItemInHand(hand)).getItem());
-		if (!canWorkOn(player, region) || !LittleCart.place(player.level(), region.first(), kind)) {
+		if (!canWorkOn(player, region) || !LittleCart.place(player.level(), region.first(), player.getItemInHand(hand))) {
 			return false;
 		}
 		if (!player.hasInfiniteMaterials()) {
@@ -503,11 +550,38 @@ public final class PixelActions {
 			: InteractionResult.PASS;
 	}
 
+	/** Looking into deep water there is no block to click, so what floats is put down from here. */
+	static boolean setAfloat(Player player, InteractionHand hand) {
+		Vec3 to = player.getEyePosition().add(player.getViewVector(1.0F).scale(player.blockInteractionRange()));
+		Block block = materialInHand(player, hand);
+		return block != null && block.asItem() instanceof PlaceOnWaterBlockItem && onWater(player, to) != null
+			&& place(player, hand, new BlockHitResult(to, Direction.UP, BlockPos.containing(to), false), block);
+	}
+
+	/** Above the first poured water on the way to a spot. The look goes right through it, as that water is no block. */
+	@Nullable
+	private static PixelRegion onWater(Player player, Vec3 to) {
+		Vec3 from = player.getEyePosition();
+		Vec3 way = to.subtract(from);
+		int steps = Math.max(1, (int) Math.ceil(way.length() * PixelGrid.SIZE * 4));
+		for (int i = 0; i <= steps; i++) {
+			Vec3 spot = from.add(way.scale((double) i / steps));
+			double top = TinyWater.top(player.level(), spot);
+			if (!Double.isNaN(top)) {
+				return PixelRegion.of(BlockPos.containing(spot.x * PixelGrid.SIZE, Math.ceil(top * PixelGrid.SIZE - 1.0E-6), spot.z * PixelGrid.SIZE));
+			}
+		}
+		return null;
+	}
+
 	private static boolean place(Player player, InteractionHand hand, BlockHitResult hit, Block block) {
 		PixelLevel pixels = new PixelLevel(player.level());
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
 		Pixel clicked = pixels.pixel(region.first());
 		BlockState more = LittleBlocks.withOneMore(clicked, block, hit.getDirection(), player);
+		if (more == null) {
+			more = LittleBlocks.onOneMoreSide(pixels, region.first(), block, null, player);
+		}
 		// Scaffolding clicked onto scaffolding goes to the end of it, which may be further than you can reach.
 		boolean extending = block == Blocks.SCAFFOLDING && clicked.isBuilt() && clicked.state().is(block);
 		// A block put on a flame goes where the flame is, as with big fire.
@@ -515,16 +589,25 @@ public final class PixelActions {
 			// A shulker box goes down one at a time, each with its own insides, and so do banners, hives and the like.
 			boolean one = block instanceof ShulkerBoxBlock || LittleKeepsakes.comesBackAsItWas(block.defaultBlockState());
 			region = PixelRegion.inFrontOf(hit, Pixel.built(block.defaultBlockState()).isWhole() && !one ? Brush.of(player) : 1);
+			// Half a slab or a few candles in that place take one more, whatever was clicked beside them.
+			more = region.size() > 1 ? null : LittleBlocks.withOneMore(pixels.pixel(region.first()), block, null, player);
+			if (more == null && region.size() == 1) {
+				more = LittleBlocks.onOneMoreSide(pixels, region.first(), block, hit.getDirection().getOpposite(), player);
+			}
+		}
+		PixelRegion afloat = block.asItem() instanceof PlaceOnWaterBlockItem ? onWater(player, hit.getLocation()) : null;
+		if (afloat != null) {
+			region = afloat;
 		}
 		if (!canWorkOn(player, region)) {
 			return refuse(player, region, null);
 		}
 		if (extending) {
 			BlockPos end = endOfScaffolding(player, hit.getDirection(), pixels, region.first());
-			if (end == null || !player.level().mayInteract(player, PixelLevel.blockOf(end))) {
+			if (end == null || !Protection.letsChange(player, PixelLevel.blockOf(end))) {
 				return refuse(player, region, null);
 			}
-			region = new PixelRegion(PixelLevel.blockOf(end), PixelGrid.index(end.getX() & 15, end.getY() & 15, end.getZ() & 15), 1);
+			region = PixelRegion.of(end);
 		}
 
 		int needed;
@@ -534,7 +617,8 @@ public final class PixelActions {
 		} else {
 			needed = fill(player, hit, block, pixels, region);
 		}
-		if (needed == 0 || !isFree(player.level(), pixels.after())) {
+		// The other half of a bed or door may be on somebody else's land.
+		if (needed == 0 || !pixels.blocks().stream().allMatch(changed -> Protection.letsChange(player, changed)) || !isFree(player.level(), pixels.after())) {
 			return refuse(player, region, null);
 		}
 
@@ -549,11 +633,18 @@ public final class PixelActions {
 		if (!apply(player, region, pixels, price, emptied)) {
 			return refuse(player, region, null);
 		}
-		LittleStores.placed(player.level(), region, used);
-		LittleSigns.placed(player, region);
-		LittleKeepsakes.placed(player.level(), region, used);
+		// Only what was put down just now, as a wide brush also covers what was standing there already.
+		for (BlockPos at : region.pixels()) {
+			Pixel now = pixels.after().get(at);
+			if (now != null && now.isBuilt() && now.state().getBlock() != pixels.before().get(at).state().getBlock()) {
+				PixelRegion put = PixelRegion.of(at);
+				LittleStores.placed(player.level(), put, used);
+				LittleSigns.placed(player, put);
+				LittleKeepsakes.placed(player.level(), put, used);
+			}
+		}
 		if (block instanceof CarvedPumpkinBlock && player.level() instanceof ServerLevel level) {
-			region.pixels().forEach(at -> LittleGolems.build(level, at));
+			region.pixels().forEach(at -> LittleGolems.build(level, at, player));
 		}
 		if (!free) {
 			TinyInventory.pay(player, held, needed);
@@ -586,9 +677,7 @@ public final class PixelActions {
 
 	/** Hangs a ladder inside a block that stays what it is. */
 	public static boolean hang(Player player, InteractionHand hand, InnerLadder.Spot spot) {
-		PixelRegion region = new PixelRegion(
-			PixelLevel.blockOf(spot.pixel()), PixelGrid.index(spot.pixel().getX() & 15, spot.pixel().getY() & 15, spot.pixel().getZ() & 15), 1
-		);
+		PixelRegion region = PixelRegion.of(spot.pixel());
 		if (!canWorkOn(player, region)) {
 			return refuse(player, region, null);
 		}
@@ -609,7 +698,7 @@ public final class PixelActions {
 		return true;
 	}
 
-	/** Fills the empty pixels of a region and returns how many there were, or 0 when it is not possible. */
+	/** Fills the empty pixels of a region and returns how many blocks that takes, or 0 when it is not possible. */
 	private static int fill(Player player, BlockHitResult hit, Block block, PixelLevel pixels, PixelRegion region) {
 		List<BlockPos> empty = new ArrayList<>(region.pixels());
 		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir() && !isWater(pixels.pixel(at))
@@ -619,12 +708,13 @@ public final class PixelActions {
 		while (empty.removeIf(at -> mend(pixels, at, block))) {
 			continue;
 		}
+		int price = count + (count - empty.size()) * (Materials.perPixel(block) - 1);
 		for (BlockPos at : empty) {
 			if (!LittleBlocks.putUp(pixels, at, LittleBlocks.turned(block, player, hit, pixels, at))) {
 				return 0;
 			}
 		}
-		return count;
+		return price;
 	}
 
 	private static boolean mend(PixelLevel pixels, BlockPos at, Block block) {
@@ -681,8 +771,8 @@ public final class PixelActions {
 			&& player.mayBuild()
 			&& !player.isSpectator()
 			&& !level.isOutsideBuildHeight(region.pos())
-			&& level.mayInteract(player, region.pos())
-			&& canReach(player, region);
+			&& canReach(player, region)
+			&& Protection.letsChange(player, region.pos());
 	}
 
 	static boolean canReach(Player player, PixelRegion region) {
@@ -691,7 +781,12 @@ public final class PixelActions {
 
 	/** @param back what the player is handed for what they spent, which undoing takes back again */
 	private static boolean apply(Player player, PixelRegion region, PixelLevel pixels, List<ItemStack> spent, List<ItemStack> back) {
+		Set<BlockPos> dug = withOtherHalves(pixels);
 		pixels.updateNeighbours();
+		if (!mayTakeAway(player, pixels)) {
+			return false;
+		}
+		Map<BlockPos, LittleDetails> details = player.level().isClientSide ? Map.of() : LittleDetails.of(player.level(), pixels.before().keySet());
 		if (!pixels.write()) {
 			return false;
 		}
@@ -701,17 +796,16 @@ public final class PixelActions {
 			List<ItemStack> gained = new ArrayList<>();
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			pixels.before().forEach((at, pixel) -> {
-				Pixel now = pixels.after().get(at);
-				if ((now.isAir() || isWater(now)) && !pixel.isAir() && !isWater(pixel)) {
+				if (isGone(pixel, pixels.after().get(at))) {
 					gone.add(pixel.state());
 					if (!player.hasInfiniteMaterials()) {
-						gather(serverPlayer, PixelLevel.blockOf(at), pixel, parts, gained);
+						gather(serverPlayer, serverPlayer.getMainHandItem(), PixelLevel.blockOf(at), pixel, details.get(at), !dug.contains(at), parts, gained);
 					}
 				}
 			});
 			Map<Item, Long> change = new HashMap<>();
 			Materials.collect(serverPlayer, parts, change).forEach(stack -> add(gained, stack));
-			TinyDrops.drop(player.level(), region, gained);
+			TinyDrops.drop(player.level(), region, gained, player);
 			back.forEach(stack -> add(gained, stack.copy()));
 			// Eaten cake does not come back, or the same piece could be eaten over and over. Nor do shulker boxes.
 			if (Cakes.eat(serverPlayer, gone) || LittleStores.movesBoxes(pixels)) {
@@ -719,12 +813,20 @@ public final class PixelActions {
 			}
 
 			Deque<PixelEdit> history = HISTORY.computeIfAbsent(serverPlayer.getUUID(), id -> new ArrayDeque<>());
-			history.push(new PixelEdit(player.level().dimension(), pixels.before(), pixels.after(), gained, change, spent));
+			history.push(new PixelEdit(player.level().dimension(), pixels.before(), pixels.after(), gained, change, spent, details));
 			if (history.size() > UNDO_STEPS) {
 				history.removeLast();
 			}
 		}
 		return true;
+	}
+
+	/** Everything that was changed so far, with the halves of doors and the like that go along with it. */
+	private static Set<BlockPos> withOtherHalves(PixelLevel pixels) {
+		Set<BlockPos> dug = new HashSet<>(pixels.before().keySet());
+		pixels.before().forEach((at, pixel) -> pixel.state().getOptionalValue(BlockStateProperties.DOUBLE_BLOCK_HALF)
+			.ifPresent(half -> dug.add(half == DoubleBlockHalf.LOWER ? at.above() : at.below())));
+		return dug;
 	}
 
 	/** Little sculk sensors notice little blocks being put down and dug. */
@@ -740,16 +842,22 @@ public final class PixelActions {
 	/**
 	 * What a player gets for one pixel with the tool they hold. A little block somebody built goes into the items right
 	 * away. A piece of a bigger block is only a part of an item, see {@link Materials}.
+	 *
+	 * @param cameOff whether it only lost its hold, which takes no tool, as at normal size
 	 */
-	private static void gather(ServerPlayer player, BlockPos pos, Pixel pixel, Map<Item, Long> parts, List<ItemStack> items) {
-		if (!canCollect(player, pixel.state())) {
+	private static void gather(
+		ServerPlayer player, ItemStack tool, BlockPos pos, Pixel pixel, @Nullable LittleDetails details, boolean cameOff, Map<Item, Long> parts, List<ItemStack> items
+	) {
+		boolean loose = cameOff && pixel.isBuilt();
+		if (!loose && !canCollect(player, tool, pixel.state())) {
 			return;
 		}
 		if (!pixel.isBuilt()) {
-			Materials.gather(player, pos, pixel.state(), parts);
+			Materials.gather(player, tool, pos, pixel.state(), parts);
 			return;
 		}
-		Materials.ofBuilt(player.serverLevel(), pos, pixel.state(), player, TinyItem.grow(player.getMainHandItem())).forEach(stack -> add(items, stack));
+		Materials.ofBuilt(player.serverLevel(), pos, pixel.state(), loose ? null : player, loose ? ItemStack.EMPTY : TinyItem.grow(tool))
+			.forEach(stack -> add(items, details == null ? stack : details.named(stack)));
 	}
 
 	private static void add(List<ItemStack> stacks, ItemStack more) {
@@ -762,9 +870,10 @@ public final class PixelActions {
 		stacks.add(more);
 	}
 
-	private static boolean canCollect(Player player, BlockState material) {
-		// A giant's bare hand gets stone too, see GiantHand.
-		return player.hasCorrectToolForDrops(material);
+	private static boolean canCollect(Player player, ItemStack tool, BlockState material) {
+		// A giant's bare hand gets stone too, see GiantHand. A tool that broke on this very block is no longer in the hand.
+		return player.hasCorrectToolForDrops(material) || player.getMainHandItem().isEmpty()
+			&& !TinyItem.isTooBigFor(player, tool) && tool.isCorrectToolForDrops(material);
 	}
 
 	/** A tiny tool is worth about one pixel of a normal tool, which a whole block wears down by about 8. */
@@ -792,10 +901,17 @@ public final class PixelActions {
 
 	public static void undo(ServerPlayer player) {
 		Level level = player.level();
+		if (!player.isAlive() || player.isSpectator() || !player.mayBuild()) {
+			return;
+		}
 		Deque<PixelEdit> history = HISTORY.get(player.getUUID());
 		PixelEdit edit = history == null ? null : history.peek();
 		if (edit == null || edit.dimension() != level.dimension() || !edit.after().keySet().stream().map(PixelLevel::blockOf).allMatch(level::isLoaded)) {
 			player.displayClientMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"), true);
+			return;
+		}
+		if (!edit.before().keySet().iterator().next().getCenter().scale(1.0 / PixelGrid.SIZE).closerThan(player.position(), UNDO_REACH)) {
+			player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_far_to_undo"), true);
 			return;
 		}
 		if (!isFree(level, edit.before())) {
@@ -804,23 +920,37 @@ public final class PixelActions {
 		}
 
 		history.pop();
+		Circuits.beforeTaking(player.serverLevel());
 		PixelLevel pixels = new PixelLevel(level);
 		// Somebody else may have changed the same pixels since then.
 		boolean same = edit.after().entrySet().stream().allMatch(pixel -> pixels.canChange(pixel.getKey()) && pixels.pixel(pixel.getKey()) == pixel.getValue());
 		edit.before().forEach(pixels::set);
-		if (!same || !pixels.blocks().stream().allMatch(block -> level.mayInteract(player, block))) {
+		// What was put on it since then comes off, which may be on somebody else's land. And what held the old things may be gone.
+		PixelLevel without = new PixelLevel(level);
+		edit.before().forEach(without::set);
+		without.updateNeighbours();
+		if (!same || !pixels.blocks().stream().allMatch(block -> Protection.letsChange(player, block)) || !mayTakeAway(player, without)
+			|| edit.before().entrySet().stream().anyMatch(old -> isGone(old.getValue(), without.pixel(old.getKey()))
+				|| old.getValue().isBuilt() && !old.getValue().state().canSurvive(without, old.getKey()))) {
 			player.displayClientMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"), true);
 			return;
 		}
-		// What the dig dropped may still lie there, or be picked up by now.
+		// What the dig dropped may be picked up by now, or still lie there.
 		AABB around = new AABB(PixelLevel.blockOf(edit.before().keySet().iterator().next())).inflate(4.0);
 		if (!player.hasInfiniteMaterials()
-			&& edit.gained().stream().anyMatch(stack -> TinyDrops.count(level, around, stack) + TinyInventory.count(player, stack) < stack.getCount())) {
+			&& edit.gained().stream().anyMatch(stack -> TinyDrops.count(player, around, stack) + TinyInventory.count(player, stack) < stack.getCount())) {
 			player.displayClientMessage(Component.translatable("message.shrinkbeyond.not_enough"), true);
 			return;
 		}
-		if (pixels.write() && !player.hasInfiniteMaterials()) {
-			edit.gained().forEach(stack -> TinyInventory.take(player, stack, stack.getCount() - TinyDrops.take(level, around, stack, stack.getCount())));
+		// A sign that only turned or got wet keeps what is written on it now.
+		List<BlockPos> returned = edit.details().keySet().stream()
+			.filter(at -> !edit.after().get(at).state().is(edit.before().get(at).state().getBlock())).toList();
+		if (!Support.settle(level, pixels, player)) {
+			return;
+		}
+		returned.forEach(at -> edit.details().get(at).putBack(level, at));
+		if (!player.hasInfiniteMaterials()) {
+			edit.gained().forEach(stack -> TinyDrops.take(player, around, stack, stack.getCount() - TinyInventory.take(player, stack, stack.getCount())));
 			Materials.takeBack(player, edit.parts());
 			TinyInventory.give(player, edit.spent());
 		}
@@ -831,28 +961,31 @@ public final class PixelActions {
 	 * comes back with its holes, when the whole block would have come back as itself. Otherwise it gives its usual drop,
 	 * less often the more is missing. What is only little things gives those back, or with silk touch all of it at once.
 	 */
-	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, ItemStack tool) {
+	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, Map<Integer, LittleDetails> details, ItemStack tool) {
 		ServerLevel level = player.serverLevel();
 		PixelGrid natural = grid.natural();
 		// A giant's footprint is only pressed down, nothing is missing from it.
 		BlockState trodden = Footprints.before(level, pos, grid);
 		BlockState whole = trodden != null ? trodden : grid.untouched(pos);
 		BlockState block = whole != null ? whole : natural.mainMaterial();
-		boolean collects = !block.isAir() && canCollect(player, block);
-		if (whole != null) {
+		boolean collects = !block.isAir() && canCollect(player, tool, block);
+		// With silk touch, what is built on something like a slab stays on it.
+		boolean together = collects && trodden == null && (whole == null || grid.hasBuildings() && hasSilkTouch(level, tool))
+			&& DugBlock.isItself(Block.getDrops(block, level, pos, null, player, tool), block);
+		if (whole != null && !together) {
 			if (collects) {
 				Block.dropResources(whole, level, pos, null, player, tool);
 			}
-			giveBack(player, pos, grid, material -> false);
-		} else if (block.isAir() ? hasSilkTouch(level, tool) : collects && DugBlock.isItself(Block.getDrops(block, level, pos, null, player, tool), block)) {
-			Block.popResource(level, pos, DugBlock.of(level, pos, block, grid));
+			giveBack(player, tool, pos, grid, details, true, material -> false);
+		} else if (block.isAir() ? hasSilkTouch(level, tool) : together) {
+			Block.popResource(level, pos, DugBlock.of(level, pos, block, grid, details));
 		} else {
 			if (collects && level.random.nextFloat() < DugBlock.left(block, natural, pos)) {
 				Block.dropResources(block, level, pos, null, player, tool);
 			}
 			// Pieces of something else that somebody put in there are not part of the block.
 			Set<BlockState> own = block.isAir() ? Set.of() : DugBlock.whole(block, pos).counts().keySet();
-			giveBack(player, pos, grid, material -> !own.contains(material));
+			giveBack(player, tool, pos, grid, details, !block.isAir(), material -> !own.contains(material));
 		}
 	}
 
@@ -860,14 +993,14 @@ public final class PixelActions {
 	 * What is left of a block of pixels that something other than a player broke, like a giant or a creeper: what a player
 	 * would get from it, except that nothing needs a tool, as with any block broken that way.
 	 */
-	public static List<ItemStack> leftBy(ServerLevel level, BlockPos pos, PixelGrid grid) {
+	public static List<ItemStack> leftBy(ServerLevel level, BlockPos pos, PixelGrid grid, Map<Integer, LittleDetails> details) {
 		PixelGrid natural = grid.natural();
 		BlockState trodden = Footprints.before(level, pos, grid);
 		BlockState whole = trodden != null ? trodden : grid.untouched(pos);
 		BlockState block = whole != null ? whole : natural.mainMaterial();
 		List<ItemStack> usual = block.isAir() ? List.of() : Block.getDrops(block, level, pos, null);
 		if (whole == null && DugBlock.isItself(usual, block)) {
-			return List.of(DugBlock.of(level, pos, block, grid));
+			return List.of(DugBlock.of(level, pos, block, grid, details));
 		}
 
 		List<ItemStack> items = new ArrayList<>();
@@ -878,7 +1011,7 @@ public final class PixelActions {
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			Pixel pixel = grid.pixel(i);
 			if (pixel.isBuilt()) {
-				Materials.ofBuilt(level, pos, pixel.state(), null, ItemStack.EMPTY).forEach(stack -> add(items, stack));
+				addBuilt(level, pos, pixel, details.get(i), items);
 			} else if (whole == null && !pixel.isAir() && !own.contains(pixel.state())) {
 				Item piece = Materials.pieceOf(level, pos, pixel.state(), null, ItemStack.EMPTY);
 				if (piece != null) {
@@ -887,6 +1020,21 @@ public final class PixelActions {
 			}
 		}
 		return inStacks(items);
+	}
+
+	/** The little blocks built in here, as items. */
+	public static List<ItemStack> builtIn(ServerLevel level, BlockPos pos, PixelGrid grid, Map<Integer, LittleDetails> details) {
+		List<ItemStack> items = new ArrayList<>();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			if (grid.pixel(i).isBuilt()) {
+				addBuilt(level, pos, grid.pixel(i), details.get(i), items);
+			}
+		}
+		return inStacks(items);
+	}
+
+	private static void addBuilt(ServerLevel level, BlockPos pos, Pixel pixel, @Nullable LittleDetails special, List<ItemStack> items) {
+		Materials.ofBuilt(level, pos, pixel.state(), null, ItemStack.EMPTY).forEach(stack -> add(items, special == null ? stack : special.named(stack)));
 	}
 
 	private static List<ItemStack> inStacks(List<ItemStack> items) {
@@ -899,14 +1047,20 @@ public final class PixelActions {
 		return stacks;
 	}
 
-	/** Little blocks built in it come back one by one, and so do natural pixels of the materials asked for. */
-	private static void giveBack(ServerPlayer player, BlockPos pos, PixelGrid grid, Predicate<BlockState> too) {
+	/**
+	 * Little blocks built in it come back one by one, and so do natural pixels of the materials asked for.
+	 *
+	 * @param cameOff whether the little blocks only lost the bigger one they were on
+	 */
+	private static void giveBack(
+		ServerPlayer player, ItemStack tool, BlockPos pos, PixelGrid grid, Map<Integer, LittleDetails> details, boolean cameOff, Predicate<BlockState> too
+	) {
 		List<ItemStack> items = new ArrayList<>();
 		Map<Item, Long> parts = new LinkedHashMap<>();
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			Pixel pixel = grid.pixel(i);
 			if (!pixel.isAir() && (pixel.isBuilt() || too.test(pixel.state()))) {
-				gather(player, pos, pixel, parts, items);
+				gather(player, tool, pos, pixel, details.get(i), cameOff, parts, items);
 			}
 		}
 		Materials.collect(player, parts, new HashMap<>()).forEach(stack -> add(items, stack));

@@ -30,6 +30,11 @@ public record PixelRegion(BlockPos pos, int corner, int size) {
 		return around(pixelAt(hit).relative(hit.getDirection()), size);
 	}
 
+	/** Just the pixel at a position that counts pixels. */
+	public static PixelRegion of(BlockPos pixel) {
+		return around(pixel, 1);
+	}
+
 	/** The pixel being looked at, with a position that counts pixels. */
 	private static BlockPos pixelAt(BlockHitResult hit) {
 		Direction face = hit.getDirection();

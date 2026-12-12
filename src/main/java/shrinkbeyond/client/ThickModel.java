@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.data.ModelData;
@@ -101,10 +102,10 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 	@Override
 	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
 		// The two faces of a sheet may be listed under different sides, so all of them are looked at every time.
-		long seed = random.nextLong();
-		List<BakedQuad> all = new ArrayList<>(this.originalModel.getQuads(state, null, RandomSource.create(seed), data, type));
+		long first = random.nextLong();
+		List<BakedQuad> all = new ArrayList<>(this.originalModel.getQuads(state, null, again(first), data, type));
 		for (Direction each : Direction.values()) {
-			all.addAll(this.originalModel.getQuads(state, each, RandomSource.create(seed), data, type));
+			all.addAll(this.originalModel.getQuads(state, each, again(first), data, type));
 		}
 		List<BakedQuad> result = new ArrayList<>();
 		if (this.shell) {
@@ -114,7 +115,7 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			}
 			return result;
 		}
-		for (BakedQuad quad : this.originalModel.getQuads(state, side, RandomSource.create(seed), data, type)) {
+		for (BakedQuad quad : this.originalModel.getQuads(state, side, again(first), data, type)) {
 			// A sheet is drawn again below, a panel keeps its faces.
 			if (this.thickness == 0 || partner(quad, all) == null) {
 				result.add(quad);
@@ -133,6 +134,22 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 		return result;
+	}
+
+	/** Dice that fall the same way once more. Models that come in several turns pick one with the first throw. */
+	private static RandomSource again(long first) {
+		return new LegacyRandomSource(first) {
+			private boolean thrown;
+
+			@Override
+			public long nextLong() {
+				if (this.thrown) {
+					return super.nextLong();
+				}
+				this.thrown = true;
+				return first;
+			}
+		};
 	}
 
 	/**

@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
@@ -43,9 +44,8 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
-import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelRegion;
-import shrinkbeyond.pixel.Pixels;
 
 /**
  * What is in a dispenser, hopper, crafter, chest, barrel, shulker box, decorated pot or chiseled bookshelf made of a
@@ -72,6 +72,8 @@ public final class LittleContainer extends SimpleContainer {
 	private final Runnable changed;
 	/** How long a hopper waits before it moves the next thing. */
 	int cooldown;
+	/** When a hopper last had its turn. */
+	long tickedAt;
 	/** The slots of a crafter that were shut, a bit for each. */
 	int disabled;
 	/** The slot of a chiseled bookshelf that something was last put into or taken out of, or -1. */
@@ -122,6 +124,18 @@ public final class LittleContainer extends SimpleContainer {
 		this.setChanged();
 	}
 
+	/** What belongs to it apart from what is in it, or null when there is nothing special about it. */
+	@Nullable
+	public LittleDetails details() {
+		return this.name == null && this.disabled == 0 ? null : new LittleDetails(this.block, null, this.name, this.disabled);
+	}
+
+	void take(LittleDetails details) {
+		this.name = details.name();
+		this.disabled = details.disabled();
+		this.setChanged();
+	}
+
 	public Block block() {
 		return this.block;
 	}
@@ -169,7 +183,7 @@ public final class LittleContainer extends SimpleContainer {
 			return TinyItem.isTiny(stack) && stack.has(DataComponents.JUKEBOX_PLAYABLE) && this.getItem(slot).isEmpty();
 		}
 		// No box goes into a box.
-		return TinyItem.isTiny(stack) && !(this.block instanceof ShulkerBoxBlock && Block.byItem(TinyItem.grow(stack).getItem()) instanceof ShulkerBoxBlock);
+		return TinyItem.isTiny(stack) && (!(this.block instanceof ShulkerBoxBlock) || TinyItem.fitsInItems(stack));
 	}
 
 	/** The rule of the big crafter: no later slot is empty or holds fewer of the same. */
@@ -186,6 +200,21 @@ public final class LittleContainer extends SimpleContainer {
 			}
 		}
 		return true;
+	}
+
+	/** How many of a stack that arrives at once belong in this slot: a crafter spreads them over the ones that take them. */
+	int share(int slot, ItemStack stack) {
+		if (!(this.block instanceof CrafterBlock)) {
+			return stack.getCount();
+		}
+		int open = 0;
+		for (int later = slot; later < this.getContainerSize(); later++) {
+			ItemStack there = this.getItem(later);
+			if ((this.disabled >> later & 1) == 0 && (there.isEmpty() || ItemStack.isSameItemSameComponents(there, stack))) {
+				open++;
+			}
+		}
+		return Mth.positiveCeilDiv(stack.getCount(), Math.max(1, open));
 	}
 
 	public CompoundTag save(HolderLookup.Provider registries) {
@@ -240,7 +269,7 @@ public final class LittleContainer extends SimpleContainer {
 			LittleCrafter.open(player, this, pixel);
 			return;
 		}
-		this.open(player, this.block.getName(), opener -> isStillThere(opener, this.block, pixel));
+		this.open(player, this.name != null ? this.name : this.block.getName(), opener -> this.isStillAt(opener, pixel));
 	}
 
 	/** Shows what is in it, for as long as it can still be used. */
@@ -275,9 +304,13 @@ public final class LittleContainer extends SimpleContainer {
 		}
 	}
 
-	private static boolean isStillThere(Player player, Block block, PixelRegion pixel) {
-		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
-		return grid != null && grid.get(pixel.corner()).is(block) && PixelActions.canReach(player, pixel);
+	boolean isStillAt(Player player, PixelRegion pixel) {
+		return this.isIn(player.level(), pixel) && PixelActions.canReach(player, pixel);
+	}
+
+	/** Not when it was broken and another one like it stands there now, as what is put in here would be lost. */
+	boolean isIn(Level level, PixelRegion pixel) {
+		return level.getBlockEntity(pixel.pos()) instanceof PixelBlockEntity pixels && pixels.container(pixel.corner()) == this;
 	}
 
 	/** The normal dispenser screen, also for droppers. */

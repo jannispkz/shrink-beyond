@@ -117,6 +117,8 @@ public final class SkyBodies {
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
 			SUN_HOMEWARD.arrive(event.getServer());
 			MOON_HOMEWARD.arrive(event.getServer());
+			// Not everybody leaves the usual way when it is the server that stops.
+			event.getServer().getPlayerList().getPlayers().forEach(SkyBodies::sendHome);
 		});
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
 			sunGone = false;

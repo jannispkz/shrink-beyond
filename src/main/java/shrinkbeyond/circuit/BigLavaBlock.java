@@ -37,6 +37,7 @@ public class BigLavaBlock extends Block implements LiquidBlockContainer {
 
 	@Override
 	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moved) {
+		Circuits.flow(level, pos);
 		for (Direction direction : Direction.values()) {
 			// Water under it is what it falls onto, which the lava itself sees to.
 			if (direction == Direction.DOWN) {

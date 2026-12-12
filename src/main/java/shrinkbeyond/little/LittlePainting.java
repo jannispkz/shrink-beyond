@@ -70,7 +70,7 @@ public final class LittlePainting extends Painting {
 
 	@Override
 	public ItemEntity spawnAtLocation(ItemStack stack, float up) {
-		return super.spawnAtLocation(TinyItem.shrink(stack.copy()), up);
+		return Hangings.inFront(this, super.spawnAtLocation(TinyItem.shrink(stack.copy()), up));
 	}
 
 	@Override

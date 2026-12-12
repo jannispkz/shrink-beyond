@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
+import net.minecraft.world.level.block.BigDripleafStemBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
@@ -127,8 +128,8 @@ public final class Working {
 			|| block instanceof BellBlock
 			// Tilts in there when someone stands on it.
 			|| block instanceof BigDripleafBlock
-			// Chorus plants come down when what held them is gone.
-			|| block instanceof ChorusPlantBlock;
+			// Chorus plants and the stems of dripleaf come down when what held them, or the leaf on them, is gone.
+			|| block instanceof ChorusPlantBlock || block instanceof BigDripleafStemBlock;
 	}
 
 	/** Whether the hidden world has to look after this pixel. */

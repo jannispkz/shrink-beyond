@@ -1,11 +1,10 @@
 package shrinkbeyond.circuit;
 
-import net.minecraft.world.level.SimpleExplosionDamageCalculator;
-import net.minecraft.world.level.ExplosionDamageCalculator;
-import java.util.Optional;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
@@ -15,24 +14,29 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.tags.GameEventTags;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.GameEventTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntityType;
@@ -41,16 +45,22 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.ExplosionDamageCalculator;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.SimpleExplosionDamageCalculator;
+import net.minecraft.world.level.block.BambooSaplingBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.Block;
@@ -62,15 +72,18 @@ import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.FireBlock;
+import net.minecraft.world.level.block.FungusBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.SaplingBlock;
-import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.level.block.SculkSensorBlock;
+import net.minecraft.world.level.block.SpongeBlock;
 import net.minecraft.world.level.block.TargetBlock;
+import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
-import net.minecraft.world.level.block.SculkSensorBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
@@ -78,23 +91,23 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Tilt;
-import net.minecraft.world.level.gameevent.GameEvent;
-import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraft.world.Container;
-import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.VanillaGameEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -116,12 +129,13 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleContainer;
-import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleCrafter;
+import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleMachines;
+import shrinkbeyond.play.LittleStores;
+import shrinkbeyond.play.LittleWeather;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
-import shrinkbeyond.play.LittleStores;
 
 /**
  * Makes tiny redstone and tiny gardens work, by the game's own rules. Every block with such things in it, and the blocks
@@ -131,6 +145,8 @@ import shrinkbeyond.play.LittleStores;
 public final class Circuits {
 	/** Keeps a column of the hidden world running, along with the ones around it, where something may be thrown. */
 	private static final TicketType<ChunkPos> TICKET = TicketType.create("shrinkbeyond_circuit", Comparator.comparingLong(ChunkPos::toLong));
+	/** Only loads a part of the hidden world. Nothing goes on there yet. */
+	private static final TicketType<ChunkPos> SOON = TicketType.create("shrinkbeyond_circuit_soon", Comparator.comparingLong(ChunkPos::toLong), 100);
 
 	private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ShrinkBeyond.ID);
 	private static final RegistryObject<SignalBlock> SIGNAL = BLOCKS.register("signal", () -> new SignalBlock(
@@ -151,6 +167,15 @@ public final class Circuits {
 			.pushReaction(PushReaction.BLOCK)
 	));
 
+	private static final RegistryObject<SurfaceBlock> SURFACE = BLOCKS.register("surface", () -> new SurfaceBlock(
+		BlockBehaviour.Properties.of()
+			.strength(-1.0F, 3600000.0F)
+			.noLootTable()
+			.noOcclusion()
+			.noCollission()
+			.pushReaction(PushReaction.BLOCK)
+	));
+
 	/** How long water has to stand still before it is left alone, which is many times what it takes to move. */
 	private static final int STILL_AFTER = 100;
 	/** Lava takes its time, up to four times as long as it usually does for a step. */
@@ -159,16 +184,20 @@ public final class Circuits {
 	private static final Map<ResourceKey<Level>, Circuitry> WORLDS = new HashMap<>();
 	/** Pixels of the hidden world that changed. */
 	private static final LongLinkedOpenHashSet CHANGED = new LongLinkedOpenHashSet();
+	/** Whether little TNT started to burn since that was last told to the worlds. */
+	private static boolean lit;
 	/** Pixels of the hidden world with a dropper or dispenser that redstone set off. */
 	private static final LongLinkedOpenHashSet FIRED = new LongLinkedOpenHashSet();
 	/** Pixels of the hidden world standing for a container that got fuller or emptier. */
 	private static final LongLinkedOpenHashSet FILLED = new LongLinkedOpenHashSet();
-	/** Little observers that a big block next to them changed in front of. */
+	/** Little observers that something changed in front of which the hidden world does not show. */
 	private static final LongLinkedOpenHashSet GLIMPSED = new LongLinkedOpenHashSet();
 	/** Moving pistons whose load has already been copied back to where it is going. */
 	private static final Set<PistonMovingBlockEntity> MOVED = Collections.newSetFromMap(new WeakHashMap<>());
 	/** How many circuits each column of the hidden world has. */
 	private static final Long2IntOpenHashMap COLUMNS = new Long2IntOpenHashMap();
+	/** Columns that stand still although something close to them goes on, see {@link #isPaused}. */
+	private static final LongOpenHashSet PAUSED = new LongOpenHashSet();
 	/**
 	 * The live block that is looking at what the big blocks around it give. What it gives them itself must not come back:
 	 * a little lever on a big stone powers all of that stone for the big world, but only the pixel under it for itself.
@@ -179,12 +208,20 @@ public final class Circuits {
 	private static final class Circuitry {
 		/** Blocks with working things in them. */
 		final Set<BlockPos> live = new LinkedHashSet<>();
+		/** The live ones whose part of the hidden world goes on: those in chunks where the game lets things go on too. */
+		final Set<BlockPos> running = new LinkedHashSet<>();
+		/** Blocks that are looked at as soon as what is around them and their part of the hidden world has loaded. */
+		final Set<BlockPos> coming = new LinkedHashSet<>();
+		/** Blocks of pixels that were taken away, or whose chunk was. */
+		final Set<BlockPos> gone = new HashSet<>();
 		/** Every block that is copied to the hidden world: the live ones and everything around them. */
 		final Map<BlockPos, Copy> copies = new HashMap<>();
 		/** Blocks that may have become live, or stopped being it. */
 		final Set<BlockPos> touched = new LinkedHashSet<>();
 		/** Copies that have to be brought up to date. */
 		final Set<BlockPos> stale = new LinkedHashSet<>();
+		/** Copies of blocks that are not loaded. They stay what they last were, or are walls when that is not known. */
+		final Set<BlockPos> unknown = new HashSet<>();
 		/** Live blocks that have to hear again what is around them. */
 		final Set<BlockPos> listening = new LinkedHashSet<>();
 		/** Live blocks that may give other power than before. */
@@ -223,6 +260,7 @@ public final class Circuits {
 
 	public static void register(IEventBus bus) {
 		BLOCKS.register(bus);
+		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Pre event) -> catchUp(event.getServer()));
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
 		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
 			WORLDS.clear();
@@ -232,8 +270,15 @@ public final class Circuits {
 			GLIMPSED.clear();
 			MOVED.clear();
 			COLUMNS.clear();
+			PAUSED.clear();
 			LittlePush.clear();
 			Hidden.clear();
+		});
+		MinecraftForge.EVENT_BUS.addListener((LevelEvent.Load event) -> {
+			// Little TNT that was burning when the world was left goes on when somebody is there again.
+			if (event.getLevel() instanceof ServerLevel level && !isHidden(level)) {
+				Fuses.of(level).blocks.forEach(block -> light(level, block));
+			}
 		});
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, Circuits::onJoin);
 		// Little sensors hear what goes on out here, also what is too quiet for big ones to be told about.
@@ -281,9 +326,19 @@ public final class Circuits {
 		}
 		Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
 		circuits.touched.add(pos.immutable());
+		circuits.gone.remove(pos);
 		disturb(circuits, pos);
 		circuits.stirred.replace(pos, level.getGameTime());
 		notice(circuits, pos);
+	}
+
+	/** A block of pixels is no longer there, or its chunk is no longer in memory. */
+	public static void removed(Level level, BlockPos pos) {
+		changed(level, pos);
+		Circuitry circuits = level.isClientSide ? null : WORLDS.get(level.dimension());
+		if (circuits != null && circuits.touched.contains(pos)) {
+			circuits.gone.add(pos.immutable());
+		}
 	}
 
 	/** Water that stood still looks again at what is around it. */
@@ -312,6 +367,10 @@ public final class Circuits {
 			circuits.touched.add(pos.immutable());
 			notice(circuits, pos);
 		}
+		// Water stands higher in a block with more of it on top.
+		if (circuits != null && circuits.copies.containsKey(pos.below()) && !level.getFluidState(pos.below()).isEmpty()) {
+			circuits.stale.add(pos.below());
+		}
 	}
 
 	private static void notice(Circuitry circuits, BlockPos pos) {
@@ -321,6 +380,16 @@ public final class Circuits {
 				if (circuits.live.contains(pos.relative(direction))) {
 					circuits.listening.add(pos.relative(direction));
 				}
+			}
+		}
+	}
+
+	/** Big water or lava came to a block of pixels, and may run into holes that were there before. */
+	public static void flooded(ServerLevel level, BlockPos pos) {
+		if (Hidden.has(level, pos)) {
+			Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
+			if (!circuits.live.contains(pos)) {
+				circuits.touched.add(pos.immutable());
 			}
 		}
 	}
@@ -356,12 +425,39 @@ public final class Circuits {
 		return level instanceof ServerLevel server && server.dimension() == Hidden.WORLD;
 	}
 
+	/** Whether a pixel of a big block is at this spot. Its drops are worked out where it really is, see {@link #bringBack}. */
+	public static boolean isPiece(Level level, BlockPos hidden) {
+		if (!isHidden(level)) {
+			return false;
+		}
+		Hidden.Owner owner = Hidden.owner(hidden);
+		Circuitry circuits = owner == null ? null : WORLDS.get(owner.world());
+		Copy copy = circuits == null ? null : circuits.copies.get(owner.block());
+		return copy != null && copy.natural.get(Hidden.index(hidden));
+	}
+
 	/** Whether this is part of something that a little piston cannot move, like a big chest. */
 	public static boolean isFixed(Level level, BlockPos hidden) {
 		Hidden.Owner owner = Hidden.owner(hidden);
 		Circuitry circuits = owner == null ? null : WORLDS.get(owner.world());
 		Copy copy = circuits == null ? null : circuits.copies.get(owner.block());
 		return copy != null && copy.fixed.get(Hidden.index(hidden));
+	}
+
+	/** Whether the little lava that is about to flow is in a world as hot as the Nether, where it runs further and faster. */
+	private static boolean hot;
+
+	/** Lava only asks the world it is in, so this looks up which one that really is, every time before it asks. */
+	public static void feelHeat(LevelAccessor level, BlockPos pos) {
+		if (isHidden(level)) {
+			Hidden.Owner owner = Hidden.owner(pos);
+			ServerLevel real = owner == null ? null : ((ServerLevel) level).getServer().getLevel(owner.world());
+			hot = real != null && real.dimensionType().ultraWarm();
+		}
+	}
+
+	public static boolean isHot(LevelReader level) {
+		return hot && isHidden(level);
 	}
 
 	// What little sculk sensors hear
@@ -455,6 +551,11 @@ public final class Circuits {
 		FILLED.add(hidden.asLong());
 	}
 
+	/** Whether a little block that turns from one of these into the other does so without the hidden world seeing it. */
+	public static boolean looksTheSame(BlockState before, BlockState after) {
+		return Working.built(before) == Working.built(after);
+	}
+
 	/** What the little observer at this spot looks at changed, in a way that does not show in the hidden world. */
 	public static void glimpse(BlockPos hidden) {
 		GLIMPSED.add(hidden.asLong());
@@ -466,6 +567,7 @@ public final class Circuits {
 			Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
 			circuits.fused.put(block.immutable(), level.getGameTime());
 			circuits.touched.add(block.immutable());
+			Fuses.of(level).keep(circuits.fused.keySet());
 		}
 	}
 
@@ -481,7 +583,36 @@ public final class Circuits {
 			} else if (now - entry.getValue() >= 5) {
 				circuits.fused.remove(entry.getKey());
 				circuits.touched.add(entry.getKey());
+				Fuses.of(level).keep(circuits.fused.keySet());
 			}
+		}
+	}
+
+	/** Where little TNT burns, saved with the world it belongs to. Nothing else says that there is something to look after. */
+	private static final class Fuses extends SavedData {
+		private Set<BlockPos> blocks = Set.of();
+
+		static Fuses of(ServerLevel level) {
+			return level.getDataStorage().computeIfAbsent(new Factory<>(Fuses::new, Fuses::read, null), "shrinkbeyond_fuses");
+		}
+
+		void keep(Set<BlockPos> burning) {
+			if (!burning.equals(this.blocks)) {
+				this.blocks = Set.copyOf(burning);
+				this.setDirty();
+			}
+		}
+
+		private static Fuses read(CompoundTag tag, HolderLookup.Provider registries) {
+			Fuses fuses = new Fuses();
+			fuses.blocks = Arrays.stream(tag.getLongArray("blocks")).mapToObj(BlockPos::of).collect(Collectors.toUnmodifiableSet());
+			return fuses;
+		}
+
+		@Override
+		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+			tag.putLongArray("blocks", this.blocks.stream().mapToLong(BlockPos::asLong).toArray());
+			return tag;
 		}
 	}
 
@@ -566,7 +697,10 @@ public final class Circuits {
 			return false;
 		}
 		BlockPos at = Hidden.of(level.dimension(), block, index);
-		return hidden.getBlockState(at).useWithoutItem(hidden, player, new BlockHitResult(Vec3.atCenterOf(at), face, at, false)).consumesAction();
+		boolean used = hidden.getBlockState(at).useWithoutItem(hidden, player, new BlockHitResult(Vec3.atCenterOf(at), face, at, false)).consumesAction();
+		// At once, or before the next tick somebody could still take TNT that burns or berries that are picked.
+		bringBack(level.getServer(), hidden);
+		return used;
 	}
 
 	public static boolean bonemeal(ServerLevel level, BlockPos block, int index) {
@@ -580,9 +714,35 @@ public final class Circuits {
 			return false;
 		}
 		if (plant.isBonemealSuccess(hidden, hidden.random, at, state)) {
-			plant.performBonemeal(hidden, hidden.random, at, state);
+			if (isTree(state)) {
+				growTree(level, hidden, block, () -> plant.performBonemeal(hidden, hidden.random, at, state));
+			} else {
+				plant.performBonemeal(hidden, hidden.random, at, state);
+			}
 		}
 		return true;
+	}
+
+	/** Whether this becomes something tall the next time it grows. */
+	private static boolean isTree(BlockState state) {
+		return state.getBlock() instanceof SaplingBlock && state.getValue(SaplingBlock.STAGE) == 1 || state.getBlock() instanceof FungusBlock;
+	}
+
+	/** Some trees reach further up than what is looked after around a block, so for this moment there is more of it. */
+	private static void growTree(ServerLevel level, ServerLevel hidden, BlockPos block, Runnable growth) {
+		Circuitry circuits = WORLDS.get(level.dimension());
+		List<BlockPos> above = new ArrayList<>();
+		for (int up = 1; up <= 2; up++) {
+			BlockPos next = block.above(up);
+			if (Hidden.has(level, next) && !circuits.live.contains(next)) {
+				add(level, hidden, circuits, next);
+				above.add(next);
+			}
+		}
+		settle(level, hidden, circuits);
+		growth.run();
+		bringBack(level.getServer(), hidden);
+		circuits.touched.addAll(above);
 	}
 
 	/**
@@ -634,6 +794,29 @@ public final class Circuits {
 		return true;
 	}
 
+	/** The same between two ticks. */
+	public static boolean igniteNow(ServerLevel level, BlockPos block, int index) {
+		boolean caught = ignite(level, block, index);
+		if (caught) {
+			takeLit(level);
+		}
+		return caught;
+	}
+
+	/** Little TNT that was just lit is gone at once, or somebody could still take the one that burns before the next tick. */
+	private static void takeLit(ServerLevel level) {
+		if (lit) {
+			catchUp(level.getServer());
+		}
+	}
+
+	/** Somebody is about to take something. What the hidden world already did with it counts, also when it is not shown yet. */
+	public static void beforeTaking(ServerLevel level) {
+		if (!CHANGED.isEmpty()) {
+			catchUp(level.getServer());
+		}
+	}
+
 	/** Shears are about to cut little string, which then goes without setting anything off. */
 	public static void disarm(ServerLevel level, BlockPos block, int index) {
 		ServerLevel hidden = ready(level, block, index);
@@ -677,6 +860,17 @@ public final class Circuits {
 		}
 		// It may have been put there just now.
 		settle(level, hidden, circuits);
+		if (!circuits.coming.isEmpty()) {
+			// It is needed now, so it cannot wait until things go on there.
+			for (BlockPos near : BlockPos.betweenClosed(block.offset(-1, -1, -1), block.offset(1, 1, 1))) {
+				if (circuits.coming.contains(near) && isThere(level, near)) {
+					circuits.coming.remove(near);
+					consider(level, hidden, circuits, near.immutable(), true);
+				}
+			}
+			settle(level, hidden, circuits);
+		}
+		takeLit(level);
 		Copy copy = circuits.copies.get(block);
 		return copy == null || copy.states[index] == null ? null : hidden;
 	}
@@ -704,6 +898,7 @@ public final class Circuits {
 				}
 			}
 		}
+		takeLit(level);
 	}
 
 	private static boolean feels(BlockState state) {
@@ -729,6 +924,41 @@ public final class Circuits {
 
 	// Every tick
 
+	/**
+	 * Players do things between two ticks. The hidden world has to know before it goes on: a piston in there would still
+	 * move what somebody has just taken, and then there would be two of it.
+	 */
+	private static void catchUp(MinecraftServer server) {
+		ServerLevel hidden = server.getLevel(Hidden.WORLD);
+		if (hidden == null || WORLDS.isEmpty()) {
+			return;
+		}
+		WORLDS.forEach((key, circuits) -> settle(server.getLevel(key), hidden, circuits));
+		bringBack(server, hidden);
+		pause(server);
+	}
+
+	/** The same in the middle of a tick, for what went elsewhere by itself out here. */
+	public static void tellNow(ServerLevel level) {
+		ServerLevel hidden = level.getServer().getLevel(Hidden.WORLD);
+		Circuitry circuits = WORLDS.get(level.dimension());
+		if (hidden != null && circuits != null) {
+			settle(level, hidden, circuits);
+		}
+	}
+
+	/** Notes which parts of the hidden world stand still. */
+	private static void pause(MinecraftServer server) {
+		PAUSED.clear();
+		WORLDS.forEach((key, circuits) -> {
+			ServerLevel level = server.getLevel(key);
+			if (circuits.running.size() < circuits.live.size()) {
+				circuits.live.stream().filter(pos -> !circuits.running.contains(pos)).forEach(pos -> PAUSED.add(column(level, pos)));
+			}
+			circuits.coming.forEach(pos -> PAUSED.add(column(level, pos)));
+		});
+	}
+
 	private static void tick(MinecraftServer server) {
 		ServerLevel hidden = server.getLevel(Hidden.WORLD);
 		if (hidden == null || WORLDS.isEmpty()) {
@@ -740,57 +970,125 @@ public final class Circuits {
 		}
 		WORLDS.forEach((key, circuits) -> {
 			ServerLevel level = server.getLevel(key);
+			circuits.live.forEach(pos -> follow(level, hidden, circuits, pos));
 			settleDown(level, hidden, circuits);
 			burnOut(level, hidden, circuits);
 			settle(level, hidden, circuits);
 			grow(level, hidden, circuits);
 			Burning.rain(level, circuits.burning);
-			if (!circuits.live.isEmpty()) {
+			if (!circuits.running.isEmpty()) {
 				// A world without players stops moving things after a while.
 				hidden.resetEmptyTime();
 			}
 		});
+		pause(server);
 		bringBack(server, hidden);
 		Burning.forget();
 		work(server, hidden);
+		// What a machine lit is gone before anybody can take it.
+		bringBack(server, hidden);
 		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
 		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
 			Hidden.Place place = Hidden.real(lit.position().add(0.0, 0.5, 0.0));
 			if (place != null) {
 				place.level().sendParticles(Littles.SMOKE.get(), place.at().x, place.at().y, place.at().z, 1, 0.01, 0.01, 0.01, 0.0);
+				// What is below is only there once the block it falls through is looked after.
+				BlockPos block = BlockPos.containing(place.at());
+				Circuitry circuits = WORLDS.get(place.level().dimension());
+				if (circuits == null || !circuits.fused.containsKey(block)) {
+					light(place.level(), block);
+				}
 			}
 		}
+	}
+
+	/**
+	 * Little things stand still as soon as everything else in their chunk does, so when nobody is near, and go on from there
+	 * when somebody comes back.
+	 */
+	private static void follow(ServerLevel level, ServerLevel hidden, Circuitry circuits, BlockPos pos) {
+		boolean runs = level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos));
+		if (runs ? circuits.running.add(pos) : circuits.running.remove(pos)) {
+			hold(level, hidden, pos, runs ? 1 : -1);
+		}
+	}
+
+	/**
+	 * Whether nothing may go on in this chunk of the hidden world, as nothing does in the chunk it stands for. What goes on
+	 * close by would keep it going otherwise.
+	 */
+	public static boolean isPaused(ServerLevel level, long chunk) {
+		return !PAUSED.isEmpty() && isHidden(level) && PAUSED.contains(chunk);
+	}
+
+	private static long column(ServerLevel level, BlockPos pos) {
+		return ChunkPos.asLong(Hidden.of(level.dimension(), pos));
+	}
+
+	/**
+	 * Whether a block can wait a little longer before it becomes live. It has to once things go on in its chunk, and then
+	 * all around it is loaded too. Its part of the hidden world loads by itself while somebody is on their way there.
+	 */
+	private static boolean canWait(ServerLevel level, ServerLevel hidden, BlockPos pos) {
+		if (level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos))) {
+			return false;
+		}
+		// What is missing would be a wall in there for a moment, and things would react to that.
+		for (int x = -1; x <= 1; x++) {
+			for (int z = -1; z <= 1; z++) {
+				if (!isThere(level, pos.offset(x, 0, z))) {
+					return true;
+				}
+			}
+		}
+		ChunkPos column = new ChunkPos(Hidden.of(level.dimension(), pos));
+		boolean there = true;
+		for (int x = -1; x <= 1; x++) {
+			for (int z = -1; z <= 1; z++) {
+				ChunkPos near = new ChunkPos(column.x + x, column.z + z);
+				there &= hidden.getChunkSource().getChunkNow(near.x, near.z) != null;
+				hidden.getChunkSource().addRegionTicket(SOON, near, 0, near);
+			}
+		}
+		return !there;
+	}
+
+	/** Whether this is loaded, and not only on its way. Asking for what is in there would wait for it then. */
+	private static boolean isThere(ServerLevel level, BlockPos pos) {
+		return level.isLoaded(pos) && level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
 	}
 
 	/** Brings the hidden world up to date with what happened in this one. */
 	private static void settle(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		for (BlockPos pos : drain(circuits.touched)) {
-			Burning.count(level, circuits.burning, pos);
-			if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved()
-				&& pixels.grid().hasSensors()) {
-				circuits.sensing.add(pos);
-			} else {
-				circuits.sensing.remove(pos);
+			circuits.coming.remove(pos);
+			boolean gone = circuits.gone.remove(pos);
+			if (gone || circuits.fused.containsKey(pos) || level.isLoaded(pos)) {
+				consider(level, hidden, circuits, pos, level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos)));
+				continue;
 			}
-			boolean wet = !circuits.asleep.contains(pos) && isWet(level, pos);
-			if (wet) {
-				circuits.stirred.putIfAbsent(pos, level.getGameTime());
-			} else {
-				circuits.stirred.remove(pos);
+			// Its chunk is out of reach, but still in memory. Nobody says so when it is back.
+			if (circuits.live.contains(pos)) {
+				remove(level, hidden, circuits, pos);
 			}
-			boolean live = wet || circuits.fused.containsKey(pos) || isLive(level, pos);
-			if (live != circuits.live.contains(pos)) {
-				if (live) {
-					add(level, hidden, circuits, pos);
-				} else {
-					remove(level, hidden, circuits, pos);
-				}
-			} else if (live) {
-				circuits.speaking.add(pos);
+			circuits.coming.add(pos);
+		}
+		for (BlockPos pos : drain(circuits.coming)) {
+			// Looking into a chunk every tick would keep it loaded for good.
+			if (!circuits.fused.containsKey(pos) && !level.isLoaded(pos) || canWait(level, hidden, pos)) {
+				circuits.coming.add(pos);
+			} else {
+				consider(level, hidden, circuits, pos, true);
+			}
+		}
+		// Nobody says so when the chunk next door comes in.
+		for (BlockPos pos : circuits.unknown) {
+			if (isThere(level, pos)) {
+				notice(circuits, pos);
 			}
 		}
 		for (BlockPos pos : drain(circuits.listening)) {
-			if (circuits.live.contains(pos)) {
+			if (circuits.live.contains(pos) && level.isLoaded(pos)) {
 				hear(level, circuits, pos);
 				circuits.speaking.add(pos);
 			}
@@ -798,15 +1096,54 @@ public final class Circuits {
 		List<Change> changes = new ArrayList<>();
 		for (BlockPos pos : drain(circuits.stale)) {
 			Copy copy = circuits.copies.get(pos);
-			if (copy != null) {
-				compare(level, hidden, pos, copy, changes);
+			if (copy == null) {
+				continue;
 			}
+			if (level.isLoaded(pos)) {
+				circuits.unknown.remove(pos);
+			} else {
+				circuits.unknown.add(pos);
+				// A chunk that goes takes nothing away. The other half of a piston next door would break if it looked like it.
+				if (copy.states[0] != null) {
+					continue;
+				}
+			}
+			compare(level, hidden, pos, copy, changes);
 		}
 		apply(hidden, changes);
 		for (BlockPos pos : drain(circuits.added)) {
 			if (circuits.live.contains(pos)) {
 				wake(hidden, Hidden.of(level.dimension(), pos));
 			}
+		}
+	}
+
+	/** Looks whether there is something in a block that has to be looked after. Until things go on there, that waits. */
+	private static void consider(ServerLevel level, ServerLevel hidden, Circuitry circuits, BlockPos pos, boolean ready) {
+		Burning.count(level, circuits.burning, pos);
+		if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.isRemoved()
+			&& pixels.grid().hasSensors()) {
+			circuits.sensing.add(pos);
+		} else {
+			circuits.sensing.remove(pos);
+		}
+		boolean wet = !circuits.asleep.contains(pos) && isWet(level, pos);
+		if (wet) {
+			circuits.stirred.putIfAbsent(pos, level.getGameTime());
+		} else {
+			circuits.stirred.remove(pos);
+		}
+		boolean live = wet || circuits.fused.containsKey(pos) || isLive(level, pos);
+		if (live != circuits.live.contains(pos)) {
+			if (live && !ready) {
+				circuits.coming.add(pos);
+			} else if (live) {
+				add(level, hidden, circuits, pos);
+			} else {
+				remove(level, hidden, circuits, pos);
+			}
+		} else if (live) {
+			circuits.speaking.add(pos);
 		}
 	}
 
@@ -855,15 +1192,16 @@ public final class Circuits {
 		hidden.neighborChanged(at, hidden.getBlockState(at).getBlock(), at);
 		for (Direction direction : Direction.values()) {
 			BlockPos next = at.relative(direction);
-			if (hidden.getBlockState(next).is(BIG_LAVA.get())) {
-				flow(hidden, next);
-				hidden.neighborChanged(next, BIG_LAVA.get(), at);
+			BlockState other = hidden.getBlockState(next);
+			if (other.is(BIG_LAVA.get()) || other.is(SURFACE.get())) {
+				hidden.neighborChanged(next, other.getBlock(), at);
 			}
 		}
 	}
 
-	private static void flow(ServerLevel hidden, BlockPos at) {
+	static void flow(Level hidden, BlockPos at) {
 		FluidState fluid = hidden.getFluidState(at);
+		feelHeat(hidden, at);
 		hidden.scheduleTick(at.immutable(), fluid.getType(), fluid.getType().getTickDelay(hidden));
 	}
 
@@ -877,8 +1215,8 @@ public final class Circuits {
 	private static void settleDown(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		long now = level.getGameTime();
 		for (var entry : new ArrayList<>(circuits.stirred.entrySet())) {
-			// Nothing moves before the hidden world there has loaded, so the wait starts after that.
-			if (!isTickingAround(level, hidden, entry.getKey())) {
+			// Nothing moves while it stands still or before the hidden world there has loaded, so the wait starts after that.
+			if (!circuits.running.contains(entry.getKey()) || !isTickingAround(level, hidden, entry.getKey())) {
 				circuits.stirred.put(entry.getKey(), now);
 			} else if (now - entry.getValue() >= STILL_AFTER
 				&& (now - entry.getValue() >= LAVA_STILL_AFTER || !isByLava(level, entry.getKey()))) {
@@ -927,12 +1265,16 @@ public final class Circuits {
 			&& (pixels.grid().hasWater() || isByWater(level, pos, pixels.grid()));
 	}
 
+	/** Whether this is big water or lava, or stands in it like seagrass and some fences do. */
+	public static boolean pours(BlockState state) {
+		return state.getFluidState().is(FluidTags.WATER) || state.getFluidState().is(FluidTags.LAVA);
+	}
+
 	/** Whether big water or lava can run into a hole dug next to it. */
 	private static boolean isByWater(ServerLevel level, BlockPos pos, PixelGrid grid) {
 		for (Direction side : Direction.values()) {
 			BlockPos from = pos.relative(side);
-			if (side == Direction.DOWN || !level.isLoaded(from) || !(level.getBlockState(from).getBlock() instanceof LiquidBlock)
-				|| !level.getFluidState(from).is(FluidTags.WATER) && !level.getFluidState(from).is(FluidTags.LAVA)) {
+			if (side == Direction.DOWN || !level.isLoaded(from) || !pours(level.getBlockState(from))) {
 				continue;
 			}
 			for (int a = 0; a < PixelGrid.SIZE; a++) {
@@ -978,7 +1320,7 @@ public final class Circuits {
 			}
 		}
 		circuits.speaking.add(pos);
-		hold(level, hidden, pos, 1);
+		follow(level, hidden, circuits, pos);
 		// Their chunks have to be there before blocks can be put in them.
 		hidden.getChunkAt(Hidden.of(level.dimension(), pos));
 	}
@@ -1000,13 +1342,16 @@ public final class Circuits {
 			if (copy != null && --copy.users == 0) {
 				circuits.copies.remove(near);
 				circuits.stale.remove(near);
+				circuits.unknown.remove(near);
 				dryOut(hidden, Hidden.of(level.dimension(), near));
 				Hidden.release(level.dimension(), near);
 			} else if (copy != null) {
 				circuits.stale.add(near.immutable());
 			}
 		}
-		hold(level, hidden, pos, -1);
+		if (circuits.running.remove(pos)) {
+			hold(level, hidden, pos, -1);
+		}
 		if (level.isLoaded(pos) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.setSignals(new byte[24])) {
 			tellNeighbours(level, pos);
 		}
@@ -1014,6 +1359,10 @@ public final class Circuits {
 
 	/** Takes water and flames out of a part of the hidden world that is given up, or they would go on there. */
 	private static void dryOut(ServerLevel hidden, BlockPos origin) {
+		// Nothing goes on in what is not loaded, and it is looked at again before it does.
+		if (!hidden.isLoaded(origin)) {
+			return;
+		}
 		LevelChunk chunk = hidden.getChunkAt(origin);
 		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
 		Predicate<BlockState> goesOn = state -> !state.getFluidState().isEmpty() || state.getBlock() instanceof BaseFireBlock;
@@ -1106,11 +1455,15 @@ public final class Circuits {
 		}
 		BlockState state = level.getBlockState(pos);
 		PixelGrid grid = level.getBlockEntity(pos) instanceof PixelBlockEntity || Pixels.isMaterial(state) ? Pixels.read(level, pos) : null;
+		// Big water and lava never run out for something this small.
+		BlockState pouring = !pours(state) ? null
+			: state.getFluidState().is(FluidTags.LAVA) ? BIG_LAVA.get().defaultBlockState() : Blocks.WATER.defaultBlockState();
 		if (grid != null) {
 			for (int i = 0; i < PixelGrid.VOLUME; i++) {
 				Pixel pixel = grid.pixel(i);
 				if (pixel.isAir()) {
-					states[i] = Blocks.AIR.defaultBlockState();
+					states[i] = pouring != null ? pouring : Blocks.AIR.defaultBlockState();
+					fixed.set(i, pouring != null);
 				} else if (pixel.isBuilt()) {
 					states[i] = Working.built(pixel.state());
 				} else {
@@ -1118,22 +1471,18 @@ public final class Circuits {
 					copy.natural.set(i);
 				}
 			}
-		} else if (state.getBlock() instanceof LiquidBlock) {
-			// Big water and lava never run out for something this small. Anything else that pours stays big, as a wall.
-			fill(states, fixed, state.getFluidState().is(FluidTags.WATER) ? Blocks.WATER.defaultBlockState()
-				: state.getFluidState().is(FluidTags.LAVA) ? BIG_LAVA.get().defaultBlockState()
-				: SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, true));
+		} else if (state.getBlock() instanceof LiquidBlock || pouring != null && state.canBeReplaced()) {
+			// Anything else that pours stays big, as a wall.
+			fill(states, fixed, pouring != null ? pouring : SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, true));
 		} else if (state.canBeReplaced()) {
-			BlockState water = state.getFluidState().createLegacyBlock();
-			for (int i = 0; i < PixelGrid.VOLUME; i++) {
-				states[i] = water;
-			}
+			Arrays.fill(states, Blocks.AIR.defaultBlockState());
 		} else {
 			// A chest, a torch and the like: solid where it is, and no room for little things around it.
 			VoxelShape holes = TinyShapes.of(state);
 			List<AABB> boxes = (holes != null ? holes : state.getCollisionShape(level, pos)).toAabbs();
-			BlockState solid = Blocks.STONE.defaultBlockState();
-			BlockState empty = SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, false);
+			// Sugar cane stays beside water that somebody froze by walking over it.
+			BlockState solid = (state.is(Blocks.FROSTED_ICE) ? Blocks.FROSTED_ICE : Blocks.STONE).defaultBlockState();
+			BlockState empty = pouring != null ? pouring : SIGNAL.get().defaultBlockState().setValue(SignalBlock.SOLID, false);
 			for (int i = 0; i < PixelGrid.VOLUME; i++) {
 				Vec3 middle = new Vec3((i & 15) + 0.5, (i >> 8) + 0.5, (i >> 4 & 15) + 0.5).scale(1.0 / PixelGrid.SIZE);
 				boolean inside = false;
@@ -1144,7 +1493,21 @@ public final class Circuits {
 				fixed.set(i);
 			}
 		}
+		if (pouring != null) {
+			closeAboveSurface(level, pos, state, states, pouring);
+		}
 		return states;
+	}
+
+	/** Big water and lava only run out of their block below the surface, and a stream gets lower the further it goes. */
+	private static void closeAboveSurface(ServerLevel level, BlockPos pos, BlockState state, BlockState[] states, BlockState pouring) {
+		BlockState surface = SURFACE.get().defaultBlockState().setValue(SurfaceBlock.LAVA, pouring.is(BIG_LAVA.get()));
+		int height = Math.round(state.getFluidState().getHeight(level, pos) * PixelGrid.SIZE);
+		for (int i = height << 8; i < PixelGrid.VOLUME; i++) {
+			if (states[i] == pouring) {
+				states[i] = surface;
+			}
+		}
 	}
 
 	private static void fill(BlockState[] states, BitSet fixed, BlockState state) {
@@ -1190,7 +1553,7 @@ public final class Circuits {
 	/** Whether putting this somewhere has to be noticed by anything. */
 	private static boolean stirs(BlockState state) {
 		return state.isSignalSource() || Working.isWired(state) || Working.grows(state) || Working.settles(state) || state.hasBlockEntity()
-			|| state.getBlock() instanceof BaseFireBlock;
+			|| state.getBlock() instanceof BaseFireBlock || state.getBlock() instanceof SpongeBlock;
 	}
 
 	/**
@@ -1224,9 +1587,11 @@ public final class Circuits {
 		}
 		for (Change change : noticed) {
 			BlockState now = hidden.getBlockState(change.at());
-			hidden.updateNeighborsAt(change.at(), now.getBlock());
+			// Frost Walker's ice melts early when ice by it goes away, not when some is added.
+			Block cause = now.is(Blocks.FROSTED_ICE) ? Blocks.WATER : now.getBlock();
+			hidden.updateNeighborsAt(change.at(), cause);
 			now.updateNeighbourShapes(hidden, change.at(), Block.UPDATE_ALL);
-			hidden.neighborChanged(change.at(), now.getBlock(), change.at());
+			hidden.neighborChanged(change.at(), cause, change.at());
 			// A hook that is put up by hand looks for its other end. This one is told to do that.
 			if (now.getBlock() instanceof TripWireHookBlock) {
 				hidden.scheduleTick(change.at(), now.getBlock(), 1);
@@ -1244,7 +1609,9 @@ public final class Circuits {
 	private static void grow(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		int speed = level.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
 		RandomSource random = level.random;
-		for (BlockPos pos : circuits.live) {
+		Map<BlockPos, BlockPos> trees = new LinkedHashMap<>();
+		// Only these. Asking for what is in a chunk that nobody is near keeps it loaded for ever.
+		for (BlockPos pos : circuits.running) {
 			if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || !pixels.grid().grows()) {
 				continue;
 			}
@@ -1253,11 +1620,12 @@ public final class Circuits {
 			for (int i = 0; i < speed; i++) {
 				BlockPos at = origin.offset(random.nextInt(PixelGrid.SIZE), random.nextInt(PixelGrid.SIZE), random.nextInt(PixelGrid.SIZE));
 				BlockState state = hidden.getBlockState(at);
-				if (!Working.grows(state)) {
+				// The upper half of a pitcher plant leaves growing to the lower one.
+				if (!Working.grows(state) || !state.isRandomlyTicking()) {
 					continue;
 				}
 				// It does not rain in the hidden world, so rain is looked for where the soil really is.
-				if (state.getBlock() instanceof FarmBlock && (level.isRainingAt(pos.above()) || level.isRainingAt(pos.above(2)))) {
+				if (state.getBlock() instanceof FarmBlock && LittleWeather.rainsOn(level, new PixelRegion(pos, Hidden.index(at), 1).first())) {
 					hidden.setBlock(at, state.setValue(FarmBlock.MOISTURE, FarmBlock.MAX_MOISTURE), Block.UPDATE_CLIENTS);
 					continue;
 				}
@@ -1265,31 +1633,51 @@ public final class Circuits {
 					light = Math.max(level.getRawBrightness(pos, 0), level.getRawBrightness(pos.above(), 0));
 				}
 				if (light >= 9 || !needsLight(state)) {
-					state.randomTick(hidden, at, random);
+					if (isTree(state)) {
+						trees.put(at, pos);
+					} else {
+						state.randomTick(hidden, at, random);
+					}
 				}
 			}
 		}
+		// These look after more blocks while they grow, which cannot be done while going through them.
+		trees.forEach((at, pos) -> {
+			BlockState state = hidden.getBlockState(at);
+			if (isTree(state)) {
+				growTree(level, hidden, pos, () -> state.randomTick(hidden, at, random));
+			}
+		});
 	}
 
 	private static boolean needsLight(BlockState state) {
 		Block block = state.getBlock();
-		return block instanceof SaplingBlock || Working.isCrop(state) && !(block instanceof NetherWartBlock) && !(block instanceof CocoaBlock);
+		return block instanceof SaplingBlock || block instanceof BambooStalkBlock || block instanceof BambooSaplingBlock
+			|| Working.isCrop(state) && !(block instanceof NetherWartBlock) && !(block instanceof CocoaBlock);
 	}
 
 	/** Copies what changed in the hidden world back to the worlds. */
 	private static void bringBack(MinecraftServer server, ServerLevel hidden) {
+		lit = false;
 		if (CHANGED.isEmpty()) {
 			return;
 		}
 		Map<ResourceKey<Level>, Map<BlockPos, List<BlockPos>>> changed = new HashMap<>();
-		for (long packed : CHANGED.toLongArray()) {
+		long[] all = CHANGED.toLongArray();
+		CHANGED.clear();
+		for (long packed : all) {
 			BlockPos at = BlockPos.of(packed);
 			Hidden.Owner owner = Hidden.owner(at);
-			if (owner != null) {
+			if (owner == null) {
+				continue;
+			}
+			if (server.getLevel(owner.world()).isLoaded(owner.block())) {
 				changed.computeIfAbsent(owner.world(), key -> new LinkedHashMap<>()).computeIfAbsent(owner.block(), key -> new ArrayList<>()).add(at);
+			} else {
+				// It may come back before it was really gone. Until then nothing looks at it, which would keep it loaded in there.
+				CHANGED.add(packed);
 			}
 		}
-		CHANGED.clear();
 		Carried carried = carried(server, hidden, changed);
 		changed.forEach((world, blocks) -> {
 			ServerLevel level = server.getLevel(world);
@@ -1333,7 +1721,7 @@ public final class Circuits {
 	}
 
 	private static void bringBack(ServerLevel level, ServerLevel hidden, BlockPos block, Copy copy, List<BlockPos> pixels, Carried carried) {
-		PixelGrid grid = level.isLoaded(block) ? Pixels.read(level, block) : null;
+		PixelGrid grid = Pixels.read(level, block);
 		if (grid == null) {
 			return;
 		}
@@ -1394,9 +1782,9 @@ public final class Circuits {
 			if (quenched) {
 				hiss(level, new PixelRegion(block, index, 1));
 			}
-			// Not for what only went elsewhere, or what a piston crushed, which has left its drops already.
-			if (!old.isAir() && !old.isBuilt() && next.isAir() && !carried.from().contains(at) && !Burning.wasBurnt(at)
-				&& old.state().getPistonPushReaction() != PushReaction.DESTROY) {
+			// Not for what only went elsewhere. What a piston crushed or water washed away left nothing in there, see isPiece.
+			boolean washed = now.getBlock() instanceof LiquidBlock && expected.getPistonPushReaction() == PushReaction.DESTROY;
+			if (!old.isAir() && !old.isBuilt() && (next.isAir() || moving != null || washed) && !carried.from().contains(at) && !Burning.wasBurnt(at)) {
 				PixelActions.dropPiece(level, new PixelRegion(block, index, 1), old.state());
 			}
 			if (moving != null && !next.isAir()) {
@@ -1418,7 +1806,7 @@ public final class Circuits {
 	/** Tells the world what power the live blocks give out now. */
 	private static void speak(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
 		for (BlockPos pos : drain(circuits.speaking)) {
-			if (!circuits.live.contains(pos) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			if (!circuits.live.contains(pos) || !level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
 				continue;
 			}
 			byte[] signals = new byte[24];
@@ -1481,6 +1869,13 @@ public final class Circuits {
 				PixelActions.dropTiny(place.level(), place.at(), item.getItem());
 			}
 			event.setCanceled(true);
+		} else if (entity instanceof PrimedTnt) {
+			// With that gone there may be nothing little left to look after, but this has to go off.
+			Hidden.Place place = Hidden.real(entity.position());
+			if (place != null) {
+				light(place.level(), BlockPos.containing(place.at()));
+				lit = true;
+			}
 		// Nothing lives in there.
 		} else if (entity instanceof ExperienceOrb || entity instanceof FallingBlockEntity || entity instanceof Mob) {
 			event.setCanceled(true);

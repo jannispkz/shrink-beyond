@@ -127,7 +127,7 @@ public class GiantFateTests {
 			giant.setHealth(20.0F);
 			giant.invulnerableTime = 0;
 			giant.hurt(giant.damageSources().mobAttack(attacker), 30.0F);
-			helper.assertTrue(giant.getHealth() < 20.0F, boss.getDescriptionId() + " should hurt");
+			helper.assertTrue(giant.getHealth() < 18.0F && giant.getHealth() > 10.0F, boss.getDescriptionId() + " should hurt, and not too much: " + giant.getHealth());
 		}
 		giant.setHealth(20.0F);
 		giant.invulnerableTime = 0;

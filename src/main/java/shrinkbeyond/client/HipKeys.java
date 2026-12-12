@@ -11,8 +11,8 @@ import shrinkbeyond.net.Network;
 public final class HipKeys {
 	private static final int PRESS_TICKS = 15;
 
-	public static final KeyMapping LEFT = ShrinkBeyondClient.key("left_hip", GLFW.GLFW_KEY_N);
-	public static final KeyMapping RIGHT = ShrinkBeyondClient.key("right_hip", GLFW.GLFW_KEY_M);
+	public static final KeyMapping LEFT = ShrinkBeyondClient.key("left_hip", GLFW.GLFW_KEY_COMMA);
+	public static final KeyMapping RIGHT = ShrinkBeyondClient.key("right_hip", GLFW.GLFW_KEY_PERIOD);
 
 	/** How long the server may take to make someone smaller. */
 	private static final int LONGEST_WAIT = 40;

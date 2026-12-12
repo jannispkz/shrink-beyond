@@ -17,6 +17,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
@@ -40,7 +41,7 @@ public final class LittleStands {
 	static boolean setUp(Player player, ItemStack held, BlockHitResult hit) {
 		Level level = player.level();
 		PixelRegion region = PixelRegion.inFrontOf(hit, 1);
-		if (hit.getDirection() == Direction.DOWN || !level.mayInteract(player, region.pos())) {
+		if (hit.getDirection() == Direction.DOWN || !player.mayBuild() || !Protection.letsChange(player, region.pos())) {
 			return false;
 		}
 		AABB pixel = region.box();

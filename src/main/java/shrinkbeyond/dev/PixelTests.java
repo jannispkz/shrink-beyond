@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.RedStoneOreBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -32,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Ores;
+import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -236,6 +238,16 @@ public class PixelTests {
 				helper.assertValueEqual(tinyCount(player, block.asItem()), 0, "tiny blocks of " + block);
 			}
 		}
+		helper.succeed();
+	}
+
+	/** It glows when it is touched, and somebody dug into it before that was over. */
+	@GameTest(template = EMPTY)
+	public static void glowingOreGoesDarkWhenDugInto(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.REDSTONE_ORE.defaultBlockState().setValue(RedStoneOreBlock.LIT, true));
+		PixelActions.remove(tiny(helper, Items.NETHERITE_PICKAXE), region(helper, 0, 0, 0, 8));
+		helper.assertTrue(grid(helper).count() == PixelGrid.VOLUME - 512, "not dug");
+		helper.assertValueEqual(helper.getBlockState(BLOCK).getLightEmission(helper.getLevel(), helper.absolutePos(BLOCK)), 0, "light");
 		helper.succeed();
 	}
 
@@ -666,10 +678,13 @@ public class PixelTests {
 		helper.assertTrue(above(helper, 4, 0, 5).is(Blocks.WALL_TORCH), "torches hang on walls");
 		helper.assertTrue(helper.getLevel().getBlockState(helper.absolutePos(BLOCK.above())).getLightEmission() > 8, "torches should be bright");
 		clickAbove(helper, player, 4, 0, 5, Direction.SOUTH);
-		helper.assertTrue(above(helper, 4, 0, 6).isAir(), "torches do not hang on torches");
+		helper.assertTrue(above(helper, 4, 0, 6).is(Blocks.TORCH), "torches do not hang on torches, they stand beside them, not " + above(helper, 4, 0, 6));
+		PixelGrid.Editor without = Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK.above())).edit();
+		without.set(PixelGrid.index(4, 0, 6), Pixel.AIR);
+		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK.above()), without.build());
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK.above()), PixelGrid.index(4, 0, 4), 1));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK.above());
-		helper.assertValueEqual(tinyCount(player, Items.TORCH), 2, "torches after their wall is gone");
+		helper.assertValueEqual(tinyCount(player, Items.TORCH), 1, "torches after their wall is gone");
 
 		hold(player, Items.OAK_FENCE, 2);
 		rightClick(player, top(helper, 4, 15, 4));

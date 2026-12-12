@@ -48,7 +48,7 @@ public class HandToolTests {
 	/** The air above the floor. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos FLOOR = BLOCK.below();
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {

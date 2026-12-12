@@ -12,12 +12,14 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.play.TinyDrops;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -26,6 +28,9 @@ public class LittleArrow extends Arrow {
 	private static final double SCALE = TinySize.TINY_SCALE;
 	/** Shot by something big, so it flies as fast and far as a normal one, only it is small. */
 	private static final EntityDataAccessor<Boolean> FAR = SynchedEntityData.defineId(LittleArrow.class, EntityDataSerializers.BOOLEAN);
+
+	/** Whether it is a spectral one, for how it looks. */
+	private static final EntityDataAccessor<Boolean> SPECTRAL = SynchedEntityData.defineId(LittleArrow.class, EntityDataSerializers.BOOLEAN);
 
 	public LittleArrow(EntityType<? extends LittleArrow> type, Level level) {
 		super(type, level);
@@ -45,6 +50,7 @@ public class LittleArrow extends Arrow {
 	protected void defineSynchedData(SynchedEntityData.Builder data) {
 		super.defineSynchedData(data);
 		data.define(FAR, false);
+		data.define(SPECTRAL, false);
 	}
 
 	@Override
@@ -55,6 +61,31 @@ public class LittleArrow extends Arrow {
 	@Override
 	protected ItemStack getDefaultPickupItem() {
 		return TinyItem.shrink(new ItemStack(Items.ARROW));
+	}
+
+	/** A tipped one that loses its potion in the ground is still a tiny arrow. */
+	@Override
+	protected void setPickupItemStack(ItemStack stack) {
+		super.setPickupItemStack(TinyItem.shrink(stack));
+		this.entityData.set(SPECTRAL, TinyItem.grow(stack).is(Items.SPECTRAL_ARROW));
+	}
+
+	@Override
+	public void playerTouch(Player player) {
+		if (!TinyDrops.isOverlooked(this.getPickupItemStackOrigin(), player)) {
+			super.playerTouch(player);
+		}
+	}
+
+	/** Tiny crossbows count too. */
+	@Override
+	public boolean shotFromCrossbow() {
+		ItemStack weapon = this.getWeaponItem();
+		return weapon != null && TinyItem.grow(weapon).is(Items.CROSSBOW);
+	}
+
+	public boolean isSpectral() {
+		return this.entityData.get(SPECTRAL);
 	}
 
 	/** Looks for who is in the way by itself, closer than the game does. */

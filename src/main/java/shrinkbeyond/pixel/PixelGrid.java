@@ -6,9 +6,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
@@ -16,7 +20,10 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.RedStoneOreBlock;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.BaseFireBlock;
@@ -57,6 +64,8 @@ public final class PixelGrid {
 	/** Pixels saved without this are from when blocks of grass were still green all the way through. */
 	private static final String GRASS_ON_TOP = "grass_on_top";
 	private static final String SEEDED = "seeded";
+	private static final String PIXELS = "pixels";
+	private static final String SQUEEZED = "squeezed";
 
 	public static final PixelGrid EMPTY = new PixelGrid(new byte[VOLUME], List.of(Pixel.AIR), false);
 
@@ -72,6 +81,9 @@ public final class PixelGrid {
 	private final Map<Integer, VoxelShape> scaffolded = new ConcurrentHashMap<>();
 	/** Worked out when first asked, which may be from more than one thread. */
 	private volatile Makeup makeup;
+	private MapColor mapColor;
+	/** What is sent of {@link #cells}, once somebody needed it. */
+	private byte[] squeezed;
 
 	/**
 	 * What a block of these pixels behaves like.
@@ -79,8 +91,9 @@ public final class PixelGrid {
 	 * @param material air when it behaves like nothing in particular
 	 * @param mostly whether at least half of it is there, which yes or no things like carrying redstone power need
 	 * @param dug whether it is what is left of a real block, and not only things tiny players built
+	 * @param itself whether at least half of that real block is left, without what was built into the holes
 	 */
-	private record Makeup(BlockState material, boolean mostly, boolean dug) {
+	private record Makeup(BlockState material, boolean mostly, boolean dug, boolean itself) {
 	}
 
 	private PixelGrid(byte[] cells, List<Pixel> palette, boolean seeded) {
@@ -106,7 +119,9 @@ public final class PixelGrid {
 	}
 
 	/** The same for a block that stands somewhere, where the stones in earth and the flecks of ore are where it has them. */
-	public static PixelGrid of(BlockState material, VoxelShape shape, @Nullable BlockPos pos) {
+	public static PixelGrid of(BlockState found, VoxelShape shape, @Nullable BlockPos pos) {
+		// Ore that glows because it was touched would never stop once it is dug into.
+		BlockState material = found.getBlock() instanceof RedStoneOreBlock ? found.setValue(RedStoneOreBlock.LIT, false) : found;
 		Editor editor = EMPTY.edit();
 		BlockState below = Pixels.below(material);
 		int top = first(shape.max(Direction.Axis.Y)) - 1;
@@ -216,6 +231,11 @@ public final class PixelGrid {
 		return this.makeup().mostly;
 	}
 
+	/** The same, without what was built into the holes of a dug block. */
+	public boolean isMostlyItself() {
+		return this.makeup().dug ? this.makeup().itself : this.makeup().mostly;
+	}
+
 	/** Whether this is what is left of a block that falls, like sand. */
 	public boolean falls() {
 		return this.makeup().dug && this.material().getBlock() instanceof FallingBlock;
@@ -236,7 +256,12 @@ public final class PixelGrid {
 
 	/** Whether this is what is left of TNT, and enough of it to still go off. Little TNT goes off one by one instead. */
 	public boolean isDugTnt() {
-		return this.makeup().dug && this.isMostlyThere() && this.material().getBlock() instanceof TntBlock;
+		return this.makeup().itself && this.material().getBlock() instanceof TntBlock;
+	}
+
+	/** Whether this is what is left of a lodestone, and enough of it for a compass to point at. */
+	public boolean isDugLodestone() {
+		return this.makeup().itself && this.material().is(Blocks.LODESTONE);
 	}
 
 	/** Whether at least half of the top is there to stand on. */
@@ -265,12 +290,15 @@ public final class PixelGrid {
 		}
 		boolean dug = false;
 		int whole = 0;
+		int built = 0;
 		for (int i = 1; i < counts.length; i++) {
-			dug |= counts[i] > 0 && !this.palette.get(i).isBuilt();
-			whole += this.palette.get(i).isWhole() ? counts[i] : 0;
+			Pixel pixel = this.palette.get(i);
+			dug |= counts[i] > 0 && !pixel.isBuilt();
+			whole += pixel.isWhole() ? counts[i] : 0;
+			built += pixel.isWhole() && pixel.isBuilt() ? counts[i] : 0;
 		}
 		if (!dug && whole < VOLUME / 2) {
-			return new Makeup(Blocks.AIR.defaultBlockState(), false, false);
+			return new Makeup(Blocks.AIR.defaultBlockState(), false, false, false);
 		}
 
 		BlockState material = Blocks.AIR.defaultBlockState();
@@ -283,7 +311,7 @@ public final class PixelGrid {
 			}
 		}
 		if (!dug) {
-			return new Makeup(material, true, false);
+			return new Makeup(material, true, false, false);
 		}
 		// Dirt with grass on top is grass, and rock with ore in it ore. Flecks that only point the way to ore are not enough.
 		for (Pixel pixel : this.palette) {
@@ -293,7 +321,8 @@ public final class PixelGrid {
 				break;
 			}
 		}
-		return new Makeup(material, whole >= sizeOf(material) / 2, true);
+		int half = sizeOf(material) / 2;
+		return new Makeup(material, whole >= half, true, whole - built >= half);
 	}
 
 	/** How many pixels a block of this has before anyone digs into it. */
@@ -592,6 +621,27 @@ public final class PixelGrid {
 		return true;
 	}
 
+	/** What most of it looks like from above on a map, or nothing when less than a quarter of it is covered. */
+	MapColor mapColor(BlockGetter level, BlockPos pos) {
+		if (this.mapColor == null) {
+			Map<MapColor, Integer> colors = new HashMap<>();
+			int covered = 0;
+			for (int column = 0; column < SIZE * SIZE; column++) {
+				for (int y = SIZE - 1; y >= 0; y--) {
+					MapColor color = this.get(column & 15, y, column >> 4).getMapColor(level, pos);
+					if (color != MapColor.NONE) {
+						colors.merge(color, 1, Integer::sum);
+						covered++;
+						break;
+					}
+				}
+			}
+			this.mapColor = covered * 4 < SIZE * SIZE ? MapColor.NONE
+				: colors.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(MapColor.NONE);
+		}
+		return this.mapColor;
+	}
+
 	public Editor edit() {
 		return new Editor(this);
 	}
@@ -605,7 +655,7 @@ public final class PixelGrid {
 			materials.add(material);
 		}
 		tag.put("materials", materials);
-		tag.putByteArray("pixels", this.cells);
+		tag.putByteArray(PIXELS, this.cells);
 		tag.putBoolean(GRASS_ON_TOP, true);
 		if (this.seeded) {
 			tag.putBoolean(SEEDED, true);
@@ -613,8 +663,41 @@ public final class PixelGrid {
 		return tag;
 	}
 
+	/**
+	 * Makes a saved grid small enough to send. The game throws out everyone who comes near a chunk of more than eight
+	 * megabytes, which a few layers of tiny building would be with a byte for every pixel.
+	 */
+	void squeeze(CompoundTag saved) {
+		if (this.squeezed == null) {
+			Deflater deflater = new Deflater(Deflater.BEST_SPEED);
+			deflater.setInput(this.cells);
+			deflater.finish();
+			byte[] small = new byte[VOLUME];
+			int length = deflater.deflate(small);
+			this.squeezed = deflater.finished() ? Arrays.copyOf(small, length) : this.cells;
+			deflater.end();
+		}
+		if (this.squeezed != this.cells) {
+			saved.remove(PIXELS);
+			saved.putByteArray(SQUEEZED, this.squeezed);
+		}
+	}
+
+	private static byte[] unsqueeze(byte[] squeezed) {
+		Inflater inflater = new Inflater();
+		try {
+			inflater.setInput(squeezed);
+			byte[] cells = new byte[VOLUME];
+			return inflater.inflate(cells) == VOLUME ? cells : new byte[0];
+		} catch (DataFormatException broken) {
+			return new byte[0];
+		} finally {
+			inflater.end();
+		}
+	}
+
 	public static PixelGrid load(CompoundTag tag, HolderGetter<Block> blocks) {
-		byte[] cells = tag.getByteArray("pixels");
+		byte[] cells = tag.contains(SQUEEZED) ? unsqueeze(tag.getByteArray(SQUEEZED)) : tag.getByteArray(PIXELS);
 		if (cells.length != VOLUME) {
 			return EMPTY;
 		}

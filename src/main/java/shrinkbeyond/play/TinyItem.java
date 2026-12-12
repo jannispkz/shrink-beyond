@@ -1,5 +1,7 @@
 package shrinkbeyond.play;
 
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -15,8 +17,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ElytraItem;
@@ -24,7 +28,9 @@ import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PlaceOnWaterBlockItem;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.context.UseOnContext;
@@ -101,7 +107,11 @@ public final class TinyItem extends Item {
 	}
 
 	private static boolean isTooBigFor(Player player) {
-		ItemStack held = player.getMainHandItem();
+		return isTooBigFor(player, player.getMainHandItem());
+	}
+
+	/** Whether this is a tiny tool, which gets somebody big no further than a bare hand. */
+	static boolean isTooBigFor(Player player, ItemStack held) {
 		return isTiny(held) && held.isDamageableItem() && !TinySize.usesTinyThings(player);
 	}
 
@@ -130,16 +140,36 @@ public final class TinyItem extends Item {
 	public static ItemStack grow(ItemStack stack) {
 		Holder<Item> content = stack.get(CONTENT.get());
 		if (content == null) {
-			return stack;
+			// One that is not a tiny version of anything, as commands can make, is nothing at all.
+			return stack.getItem() instanceof TinyItem ? ItemStack.EMPTY : stack;
 		}
 		ItemStack normal = new ItemStack(content, stack.getCount());
 		normal.applyComponents(stack.getComponentsPatch().forget(type -> type == CONTENT.get()));
 		return normal;
 	}
 
+	/** Whether this, at any size, goes into something that can be carried around with what is in it. */
+	public static boolean fitsInItems(ItemStack stack) {
+		return grow(stack).getItem().canFitInsideContainerItems();
+	}
+
 	@Override
 	public Component getName(ItemStack stack) {
 		return Component.translatable("item.shrinkbeyond.tiny.name", grow(stack).getItem().getName(grow(stack)));
+	}
+
+	/** What a potion does, what is in a box, who wrote a book and so on. */
+	@Override
+	public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+		if (isTiny(stack)) {
+			grow(stack).getItem().appendHoverText(grow(stack), context, lines, flag);
+		}
+	}
+
+	/** The picture of what is in a bundle. */
+	@Override
+	public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
+		return isTiny(stack) ? grow(stack).getTooltipImage() : Optional.empty();
 	}
 
 	/** Tiny players place tiny blocks before the game gets here, see {@link PixelActions}. */
@@ -163,16 +193,19 @@ public final class TinyItem extends Item {
 			return InteractionResultHolder.pass(stack);
 		}
 		Item content = grow(stack).getItem();
+		// A shield an axe knocked down, or another chorus fruit, has to wait as long as a normal one, see TinyGearPlayerMixin.
+		if (player.getCooldowns().isOnCooldown(content)) {
+			return InteractionResultHolder.fail(stack);
+		}
 		if (content instanceof ShieldItem) {
-			// What an axe knocked down takes a while to come up again, see TinyGearPlayerMixin.
-			if (player.getCooldowns().isOnCooldown(content)) {
-				return InteractionResultHolder.fail(stack);
-			}
 			player.startUsingItem(hand);
 			return InteractionResultHolder.consume(stack);
 		}
 		// Looking into deep water there is no block to click, so the bucket or bottle is filled from here.
 		if ((content == Items.BUCKET || content == Items.GLASS_BOTTLE) && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
+			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+		}
+		if (content instanceof PlaceOnWaterBlockItem && PixelActions.setAfloat(player, hand)) {
 			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
 		}
 		if (LittleThrown.isThrowable(content) && TinySize.usesTinyThings(player) && !TinySize.isSpeck(player)) {
@@ -286,6 +319,12 @@ public final class TinyItem extends Item {
 		return isTiny(material) && normal.getItem().isValidRepairItem(normal, grow(material));
 	}
 
+	/** What is in a box or bundle falls out when it burns or blows up. */
+	@Override
+	public void onDestroyed(ItemEntity entity) {
+		grow(entity.getItem()).getItem().onDestroyed(entity);
+	}
+
 	@Override
 	public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
 		return grow(stack).getItem().hurtEnemy(stack, target, attacker);
@@ -310,6 +349,12 @@ public final class TinyItem extends Item {
 		return target.getBoundingBox().inflate(scale, 0.25 * scale, scale);
 	}
 
+	/** Tiny axes knock tiny shields aside, as big ones do with big ones. */
+	@Override
+	public boolean canDisableShield(ItemStack stack, ItemStack shield, LivingEntity entity, LivingEntity attacker) {
+		return isTiny(shield) && grow(stack).canDisableShield(grow(shield), entity, attacker);
+	}
+
 	@Override
 	public boolean canPerformAction(ItemStack stack, ToolAction action) {
 		return grow(stack).canPerformAction(action);
@@ -320,12 +365,15 @@ public final class TinyItem extends Item {
 		return grow(stack).getDefaultAttributeModifiers();
 	}
 
-	/** Armour, wings, pumpkins and heads are worn where the normal ones are. */
+	/**
+	 * Armour, wings, pumpkins, heads and shields are worn where the normal ones are. Not what animals wear: the game takes
+	 * this answer without asking whether somebody has such a slot, and what an armour stand was given would be gone.
+	 */
 	@Nullable
 	@Override
 	public EquipmentSlot getEquipmentSlot(ItemStack stack) {
 		Equipable worn = isTiny(stack) ? Equipable.get(grow(stack)) : null;
-		return worn != null && worn.getEquipmentSlot().isArmor() ? worn.getEquipmentSlot() : null;
+		return worn != null && worn.getEquipmentSlot() != EquipmentSlot.BODY ? worn.getEquipmentSlot() : null;
 	}
 
 	/** Endermen do not mind being looked at through a tiny pumpkin by someone tiny. */

@@ -3,11 +3,14 @@ package shrinkbeyond.car;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -20,14 +23,17 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** A red toy car. Tiny players can drive it and use its glove compartment, everyone else just picks it up. */
@@ -43,7 +49,14 @@ public class ToyCar extends Mob {
 			return ToyCar.this.isAlive() && user.level() == ToyCar.this.level() && TinySize.isTiny(user) && !TinySize.isSpeck(user)
 				&& user.canInteractWithEntity(ToyCar.this.getBoundingBox(), 4.0 * TinySize.TINY_SCALE);
 		}
+
+		@Override
+		public boolean canPlaceItem(int slot, ItemStack stack) {
+			return TinyItem.fitsInItems(stack);
+		}
 	};
+	/** Whether it was set down as a tiny one, and is picked up as that again. */
+	private boolean tiny;
 	/** How hard the car pushes forward, which builds up slowly. */
 	private float drive;
 
@@ -130,15 +143,34 @@ public class ToyCar extends Mob {
 
 	private void openGloveCompartment(Player player) {
 		player.openMenu(new SimpleMenuProvider(
-			(id, inventory, user) -> new ChestMenu(MenuType.GENERIC_9x1, id, inventory, this.gloveCompartment, 1),
+			(id, inventory, user) -> new GloveCompartment(id, inventory, this.gloveCompartment),
 			Component.translatable("container.shrinkbeyond.glove_compartment")
 		));
 		this.level().playSound(null, this.blockPosition(), SoundEvents.BARREL_OPEN, SoundSource.NEUTRAL, 0.4F, 1.8F);
 	}
 
+	/** The smallest chest screen, which asks before it takes something. */
+	private static final class GloveCompartment extends ChestMenu {
+		private GloveCompartment(int id, Inventory inventory, Container inside) {
+			super(MenuType.GENERIC_9x1, id, inventory, inside, 1);
+			for (int i = 0; i < GLOVE_COMPARTMENT; i++) {
+				Slot old = this.slots.get(i);
+				Slot slot = new Slot(inside, i, old.x, old.y) {
+					@Override
+					public boolean mayPlace(ItemStack stack) {
+						return super.mayPlace(stack) && inside.canPlaceItem(this.getContainerSlot(), stack);
+					}
+				};
+				slot.index = old.index;
+				this.slots.set(i, slot);
+			}
+		}
+	}
+
 	void setContents(ItemStack stack) {
 		stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(this.gloveCompartment.getItems());
 		this.setCustomName(stack.get(DataComponents.CUSTOM_NAME));
+		this.tiny = TinyItem.isTiny(stack);
 	}
 
 	private ItemStack toItem() {
@@ -147,7 +179,7 @@ public class ToyCar extends Mob {
 			stack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(this.gloveCompartment.getItems()));
 		}
 		stack.set(DataComponents.CUSTOM_NAME, this.getCustomName());
-		return stack;
+		return this.tiny ? TinyItem.shrink(stack) : stack;
 	}
 
 	@Override
@@ -155,8 +187,13 @@ public class ToyCar extends Mob {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return super.hurt(source, amount);
 		}
+		// Nor does anybody hit it out from under its driver, and a snowball does nothing to it at all.
+		if (amount <= 0.0F || this.isVehicle()) {
+			return false;
+		}
 		if (!this.level().isClientSide && this.isAlive() && source.getEntity() instanceof Player player && player.mayBuild()) {
-			if (!player.hasInfiniteMaterials()) {
+			// As with a shulker box, what is in it is never lost.
+			if (!player.hasInfiniteMaterials() || !this.gloveCompartment.isEmpty()) {
 				Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), this.toItem());
 			}
 			this.discard();
@@ -168,13 +205,33 @@ public class ToyCar extends Mob {
 	@Override
 	public void addAdditionalSaveData(CompoundTag tag) {
 		super.addAdditionalSaveData(tag);
-		tag.put("GloveCompartment", this.gloveCompartment.createTag(this.registryAccess()));
+		ListTag inside = new ListTag();
+		for (int i = 0; i < GLOVE_COMPARTMENT; i++) {
+			if (!this.gloveCompartment.getItem(i).isEmpty()) {
+				CompoundTag saved = new CompoundTag();
+				saved.putByte("Slot", (byte) i);
+				inside.add(this.gloveCompartment.getItem(i).save(this.registryAccess(), saved));
+			}
+		}
+		tag.put("GloveCompartment", inside);
+		tag.putBoolean("Tiny", this.tiny);
 	}
 
 	@Override
 	public void readAdditionalSaveData(CompoundTag tag) {
 		super.readAdditionalSaveData(tag);
-		this.gloveCompartment.fromTag(tag.getList("GloveCompartment", CompoundTag.TAG_COMPOUND), this.registryAccess());
+		ListTag inside = tag.getList("GloveCompartment", CompoundTag.TAG_COMPOUND);
+		// Cars from before this was saved only know what is in there, and not where.
+		this.gloveCompartment.fromTag(inside, this.registryAccess());
+		if (inside.stream().allMatch(saved -> ((CompoundTag) saved).contains("Slot"))) {
+			this.gloveCompartment.clearContent();
+			for (Tag saved : inside) {
+				int slot = ((CompoundTag) saved).getByte("Slot");
+				ItemStack.parse(this.registryAccess(), saved).filter(stack -> slot >= 0 && slot < GLOVE_COMPARTMENT)
+					.ifPresent(stack -> this.gloveCompartment.setItem(slot, stack));
+			}
+		}
+		this.tiny = tag.getBoolean("Tiny");
 	}
 
 	// It only looks like something alive to the game

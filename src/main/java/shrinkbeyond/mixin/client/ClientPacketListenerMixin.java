@@ -13,8 +13,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.client.TravelView;
 
-/** Changing size should not feel like going to another world, so nothing may interrupt the game. */
-@Mixin(ClientPacketListener.class)
+/**
+ * Changing size should not feel like going to another world, so nothing may interrupt the game. Another mod that has its
+ * own idea of the music here gets its way.
+ */
+@Mixin(value = ClientPacketListener.class, priority = 900)
 abstract class ClientPacketListenerMixin {
 	@Redirect(method = "startWaitingForNewLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
 	private void shrinkbeyond$skipLoadingScreen(Minecraft client, Screen screen) {
@@ -25,7 +28,7 @@ abstract class ClientPacketListenerMixin {
 		}
 	}
 
-	@Redirect(method = "handleRespawn", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/MusicManager;stopPlaying()V"))
+	@Redirect(method = "handleRespawn", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/MusicManager;stopPlaying()V"), require = 0)
 	private void shrinkbeyond$keepMusic(MusicManager music) {
 		if (!TravelView.isWaiting()) {
 			music.stopPlaying();

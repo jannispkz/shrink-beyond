@@ -53,8 +53,7 @@ public final class LittleWeather {
 				pixels.set(first.offset(i & 15, i >> 8, i >> 4 & 15), Pixel.AIR);
 			}
 		}
-		pixels.updateNeighbours();
-		pixels.write();
+		Support.settle(level, pixels, null);
 	}
 
 	/**
@@ -104,8 +103,23 @@ public final class LittleWeather {
 			return;
 		}
 		changes.forEach((at, state) -> pixels.set(at, Pixel.built(state)));
-		pixels.updateNeighbours();
-		pixels.write();
+		Support.settle(level, pixels, null);
+	}
+
+	/** Whether rain comes down on this pixel, with at most the block above its own one in between. */
+	public static boolean rainsOn(ServerLevel level, BlockPos at) {
+		BlockPos block = PixelLevel.blockOf(at);
+		if (!level.isRainingAt(block.above()) && !level.isRainingAt(block.above(2))) {
+			return false;
+		}
+		PixelLevel pixels = new PixelLevel(level);
+		for (BlockPos over = at.above(); PixelLevel.blockOf(over).getY() < block.getY() + 2; over = over.above()) {
+			BlockState state = pixels.getBlockState(over);
+			if (state.blocksMotion() || !state.getFluidState().isEmpty()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** The highest pixel under the open sky in this column that stops what falls, or null when it falls out below. */

@@ -3,14 +3,20 @@ package shrinkbeyond.play;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ArrowItem;
+import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -21,6 +27,7 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
@@ -34,6 +41,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinySize;
 
 /** What little hoppers, droppers and dispensers do, by the rules of the big ones. */
 public final class LittleMachines {
@@ -50,8 +58,19 @@ public final class LittleMachines {
 		LITTLE, FURNACE, BIG
 	}
 
-	/** Something that holds items: a little container or furnace, or a big one. */
-	record Store(Container container, Kind kind) {
+	/** Something that holds items: a little container or furnace, or a big one. The cart is what it rides in, if any. */
+	record Store(Container container, Kind kind, @Nullable LittleCart cart) {
+		Store(Container container, Kind kind) {
+			this(container, kind, null);
+		}
+
+		static Store in(LittleCart cart) {
+			return new Store(cart.container(), Kind.LITTLE, cart);
+		}
+
+		boolean isGone() {
+			return this.cart != null && !this.cart.isAlive();
+		}
 	}
 
 	/** What holds items at this pixel: a little thing or cart there, or the big block that the pixel is part of. */
@@ -64,7 +83,7 @@ public final class LittleMachines {
 		AABB space = new AABB(Vec3.atLowerCornerOf(pixel).scale(PIXEL), Vec3.atLowerCornerOf(pixel).add(1.0, 1.0, 1.0).scale(PIXEL));
 		for (LittleCart cart : level.getEntitiesOfClass(LittleCart.class, space.inflate(PIXEL), cart -> cart.isAlive() && cart.container() != null)) {
 			if (space.contains(cart.position().add(0.0, 1.0E-4, 0.0))) {
-				return new Store(cart.container(), Kind.LITTLE);
+				return Store.in(cart);
 			}
 		}
 		if (level.getBlockEntity(block) instanceof PixelBlockEntity pixels) {
@@ -105,7 +124,7 @@ public final class LittleMachines {
 		if (store.kind() == Kind.LITTLE) {
 			return HopperBlockEntity.addItem(null, container, one, null).isEmpty();
 		}
-		int slot = furnaceSlot(one, movement);
+		int slot = furnaceSlot(container, one, movement);
 		if (slot < 0) {
 			return false;
 		}
@@ -122,13 +141,15 @@ public final class LittleMachines {
 	}
 
 	/** Where a furnace puts something that moves this way into it, or -1 when it does not take it. */
-	static int furnaceSlot(ItemStack one, Direction movement) {
+	static int furnaceSlot(Container furnace, ItemStack one, Direction movement) {
 		// A furnace takes what is smelted from above, and what it burns from the side.
 		if (movement == Direction.UP) {
 			return -1;
 		}
 		int slot = movement == Direction.DOWN ? FURNACE_INPUT : FURNACE_FUEL;
-		return slot == FURNACE_FUEL && ForgeHooks.getBurnTime(TinyItem.grow(one), RecipeType.SMELTING) <= 0 ? -1 : slot;
+		// An empty bucket waits there for the water of a sponge.
+		boolean burns = ForgeHooks.getBurnTime(TinyItem.grow(one), RecipeType.SMELTING) > 0;
+		return slot == FURNACE_FUEL && !burns && (!TinyFurnace.isTinyBucket(one) || !furnace.getItem(slot).isEmpty()) ? -1 : slot;
 	}
 
 	/** Takes one tiny thing out from underneath and puts it in a hopper. */
@@ -139,11 +160,14 @@ public final class LittleMachines {
 			if (stack.isEmpty() || !TinyItem.isTiny(stack) || !canTake(store, slot, stack)) {
 				continue;
 			}
-			ItemStack one = stack.copyWithCount(1);
-			if (hopper.canAddItem(one) && hopper.addItem(one).isEmpty()) {
-				container.removeItem(slot, 1);
-				container.setChanged();
-				return true;
+			if (hopper.canAddItem(stack.copyWithCount(1))) {
+				// A composter keeps its bone meal when it cannot be emptied.
+				ItemStack one = container.removeItem(slot, 1);
+				if (!one.isEmpty()) {
+					hopper.addItem(one);
+					container.setChanged();
+					return true;
+				}
 			}
 		}
 		return false;
@@ -161,7 +185,7 @@ public final class LittleMachines {
 
 	static boolean canTake(Store store, int slot, ItemStack stack) {
 		if (store.kind() == Kind.FURNACE) {
-			return slot == FURNACE_OUTPUT || slot == FURNACE_FUEL && TinyItem.grow(stack).is(Items.BUCKET);
+			return slot == FURNACE_OUTPUT || slot == FURNACE_FUEL && (TinyItem.grow(stack).is(Items.BUCKET) || TinyItem.grow(stack).is(Items.WATER_BUCKET));
 		}
 		if (!(store.container() instanceof WorldlyContainer sided)) {
 			return true;
@@ -172,10 +196,11 @@ public final class LittleMachines {
 	// Hoppers
 
 	public static void hop(ServerLevel level, PixelRegion hopper, BlockState state, LittleContainer inside) {
-		if (inside.cooldown > 0) {
-			inside.cooldown--;
+		inside.tickedAt = level.getGameTime();
+		if (--inside.cooldown > 0) {
 			return;
 		}
+		inside.cooldown = 0;
 		if (!state.getValue(HopperBlock.ENABLED)) {
 			return;
 		}
@@ -194,8 +219,13 @@ public final class LittleMachines {
 		}
 		for (int slot = 0; slot < inside.getContainerSize(); slot++) {
 			ItemStack stack = inside.getItem(slot);
+			boolean wasEmpty = target.container().isEmpty();
 			if (!stack.isEmpty() && insert(target, stack.copyWithCount(1), direction)) {
 				inside.removeItem(slot, 1);
+				if (wasEmpty && target.container() instanceof LittleContainer next && next.block() instanceof HopperBlock) {
+					// The next one holds on to it for a while too, whichever of the two had its turn first.
+					next.cooldown = next.tickedAt >= inside.tickedAt ? HOPPER_WAIT - 1 : HOPPER_WAIT;
+				}
 				return true;
 			}
 		}
@@ -293,21 +323,25 @@ public final class LittleMachines {
 		} else if (LittleThrown.flies(item)) {
 			LittleThrown.shoot(level, mouth(region, facing), Vec3.atLowerCornerOf(facing.getNormal()), TinyItem.grow(inside.removeItem(slot, 1)), false);
 		} else if ((item == Items.WATER_BUCKET || item == Items.LAVA_BUCKET) && pixels.canChange(front)
-			&& Gardening.isPourable(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER)) {
+			&& (Gardening.isPourable(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER)
+				|| item == Items.WATER_BUCKET && Gardening.soaks(null, pixels, front))) {
 			if (item == Items.WATER_BUCKET && level.dimensionType().ultraWarm()) {
 				sound(level, region, SoundEvents.FIRE_EXTINGUISH);
 			} else {
-				pixels.set(front, Pixel.built((item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER).defaultBlockState()));
-				pixels.updateNeighbours();
-				pixels.write();
+				pixels.set(front, Gardening.filled(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER));
+				if (!Support.settle(level, pixels, null)) {
+					return false;
+				}
 			}
 			inside.setItem(slot, TinyItem.shrink(new ItemStack(Items.BUCKET)));
 		} else if (item == Items.BUCKET && pixels.canChange(front)
-			&& (Gardening.isScoopable(pixels.pixel(front)) || Gardening.isLavaSource(pixels.pixel(front)))) {
+			&& (Gardening.isScoopable(pixels.pixel(front)) || Gardening.isLavaSource(pixels.pixel(front)) || Gardening.isSoaked(pixels.pixel(front)))) {
 			ItemStack full = TinyItem.shrink(new ItemStack(Gardening.isLavaSource(pixels.pixel(front)) ? Items.LAVA_BUCKET : Items.WATER_BUCKET));
-			pixels.set(front, Pixel.AIR);
-			pixels.updateNeighbours();
-			pixels.write();
+			pixels.set(front, Gardening.isSoaked(pixels.pixel(front))
+				? Pixel.built(pixels.pixel(front).state().setValue(BlockStateProperties.WATERLOGGED, false)) : Pixel.AIR);
+			if (!Support.settle(level, pixels, null)) {
+				return false;
+			}
 			if (stack.getCount() == 1) {
 				inside.setItem(slot, full);
 			} else {
@@ -319,11 +353,13 @@ public final class LittleMachines {
 		} else if (item == Items.CARVED_PUMPKIN && pixels.canChange(front) && pixels.pixel(front).isAir()
 			&& ((CarvedPumpkinBlock) Blocks.CARVED_PUMPKIN).canSpawnGolem(pixels, front)) {
 			pixels.set(front, Pixel.built(Blocks.CARVED_PUMPKIN.defaultBlockState()));
-			pixels.write();
+			if (!pixels.write()) {
+				return false;
+			}
 			inside.removeItem(slot, 1);
-			LittleGolems.build(level, front);
+			LittleGolems.build(level, front, null);
 		} else if (item == Items.BONE_MEAL) {
-			if (Circuits.bonemeal(level, block, index)) {
+			if (LittlePlants.giveBoneMeal(level, front)) {
 				inside.removeItem(slot, 1);
 			}
 		} else if (item == Items.TNT) {
@@ -338,7 +374,9 @@ public final class LittleMachines {
 				inside.setChanged();
 			}
 		} else if (LittleCart.Kind.of(item) != null
-			&& (LittleCart.place(level, front, LittleCart.Kind.of(item)) || LittleCart.place(level, front.below(), LittleCart.Kind.of(item)))) {
+			&& (LittleCart.place(level, front, stack) || LittleCart.place(level, front.below(), stack))) {
+			inside.removeItem(slot, 1);
+		} else if (dress(level, front, stack)) {
 			inside.removeItem(slot, 1);
 		} else {
 			return false;
@@ -346,11 +384,29 @@ public final class LittleMachines {
 		return true;
 	}
 
+	/** Puts tiny armour, a tiny shield and the like on somebody tiny or a little armour stand in front, where they wear nothing yet. */
+	private static boolean dress(ServerLevel level, BlockPos front, ItemStack stack) {
+		ItemStack grown = TinyItem.grow(stack).copyWithCount(1);
+		Equipable worn = Equipable.get(grown);
+		if (worn == null) {
+			return false;
+		}
+		EquipmentSlot slot = worn.getEquipmentSlot();
+		for (LivingEntity there : level.getEntitiesOfClass(LivingEntity.class, PixelRegion.of(front).box(), EntitySelector.NO_SPECTATORS)) {
+			boolean stands = there instanceof ArmorStand stand && LittleStands.isLittle(stand) && (slot.isArmor() || stand.isShowArms());
+			// A carpet is for llamas.
+			if ((stands || there instanceof ServerPlayer && TinySize.usesTinyThings(there)) && there.isAlive() && there.canUseSlot(slot) && there.getItemBySlot(slot).isEmpty()) {
+				there.setItemSlot(slot, stands ? grown : stack.copyWithCount(1));
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static Vec3 mouth(PixelRegion region, Direction facing) {
 		return region.box().getCenter().add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.7 * PIXEL));
 	}
 
-	/** Throws it out in front, as far for its size as a big one does. */
 	/** Puts what a crafter made into what holds things in front of it, and spits out the rest. */
 	static void send(ServerLevel level, PixelRegion region, Direction facing, ItemStack stack) {
 		Store target = at(level, region.first().relative(facing));
@@ -362,6 +418,7 @@ public final class LittleMachines {
 		}
 	}
 
+	/** Throws it out in front, as hard as a big one does. How far a tiny thing gets with that is up to TinyDrops. */
 	private static void spit(ServerLevel level, PixelRegion region, Direction facing, ItemStack stack) {
 		Vec3 mouth = mouth(region, facing);
 		RandomSource random = level.random;
@@ -371,7 +428,7 @@ public final class LittleMachines {
 		double spread = 0.0172275 * 6;
 		item.setDeltaMovement(new Vec3(
 			random.triangle(facing.getStepX() * speed, spread), random.triangle(0.2, spread), random.triangle(facing.getStepZ() * speed, spread)
-		).scale(PIXEL));
+		));
 		level.addFreshEntity(item);
 	}
 

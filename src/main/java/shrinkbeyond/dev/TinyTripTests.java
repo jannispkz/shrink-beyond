@@ -1,6 +1,7 @@
 package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -201,6 +202,20 @@ public class TinyTripTests {
 			most = Math.max(most, way.horizontalDistance());
 		}
 		helper.assertTrue(most > 0.03, "never went anywhere");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aMushroomIsNotWastedOnSomeoneStillShrinking(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK.below(), Blocks.MYCELIUM);
+		helper.setBlock(BLOCK, Blocks.BROWN_MUSHROOM);
+		ServerPlayer player = small(helper, Testing.pixel(BLOCK, 8, 0, 2));
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		TinySize.shrink(player);
+		helper.assertTrue(TinySize.isChanging(player), "not shrinking");
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 3, 5));
+		helper.assertBlockPresent(Blocks.BROWN_MUSHROOM, BLOCK);
 		helper.succeed();
 	}
 

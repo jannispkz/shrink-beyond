@@ -16,6 +16,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Clearable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.util.LazyOptional;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +35,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleContainer;
 import shrinkbeyond.play.LittleDecor;
+import shrinkbeyond.play.LittleDetails;
 import shrinkbeyond.play.LittleKeepsakes;
 import shrinkbeyond.play.LittleMachines;
 import shrinkbeyond.play.LittleSigns;
@@ -41,7 +44,7 @@ import shrinkbeyond.play.PixelKeepsakes;
 import shrinkbeyond.play.PixelStations;
 import shrinkbeyond.play.TinyFurnace;
 
-public class PixelBlockEntity extends BlockEntity {
+public class PixelBlockEntity extends BlockEntity implements Clearable {
 	private static final String FURNACES = "furnaces";
 	private static final String CONTAINERS = "containers";
 	private static final String SIGNALS = "signals";
@@ -77,6 +80,9 @@ public class PixelBlockEntity extends BlockEntity {
 	private int logDistance;
 	/** The little chests and the like that stand open, so that everyone sees them open. */
 	private volatile int[] lids = new int[0];
+	/** What {@link #details} were there when everything spilled, for whoever asks what is left of it. */
+	@Nullable
+	private Map<Integer, LittleDetails> lastDetails;
 	/** Set when everything was taken along by a falling block, so that nothing comes out twice. */
 	private boolean taken;
 
@@ -136,7 +142,7 @@ public class PixelBlockEntity extends BlockEntity {
 	public void setRemoved() {
 		super.setRemoved();
 		if (this.level != null) {
-			Circuits.changed(this.level, this.worldPosition);
+			Circuits.removed(this.level, this.worldPosition);
 		}
 	}
 
@@ -200,6 +206,22 @@ public class PixelBlockEntity extends BlockEntity {
 		this.signs.put(index, writing);
 		this.setChanged();
 		this.redraw();
+	}
+
+	/** What is written on the little blocks in here and how they are named and set, by the pixel they are. */
+	public Map<Integer, LittleDetails> details() {
+		if (this.lastDetails != null) {
+			return this.lastDetails;
+		}
+		Map<Integer, LittleDetails> all = new HashMap<>();
+		this.containers.forEach((index, container) -> {
+			LittleDetails details = container.details();
+			if (details != null) {
+				all.put(index, details);
+			}
+		});
+		this.signs.forEach((index, writing) -> all.put(index, new LittleDetails(writing.block(), writing, null, 0)));
+		return all;
 	}
 
 	/** The pixels of the little chests and the like that stand open. */
@@ -266,6 +288,7 @@ public class PixelBlockEntity extends BlockEntity {
 		// A shulker box comes out as one thing with its insides, also one that has none yet.
 		if (all) {
 			this.furnish();
+			this.lastDetails = this.details();
 		}
 		this.stations.spill(all, this.level, this.worldPosition, this.grid);
 		this.keepsakes.spill(all, this.level, this.worldPosition, this.grid);
@@ -289,6 +312,9 @@ public class PixelBlockEntity extends BlockEntity {
 		if (this.level != null && !this.level.isClientSide) {
 			// What goes away now has to have its insides to spill.
 			this.furnish();
+		}
+		if (this.level instanceof ServerLevel server) {
+			BigNeighbours.watchLittle(server, this.worldPosition, this.grid, grid);
 		}
 		this.grid = grid;
 		this.furnished = false;
@@ -371,6 +397,12 @@ public class PixelBlockEntity extends BlockEntity {
 		return all;
 	}
 
+	/** A command that moves or replaces the block asks for this first, so that nothing spills out here as well. */
+	@Override
+	public void clearContent() {
+		this.taken = true;
+	}
+
 	/** Puts back what {@link #takeAll} took, where the block came down. */
 	void putAll(CompoundTag all, HolderLookup.Provider registries) {
 		this.loadWithComponents(all, registries);
@@ -444,6 +476,8 @@ public class PixelBlockEntity extends BlockEntity {
 	@Override
 	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
 		super.loadAdditional(tag, registries);
+		// Emptied and filled anew without leaving, as world edits do with a block that only changes inside.
+		this.taken = false;
 		this.grid = PixelGrid.load(tag, registries.lookupOrThrow(Registries.BLOCK));
 		byte[] signals = tag.getByteArray(SIGNALS);
 		this.signals = signals.length == 24 ? signals : new byte[24];
@@ -473,9 +507,16 @@ public class PixelBlockEntity extends BlockEntity {
 		}
 	}
 
+	/** Signs and banners are drawn from here too, also where there is nothing to bump into, and can stick out a little. */
+	@Override
+	public AABB getRenderBoundingBox() {
+		return new AABB(this.worldPosition).inflate(2.0 / PixelGrid.SIZE);
+	}
+
 	@Override
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
 		CompoundTag tag = this.saveWithoutMetadata(registries);
+		this.grid.squeeze(tag);
 		tag.remove(FURNACES);
 		tag.remove(CONTAINERS);
 		tag.remove(SIGNALS);

@@ -5,10 +5,12 @@ import static shrinkbeyond.dev.Testing.pixel;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -32,6 +34,8 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.SculkSensorBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 import net.minecraft.world.phys.Vec3;
@@ -40,6 +44,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.car.ToyCars;
+import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.interact.Webs;
 import shrinkbeyond.little.LittleBoat;
 import shrinkbeyond.little.LittleCart;
@@ -317,6 +322,56 @@ public class AmongCreaturesTests {
 		helper.succeedWhen(() -> helper.assertTrue(read(helper, 9, 0, 8).is(Blocks.WATER), "little frosted ice should melt, " + read(helper, 9, 0, 8)));
 	}
 
+	/** Next to something the hidden world runs, a lone frozen drop lasts as long as anywhere else. */
+	@GameTest(template = EMPTY, timeoutTicks = 900)
+	public static void aFrozenDropByALittleMachineLasts(GameTestHelper helper) {
+		floor(helper);
+		for (int x = 0; x < 16; x++) {
+			build(helper, x, 0, 8, Blocks.STONE.defaultBlockState());
+		}
+		build(helper, 9, 0, 8, Blocks.WATER.defaultBlockState());
+		build(helper, 9, 0, 4, Blocks.REDSTONE_LAMP.defaultBlockState());
+		build(helper, 10, 0, 4, Blocks.LEVER.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.WALL).setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
+		ServerPlayer player = tiny(helper, 7.5, 1, 8.5);
+		player.setItemSlot(EquipmentSlot.FEET, frostBoots(helper));
+		player.setOnGround(true);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				settle(player);
+				helper.assertTrue(read(helper, 9, 0, 8).is(Blocks.FROSTED_ICE), "the drop ahead should freeze, not " + read(helper, 9, 0, 8));
+				Testing.move(helper, player, new Vec3(2.5, 3.0, 4.5));
+			})
+			.thenIdle(5)
+			.thenExecute(() -> {
+				// However bright it is where the machine runs.
+				ServerLevel hidden = helper.getLevel().getServer().getLevel(Hidden.WORLD);
+				BlockPos there = Hidden.of(helper.getLevel().dimension(), helper.absolutePos(BLOCK), PixelGrid.index(9, 0, 8));
+				helper.assertTrue(hidden.getBlockState(there).is(Blocks.FROSTED_ICE), "not by a machine, but " + hidden.getBlockState(there));
+				for (int i = 0; i < 20; i++) {
+					hidden.getBlockState(there).tick(hidden, there, hidden.random);
+				}
+			})
+			.thenExecuteFor(40, () -> helper.assertTrue(read(helper, 9, 0, 8).is(Blocks.FROSTED_ICE), "melted at once, " + read(helper, 9, 0, 8)))
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void tinyFrostWalkerLeavesWaterOnClaimedLand(GameTestHelper helper) {
+		floor(helper);
+		for (int x = 6; x < 9; x++) {
+			build(helper, x, 0, 8, Blocks.STONE.defaultBlockState());
+		}
+		build(helper, 9, 0, 8, Blocks.WATER.defaultBlockState());
+		GiantDigTests.claim(helper, BLOCK, BLOCK);
+		ServerPlayer player = tiny(helper, 7.5, 1, 8.5);
+		player.setItemSlot(EquipmentSlot.FEET, frostBoots(helper));
+		player.setOnGround(true);
+		settle(player);
+		helper.assertTrue(read(helper, 9, 0, 8).is(Blocks.WATER), "froze on somebody else's land");
+		helper.succeed();
+	}
+
 	// Riding
 
 	private static Chicken chick(GameTestHelper helper, Vec3 at) {
@@ -389,9 +444,13 @@ public class AmongCreaturesTests {
 		helper.assertTrue(driver.getVehicle() == car, "not driving");
 		car.interact(friend, InteractionHand.MAIN_HAND);
 		helper.assertTrue(car.isAlive() && driver.getVehicle() == car, "picked up from under the driver");
+		car.hurt(helper.getLevel().damageSources().playerAttack(friend), 1.0F);
+		helper.assertTrue(car.isAlive() && driver.getVehicle() == car, "hit out from under the driver");
 		TinySize.setScale(driver, TinySize.SPECK_SCALE);
 		car.tick();
 		helper.assertFalse(driver.isPassenger(), "a speck stays at the wheel");
+		car.hurt(helper.getLevel().damageSources().thrown(car, friend), 0.0F);
+		helper.assertTrue(car.isAlive(), "a snowball broke it");
 
 		car.interact(friend, InteractionHand.MAIN_HAND);
 		helper.assertTrue(car.isRemoved(), "an empty car should be picked up");

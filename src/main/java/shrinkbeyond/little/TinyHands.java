@@ -2,10 +2,13 @@ package shrinkbeyond.little;
 
 import java.util.Optional;
 import javax.annotation.Nullable;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -44,6 +47,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -68,6 +73,14 @@ public final class TinyHands {
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
 			if (TinySize.usesTinyThings(event.getEntity()) && isTooBigToUse(event.getItemStack())) {
 				event.setCancellationResult(InteractionResult.FAIL);
+				event.setCanceled(true);
+			}
+		});
+		// Whoever crouches does not use a block but what is in their hand, and a compass only knows whole lodestones.
+		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (PlayerInteractEvent.RightClickBlock event) -> {
+			Player player = event.getEntity();
+			if (player.isSecondaryUseActive() && player.mayBuild() && linkCompass(event.getItemStack(), player, event.getPos())) {
+				event.setCancellationResult(InteractionResult.sidedSuccess(player.level().isClientSide));
 				event.setCanceled(true);
 			}
 		});
@@ -124,7 +137,7 @@ public final class TinyHands {
 		if (item instanceof ElytraItem elytra) {
 			return elytra.swapWithEquipmentSlot(stack.getItem(), level, player, hand);
 		}
-		if (item instanceof BoatItem && TinySize.isTiny(player) && LittleBoat.place(level, player, item)) {
+		if (item instanceof BoatItem && TinySize.isTiny(player) && LittleBoat.place(level, player, stack)) {
 			stack.consume(1, player);
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
 		}
@@ -159,6 +172,18 @@ public final class TinyHands {
 		return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
 	}
 
+	/** Links a compass of the player's own size to what is left of a big lodestone. Returns false for everything else. */
+	public static boolean linkCompass(ItemStack held, Player player, BlockPos pos) {
+		if (!TinyItem.grow(held).is(Items.COMPASS) || TinyItem.isTiny(held) != TinySize.usesTinyThings(player) || TinySize.isSpeck(player)
+			|| !(player.level().getBlockEntity(pos) instanceof PixelBlockEntity pixels) || !pixels.grid().isDugLodestone()) {
+			return false;
+		}
+		if (!player.level().isClientSide) {
+			bind(player, held, pos);
+		}
+		return true;
+	}
+
 	/**
 	 * Points a tiny compass at the lodestone here. The game would hand back a normal compass for one of a stack, so this
 	 * does it by the same rule itself.
@@ -166,6 +191,16 @@ public final class TinyHands {
 	public static void bind(Player player, ItemStack held, BlockPos lodestone) {
 		Level level = player.level();
 		level.playSound(null, lodestone, SoundEvents.LODESTONE_COMPASS_LOCK, SoundSource.PLAYERS, 1.0F, 1.0F);
+		if (player instanceof ServerPlayer server) {
+			// The game only counts a normal compass for its advancement, and only a whole big lodestone.
+			CriteriaTriggers.ITEM_USED_ON_BLOCK.trigger(server, lodestone, TinyItem.grow(held));
+			if (!level.getBlockState(lodestone).is(Blocks.LODESTONE)) {
+				AdvancementHolder home = server.server.getAdvancements().get(ResourceLocation.withDefaultNamespace("nether/use_lodestone"));
+				if (home != null) {
+					home.value().criteria().keySet().forEach(criterion -> server.getAdvancements().award(home, criterion));
+				}
+			}
+		}
 		LodestoneTracker tracker = new LodestoneTracker(Optional.of(GlobalPos.of(level.dimension(), lodestone)), true);
 		if (!player.hasInfiniteMaterials() && held.getCount() == 1) {
 			held.set(DataComponents.LODESTONE_TRACKER, tracker);

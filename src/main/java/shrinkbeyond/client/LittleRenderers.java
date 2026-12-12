@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.entity.ArrowRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MinecartRenderer;
+import net.minecraft.client.renderer.entity.SpectralArrowRenderer;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraft.client.renderer.entity.TippableArrowRenderer;
 import net.minecraft.client.renderer.entity.TntMinecartRenderer;
@@ -112,7 +113,8 @@ final class LittleRenderers {
 
 		@Override
 		public ResourceLocation getTextureLocation(LittleArrow arrow) {
-			return TippableArrowRenderer.NORMAL_ARROW_LOCATION;
+			return arrow.isSpectral() ? SpectralArrowRenderer.SPECTRAL_ARROW_LOCATION
+				: arrow.getColor() != -1 ? TippableArrowRenderer.TIPPED_ARROW_LOCATION : TippableArrowRenderer.NORMAL_ARROW_LOCATION;
 		}
 	}
 }

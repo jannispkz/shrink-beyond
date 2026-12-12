@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -56,6 +58,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.interact.TinyFrost;
+import shrinkbeyond.little.TinyHands;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleBlocks;
@@ -93,6 +96,12 @@ public class PixelBlock extends BaseEntityBlock {
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
 		builder.add(LIGHT);
 		SOLID_SIDES.values().forEach(builder::add);
+	}
+
+	/** On a map it looks like most of it does from above. What is mostly open shows what is under it. */
+	@Override
+	public MapColor getMapColor(BlockState state, BlockGetter level, BlockPos pos, MapColor usual) {
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().mapColor(level, pos) : usual;
 	}
 
 	public BlockState stateFor(PixelGrid grid) {
@@ -163,15 +172,28 @@ public class PixelBlock extends BaseEntityBlock {
 		return !material.isAir() && material.isFireSource(level, pos, side);
 	}
 
-	/** Fire is about to take the block. */
+	/**
+	 * Dug TNT goes off, and is gone then. Nothing else minds, as it is not always fire that asks: a dispenser with flint
+	 * and steel does so too, and leaves the block where it is.
+	 */
 	@Override
 	public void onCaughtFire(BlockState state, Level level, BlockPos pos, @Nullable Direction side, @Nullable LivingEntity igniter) {
-		if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+		if (!level.isClientSide && isDugTnt(level, pos)) {
+			settingOff(level, pos, () -> {
+				Pixels.material(level, pos).onCaughtFire(level, pos, side, igniter);
+				return level.removeBlock(pos, false);
+			});
+		}
+	}
+
+	/** Fire is about to take whatever is here. */
+	public static void burn(ServerLevel level, BlockPos pos, Direction side) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && !pixels.grid().isDugTnt()) {
 			PixelGrid grid = pixels.grid();
-			Support.burnt(server, pos, grid);
-			// TNT goes off.
-			if (grid.isMostlyThere()) {
-				grid.material().onCaughtFire(level, pos, side, igniter);
+			Support.burnt(level, pos, grid);
+			// A pile of little TNT.
+			if (grid.isMostlyItself()) {
+				grid.material().onCaughtFire(level, pos, side, null);
 			}
 		}
 	}
@@ -181,6 +203,9 @@ public class PixelBlock extends BaseEntityBlock {
 	protected BlockState updateShape(BlockState state, Direction side, BlockState neighbour, LevelAccessor level, BlockPos pos, BlockPos from) {
 		if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			pixels.disturb(1 << side.ordinal());
+			if (Circuits.pours(neighbour)) {
+				Circuits.flooded(server, pos);
+			}
 			BigNeighbours.watch(server, pos, side, neighbour);
 		}
 		return state;
@@ -217,11 +242,23 @@ public class PixelBlock extends BaseEntityBlock {
 		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().isDugTnt();
 	}
 
+	/** Does what may set off the dug TNT here. The little blocks built in it fall out when it goes off. */
+	private static <T> T settingOff(Level level, BlockPos pos, Supplier<T> action) {
+		if (!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+			return action.get();
+		}
+		List<ItemStack> built = PixelActions.builtIn(server, pos, pixels.grid(), pixels.details());
+		T result = action.get();
+		if (!(level.getBlockState(pos).getBlock() instanceof PixelBlock)) {
+			built.forEach(stack -> popResource(level, pos, stack));
+		}
+		return result;
+	}
+
 	/** Dug TNT goes off with redstone, as whole TNT does. */
 	private static void ignitePowered(Level level, BlockPos pos) {
 		if (!level.isClientSide && isDugTnt(level, pos) && level.hasNeighborSignal(pos)) {
 			level.getBlockState(pos).onCaughtFire(level, pos, null, null);
-			level.removeBlock(pos, false);
 		}
 	}
 
@@ -233,18 +270,31 @@ public class PixelBlock extends BaseEntityBlock {
 		if (little != null) {
 			return little;
 		}
+		if (TinyHands.linkCompass(stack, player, pos)) {
+			return ItemInteractionResult.sidedSuccess(level.isClientSide);
+		}
 		return isDugTnt(level, pos)
-			? Blocks.TNT.defaultBlockState().useItemOn(stack, level, player, hand, hit)
+			? settingOff(level, pos, () -> Blocks.TNT.defaultBlockState().useItemOn(stack, level, player, hand, hit))
 			: super.useItemOn(stack, state, level, pos, player, hand, hit);
+	}
+
+	/** Dug TNT goes off instead of falling out, as whole TNT does. */
+	@Override
+	public boolean canDropFromExplosion(BlockState state, BlockGetter level, BlockPos pos, Explosion explosion) {
+		return !isDugTnt(level, pos) && super.canDropFromExplosion(state, level, pos, explosion);
 	}
 
 	@Override
 	public void onBlockExploded(BlockState state, Level level, BlockPos pos, Explosion explosion) {
-		boolean tnt = isDugTnt(level, pos);
-		super.onBlockExploded(state, level, pos, explosion);
-		if (tnt) {
-			Blocks.TNT.wasExploded(level, pos, explosion);
+		if (!isDugTnt(level, pos)) {
+			super.onBlockExploded(state, level, pos, explosion);
+			return;
 		}
+		settingOff(level, pos, () -> {
+			super.onBlockExploded(state, level, pos, explosion);
+			Blocks.TNT.wasExploded(level, pos, explosion);
+			return null;
+		});
 	}
 
 	/** What a wither or dragon cannot break whole, they cannot break dug into either. */
@@ -256,7 +306,8 @@ public class PixelBlock extends BaseEntityBlock {
 
 	/** Dug concrete powder sets in water, as whole concrete powder does. */
 	private static boolean harden(ServerLevel level, BlockPos pos, PixelGrid grid) {
-		if (!(grid.material().getBlock() instanceof ConcretePowderBlock) || !grid.hasWater()
+		if (!(grid.material().getBlock() instanceof ConcretePowderBlock)
+			|| !grid.hasBuilt(state -> state.getFluidState().is(FluidTags.WATER))
 			&& Arrays.stream(Direction.values()).noneMatch(side -> level.getFluidState(pos.relative(side)).is(FluidTags.WATER))) {
 			return false;
 		}
@@ -505,7 +556,7 @@ public class PixelBlock extends BaseEntityBlock {
 	@Override
 	protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
 		return params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PixelBlockEntity pixels
-			? PixelActions.leftBy(params.getLevel(), pixels.getBlockPos(), pixels.grid())
+			? PixelActions.leftBy(params.getLevel(), pixels.getBlockPos(), pixels.grid(), pixels.details())
 			: List.of();
 	}
 
@@ -514,14 +565,17 @@ public class PixelBlock extends BaseEntityBlock {
 		player.awardStat(Stats.BLOCK_MINED.get(this));
 		player.causeFoodExhaustion(0.005F);
 		if (player instanceof ServerPlayer serverPlayer && entity instanceof PixelBlockEntity pixels) {
-			PixelActions.breakAll(serverPlayer, pos, pixels.grid(), tool);
+			PixelActions.breakAll(serverPlayer, pos, pixels.grid(), pixels.details(), tool);
 		}
 	}
 	@Override
 	protected void onProjectileHit(Level level, BlockState state, BlockHitResult hit, Projectile projectile) {
 		if (isDugTnt(level, hit.getBlockPos())) {
-			BlockState tnt = Blocks.TNT.defaultBlockState();
-			tnt.onProjectileHit(level, tnt, hit, projectile);
+			settingOff(level, hit.getBlockPos(), () -> {
+				BlockState tnt = Blocks.TNT.defaultBlockState();
+				tnt.onProjectileHit(level, tnt, hit, projectile);
+				return null;
+			});
 		}
 		if (level instanceof ServerLevel server) {
 			Circuits.struck(server, hit, projectile);

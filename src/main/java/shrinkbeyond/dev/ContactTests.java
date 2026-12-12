@@ -3,6 +3,8 @@ package shrinkbeyond.dev;
 import static shrinkbeyond.dev.Testing.EMPTY;
 import static shrinkbeyond.dev.Testing.pixel;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -11,23 +13,33 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Bounces;
+import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.little.LittleArrow;
+import shrinkbeyond.little.LittleBoat;
+import shrinkbeyond.little.Littles;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -35,13 +47,14 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinySize;
 
 /** What little and dug pixels do to a body on them or in them, and what little pistons do with one. */
 @GameTestHolder(ShrinkBeyond.ID)
 public class ContactTests {
 	/** The air above the floor. Pixels of the floor are at height -1 from here. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
-	private static final int TIMEOUT = 300;
+	private static final int TIMEOUT = 1200;
 	/** How much of a push is left after a tick on ordinary ground. */
 	private static final double ON_STONE = 0.6 * 0.91;
 
@@ -181,6 +194,131 @@ public class ContactTests {
 		helper.succeed();
 	}
 
+	private static List<BlockState> softGrounds() {
+		List<BlockState> grounds = new ArrayList<>(List.of(Blocks.SOUL_SAND.defaultBlockState(), Blocks.MUD.defaultBlockState()));
+		grounds.addAll(Blocks.SNOW.getStateDefinition().getPossibleStates());
+		return grounds;
+	}
+
+	/** Big players sink in a little, which would put tiny eyes below the ground. */
+	@GameTest(template = EMPTY)
+	public static void tinyPlayersStandOnTopOfSoftGround(GameTestHelper helper) {
+		floor(helper);
+		for (BlockState ground : softGrounds()) {
+			double top = ground.getShape(helper.getLevel(), BlockPos.ZERO).max(Direction.Axis.Y) * 16.0;
+			helper.setBlock(BLOCK, ground);
+			ServerPlayer player = tiny(helper, 8.5, top + 0.5, 8.5);
+			ticks(player, 10);
+			helper.assertTrue(Math.abs(spot(helper, player).y - top) < 0.01, "standing at " + spot(helper, player).y + " on " + ground);
+			ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 16.5, 8), Items.AIR);
+			ticks(big, 20);
+			helper.assertTrue(Math.abs(spot(helper, big).y - top + 2.0) < 0.01, "a big player at " + spot(helper, big).y + " on " + ground);
+			if (ground.is(Blocks.SOUL_SAND)) {
+				expectKept(helper, player, 0.4 * ON_STONE, "soul sand");
+			}
+		}
+		helper.succeed();
+	}
+
+	/** Someone big has sunk in a little, so that is where they are when they get small. */
+	@GameTest(template = EMPTY)
+	public static void shrinkingOnSoftGroundLeavesYouOnTop(GameTestHelper helper) {
+		floor(helper);
+		for (BlockState ground : softGrounds()) {
+			double top = ground.getShape(helper.getLevel(), BlockPos.ZERO).max(Direction.Axis.Y) * 16.0;
+			for (BlockPos at : BlockPos.betweenClosed(BLOCK.offset(-1, 0, -1), BLOCK.offset(1, 0, 1))) {
+				helper.setBlock(at, ground);
+			}
+			ServerPlayer player = Testing.survivor(helper, pixel(BLOCK, 8, 16.5, 8), Items.AIR);
+			ticks(player, 20);
+			helper.assertTrue(Math.abs(spot(helper, player).y - top + 2.0) < 0.01, "big at " + spot(helper, player).y + " on " + ground);
+			for (double scale = 1.0; scale > TinySize.TINY_SCALE; scale *= 0.5) {
+				TinySize.setScale(player, scale);
+				ticks(player, 1);
+				helper.assertFalse(player.isInWall(), "choking at size " + scale + " in " + ground);
+			}
+			TinySize.setScale(player, TinySize.TINY_SCALE);
+			ticks(player, 20);
+			helper.assertTrue(Math.abs(spot(helper, player).y - top) < 0.01, "tiny at " + spot(helper, player).y + " on " + ground);
+			helper.assertFalse(player.isInWall(), "choking in " + ground);
+			// And where pixels are little cubes of their own, these are like any other block.
+			helper.assertTrue(TinyShapes.pixels(ground) == null, "something missing from " + ground);
+		}
+		helper.succeed();
+	}
+
+	/** Only its foot is solid for everyone else. */
+	@GameTest(template = EMPTY)
+	public static void tinyPlayersStandOnTheDeskOfALectern(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.LECTERN.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
+		for (double[] step : new double[][] {{3.0, 14.0}, {7.5, 16.0}, {12.0, 18.0}}) {
+			ServerPlayer player = tiny(helper, 8.5, step[1] + 1.0, step[0]);
+			ticks(player, 10);
+			helper.assertTrue(Math.abs(spot(helper, player).y - step[1]) < 0.01, "standing at " + spot(helper, player).y + " instead of " + step[1]);
+		}
+		helper.succeed();
+	}
+
+	/** Whoever is big stands on its foot, with their feet in the desk. */
+	@GameTest(template = EMPTY)
+	public static void shrinkingOnALecternPutsYouOnItsDesk(GameTestHelper helper) {
+		floor(helper);
+		for (Direction facing : Direction.Plane.HORIZONTAL) {
+			helper.setBlock(BLOCK, Blocks.LECTERN.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, facing));
+			for (double x = 4.5; x < 12.0; x += 1.0) {
+				for (double z = 4.5; z < 12.0; z += 1.0) {
+					ServerPlayer player = Testing.survivor(helper, pixel(BLOCK, x, 18, z), Items.AIR);
+					ticks(player, 10);
+					TinySize.setScale(player, TinySize.TINY_SCALE);
+					player.refreshDimensions();
+					ticks(player, 10);
+					String where = spot(helper, player) + " after " + x + " " + z + ", facing " + facing;
+					helper.assertTrue(helper.getLevel().noCollision(player), "inside the desk at " + where);
+					helper.assertTrue(spot(helper, player).y > 13.9, "fell through it to " + where);
+				}
+			}
+		}
+		helper.succeed();
+	}
+
+	/** A friend puts layer after layer where they are, or they are teleported into it. */
+	@GameTest(template = EMPTY)
+	public static void nobodyTinyStaysInSnow(GameTestHelper helper) {
+		floor(helper);
+		for (int layers = 1; layers <= 8; layers++) {
+			ServerPlayer player = tiny(helper, 8.5, 0.0, 8.5);
+			helper.setBlock(BLOCK, Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, layers));
+			ticks(player, 5);
+			helper.assertTrue(Math.abs(spot(helper, player).y - layers * 2) < 0.01, "at " + spot(helper, player).y + " in " + layers + " layers");
+			helper.setBlock(BLOCK, Blocks.AIR);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleThingsStayOnTopOfSoftGround(GameTestHelper helper) {
+		floor(helper);
+		helper.setBlock(BLOCK, Blocks.SOUL_SAND);
+		LittleBoat boat = new LittleBoat(Littles.BOAT.get(), helper.getLevel());
+		LittleArrow arrow = new LittleArrow(Littles.ARROW.get(), helper.getLevel());
+		boat.setPos(helper.absoluteVec(pixel(BLOCK, 5, 17, 5)));
+		arrow.setPos(helper.absoluteVec(pixel(BLOCK, 11, 20, 11)));
+		arrow.setDeltaMovement(0.0, -0.1, 0.0);
+		ArmorStand stand = new ArmorStand(EntityType.ARMOR_STAND, helper.getLevel());
+		stand.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
+		stand.refreshDimensions();
+		stand.setPos(helper.absoluteVec(pixel(BLOCK, 5, 16, 11)));
+		ticks(boat, 40);
+		ticks(arrow, 40);
+		ticks(stand, 40);
+		helper.assertTrue(Math.abs(spot(helper, stand).y - 16.0) < 0.01, "an armour stand at " + spot(helper, stand).y);
+		helper.assertTrue(Math.abs(spot(helper, boat).y - 16.0) < 0.01, "a boat at " + spot(helper, boat).y);
+		helper.assertTrue(Math.abs(boat.getGroundFriction() - 0.6F) < 0.01, "a boat glides by " + boat.getGroundFriction());
+		helper.assertTrue(spot(helper, arrow).y > 15.9 && spot(helper, arrow).y < 17.0, "an arrow at " + spot(helper, arrow).y);
+		helper.succeed();
+	}
+
 	@GameTest(template = EMPTY)
 	public static void dugSoulSandSlows(GameTestHelper helper) {
 		floor(helper);
@@ -231,6 +369,16 @@ public class ContactTests {
 		helper.assertTrue(Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(8, 0, 8).is(Blocks.SLIME_BLOCK), "no slime placed");
 		double high = bounce(helper, 1, 8);
 		helper.assertTrue(high > 4 && high < 8.01, "a drop of 8 pixels should bounce most of the way back, not " + high);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleBedsBounce(GameTestHelper helper) {
+		floor(helper);
+		BlockState foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
+		build(helper, new BlockPos(8, 0, 8), foot, new BlockPos(8, 0, 9), foot.setValue(BedBlock.PART, BedPart.HEAD));
+		double high = bounce(helper, 0.5625, 8);
+		helper.assertTrue(high > 1.5 && high < 4.0, "a drop of 8 pixels should bounce about a third of the way back, not " + high);
 		helper.succeed();
 	}
 

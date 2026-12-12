@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
+import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.TrappedChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -39,6 +40,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -129,7 +131,8 @@ public final class LittleStores {
 	static void placed(Level level, PixelRegion region, ItemStack item) {
 		if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels) {
 			LittleContainer inside = pixels.container(region.corner());
-			if (inside != null && isStore(pixels.grid().get(region.corner()))) {
+			BlockState state = pixels.grid().get(region.corner());
+			if (inside != null && !LittleKeepsakes.hasNoScreen(state) && !(state.getBlock() instanceof JukeboxBlock)) {
 				inside.fillFrom(item);
 			}
 		}
@@ -171,7 +174,7 @@ public final class LittleStores {
 			return null;
 		}
 		BlockPos pixel = region.first().relative(ChestBlock.getConnectedDirection(state));
-		PixelRegion other = new PixelRegion(PixelLevel.blockOf(pixel), PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15), 1);
+		PixelRegion other = PixelRegion.of(pixel);
 		PixelGrid grid = level.isLoaded(other.pos()) ? Pixels.read(level, other.pos()) : null;
 		BlockState there = grid == null ? null : grid.get(other.corner());
 		boolean fits = there != null && there.is(state.getBlock())
@@ -230,6 +233,8 @@ public final class LittleStores {
 
 		Container shown;
 		Component title;
+		LittleContainer inside = pixels.container(region.corner());
+		LittleContainer next = other != null && level.getBlockEntity(other.pos()) instanceof PixelBlockEntity there ? there.container(other.corner()) : null;
 		if (block instanceof EnderChestBlock) {
 			shown = player.getEnderChestInventory();
 			title = Component.translatable("container.enderchest");
@@ -241,8 +246,8 @@ public final class LittleStores {
 			title = title(pixels, region, other);
 		}
 		AbstractContainerMenu before = player.containerMenu;
-		LittleContainer.openStorage(player, shown, title, opener -> isStillThere(opener, block, region)
-			&& (other == null || isStillThere(opener, block, other))
+		LittleContainer.openStorage(player, shown, title, opener -> isStillThere(opener, block, inside, region)
+			&& (other == null || isStillThere(opener, block, next, other))
 			&& (PixelActions.canReach(opener, region) || other != null && PixelActions.canReach(opener, other)));
 		if (player.containerMenu == before) {
 			return;
@@ -295,13 +300,15 @@ public final class LittleStores {
 		AABB lid = Shulker.getProgressDeltaAabb(1.0F, facing, 0.0F, 0.5F)
 			.move(-facing.getStepX(), -facing.getStepY(), -facing.getStepZ())
 			.deflate(1.0E-6);
-		Pixel next = world.pixel(region.first().relative(facing));
-		return !Shapes.joinIsNotEmpty(next.collision(), Shapes.create(lid), BooleanOp.AND);
+		BlockPos next = region.first().relative(facing);
+		VoxelShape there = world.canChange(next) ? world.pixel(next).collision() : world.getBlockState(next).getCollisionShape(world, next);
+		return !Shapes.joinIsNotEmpty(there, Shapes.create(lid), BooleanOp.AND);
 	}
 
-	private static boolean isStillThere(Player player, Block block, PixelRegion pixel) {
+	/** An ender chest has nothing inside that could have gone. */
+	private static boolean isStillThere(Player player, Block block, @Nullable LittleContainer inside, PixelRegion pixel) {
 		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
-		return grid != null && grid.get(pixel.corner()).is(block);
+		return grid != null && grid.get(pixel.corner()).is(block) && (inside == null || inside.isIn(player.level(), pixel));
 	}
 
 	// Lids

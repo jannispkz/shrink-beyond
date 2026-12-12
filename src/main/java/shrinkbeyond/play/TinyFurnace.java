@@ -18,12 +18,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.inventory.BlastFurnaceMenu;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.FurnaceFuelSlot;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.FurnaceResultSlot;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmokerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -41,6 +43,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
@@ -186,6 +189,10 @@ public final class TinyFurnace extends SimpleContainer {
 				} else {
 					output.grow(result.getCount());
 				}
+				// The water out of a sponge runs into an empty bucket.
+				if (TinyItem.grow(input).is(Items.WET_SPONGE) && isTinyBucket(this.getItem(FUEL)) && this.getItem(FUEL).getCount() == 1) {
+					this.setItem(FUEL, TinyItem.shrink(new ItemStack(Items.WATER_BUCKET)));
+				}
 				input.shrink(1);
 				String id = recipe.id().toString();
 				this.used.putInt(id, this.used.getInt(id) + 1);
@@ -284,6 +291,27 @@ public final class TinyFurnace extends SimpleContainer {
 		return slot;
 	}
 
+	/** Takes the place of the fuel slot, which also takes one empty bucket. */
+	private static Slot fuel(AbstractFurnaceMenu menu, Slot old) {
+		Slot slot = new FurnaceFuelSlot(menu, old.container, FUEL, old.x, old.y) {
+			@Override
+			public boolean mayPlace(ItemStack stack) {
+				return isTinyBucket(stack) || super.mayPlace(stack) && TinyItem.isTiny(stack);
+			}
+
+			@Override
+			public int getMaxStackSize(ItemStack stack) {
+				return isTinyBucket(stack) ? 1 : super.getMaxStackSize(stack);
+			}
+		};
+		slot.index = old.index;
+		return slot;
+	}
+
+	static boolean isTinyBucket(ItemStack stack) {
+		return TinyItem.isTiny(stack) && TinyItem.grow(stack).is(Items.BUCKET);
+	}
+
 	/** Whether the screen of a little block may stay open. The client knows no pixel and takes the server's word. */
 	static boolean isStillThere(Player player, Block block, @Nullable PixelRegion pixel) {
 		if (pixel == null) {
@@ -291,6 +319,11 @@ public final class TinyFurnace extends SimpleContainer {
 		}
 		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
 		return grid != null && grid.get(pixel.corner()).is(block) && PixelActions.canReach(player, pixel);
+	}
+
+	/** Not when it was broken and another one stands there now, as what is put in here would be lost. */
+	private boolean isIn(Level level, PixelRegion pixel) {
+		return level.getBlockEntity(pixel.pos()) instanceof PixelBlockEntity pixels && pixels.furnace(pixel.corner()) == this;
 	}
 
 	private static boolean isTinyFuel(ItemStack stack) {
@@ -303,16 +336,22 @@ public final class TinyFurnace extends SimpleContainer {
 
 	public static final class Menu extends FurnaceMenu implements Little {
 		@Nullable
+		private final TinyFurnace furnace;
+		@Nullable
 		private final PixelRegion pixel;
 
 		private Menu(int id, Inventory inventory) {
 			super(id, inventory);
+			this.furnace = null;
 			this.pixel = null;
+			this.slots.set(FUEL, fuel(this, this.slots.get(FUEL)));
 		}
 
 		private Menu(int id, Inventory inventory, TinyFurnace furnace, PixelRegion pixel) {
 			super(id, inventory, furnace, furnace.data);
+			this.furnace = furnace;
 			this.pixel = pixel;
+			this.slots.set(FUEL, fuel(this, this.slots.get(FUEL)));
 			this.slots.set(OUTPUT, result(inventory.player, this.slots.get(OUTPUT), furnace));
 		}
 
@@ -338,22 +377,28 @@ public final class TinyFurnace extends SimpleContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			return isStillThere(player, Blocks.FURNACE, this.pixel);
+			return isStillThere(player, Blocks.FURNACE, this.pixel) && (this.furnace == null || this.furnace.isIn(player.level(), this.pixel));
 		}
 	}
 
 	private static final class Smoking extends SmokerMenu implements Little {
 		@Nullable
+		private final TinyFurnace furnace;
+		@Nullable
 		private final PixelRegion pixel;
 
 		private Smoking(int id, Inventory inventory) {
 			super(id, inventory);
+			this.furnace = null;
 			this.pixel = null;
+			this.slots.set(FUEL, fuel(this, this.slots.get(FUEL)));
 		}
 
 		private Smoking(int id, Inventory inventory, TinyFurnace furnace, PixelRegion pixel) {
 			super(id, inventory, furnace, furnace.data);
+			this.furnace = furnace;
 			this.pixel = pixel;
+			this.slots.set(FUEL, fuel(this, this.slots.get(FUEL)));
 			this.slots.set(OUTPUT, result(inventory.player, this.slots.get(OUTPUT), furnace));
 		}
 
@@ -379,22 +424,28 @@ public final class TinyFurnace extends SimpleContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			return isStillThere(player, Blocks.SMOKER, this.pixel);
+			return isStillThere(player, Blocks.SMOKER, this.pixel) && (this.furnace == null || this.furnace.isIn(player.level(), this.pixel));
 		}
 	}
 
 	private static final class Blasting extends BlastFurnaceMenu implements Little {
 		@Nullable
+		private final TinyFurnace furnace;
+		@Nullable
 		private final PixelRegion pixel;
 
 		private Blasting(int id, Inventory inventory) {
 			super(id, inventory);
+			this.furnace = null;
 			this.pixel = null;
+			this.slots.set(FUEL, fuel(this, this.slots.get(FUEL)));
 		}
 
 		private Blasting(int id, Inventory inventory, TinyFurnace furnace, PixelRegion pixel) {
 			super(id, inventory, furnace, furnace.data);
+			this.furnace = furnace;
 			this.pixel = pixel;
+			this.slots.set(FUEL, fuel(this, this.slots.get(FUEL)));
 			this.slots.set(OUTPUT, result(inventory.player, this.slots.get(OUTPUT), furnace));
 		}
 
@@ -420,7 +471,7 @@ public final class TinyFurnace extends SimpleContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			return isStillThere(player, Blocks.BLAST_FURNACE, this.pixel);
+			return isStillThere(player, Blocks.BLAST_FURNACE, this.pixel) && (this.furnace == null || this.furnace.isIn(player.level(), this.pixel));
 		}
 	}
 }

@@ -158,10 +158,12 @@ public final class LittleCrafter implements CraftingContainer {
 	}
 
 	private static final class Menu extends CrafterMenu {
+		private final LittleContainer inside;
 		private final PixelRegion region;
 
 		private Menu(int id, Inventory inventory, LittleCrafter grid, PixelRegion region) {
 			super(id, inventory, grid, data(inventory.player, grid.inside, region));
+			this.inside = grid.inside;
 			this.region = region;
 			for (int i = 0; i < grid.getContainerSize(); i++) {
 				Slot old = this.slots.get(i);
@@ -212,8 +214,7 @@ public final class LittleCrafter implements CraftingContainer {
 
 		@Override
 		public boolean stillValid(Player player) {
-			PixelGrid grid = Pixels.read(player.level(), this.region.pos());
-			return grid != null && grid.get(this.region.corner()).getBlock() instanceof CrafterBlock && PixelActions.canReach(player, this.region);
+			return this.inside.isStillAt(player, this.region);
 		}
 	}
 }

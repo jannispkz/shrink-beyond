@@ -5,6 +5,8 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BannerBlock;
@@ -16,9 +18,11 @@ import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.RedstoneWallTorchBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.TorchBlock;
@@ -37,6 +41,17 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.car.ToyCar;
+import shrinkbeyond.little.LittleArrow;
+import shrinkbeyond.little.LittleBoat;
+import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittleHook;
+import shrinkbeyond.little.LittleThrown;
+import shrinkbeyond.little.LittleTrident;
+import shrinkbeyond.little.RollingCart;
+import shrinkbeyond.pixel.FallingPixels;
+import shrinkbeyond.play.LittleStands;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -46,6 +61,9 @@ import shrinkbeyond.size.TinySize;
 public final class Solids {
 	/** Just low enough that a tiny jump gets you on. */
 	private static final double BUTTON_HEIGHT = 1.2;
+
+	/** How far everyone else sinks into soft ground. */
+	private static final double SOFT = 2.0 / 16.0;
 
 	private Solids() {
 	}
@@ -58,7 +76,8 @@ public final class Solids {
 		TinyShapes.gaps(state -> state.getBlock() instanceof LeverBlock, Solids::lever);
 		TinyShapes.gaps(state -> state.getBlock() instanceof ButtonBlock, Solids::button);
 		TinyShapes.gaps(state -> state.getBlock() instanceof BasePressurePlateBlock, state -> TinyShapes.box(1, 0, 1, 15, 1, 15));
-		TinyShapes.gaps(state -> state.getBlock() instanceof TripWireHookBlock, TinyShapes::normal);
+		// The desk of a lectern is only drawn, everyone else never gets onto it.
+		TinyShapes.gaps(state -> state.getBlock() instanceof TripWireHookBlock || state.getBlock() instanceof LecternBlock, TinyShapes::normal);
 		TinyShapes.gaps(state -> state.getBlock() instanceof StandingSignBlock,
 			state -> Shapes.or(TinyShapes.box(7, 0, 7, 9, 8, 9), board(state.getValue(StandingSignBlock.ROTATION), 8, 8, 16)));
 		TinyShapes.gaps(state -> state.getBlock() instanceof WallSignBlock,
@@ -78,11 +97,63 @@ public final class Solids {
 		// Walk around the stalk. Anything flat, and anything solid already, stays as it is.
 		TinyShapes.gaps(Solids::isStalk, state -> TinyShapes.box(7, 0, 7, 9, Math.min(16.0, TinyShapes.normal(state).max(Direction.Axis.Y) * 16.0), 9));
 
+		TinyShapes.gaps(Solids::isSoft, TinyShapes::normal);
+
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
 			if (event.player instanceof ServerPlayer player && TinySize.isTiny(player) && !player.isSpectator()) {
 				scorch(player);
 			}
 		});
+	}
+
+	/** Everyone sinks into these a little, which would put tiny eyes below the ground. Little things stay on top. */
+	public static boolean isSoft(BlockState state) {
+		return state.is(Blocks.SOUL_SAND) || state.is(Blocks.MUD) || state.getBlock() instanceof SnowLayerBlock;
+	}
+
+	/** Things that are little themselves, next to everyone and everything that {@link TinySize#fitsInTinyPlaces}. */
+	public static boolean isLittle(@Nullable Entity entity) {
+		return entity instanceof LittleArrow || entity instanceof LittleTrident || entity instanceof LittleThrown || entity instanceof LittleHook
+			|| entity instanceof LittleBoat || entity instanceof LittleCart || entity instanceof RollingCart || entity instanceof ToyCar
+			|| entity instanceof FallingPixels || entity instanceof ArmorStand stand && LittleStands.isLittle(stand);
+	}
+
+	/**
+	 * Someone who was big a moment ago is a little inside such ground, and would fall all the way through it. So is
+	 * whoever it snows on, and nobody chokes in snow, so out of that everyone comes from any depth.
+	 */
+	public static void rise(Entity entity) {
+		if (entity.noPhysics || entity.isPassenger() || !TinySize.fitsInTinyPlaces(entity) && !isLittle(entity)) {
+			return;
+		}
+		BlockPos ground = entity.blockPosition();
+		BlockState state = entity.level().getBlockState(ground);
+		if (state.getBlock() instanceof LecternBlock) {
+			riseOntoDesk(entity, ground, state);
+		}
+		if (!isSoft(state)) {
+			return;
+		}
+		double top = ground.getY() + TinyShapes.normal(state).max(Direction.Axis.Y);
+		double up = top - entity.getY();
+		if (up > 1.0E-6 && (up < SOFT + 1.0E-3 || state.getBlock() instanceof SnowLayerBlock) && entity.level().noCollision(entity, entity.getBoundingBox().move(0.0, up, 0.0))) {
+			entity.setPos(entity.getX(), top, entity.getZ());
+		}
+	}
+
+	/** Everyone else stands on the post of a lectern, with their feet in the desk, which is closed all around there. */
+	private static void riseOntoDesk(Entity entity, BlockPos lectern, BlockState state) {
+		AABB box = entity.getBoundingBox().move(-lectern.getX(), -lectern.getY(), -lectern.getZ()).deflate(1.0E-6);
+		List<AABB> desk = TinyShapes.normal(state).toAabbs();
+		if (desk.stream().noneMatch(box::intersects)) {
+			return;
+		}
+		// All the way up, as a step of the desk may be in the way of standing on the one before it.
+		double top = desk.stream().filter(part -> part.intersects(box.setMinY(0.0).setMaxY(2.0))).mapToDouble(part -> part.maxY).max().orElse(0.0);
+		double up = top - entity.getY() + lectern.getY();
+		if (up > 0.0 && entity.level().noCollision(entity, entity.getBoundingBox().move(0.0, up, 0.0))) {
+			entity.setPos(entity.getX(), entity.getY() + up, entity.getZ());
+		}
 	}
 
 	private static boolean isStalk(BlockState state) {
@@ -174,7 +245,8 @@ public final class Solids {
 		return Shapes.or(TinyShapes.turn(frame, state.getValue(BellBlock.FACING)), bell);
 	}
 
-	private static boolean burns(BlockState state) {
+	/** Whether somebody tiny who stands on top of this gets burnt by its flame. */
+	static boolean burns(BlockState state) {
 		return state.getBlock() instanceof TorchBlock || state.getBlock() instanceof WallTorchBlock
 			|| state.getBlock() instanceof CandleBlock && state.getValue(CandleBlock.LIT);
 	}

@@ -3,6 +3,7 @@ package shrinkbeyond.little;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -103,6 +104,15 @@ public class LittleCart extends Minecart {
 
 	/** Sets a cart on the little rail at this pixel. Returns false when there is none. */
 	public static boolean place(Level level, BlockPos pixel, Kind kind) {
+		return place(level, pixel, kind, null);
+	}
+
+	/** The same with the cart this item is, under the name it has. */
+	public static boolean place(Level level, BlockPos pixel, ItemStack stack) {
+		return place(level, pixel, Kind.of(TinyItem.grow(stack).getItem()), stack.get(DataComponents.CUSTOM_NAME));
+	}
+
+	private static boolean place(Level level, BlockPos pixel, Kind kind, @Nullable Component name) {
 		BlockState rail = railAt(level, pixel);
 		if (rail == null) {
 			return false;
@@ -110,6 +120,7 @@ public class LittleCart extends Minecart {
 		if (level instanceof ServerLevel) {
 			LittleCart cart = Littles.CART.get().create(level);
 			cart.become(kind);
+			cart.setCustomName(name);
 			RailShape shape = ((BaseRailBlock) rail.getBlock()).getRailDirection(rail, level, pixel, null);
 			double height = (shape.isAscending() ? 0.5625 : 0.0625) * PIXEL;
 			boolean northward = shape == RailShape.NORTH_SOUTH || shape == RailShape.ASCENDING_NORTH || shape == RailShape.ASCENDING_SOUTH;
@@ -475,7 +486,9 @@ public class LittleCart extends Minecart {
 		}
 		this.kill();
 		if (this.level() instanceof ServerLevel level && level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
-			PixelActions.dropTiny(level, this.position(), new ItemStack(this.kind().item));
+			ItemStack left = new ItemStack(this.kind().item);
+			left.set(DataComponents.CUSTOM_NAME, this.getCustomName());
+			PixelActions.dropTiny(level, this.position(), left);
 		}
 	}
 

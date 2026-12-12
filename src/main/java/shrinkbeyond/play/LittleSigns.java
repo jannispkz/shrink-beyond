@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.giant.Protection;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelLevel;
@@ -132,7 +133,8 @@ public final class LittleSigns {
 				}
 			}
 		}
-		return state;
+		// One of those that do not hold, and not one that would stick to some other wall.
+		return state.setValue(WallHangingSignBlock.FACING, clicked.getClockWise());
 	}
 
 	/** The wall sign made of the same wood. */
@@ -159,6 +161,7 @@ public final class LittleSigns {
 	public static void write(ServerPlayer player, PixelRegion region, boolean front, List<String> lines) {
 		if (!new Editing(player.level(), region, front).equals(EDITING.remove(player.getUUID()))
 			|| !PixelActions.canReach(player, region)
+			|| !mayWrite(player, region)
 			|| !(player.level().getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)
 			|| !isOne(pixels.grid().get(region.corner()))
 			|| pixels.writing(region.corner()).waxed()) {
@@ -172,6 +175,11 @@ public final class LittleSigns {
 		pixels.write(region.corner(), pixels.writing(region.corner()).with(front, text));
 	}
 
+	/** Those who may not build may not write either, as on a big sign. */
+	private static boolean mayWrite(Player player, PixelRegion region) {
+		return player.mayBuild() && Protection.letsChange(player, region.pos());
+	}
+
 	/** Someone tiny uses a little sign, with or without something in hand. */
 	static boolean use(Player player, InteractionHand hand, Direction clicked, PixelRegion region, BlockState state) {
 		ItemStack held = player.getItemInHand(hand);
@@ -183,6 +191,9 @@ public final class LittleSigns {
 		}
 		if (!(player instanceof ServerPlayer writer) || !(player.level().getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
 			return hand == InteractionHand.MAIN_HAND || normal.getItem() instanceof DyeItem;
+		}
+		if (!mayWrite(player, region)) {
+			return hand == InteractionHand.MAIN_HAND;
 		}
 		Writing writing = pixels.writing(region.corner());
 		boolean front = isFacingFront(player, region, state);

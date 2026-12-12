@@ -1,10 +1,18 @@
 package shrinkbeyond.interact;
 
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.EmptyBlockGetter;
@@ -38,7 +46,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -46,6 +56,9 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.HideoutView;
+import shrinkbeyond.giant.Protection;
+import shrinkbeyond.mixin.ContainerLockAccessor;
+import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
 
@@ -61,6 +74,15 @@ public final class Hideouts {
 		.sized(0.05F, 0.05F).noSummon().fireImmune().clientTrackingRange(8).updateInterval(20).build("hideout"));
 	public static final RegistryObject<EntityType<InnerLadder>> LADDER = TYPES.register("inner_ladder", () -> EntityType.Builder.<InnerLadder>of(InnerLadder::new, MobCategory.MISC)
 		.sized(1.0F / 16.0F, 1.0F / 16.0F).fireImmune().clientTrackingRange(5).updateInterval(Integer.MAX_VALUE).build("inner_ladder"));
+
+	/** Where everyone tiny last stood outside one of these. Kept with those who leave the game inside one. */
+	private static final Map<UUID, Stood> STOOD = new HashMap<>();
+	private static final String STOOD_TAG = "shrinkbeyond:stood";
+	/** How far from the middle of a side there may be room to get out. */
+	private static final double[] SPOTS = {0.0, -3.0 / 16.0, 3.0 / 16.0, -6.0 / 16.0, 6.0 / 16.0};
+
+	private record Stood(ResourceKey<Level> world, Vec3 at) {
+	}
 
 	private Hideouts() {
 	}
@@ -78,14 +100,41 @@ public final class Hideouts {
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
 			if (event.player instanceof ServerPlayer player) {
 				BlockPos in = around(player);
-				if (in != null) {
+				if (in != null && !letOut(player, in)) {
 					welcome(player, in);
+				} else if (in == null && player.onGround() && TinySize.isTiny(player)) {
+					STOOD.put(player.getUUID(), new Stood(player.level().dimension(), player.position()));
 				}
+			}
+		});
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> saveStood(event.getEntity()));
+		// A server that stops saves everybody first, and not all of them leave the usual way after that.
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(Hideouts::saveStood));
+		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+			CompoundTag data = event.getEntity().getPersistentData();
+			if (data.contains(STOOD_TAG, Tag.TAG_COMPOUND)) {
+				CompoundTag tag = data.getCompound(STOOD_TAG);
+				data.remove(STOOD_TAG);
+				STOOD.put(event.getEntity().getUUID(), new Stood(
+					event.getEntity().level().dimension(), new Vec3(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z"))
+				));
 			}
 		});
 
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			HideoutView.register(bus);
+		}
+	}
+
+	/** Where somebody who leaves from inside a chest has to come out, which is saved right after this. */
+	private static void saveStood(Player player) {
+		Stood stood = STOOD.remove(player.getUUID());
+		if (stood != null && isHidden(player) && stood.world() == player.level().dimension()) {
+			CompoundTag tag = new CompoundTag();
+			tag.putDouble("X", stood.at().x);
+			tag.putDouble("Y", stood.at().y);
+			tag.putDouble("Z", stood.at().z);
+			player.getPersistentData().put(STOOD_TAG, tag);
 		}
 	}
 
@@ -159,8 +208,7 @@ public final class Hideouts {
 		}
 
 		if (TinySize.isTiny(player) && knock) {
-			// A locked one says so and stays shut for hiding too.
-			if (!level.isClientSide && !(level.getBlockEntity(pos) instanceof BaseContainerBlockEntity container && !container.canOpen(player))) {
+			if (!level.isClientSide) {
 				enter(player, pos);
 			}
 			event.setCanceled(true);
@@ -183,9 +231,16 @@ public final class Hideouts {
 		return !(state.getBlock() instanceof ChestBlock) || state.getMenuProvider(level, pos) != null;
 	}
 
-	/** Puts someone on the floor inside the block at this spot, if there is room. */
+	/**
+	 * Puts someone on the floor inside the block at this spot, if there is room. A locked one says so and stays shut for
+	 * hiding too, and so does one that they could never dig their way out of.
+	 */
 	static boolean enter(Player player, BlockPos pos) {
 		Level level = player.level();
+		if (level.getBlockEntity(pos) instanceof BaseContainerBlockEntity container && !container.canOpen(player)
+			|| !player.mayBuild() || !Protection.letsChange(player, pos)) {
+			return false;
+		}
 		Vec3 floor = Vec3.atBottomCenterOf(pos).add(0.0, 1.0 / 16.0, 0.0);
 		if (!level.noCollision(player, player.getDimensions(Pose.STANDING).makeBoundingBox(floor).deflate(1.0E-6))) {
 			return false;
@@ -195,6 +250,91 @@ public final class Hideouts {
 		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.25F, 1.8F);
 		welcome(player, pos);
 		return true;
+	}
+
+	/**
+	 * Someone who may not dig does not get in by knocking, but can still fall in when a friend opens the lid under them.
+	 * Once it is shut again they are put back outside.
+	 */
+	private static boolean letOut(ServerPlayer player, BlockPos in) {
+		Level level = player.level();
+		BlockState state = level.getBlockState(in);
+		BlockPos other = state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+			? in.relative(ChestBlock.getConnectedDirection(state)) : in;
+		EntityDimensions size = player.getDimensions(Pose.STANDING);
+		// Below tiny nobody digs at all, which says nothing about this place.
+		if (TinySize.isSpeck(player) || player.mayBuild() && Protection.letsHappen(player, in) && !isLocked(player, in) || Shells.isOpen(level, in, state)
+			|| hasDoor(player, size, in) || hasDoor(player, size, other)) {
+			return false;
+		}
+		Vec3 out = wayOut(player, size, in, state);
+		if (out != null) {
+			move(player, out);
+		}
+		return out != null;
+	}
+
+	/** A locked one cannot be dug through either, without what opens it. */
+	private static boolean isLocked(Player player, BlockPos pos) {
+		return player.level().getBlockEntity(pos) instanceof BaseContainerBlockEntity container
+			&& !((ContainerLockAccessor) container).shrinkbeyond$lockKey().unlocksWith(player.getMainHandItem());
+	}
+
+	/**
+	 * Where they stood before they got in, or else on the side the lid is on. Never on another side, as this may be built
+	 * into a wall or floor that keeps them out of what is behind it.
+	 */
+	@Nullable
+	private static Vec3 wayOut(ServerPlayer player, EntityDimensions size, BlockPos in, BlockState state) {
+		Stood stood = STOOD.get(player.getUUID());
+		if (stood != null && stood.world() == player.level().dimension() && stood.at().closerThan(Vec3.atCenterOf(in), 8.0) && fits(player, size, stood.at())) {
+			return stood.at();
+		}
+		Direction lid = state.getBlock() instanceof BarrelBlock ? state.getValue(BarrelBlock.FACING)
+			: state.getBlock() instanceof ShulkerBoxBlock ? state.getValue(ShulkerBoxBlock.FACING) : Direction.UP;
+		double top = state.getShape(player.level(), in).max(Direction.Axis.Y);
+		Vec3 middle = Vec3.atBottomCenterOf(in).add(lid.getStepX() * (0.5 + size.width()), 0.0, lid.getStepZ() * (0.5 + size.width()));
+		List<Vec3> spots = new ArrayList<>();
+		for (double aside : SPOTS) {
+			if (lid.getAxis().isVertical()) {
+				for (double along : SPOTS) {
+					spots.add(middle.add(aside, lid == Direction.UP ? top : -size.height() - 0.01, along));
+				}
+			} else {
+				// There may be a slab in front of it.
+				for (int up = 1; up < PixelGrid.SIZE - 2; up += 2) {
+					spots.add(middle.relative(lid.getClockWise(), aside).add(0.0, up / 16.0, 0.0));
+				}
+			}
+		}
+		// Over a hole in the lid they would fall right back in.
+		return spots.stream()
+			.filter(out -> fits(player, size, out) && (lid != Direction.UP || !fits(player, size, out.subtract(0.0, 1.0 / 32.0, 0.0))))
+			.findFirst().orElse(null);
+	}
+
+	/** Whether there is a hole in its walls that someone in there can walk or jump out through. */
+	private static boolean hasDoor(Player player, EntityDimensions size, BlockPos pos) {
+		BitSet dug = Shells.dug(player.level().getBlockEntity(pos));
+		if (dug.isEmpty()) {
+			return false;
+		}
+		AABB room = inside(player.level().getBlockState(pos)).deflate(0.01);
+		return dug.stream().anyMatch(index -> {
+			int y = index >> 8;
+			if (y != 1 && y != 2 || !dug.get(index + (1 << 8))) {
+				return false;
+			}
+			Vec3 pixel = new Vec3((index & 15) + 0.5, y + 0.5, (index >> 4 & 15) + 0.5);
+			Vec3 hole = Vec3.atLowerCornerOf(pos).add(pixel.subtract(0.0, 0.5, 0.0).scale(1.0 / 16.0));
+			// From the room through the wall and straight on.
+			return fits(player, size, hole) && Direction.Plane.HORIZONTAL.stream()
+				.anyMatch(way -> room.contains(pixel.relative(way, -1.0)) && fits(player, size, hole.relative(way, 1.0 / 16.0)));
+		});
+	}
+
+	private static boolean fits(Player player, EntityDimensions size, Vec3 at) {
+		return player.level().noCollision(player, size.makeBoundingBox(at).deflate(1.0E-6));
 	}
 
 	private static void move(Player player, Vec3 to) {
@@ -207,7 +347,7 @@ public final class Hideouts {
 	@Nullable
 	public static BlockPos burstBy(ServerPlayer player) {
 		BlockPos in = around(player);
-		return in != null && player.mayBuild() && player.level().mayInteract(player, in) ? in : null;
+		return in != null && player.mayBuild() && Protection.letsChange(player, in) ? in : null;
 	}
 
 	/** Growing up inside one of these is the end of it. Everything in it falls out. */

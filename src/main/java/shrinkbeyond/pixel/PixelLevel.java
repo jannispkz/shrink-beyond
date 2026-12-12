@@ -145,15 +145,29 @@ public final class PixelLevel implements LevelAccessor {
 
 	/** Puts all changes in the real world. Returns false, and changes nothing, when they do not fit. */
 	public boolean write() {
+		Map<BlockPos, PixelGrid.Editor> editors = this.editors();
+		if (editors == null) {
+			return false;
+		}
+		editors.forEach((block, editor) -> Pixels.write(this.level, block, editor.build()));
+		return true;
+	}
+
+	/** Whether {@link #write} would work. */
+	public boolean fits() {
+		return this.editors() != null;
+	}
+
+	@Nullable
+	private Map<BlockPos, PixelGrid.Editor> editors() {
 		Map<BlockPos, PixelGrid.Editor> editors = new HashMap<>();
 		for (Map.Entry<BlockPos, Pixel> change : this.after.entrySet()) {
 			PixelGrid grid = this.grid(change.getKey());
 			if (grid == null || !editors.computeIfAbsent(blockOf(change.getKey()), block -> grid.edit()).set(indexOf(change.getKey()), change.getValue())) {
-				return false;
+				return null;
 			}
 		}
-		editors.forEach((block, editor) -> Pixels.write(this.level, block, editor.build()));
-		return true;
+		return editors;
 	}
 
 	// What the rules of the game ask for
@@ -167,6 +181,10 @@ public final class PixelLevel implements LevelAccessor {
 		}
 		BlockPos block = blockOf(at);
 		BlockState state = this.level.getBlockState(block);
+		if (state.is(Blocks.FROSTED_ICE)) {
+			// Frozen water is as good as water for sugar cane.
+			return state;
+		}
 		Vec3 inside = Vec3.atCenterOf(at).scale(1.0 / PixelGrid.SIZE).subtract(Vec3.atLowerCornerOf(block));
 		VoxelShape holes = TinyShapes.of(state);
 		VoxelShape shape = holes != null ? holes : state.getCollisionShape(this.level, block);

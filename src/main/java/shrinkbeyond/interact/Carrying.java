@@ -1,20 +1,31 @@
 package shrinkbeyond.interact;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -22,9 +33,12 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -40,6 +54,10 @@ public final class Carrying {
 	private static final double SIDE = 0.28;
 	private static final double FRONT = 0.1;
 	private static final double HEIGHT = 1.41 / 1.8;
+
+	private static final int DRY = 0;
+	private static final int WET = 1;
+	private static final int HURTS = 2;
 
 	private Carrying() {
 	}
@@ -68,6 +86,8 @@ public final class Carrying {
 		});
 		// Before the game saves someone leaving: it would remove whoever they were sitting on along with them.
 		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> letGo(event.getEntity()));
+		// A server that stops saves everybody before they leave, and who was saved up there would fall when they come back.
+		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(Carrying::letGo));
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent event) -> {
 			if (event.getEntity() instanceof Player player) {
 				letGo(player);
@@ -100,6 +120,10 @@ public final class Carrying {
 
 	private static void mount(ServerPlayer rider, Player carrier) {
 		if (!TinySize.isChanging(rider)) {
+			if (rider.isSleeping()) {
+				// While they still lie in it, or their bed would stay taken.
+				rider.stopSleepInBed(true, true);
+			}
 			rider.startRiding(carrier, true);
 			carrier.level().playSound(null, carrier, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5F, 1.4F);
 		}
@@ -143,26 +167,28 @@ public final class Carrying {
 			return;
 		}
 		if (rider instanceof ServerPlayer serverRider) {
-			putDown(serverRider, event.getHitVec());
+			putDown(serverRider, player, event.getHitVec());
 		}
 		event.setCanceled(true);
 		event.setCancellationResult(InteractionResult.SUCCESS);
 	}
 
-	/** Sets a rider down on the spot that was clicked, or on the floor under it. */
-	private static void putDown(ServerPlayer rider, BlockHitResult hit) {
+	/** Sets a rider down on the spot that was clicked, or on the floor under it. Without one they stay where they are. */
+	private static void putDown(ServerPlayer rider, Player carrier, BlockHitResult hit) {
 		Vec3 spot = hit.getLocation();
 		if (hit.getDirection() != Direction.UP) {
 			spot = spot.add(Vec3.atLowerCornerOf(hit.getDirection().getNormal()).scale(rider.getBbWidth()));
 			if (hit.getDirection() == Direction.DOWN) {
 				spot = spot.add(0.0, -rider.getBbHeight(), 0.0);
 			}
-			BlockHitResult floor = clip(rider, spot, spot.add(0.0, -2.0, 0.0));
-			if (floor.getType() != HitResult.Type.MISS) {
-				spot = floor.getLocation();
+			// A giant reaches far up a wall, and a friend let go of up there would fall all the way.
+			BlockHitResult floor = clip(rider, spot, spot.add(0.0, -2.0 - Math.max(0.0, spot.y - carrier.getY()), 0.0));
+			if (floor.getType() == HitResult.Type.MISS) {
+				return;
 			}
+			spot = floor.getLocation();
 		}
-		if (fits(rider, spot)) {
+		if (fits(rider, spot) && danger(rider, spot) < HURTS) {
 			rider.stopRiding();
 			move(rider, spot);
 		}
@@ -172,21 +198,113 @@ public final class Carrying {
 	public static void climbDown(ServerPlayer rider, Player carrier) {
 		// Their game has to know they got off before it hears where to, or it puts them back on the shoulder.
 		rider.connection.send(new ClientboundSetPassengersPacket(carrier));
-		move(rider, besideCarrier(rider, carrier));
+		move(rider, besideCarrier(rider, carrier).getFirst());
 	}
 
-	/** The floor just in front of the carrier, or else right at their feet. */
-	private static Vec3 besideCarrier(ServerPlayer rider, Player carrier) {
-		Vec3 front = carrier.position().add(Vec3.directionFromRotation(0.0F, carrier.getYRot()).scale(0.5));
-		for (Vec3 around : List.of(front, carrier.position())) {
-			Vec3 above = around.add(0.0, 0.5, 0.0);
-			BlockHitResult floor = clip(rider, above, around.add(0.0, -2.0, 0.0));
-			if (floor.getType() != HitResult.Type.MISS && !floor.isInside() && fits(rider, floor.getLocation())
-				&& clip(rider, carrier.position().add(0.0, 0.5, 0.0), above).getType() == HitResult.Type.MISS) {
-				return floor.getLocation();
+	/**
+	 * Where a rider can get down, best first and never empty: the floor just in front of the carrier, right at their feet,
+	 * or whatever it is that holds them up, as a giant can stand across a ravine or with a foot on the edge of a cliff.
+	 * What is dry comes before water, and lava is only for when there is nothing else.
+	 */
+	public static List<Vec3> besideCarrier(Player rider, Player carrier) {
+		if (carrier.getVehicle() instanceof Player below) {
+			// Somebody even bigger holds both of them up, and the ground is at the feet of that one.
+			return besideCarrier(rider, below);
+		}
+		Vec3 feet = carrier.position();
+		List<Vec3> spots = new ArrayList<>();
+		for (Vec3 around : List.of(feet.add(Vec3.directionFromRotation(0.0F, carrier.getYRot()).scale(0.5)), feet)) {
+			BlockHitResult floor = clip(rider, around.add(0.0, 0.5, 0.0), around.add(0.0, -2.0, 0.0));
+			if (floor.getType() != HitResult.Type.MISS && !floor.isInside() && canGetTo(rider, carrier, floor.getLocation())) {
+				spots.add(floor.getLocation());
 			}
 		}
-		return carrier.position();
+		if (spots.stream().noneMatch(spot -> danger(rider, spot) == DRY)) {
+			underTheirFeet(rider, carrier).ifPresent(spots::add);
+		}
+		if (spots.isEmpty()) {
+			spots.add(aboveOrBelow(rider, carrier));
+		}
+		spots.sort(Comparator.comparingInt(spot -> danger(rider, spot)));
+		return spots;
+	}
+
+	/** In the middle of a leap a rider slides down as far as the carrier is tall. */
+	private static Vec3 aboveOrBelow(Player rider, Player carrier) {
+		Vec3 feet = carrier.position();
+		if (fits(rider, feet)) {
+			BlockHitResult floor = clip(rider, feet, feet.add(0.0, -carrier.getBbHeight(), 0.0));
+			return floor.getType() != HitResult.Type.MISS && fits(rider, floor.getLocation()) ? floor.getLocation() : feet;
+		}
+		// The very biggest can stand right inside a thick wall. The top of it is out of it, and not behind it either.
+		AABB column = rider.getDimensions(rider.getPose()).makeBoundingBox(feet).setMaxY(feet.y + GiantSize.height(carrier));
+		List<Vec3> tops = new ArrayList<>();
+		for (VoxelShape shape : rider.level().getBlockCollisions(rider, column)) {
+			tops.add(new Vec3(feet.x, shape.max(Direction.Axis.Y), feet.z));
+		}
+		return tops.stream().filter(top -> top.y > feet.y && fits(rider, top)).min(Comparator.comparingDouble(Vec3::y)).orElse(feet);
+	}
+
+	/** The nearest spot on one of the blocks the carrier stands on. */
+	private static Optional<Vec3> underTheirFeet(Player rider, Player carrier) {
+		Vec3 feet = carrier.position();
+		AABB body = carrier.getBoundingBox();
+		List<Vec3> spots = new ArrayList<>();
+		for (VoxelShape shape : rider.level().getBlockCollisions(rider, new AABB(body.minX, feet.y - 2.0, body.minZ, body.maxX, feet.y + 0.1, body.maxZ))) {
+			for (AABB box : shape.toAabbs()) {
+				if (box.maxY <= feet.y + 0.5) {
+					spots.add(new Vec3(nearest(feet.x, box.minX, box.maxX, rider), box.maxY, nearest(feet.z, box.minZ, box.maxZ, rider)));
+				}
+			}
+		}
+		return spots.stream().filter(spot -> canGetTo(rider, carrier, spot))
+			.min(Comparator.<Vec3>comparingInt(spot -> danger(rider, spot)).thenComparingDouble(feet::distanceToSqr));
+	}
+
+	/** Not on the very edge, where there is room for both feet. */
+	private static double nearest(double to, double from, double until, Player rider) {
+		double foot = Math.min(rider.getBbWidth(), until - from) / 2.0;
+		return Mth.clamp(to, from + foot, until - foot);
+	}
+
+	/** Whether there is room to stand, and no wall on the way there. */
+	private static boolean canGetTo(Player rider, Player carrier, Vec3 spot) {
+		Vec3 from = carrier.position().add(0.0, 0.5, 0.0);
+		Vec3 over = new Vec3(spot.x, from.y, spot.z);
+		// Nor a lid, as of a shut chest, on the way down.
+		return fits(rider, spot) && clip(rider, from, over).getType() == HitResult.Type.MISS
+			&& clip(rider, over, spot.add(0.0, 1.0E-3, 0.0)).getType() == HitResult.Type.MISS;
+	}
+
+	/** How bad it is to be set down here: {@link #DRY}, {@link #WET}, or {@link #HURTS} as lava, fire and cactus do. */
+	private static int danger(Player rider, Vec3 spot) {
+		AABB body = rider.getDimensions(rider.getPose()).makeBoundingBox(spot);
+		Level level = rider.level();
+		BlockState under = level.getBlockState(BlockPos.containing(spot.x, spot.y - 1.0E-3, spot.z));
+		int worst = EntityType.PLAYER.isBlockDangerous(under) || TinySize.isTiny(rider) && Solids.burns(under) ? HURTS : DRY;
+		worst = Math.max(worst, danger(level, body.deflate(1.0E-6)));
+		if (TinySize.isTiny(rider)) {
+			// To them little lava is just as deep, and little magma just as hot.
+			double size = PixelGrid.SIZE;
+			PixelLevel pixels = new PixelLevel(level);
+			if (EntityType.PLAYER.isBlockDangerous(pixels.getBlockState(BlockPos.containing(spot.x * size, spot.y * size - 0.1, spot.z * size)))) {
+				return HURTS;
+			}
+			worst = Math.max(worst, danger(pixels, new AABB(body.getMinPosition().scale(size), body.getMaxPosition().scale(size)).deflate(1.0E-4)));
+		}
+		return worst;
+	}
+
+	private static int danger(BlockGetter level, AABB body) {
+		int worst = DRY;
+		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(body.getMinPosition()), BlockPos.containing(body.getMaxPosition()))) {
+			BlockState state = level.getBlockState(pos);
+			if (EntityType.PLAYER.isBlockDangerous(state)) {
+				return HURTS;
+			}
+			worst = state.getFluidState().isEmpty() ? worst : WET;
+		}
+		return worst;
 	}
 
 	private static BlockHitResult clip(Player player, Vec3 from, Vec3 to) {
@@ -209,11 +327,10 @@ public final class Carrying {
 		// A giant's shoulder is that much further out. The biggest only bump into the world with their middle, and are
 		// far taller than that.
 		double size = carrier.getScale();
-		double height = carrier.getBbHeight() * GiantSize.scaleOf(carrier) / GiantSize.bodyScale(carrier);
 		return carrier.position()
 			.add(left.scale(SIDE * size))
 			.add(forward.scale(FRONT * size))
-			.add(0.0, height * HEIGHT, 0.0)
+			.add(0.0, GiantSize.height(carrier) * HEIGHT, 0.0)
 			.subtract(rider.getVehicleAttachmentPoint(carrier));
 	}
 

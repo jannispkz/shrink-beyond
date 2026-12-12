@@ -2,9 +2,11 @@ package shrinkbeyond.little;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -67,6 +69,9 @@ final class TinyBows {
 			if (level instanceof ServerLevel server) {
 				crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
 				shoot(server, player, hand, crossbow, loaded.getItems(), true, 1.0F);
+				if (player instanceof ServerPlayer shooter) {
+					CriteriaTriggers.SHOT_CROSSBOW.trigger(shooter, TinyItem.grow(crossbow));
+				}
 			}
 			return InteractionResultHolder.consume(crossbow);
 		}

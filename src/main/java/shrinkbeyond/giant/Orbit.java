@@ -21,6 +21,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TraceableEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -37,6 +40,7 @@ import org.slf4j.Logger;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.depth.Trip;
+import shrinkbeyond.mixin.ItemThrowerAccessor;
 import shrinkbeyond.net.Network;
 
 /**
@@ -303,9 +307,24 @@ public final class Orbit {
 		return hole != null && hole.isPulling();
 	}
 
-	/** Everything that floats near them, apart from other players. */
+	/** Everything that floats near them, apart from other players and what is theirs. */
 	private static List<Entity> around(ServerPlayer player) {
-		return player.serverLevel().getEntities(player, player.getBoundingBox().inflate(AROUND), entity -> !(entity instanceof Player));
+		return player.serverLevel().getEntities(player, player.getBoundingBox().inflate(AROUND), entity -> !(entity instanceof Player) && !isSomeoneElses(entity, player));
+	}
+
+	/** Whether another player threw or tamed this, or is closer to it. */
+	public static boolean isSomeoneElses(Entity entity, ServerPlayer player) {
+		if (entity instanceof ItemEntity item && ((ItemThrowerAccessor) item).shrinkbeyond$thrower() != null) {
+			return !player.getUUID().equals(((ItemThrowerAccessor) item).shrinkbeyond$thrower());
+		}
+		if (entity instanceof TraceableEntity thrown && thrown.getOwner() instanceof Player owner) {
+			return owner != player;
+		}
+		if (entity instanceof OwnableEntity tamed && tamed.getOwnerUUID() != null) {
+			return !tamed.getOwnerUUID().equals(player.getUUID());
+		}
+		double near = entity.distanceToSqr(player);
+		return player.serverLevel().players().stream().anyMatch(other -> other != player && !other.isSpectator() && entity.distanceToSqr(other) < near);
 	}
 
 	/**

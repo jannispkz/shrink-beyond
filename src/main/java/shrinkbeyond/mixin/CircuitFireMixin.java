@@ -14,8 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.circuit.Burning;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
+import shrinkbeyond.pixel.PixelBlock;
 
-/** Little fire in the hidden world. */
+/** Little fire in the hidden world, and what big fire does to dug blocks. */
 @Mixin(FireBlock.class)
 abstract class CircuitFireMixin {
 	/** A flame that got past what the hidden world looks after goes out, or it would burn there for nobody. */
@@ -27,7 +28,7 @@ abstract class CircuitFireMixin {
 		}
 	}
 
-	/** What burns away must not drop its piece, as it would when anything else takes it. */
+	/** What burns away in the hidden world must not drop its piece, as it would when anything else takes it. */
 	@Inject(method = "checkBurnOut", at = @At(
 		value = "INVOKE",
 		target = "Lnet/minecraft/world/level/block/state/BlockState;onCaughtFire(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/world/entity/LivingEntity;)V"
@@ -35,6 +36,8 @@ abstract class CircuitFireMixin {
 	private void shrinkbeyond$remember(Level level, BlockPos pos, int chance, RandomSource random, int age, Direction face, CallbackInfo info) {
 		if (Circuits.isHidden(level)) {
 			Burning.burnt(pos);
+		} else if (level instanceof ServerLevel server) {
+			PixelBlock.burn(server, pos, face);
 		}
 	}
 }

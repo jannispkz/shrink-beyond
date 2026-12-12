@@ -4,6 +4,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +28,16 @@ public final class TinyLeads {
 			if (result != null) {
 				event.setCancellationResult(result);
 				event.setCanceled(true);
+			}
+		});
+		// An armour stand takes the click for itself, unless it is a name tag it knows.
+		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteractSpecific event) -> {
+			if (event.getTarget() instanceof ArmorStand stand && TinyItem.grow(event.getItemStack()).is(Items.NAME_TAG)) {
+				InteractionResult result = use(event.getEntity(), stand, event.getItemStack());
+				if (result != null) {
+					event.setCancellationResult(result);
+					event.setCanceled(true);
+				}
 			}
 		});
 	}

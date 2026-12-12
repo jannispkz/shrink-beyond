@@ -24,9 +24,12 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLevel;
+import shrinkbeyond.pixel.PixelRegion;
 
 /**
  * How big blocks and the little things in a block of pixels right next to them deal with each other. A big hopper,
@@ -70,7 +73,7 @@ public final class BigNeighbours {
 			AABB layer = block.contract(side.getStepX() * -depth, side.getStepY() * -depth, side.getStepZ() * -depth);
 			for (LittleCart cart : pixels.getLevel().getEntitiesOfClass(LittleCart.class, layer, cart -> cart.isAlive() && cart.container() != null)) {
 				if (layer.contains(cart.position().add(0.0, 1.0E-4, 0.0))) {
-					stores.add(new LittleMachines.Store(cart.container(), LittleMachines.Kind.LITTLE));
+					stores.add(LittleMachines.Store.in(cart));
 				}
 			}
 		}
@@ -89,11 +92,10 @@ public final class BigNeighbours {
 		if (capability != ForgeCapabilities.ITEM_HANDLER || side == null || level == null || level.isClientSide || pixels.isRemoved()) {
 			return null;
 		}
-		List<LittleMachines.Store> stores = stores(pixels, side, true);
-		if (stores.isEmpty()) {
+		Face handler = new Face(pixels, side);
+		if (handler.stores().isEmpty()) {
 			return null;
 		}
-		IItemHandler handler = new Face(stores, side.getOpposite());
 		return ForgeCapabilities.ITEM_HANDLER.orEmpty(capability, LazyOptional.of(() -> handler));
 	}
 
@@ -111,15 +113,38 @@ public final class BigNeighbours {
 		return false;
 	}
 
-	/** The slots of everything little against one side, one after the other. */
+	/**
+	 * The slots of everything little against one side, one after the other. Pipes may hold on to it for as long as they
+	 * like, so it keeps looking what is there.
+	 */
 	private static final class Face implements IItemHandler {
-		private final List<LittleMachines.Store> stores;
+		private final PixelBlockEntity pixels;
+		private final Direction side;
 		/** The way things move that go in. */
 		private final Direction movement;
+		private List<LittleMachines.Store> stores = List.of();
+		/** What it found them in, and when. */
+		@Nullable
+		private PixelGrid seen;
+		private long looked;
 
-		private Face(List<LittleMachines.Store> stores, Direction movement) {
-			this.stores = stores;
-			this.movement = movement;
+		private Face(PixelBlockEntity pixels, Direction side) {
+			this.pixels = pixels;
+			this.side = side;
+			this.movement = side.getOpposite();
+		}
+
+		private List<LittleMachines.Store> stores() {
+			Level level = this.pixels.getLevel();
+			if (level == null || this.pixels.isRemoved()) {
+				return List.of();
+			}
+			if (this.seen != this.pixels.grid() || this.looked != level.getGameTime() || this.stores.stream().anyMatch(LittleMachines.Store::isGone)) {
+				this.seen = this.pixels.grid();
+				this.looked = level.getGameTime();
+				this.stores = BigNeighbours.stores(this.pixels, this.side, true);
+			}
+			return this.stores;
 		}
 
 		private record Spot(LittleMachines.Store store, int slot) {
@@ -128,38 +153,43 @@ public final class BigNeighbours {
 			}
 		}
 
+		/** Null for a slot that was there a moment ago. */
+		@Nullable
 		private Spot spot(int index) {
-			for (LittleMachines.Store store : this.stores) {
+			for (LittleMachines.Store store : this.stores()) {
 				if (index < store.container().getContainerSize()) {
 					return new Spot(store, index);
 				}
 				index -= store.container().getContainerSize();
 			}
-			throw new IndexOutOfBoundsException(index);
+			return null;
 		}
 
 		@Override
 		public int getSlots() {
-			return this.stores.stream().mapToInt(store -> store.container().getContainerSize()).sum();
+			return this.stores().stream().mapToInt(store -> store.container().getContainerSize()).sum();
 		}
 
 		@Override
 		public ItemStack getStackInSlot(int slot) {
-			return this.spot(slot).stack();
+			Spot spot = this.spot(slot);
+			return spot == null ? ItemStack.EMPTY : spot.stack();
 		}
 
 		@Override
 		public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
 			Spot spot = this.spot(slot);
-			if (stack.isEmpty() || !this.isItemValid(slot, stack)) {
+			if (spot == null || stack.isEmpty() || !this.isItemValid(slot, stack)) {
 				return stack;
 			}
 			ItemStack there = spot.stack();
-			int limit = Math.min(stack.getMaxStackSize(), spot.store().container().getMaxStackSize());
+			boolean bucket = spot.store().kind() == LittleMachines.Kind.FURNACE && TinyFurnace.isTinyBucket(stack);
+			int limit = bucket ? 1 : Math.min(stack.getMaxStackSize(), spot.store().container().getMaxStackSize());
 			if (!there.isEmpty() && !ItemStack.isSameItemSameComponents(there, stack)) {
 				return stack;
 			}
-			int fits = Math.min(stack.getCount(), limit - there.getCount());
+			int share = spot.store().container() instanceof LittleContainer container ? container.share(spot.slot(), stack) : stack.getCount();
+			int fits = Math.min(share, limit - there.getCount());
 			if (fits <= 0) {
 				return stack;
 			}
@@ -177,6 +207,9 @@ public final class BigNeighbours {
 		@Override
 		public ItemStack extractItem(int slot, int amount, boolean simulate) {
 			Spot spot = this.spot(slot);
+			if (spot == null) {
+				return ItemStack.EMPTY;
+			}
 			ItemStack there = spot.stack();
 			// A furnace only gives up what a hopper underneath it would get.
 			if (amount <= 0 || !TinyItem.isTiny(there) || !LittleMachines.canTake(spot.store(), spot.slot(), there)) {
@@ -192,20 +225,21 @@ public final class BigNeighbours {
 
 		@Override
 		public int getSlotLimit(int slot) {
-			return this.spot(slot).store().container().getMaxStackSize();
+			Spot spot = this.spot(slot);
+			return spot == null ? 0 : spot.store().container().getMaxStackSize();
 		}
 
 		@Override
 		public boolean isItemValid(int slot, ItemStack stack) {
 			Spot spot = this.spot(slot);
-			if (!TinyItem.isTiny(stack) || !spot.store().container().canPlaceItem(spot.slot(), stack)) {
+			if (spot == null || !TinyItem.isTiny(stack) || !spot.store().container().canPlaceItem(spot.slot(), stack)) {
 				return false;
 			}
 			if (spot.store().container() instanceof WorldlyContainer sided) {
 				Direction face = this.movement.getOpposite();
 				return LittleMachines.reaches(sided, spot.slot(), face) && sided.canPlaceItemThroughFace(spot.slot(), stack, face);
 			}
-			return spot.store().kind() != LittleMachines.Kind.FURNACE || spot.slot() == LittleMachines.furnaceSlot(stack, this.movement);
+			return spot.store().kind() != LittleMachines.Kind.FURNACE || spot.slot() == LittleMachines.furnaceSlot(spot.store().container(), stack, this.movement);
 		}
 	}
 
@@ -217,7 +251,9 @@ public final class BigNeighbours {
 		BlockPos front = pos.relative(way);
 		boolean little = Circuits.isHidden(level);
 		Integer read = little ? little(front) : big(level, front, way);
-		if (read == null && signal < 15 && level.getBlockState(front).isRedstoneConductor(level, front)) {
+		// Nor does it look past something that says how full it is, such as a barrel.
+		BlockState ahead = level.getBlockState(front);
+		if (read == null && signal < 15 && ahead.isRedstoneConductor(level, front) && !ahead.hasAnalogOutputSignal()) {
 			BlockPos behind = front.relative(way);
 			read = little ? little(behind) : big(level, behind, way);
 		}
@@ -315,6 +351,35 @@ public final class BigNeighbours {
 				BlockState state = pixels.grid().get(index);
 				if (state.getBlock() instanceof ObserverBlock && state.getValue(ObserverBlock.FACING) == side) {
 					Circuits.glimpse(Hidden.of(level.dimension(), pos, index));
+				}
+			}
+		}
+	}
+
+	/**
+	 * A little furnace that goes out, a jukebox that gets a record and the like are only a block of obsidian in the hidden
+	 * world, before as after, so the little observers that look at one are told.
+	 */
+	public static void watchLittle(ServerLevel level, BlockPos pos, PixelGrid before, PixelGrid after) {
+		if (!before.hasBuildings() || !after.hasBuildings()) {
+			return;
+		}
+		PixelLevel pixels = null;
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			Pixel old = before.pixel(i);
+			Pixel now = after.pixel(i);
+			if (old == now || !old.isBuilt() || !now.isBuilt() || old.state().getBlock() != now.state().getBlock() || !Circuits.looksTheSame(old.state(), now.state())) {
+				continue;
+			}
+			pixels = pixels == null ? new PixelLevel(level) : pixels;
+			BlockPos at = new PixelRegion(pos, i, 1).first();
+			for (Direction side : Direction.values()) {
+				BlockPos beside = at.relative(side);
+				BlockState state = pixels.pixel(beside).state();
+				// It may well be in the block next to this one, where nothing in here is part of a machine.
+				if (state.getBlock() instanceof ObserverBlock && state.getValue(ObserverBlock.FACING) == side.getOpposite()
+					&& Circuits.runs(level, PixelLevel.blockOf(beside))) {
+					Circuits.glimpse(Hidden.of(level.dimension(), PixelLevel.blockOf(beside), PixelGrid.index(beside.getX() & 15, beside.getY() & 15, beside.getZ() & 15)));
 				}
 			}
 		}

@@ -1,5 +1,6 @@
 package shrinkbeyond.play;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -12,10 +13,17 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AnvilBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
+import net.minecraft.world.level.block.BigDripleafBlock;
+import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.CrafterBlock;
+import net.minecraft.world.level.block.EndRodBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BedBlock;
@@ -33,6 +41,8 @@ import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
@@ -57,11 +67,13 @@ import net.minecraft.world.level.block.WallHangingSignBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.level.block.state.properties.RotationSegment;
@@ -75,11 +87,14 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.mixin.FenceGateSoundAccessor;
+import shrinkbeyond.mixin.TrapDoorTypeAccessor;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinySize;
 
 /** Doors, stairs, torches and everything else that tiny players put up one by one. */
@@ -110,6 +125,40 @@ public final class LittleBlocks {
 
 	/** How a block is turned when someone places it like this. */
 	static BlockState turned(Block block, Player player, BlockHitResult hit, PixelLevel pixels, BlockPos at) {
+		BlockState state = towards(block, player, hit, pixels, at);
+		boolean stands = block.asItem() instanceof StandingAndWallBlockItem;
+		if (!stands && !(block instanceof FaceAttachedHorizontalDirectionalBlock || block instanceof LadderBlock || block instanceof TripWireHookBlock || block instanceof CocoaBlock)
+			|| holds(state, pixels, at)) {
+			return state;
+		}
+		BlockState clicked = pixels.getBlockState(at.relative(hit.getDirection().getOpposite()));
+		if (block instanceof LadderBlock && clicked.is(block) && clicked.getValue(LadderBlock.FACING) == hit.getDirection()) {
+			// Whoever climbs a ladder clicks on it all the time, so nothing goes in front of it.
+			return state;
+		}
+		// What was clicked does not hold it, like the side of a slab. The next thing around does, going by where you look.
+		for (Direction looked : Direction.orderedByNearest(player)) {
+			// A torch never goes under a ceiling. Against a wall a hanging sign only goes there or under the ceiling.
+			boolean never = block instanceof CeilingHangingSignBlock
+				? looked == Direction.DOWN || looked != Direction.UP && hit.getDirection().getAxis().isHorizontal()
+				: stands && looked == Direction.UP;
+			if (never) {
+				continue;
+			}
+			BlockState other = towards(block, player, hit.withDirection(looked.getOpposite()), pixels, at);
+			if (holds(other, pixels, at)) {
+				return other;
+			}
+		}
+		return state;
+	}
+
+	/** A hanging sign on a wall needs something beside it, which the game only asks as it goes up. */
+	private static boolean holds(BlockState state, PixelLevel pixels, BlockPos at) {
+		return state.canSurvive(pixels, at) && !(state.getBlock() instanceof WallHangingSignBlock hanging && !hanging.canPlace(state, pixels, at));
+	}
+
+	private static BlockState towards(Block block, Player player, BlockHitResult hit, PixelLevel pixels, BlockPos at) {
 		Direction face = hit.getDirection();
 		Direction ahead = player.getDirection();
 		boolean onWall = face.getAxis().isHorizontal();
@@ -125,7 +174,6 @@ public final class LittleBlocks {
 		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof BedBlock
 			|| block instanceof CalibratedSculkSensorBlock;
 		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
-		boolean secondDoor = pixels.getBlockState(at.relative(ahead.getCounterClockWise())).is(block);
 		// Wet where it goes into a little source, as big ones are. Sea pickles and coral are wet unless told otherwise.
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(pixels.pixel(at)));
@@ -137,6 +185,9 @@ public final class LittleBlocks {
 		if (block instanceof PointedDripstoneBlock) {
 			return LittleFalling.pointed(state, face, pixels, at);
 		}
+		if (block instanceof BambooStalkBlock) {
+			return LittlePlants.bamboo(state, pixels, at);
+		}
 		if (block instanceof ScaffoldingBlock) {
 			// How far it is from what holds it up, which a big one works out as it is placed too.
 			int distance = ScaffoldingBlock.getDistance(pixels, at);
@@ -145,7 +196,14 @@ public final class LittleBlocks {
 				.setValue(ScaffoldingBlock.BOTTOM, distance > 0 && !pixels.getBlockState(at.below()).is(block));
 		}
 		if (block instanceof VineBlock || block instanceof MultifaceBlock) {
-			state = state.trySetValue(PipeBlock.PROPERTY_BY_DIRECTION.get(face.getOpposite()), true);
+			BlockState holding = onSide(pixels, at, state, face.getOpposite(), player);
+			return holding == null ? state : holding;
+		}
+		if (block instanceof BigDripleafBlock) {
+			// On top of another one it goes on the way that one goes.
+			BlockState below = pixels.getBlockState(at.below());
+			boolean longer = below.is(Blocks.BIG_DRIPLEAF) || below.is(Blocks.BIG_DRIPLEAF_STEM);
+			return state.setValue(BlockStateProperties.HORIZONTAL_FACING, longer ? below.getValue(BlockStateProperties.HORIZONTAL_FACING) : ahead.getOpposite());
 		}
 		if (block instanceof CampfireBlock) {
 			// Faces the way you do, and goes down burning unless it goes into water.
@@ -200,6 +258,19 @@ public final class LittleBlocks {
 		if (block instanceof ChestBlock) {
 			return LittleStores.joined(state.setValue(ChestBlock.FACING, ahead.getOpposite()), player, face, pixels, at);
 		}
+		if (block instanceof AnvilBlock) {
+			return state.setValue(AnvilBlock.FACING, ahead.getClockWise());
+		}
+		if (block instanceof LanternBlock) {
+			// By a wall it hangs when you look up. Where nothing holds it that way, it goes the other way.
+			BlockState lantern = state.setValue(LanternBlock.HANGING, onWall ? player.getXRot() < 0.0F : face == Direction.DOWN);
+			return lantern.canSurvive(pixels, at) ? lantern : lantern.cycle(LanternBlock.HANGING);
+		}
+		if (block instanceof EndRodBlock) {
+			// Put on the tip of another one it points back at it.
+			BlockState on = pixels.getBlockState(at.relative(face.getOpposite()));
+			return state.setValue(EndRodBlock.FACING, on.is(block) && on.getValue(EndRodBlock.FACING) == face ? face.getOpposite() : face);
+		}
 		if (block instanceof ObserverBlock || block instanceof PistonBaseBlock || block instanceof DispenserBlock || block instanceof BarrelBlock) {
 			// These go by where you look: an observer watches that way, and a piston, dispenser or barrel is turned back at you.
 			Direction looked = Direction.orderedByNearest(player)[0];
@@ -214,7 +285,35 @@ public final class LittleBlocks {
 			.trySetValue(BlockStateProperties.HALF, upper ? Half.TOP : Half.BOTTOM)
 			.trySetValue(BlockStateProperties.SLAB_TYPE, upper ? SlabType.TOP : SlabType.BOTTOM)
 			.trySetValue(BlockStateProperties.HANGING, face == Direction.DOWN)
-			.trySetValue(BlockStateProperties.DOOR_HINGE, secondDoor ? DoorHingeSide.RIGHT : DoorHingeSide.LEFT);
+			.trySetValue(BlockStateProperties.DOOR_HINGE, block instanceof DoorBlock ? hinge(ahead, hit.getLocation(), pixels, at) : DoorHingeSide.LEFT);
+	}
+
+	/** The side a door hangs on, by the rules of {@link DoorBlock}: by a wall, away from another door, or else where it was clicked. */
+	private static DoorHingeSide hinge(Direction ahead, Vec3 clicked, PixelLevel pixels, BlockPos at) {
+		BlockPos left = at.relative(ahead.getCounterClockWise());
+		BlockPos right = at.relative(ahead.getClockWise());
+		int walls = isFull(pixels, right) + isFull(pixels, right.above()) - isFull(pixels, left) - isFull(pixels, left.above());
+		boolean doorLeft = isLowerDoor(pixels.getBlockState(left));
+		boolean doorRight = isLowerDoor(pixels.getBlockState(right));
+		if (doorLeft && !doorRight || walls > 0) {
+			return DoorHingeSide.RIGHT;
+		}
+		if (doorRight && !doorLeft || walls < 0) {
+			return DoorHingeSide.LEFT;
+		}
+		double x = clicked.x * PixelGrid.SIZE - at.getX() - 0.5;
+		double z = clicked.z * PixelGrid.SIZE - at.getZ() - 0.5;
+		// How far to the right of the middle that is for whoever puts it up.
+		double aside = x * -ahead.getStepZ() + z * ahead.getStepX();
+		return aside > 0.0 ? DoorHingeSide.RIGHT : DoorHingeSide.LEFT;
+	}
+
+	private static int isFull(PixelLevel pixels, BlockPos at) {
+		return pixels.getBlockState(at).isCollisionShapeFullBlock(pixels, at) ? 1 : 0;
+	}
+
+	private static boolean isLowerDoor(BlockState state) {
+		return state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER;
 	}
 
 	/** Puts up a little block, both halves of it when it is two high or long. Returns false when it cannot stand there. */
@@ -222,42 +321,58 @@ public final class LittleBlocks {
 		if (LittlePlants.needsWater(state) && !Gardening.isScoopable(pixels.pixel(at))) {
 			return false;
 		}
+		// Bamboo does not go into water.
+		if ((state.is(Blocks.BAMBOO) || state.is(Blocks.BAMBOO_SAPLING)) && !pixels.getFluidState(at).isEmpty()) {
+			return false;
+		}
+		// Concrete powder that goes into a drop of water sets, and a wet sponge dries where water boils away.
+		if (state.getBlock() instanceof ConcretePowderBlock powder && pixels.getFluidState(at).is(FluidTags.WATER) && LittleFalling.concrete(powder) != null) {
+			state = LittleFalling.concrete(powder);
+		} else if (state.is(Blocks.WET_SPONGE) && pixels.dimensionType().ultraWarm()) {
+			state = Blocks.SPONGE.defaultBlockState();
+		}
 		pixels.set(at, Pixel.built(state));
 		// A pitcher plant only gets its top half once it has grown.
 		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && !(state.getBlock() instanceof PitcherCropBlock)) {
 			BlockPos above = at.above();
-			if (!pixels.canChange(above) || !pixels.pixel(above).isAir()) {
+			Pixel there = pixels.pixel(above);
+			if (!pixels.canChange(above) || !there.isAir() && !(there.isBuilt() && TinyWater.isLiquid(there.state()))) {
 				return false;
 			}
 			pixels.set(above, Pixel.built(state
 				.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
-				.trySetValue(BlockStateProperties.WATERLOGGED, false)));
+				.trySetValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(there))));
 		}
 		if (state.getBlock() instanceof BedBlock) {
 			BlockPos head = at.relative(state.getValue(BedBlock.FACING));
-			if (!pixels.canChange(head) || !pixels.pixel(head).isAir()) {
+			Pixel there = pixels.pixel(head);
+			if (!pixels.canChange(head) || !there.isAir() && !(there.isBuilt() && TinyWater.isLiquid(there.state()))) {
 				return false;
 			}
 			pixels.set(head, Pixel.built(state.setValue(BedBlock.PART, BedPart.HEAD)));
 		}
-		// A hanging sign on a wall needs something beside it, which the game only asks as it goes up.
-		if (!state.canSurvive(pixels, at) || state.getBlock() instanceof WallHangingSignBlock hanging && !hanging.canPlace(state, pixels, at)) {
+		if (!holds(state, pixels, at)) {
 			return false;
 		}
 		pixels.set(at, Pixel.built(Block.updateFromNeighbourShapes(state, pixels, at)));
 		return !pixels.pixel(at).isAir();
 	}
 
-	/** What the little block here becomes when another of the same goes onto it, or null when that goes next to it. */
+	/**
+	 * What the little block here becomes when another of the same goes onto it, or null when that goes next to it.
+	 *
+	 * @param face the side of it that was clicked, or null when something beside it was
+	 */
 	@Nullable
-	static BlockState withOneMore(Pixel there, Block block, Direction face, Player player) {
+	static BlockState withOneMore(Pixel there, Block block, @Nullable Direction face, Player player) {
 		if (!there.isBuilt() || !there.state().is(block)) {
 			return null;
 		}
 		BlockState state = there.state();
 		if (state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
-			boolean otherHalf = face.getAxis().isVertical()
-				&& state.getValue(BlockStateProperties.SLAB_TYPE) == (face == Direction.UP ? SlabType.BOTTOM : SlabType.TOP);
+			SlabType half = state.getValue(BlockStateProperties.SLAB_TYPE);
+			boolean otherHalf = face == null ? half != SlabType.DOUBLE
+				: face.getAxis().isVertical() && half == (face == Direction.UP ? SlabType.BOTTOM : SlabType.TOP);
 			// A whole slab holds no water.
 			return otherHalf ? state.setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE).trySetValue(BlockStateProperties.WATERLOGGED, false) : null;
 		}
@@ -266,13 +381,52 @@ public final class LittleBlocks {
 			return null;
 		}
 		// Snow only gets higher from above.
-		return count == BlockStateProperties.LAYERS && face != Direction.UP ? null : state.setValue(count, state.getValue(count) + 1);
+		return count == BlockStateProperties.LAYERS && face != null && face != Direction.UP ? null : state.setValue(count, state.getValue(count) + 1);
+	}
+
+	/**
+	 * Vines or lichen that are here already, on one more side of the same pixel, or null when that cannot be.
+	 *
+	 * @param clicked the side to try first, or null to go by where the player looks alone
+	 */
+	@Nullable
+	static BlockState onOneMoreSide(PixelLevel pixels, BlockPos at, Block block, @Nullable Direction clicked, Player player) {
+		Pixel there = pixels.pixel(at);
+		if (!(block instanceof VineBlock || block instanceof MultifaceBlock) || !there.isBuilt() || !there.state().is(block)) {
+			return null;
+		}
+		return onSide(pixels, at, there.state(), clicked, player);
+	}
+
+	/** A vine, lichen or the like that covers the first of its sides that is free and has something to hold on to, or null when none has. */
+	@Nullable
+	private static BlockState onSide(PixelLevel pixels, BlockPos at, BlockState state, @Nullable Direction clicked, Player player) {
+		List<Direction> sides = new ArrayList<>(List.of(Direction.orderedByNearest(player)));
+		if (clicked != null) {
+			sides.addFirst(clicked);
+		}
+		BlockState above = pixels.getBlockState(at.above());
+		for (Direction side : sides) {
+			BooleanProperty covered = PipeBlock.PROPERTY_BY_DIRECTION.get(side);
+			BlockPos next = at.relative(side);
+			// Vines also hang from vines above them.
+			boolean hangs = state.is(Blocks.VINE) && side.getAxis().isHorizontal() && above.is(Blocks.VINE) && above.getValue(covered);
+			if (state.hasProperty(covered) && !state.getValue(covered)
+				&& (hangs || MultifaceBlock.canAttachTo(pixels, side, next, pixels.getBlockState(next)))) {
+				return state.setValue(covered, true);
+			}
+		}
+		return null;
 	}
 
 	/** How many items a little block is made of. */
 	static int itemsIn(BlockState state) {
 		if (state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
 			return state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE ? 2 : 1;
+		}
+		// Every side it covers was one more of them.
+		if (state.getBlock() instanceof MultifaceBlock) {
+			return (int) Direction.stream().filter(side -> MultifaceBlock.hasFace(state, side)).count();
 		}
 		IntegerProperty count = countOf(state);
 		return count == null ? 1 : state.getValue(count);
@@ -357,8 +511,10 @@ public final class LittleBlocks {
 			used = used.setValue(FenceGateBlock.FACING, player.getDirection());
 		}
 		pixels.set(region.first(), Pixel.built(used));
-		pixels.updateNeighbours();
-		pixels.write();
+		// A torch on a trapdoor comes off when it opens.
+		if (!Support.use(level, pixels, player)) {
+			return true;
+		}
 		Vec3 at = region.box().getCenter();
 		level.playSound(player, at.x, at.y, at.z, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, 1.4F + level.random.nextFloat() * 0.1F);
 		Circuits.hear(level, at, open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, GameEvent.Context.of(player));
@@ -374,7 +530,7 @@ public final class LittleBlocks {
 
 	private static boolean opensByHand(BlockState state) {
 		return state.hasProperty(BlockStateProperties.OPEN)
-			&& !state.is(Blocks.IRON_TRAPDOOR)
+			&& !(state.getBlock() instanceof TrapDoorBlock trapdoor && !((TrapDoorTypeAccessor) trapdoor).shrinkbeyond$type().canOpenByHand())
 			&& !(state.getBlock() instanceof DoorBlock door && !door.type().canOpenByHand());
 	}
 
@@ -383,8 +539,10 @@ public final class LittleBlocks {
 			return open ? door.type().doorOpen() : door.type().doorClose();
 		}
 		if (block instanceof FenceGateBlock) {
-			return open ? SoundEvents.FENCE_GATE_OPEN : SoundEvents.FENCE_GATE_CLOSE;
+			FenceGateSoundAccessor sounds = (FenceGateSoundAccessor) block;
+			return open ? sounds.shrinkbeyond$opens() : sounds.shrinkbeyond$closes();
 		}
-		return open ? SoundEvents.WOODEN_TRAPDOOR_OPEN : SoundEvents.WOODEN_TRAPDOOR_CLOSE;
+		BlockSetType type = block instanceof TrapDoorBlock trapdoor ? ((TrapDoorTypeAccessor) trapdoor).shrinkbeyond$type() : BlockSetType.OAK;
+		return open ? type.trapdoorOpen() : type.trapdoorClose();
 	}
 }

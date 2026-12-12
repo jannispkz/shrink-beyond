@@ -23,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.size.TinySize;
 
 /**
- * Leaves and plants are everywhere, and giving every one of them depth would cost a lot for something nobody can see
- * from far away. So only the ones close to a tiny player are drawn with it.
+ * Leaves, plants and the bars of cages are everywhere, and giving every one of them depth would cost a lot for something
+ * nobody can see from far away. So only the ones close to a tiny player are drawn with it.
  */
 final class CloseUp {
 	/** How many chunk sections around the one the player is in. */
