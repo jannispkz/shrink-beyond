@@ -4,6 +4,11 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.0.2
+
+- A hole in a big block closes without a trace, in whatever order you put the pieces back.
+- Little dirt that grass has grown over gives dirt again when you dig it, unless you use Silk Touch.
+
 ## 2.0.1
 
 - Digging a pixel only changes that pixel. The colours, stones and shadows around it stay exactly as they were.
