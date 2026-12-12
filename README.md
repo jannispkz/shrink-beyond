@@ -1,99 +1,105 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="">
+
 # Shrink Beyond
 
-![Eating a red mushroom and shrinking](docs/media/shrink.gif)
+**Eat a red mushroom and you are as small as a single pixel.**
 
-Eat a red mushroom and you shrink to the size of a single pixel. Grass blades become trees, a cow becomes a mountain, and you can dig and build with blocks one pixel wide. When you want to be big again, eat a brown mushroom.
+A mod for Minecraft 1.21.1 on Forge. [Download the latest version](https://github.com/jannispkz/shrink-beyond/releases/latest)
 
-But you can keep going. Shrink further and the cracks between the pixels open up beneath you. Fall in, and see how far down it goes.
+<img src="docs/media/shrink.webp" width="100%" alt="A player eats a red mushroom next to a tiny village, shrinks, and walks into it">
 
-Made for survival with friends: everything uses normal items, the normal inventory and normal crafting.
+</div>
 
-## Features
+Grass blades become trees, a cow becomes a mountain, and you dig and build with blocks one pixel wide. Eat a brown mushroom to be big again, or keep eating them and tower over the trees.
 
-**Get tiny**
-- Eat a red mushroom to shrink to 1/16 of a block. Eat a brown mushroom to grow back, or nibble one that grows in the world, so you are never stuck.
+Made for survival with friends. Everything uses normal items, the normal inventory and normal crafting.
+
+## Build a tiny world
+
+| ![A tiny village under cherry trees, with a normal player behind it](docs/media/village.webp) | ![The same village seen from its street](docs/media/street.webp) |
+|:---:|:---:|
+| A village that fits on a patch of grass | The same village from inside |
+| ![Digging diamonds out of an ore pixel by pixel](docs/media/mine.webp) | ![The village at night with lanterns](docs/media/night.webp) |
+| Dig out the diamonds, one pixel at a time | Little lanterns light it up at night |
+
+- Every pixel you dig gives you a tiny piece. Craft with them in the normal crafting grid.
+- Almost every block has a little one that works: doors, beds, chests, furnaces, signs, brewing stands and many more.
+- Tools, weapons, armour, food, potions, boats and elytra come in your size too.
+- Press **R** to dig and build wider, and **Ctrl+Z** to undo.
 - Falls do not hurt while you are tiny.
 
-**Build tiny**
-- Dig and build with single pixels. Press **R** to change how wide you dig and build, and **Ctrl+Z** to undo.
-- Blocks you dig while tiny become tiny items in your normal inventory, and you craft with them in the normal crafting grid.
-- Little blocks look and work like the real ones: doors, beds, chests, furnaces, signs, brewing stands and many more.
-- Tools, weapons, armour, food and potions come in your size too.
-- Craft a toy car (red wool and iron nuggets), drive it around, and keep things in its glove compartment.
+## Make it move
 
-**Tiny machines and farms**
-- Redstone works at your size: dust, repeaters, comparators, pistons, hoppers, dispensers and more. Little and big redstone can power each other.
-- Lay little rails and ride a minecart, or send one off with a chest in it.
-- Till a single pixel, plant tiny seeds, pour a tiny bucket of water, and breed tiny chickens.
+| ![A tiny player flips a lever and a row of little pistons and lamps lights up a big lamp](docs/media/redstone.webp) | ![Riding a tiny minecart beside the village](docs/media/cart.webp) |
+|:---:|:---:|
+| Little redstone can power big redstone, and the other way round | Lay little rails and ride |
+| ![Driving the toy car through the village](docs/media/car.webp) | ![Tiny chickens follow a player through a tiny farm](docs/media/farm.webp) |
+| Drive a toy car, made from red wool and iron nuggets | Plant tiny seeds and keep tiny chickens |
 
-**Go inside**
+## Climb into things
+
+<img src="docs/media/chest.webp" width="100%" alt="Inside a dark chest, a friend opens the lid and looks in">
+
+- Sneak and right click a chest, barrel or shulker box with an empty hand to get inside. What is stored in it lies around you. Dig through the wall to get out.
 - Climb into a furnace, bee hive or carved pumpkin through its opening, or dig your way into a bookshelf. Some of them do something while you are in there.
-- Sneak and right click a chest, barrel or shulker box with an empty hand to get inside, and see what is stored in it lying around. Dig through the wall to get out.
 - Fit through fences, iron bars and the windows in doors, and climb chains.
 
-**Go beyond**
-- Once you are tiny, hold **,** (comma) to get even smaller and **.** (period) to come back up. The last step, from tiny to normal, takes a brown mushroom.
-- Each step down keeps the place you came from recognisable, only bigger.
-- Shrink far enough and the cracks between the pixels open up. What is down there is for you to find out.
-- Friends who follow you down land near you.
+## Bring friends
 
-**Bring friends**
-- Right click a tiny friend with an empty hand to carry them on your shoulder. From 16 times your size you can carry friends of normal size too.
+<img src="docs/media/shoulder.webp" width="100%" alt="A tiny player sits on the shoulder of a friend who is walking">
 
-**Get huge**
-- Eat a brown mushroom at your normal size and you grow to 4 times your size. Hold **.**, or eat another one, to grow to 16 times, and once more under the open sky to grow to 64 times. Red mushrooms bring you back down, one size at a time.
-- Landing from a jump leaves prints, and when you land on farmland you trample as much of it as your feet cover. Walking leaves the ground alone. At 4 times your size walls still hold, but you walk straight through the leaves of any tree. Eat one while dug into the ground, or under the ice of a lake, and you burst out. At 16 times, jumps leave craters, bigger the further you fell, and houses do not survive you, not even the one you grow up in. Chests and furnaces stay safe in the rubble.
-- From 16 times your size, walking into a cliff breaks your way through it. Anything low enough to step onto stays. Ice over water no longer carries you.
-- At 64 times you are taller than the clouds. Walking no longer harms anything built: whole houses fit under your feet, and whatever attacks your ankles goes unnoticed. Jumping is another matter. Friends can see you walk from far away.
-- A giant's punch takes a piece as wide as a block is to them. Crouch to take just one block, and to walk without hurting or breaking anything.
-- Whatever a giant carries off keeps its real size. Put it down somewhere and see.
-- A normal bed is no place for a giant.
-- Hits hurt less the bigger you are compared to whatever hit you.
-- Grow far enough and the world starts to look round. And the sky is not as far away as it used to be.
+- Right click a tiny friend with an empty hand to carry them on your shoulder.
+- Friends who shrink with you land near you.
+
+## Get huge
+
+<img src="docs/media/giant.webp" width="100%" alt="A friend grows into a giant and walks over a village towards the player">
+
+Eat a brown mushroom at your normal size and you are 4 times as big. Eat another one and it is 16 times, and then 64 times if you have open sky above you. Red mushrooms bring you back down, one size at a time.
+
+- At 4 times your size walls still hold, but you walk straight through leaves.
+- At 16 times, walking into a cliff breaks your way through it, jumps leave craters, and houses do not survive you. Chests and furnaces stay safe in the rubble.
+- At 64 times you are taller than the clouds, and friends see you walk from far away.
+- Crouch to be careful. You then hurt nobody and break nothing while walking, and a punch takes just one block.
 - Keep eating and see how far it goes.
-- Protected land stays safe from giants, and from tiny players too.
-- Friends who like their houses, and their sky, can turn the damage off with `/gamerule giantStomping false`.
 
-## See it
+Protected land stays safe from giants and from tiny players. If your friends like their houses, turn the damage off with `/gamerule giantStomping false`.
 
-| | |
-|---|---|
-| ![Building with tiny blocks](docs/media/build.gif) | ![A tiny house](docs/media/house.png) |
-| ![The tiny house from normal size](docs/media/house-scale.png) | ![Driving the toy car](docs/media/car.gif) |
-| ![Growing back](docs/media/grow.gif) | ![The cracks between the pixels open](docs/media/teaser.gif) |
+## Go beyond
+
+<img src="docs/media/cracks.webp" width="100%" alt="Shrinking further until the cracks between the pixels open up">
+
+Once you are tiny, hold **,** (comma) to shrink even further. The cracks between the pixels open up beneath you. Fall in, and see how far down it goes.
 
 ## Controls
 
 | Key | What it does |
 |---|---|
-| Eat a red mushroom | Get one size smaller |
-| Eat a brown mushroom | Get one size bigger |
-| , (hold) | Get even smaller once you are tiny, or come down a size when huge |
-| . (hold) | Come back up until you are tiny again, or get even bigger when huge |
-| R | Change how wide you dig and build |
-| Ctrl+Z | Undo |
+| Eat a red mushroom | One size smaller |
+| Eat a brown mushroom | One size bigger |
+| **,** (hold) | Even smaller once you are tiny, or down a size when huge |
+| **.** (hold) | Back up until you are tiny again, or even bigger when huge |
+| **R** | Change how wide you dig and build |
+| **Ctrl+Z** | Undo |
 
-The keys stop at tiny and at 4 times your size. From there, only a mushroom takes you back to normal. In the End, the bigger key also takes tiny players all the way back.
+- The keys stop at tiny and at 4 times your size. From there, only a mushroom takes you back to normal.
+- Lost your mushrooms? Nibble one that grows in the world. In the End, hold the bigger key to grow all the way back.
+- You can change all keys in the controls menu. It also shows the right letters for your keyboard: on a German one, undo is Ctrl+Y.
 
-All keys can be changed in the controls menu, which also shows the right letters for your keyboard. On a German one, undo is on Ctrl+Y.
+## Install
 
-## Requirements
+1. Install [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.21.1.html) 52.1.20 or newer for Minecraft 1.21.1.
+2. Put the [latest version](https://github.com/jannispkz/shrink-beyond/releases/latest) of the mod into your `mods` folder.
+3. Playing with friends? The server and every player need the mod, all in the same version.
 
-- Minecraft 1.21.1
-- Forge 52.1.20 or newer
-- Needed on both the server and every player's game
+What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Credits
 
-Inspired by:
-- [Sock 4: Sock Lops](https://youtu.be/IWlXxoz6Gpc?t=296) by David Firth
-- the Gulliver mod
-- the Tiny Blocks mod
+Inspired by [Sock 4: Sock Lops](https://youtu.be/IWlXxoz6Gpc?t=296) by David Firth, the Gulliver mod and the Tiny Blocks mod.
 
-## Follow me
+Made by [@jannispkz](https://x.com/jannispkz). Follow me on X for more.
 
-[@jannispkz on X](https://x.com/jannispkz)
-
-## License
-
-[MIT](LICENSE)
+Free to use and change under the [MIT license](LICENSE).
