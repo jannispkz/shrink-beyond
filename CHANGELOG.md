@@ -4,6 +4,24 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.0.0
+
+Update the server and every player together: this version cannot play with 1.0.0.
+
+### In short
+
+- **Get huge.** Eat a brown mushroom at your normal size, and keep eating.
+- **Tiny redstone.** Dust, repeaters, pistons, hoppers, rails and minecarts all work at your size, and little and big redstone can power each other.
+- **Tiny farms.** Till a single pixel, plant tiny seeds, pour tiny water and keep tiny chickens.
+- **Go inside things.** Climb into furnaces, pumpkins, bee hives and more through their openings, dig your way into others, and get inside chests and barrels.
+- **Almost every block has a little one that works**, from beds and chests to brewing stands and golems.
+- **Tiny gear.** Tools, bows, armour, food, potions, boats and elytra in your own size.
+- **Digging counts.** Every pixel gives a piece of what the block is made of, and ore has real flecks of ore in it.
+- **Better with friends.** Carry friends who are smaller than you on your shoulder.
+- **New keys.** Smaller is now comma, bigger is period, how wide you dig is R and undo is Ctrl+Z, as the old ones are used by many voice chat and map mods. If you played before, yours stay as they were until you reset them in the controls menu.
+
+### Everything
+
 - A giant's hoe, shovel and axe, and what they plant, work on a patch as wide as their punch. Crouch for one block.
 - A giant's fishing line and leads are as much longer as they are bigger, and a lead is held in their hand.
 - Sculk sensors and the Warden do not hear you walk, swim or land while you are tiny.
@@ -11,7 +29,7 @@ Changes that players notice, newest first.
 - While tiny, piglins mind you digging their gold, ocelots may pounce on you, and Weaving gets you through cobwebs.
 - Tiny animals ride along in little boats and minecarts.
 - Jumping on little farmland tramples it, and tiny Frost Walker boots freeze water at your size.
-- Nobody can pick up a toy car while someone drives it, and its glove compartment closes when you can no longer reach it.
+- Nobody can pick up or break a toy car while someone drives it, and its glove compartment closes when you can no longer reach it.
 - Little cakes can be eaten bite by bite, with a candle on top if you like.
 - Little cobwebs hold you, little big dripleaf tips under you, and little bubble columns carry you up and down.
 - Little hanging signs can be put up and written on.
@@ -25,7 +43,7 @@ Changes that players notice, newest first.
 - Someone big stepping on you while tiny nudges you aside.
 - Big players pick up tiny things only while crouching, so they no longer sweep up what a tiny friend digs or drops.
 - A friend on your shoulder comes with you through portals.
-- Tiny in the End with nothing to eat? Hold M to grow back.
+- Tiny in the End with nothing to eat? Hold the bigger key to grow back.
 - The recipe book no longer mixes your normal and tiny things.
 - A little stonecutter can cut a normal item into tiny ones: 64 of anything that stacks, or 1 of anything that does not.
 - Crafting with tiny and normal things in one grid makes nothing, instead of using up the normal ones.
@@ -45,9 +63,10 @@ Changes that players notice, newest first.
 - While tiny, an iron golem or a normal fishing rod no longer sends you flying.
 - Parrots do not land on you while tiny, and stay parrot sized on a giant's shoulder.
 - Names over players and pets are as big as they are, so a tiny friend no longer carries a huge name tag. Friends see a giant's shadow at their size and hear a deep voice.
-- Giants leave protected land alone.
+- Giants and tiny players leave protected land alone.
+- Undo only works close to what you dug or built, and never uses what a friend dropped.
 - Shrink from a huge size right over a house and you step aside to open ground instead of flattening it.
-- Build little chests, barrels, ender chests, shulker boxes, beds you can sleep in, signs, flower pots, jukeboxes, crafters, bells, item frames, paintings and armour stands.
+- Build little chests, barrels, ender chests, shulker boxes, beds you can sleep in, signs, flower pots, jukeboxes, crafters, bells, item frames and glow item frames, paintings and armour stands.
 - Tiny tools work: a tiny flint and steel lights little TNT, candles and campfires, a tiny shovel makes paths, a tiny axe strips and scrapes, honeycomb waxes, shears carve pumpkins, and Fortune counts on ore.
 - With tiny hands you can snip a bit of wool, milk cows and goats, fill bottles with water or honey, and get stew from a mooshroom.
 - Light little fires and pour tiny lava. They burn, spread and flow like the big ones, lava and water make stone, and big lava runs into holes you dig next to it.
@@ -67,7 +86,7 @@ Changes that players notice, newest first.
 - While tiny you can hop onto a friend yourself, you sound small to them, and frogs, cats and foxes may go for you.
 - A lead you hold while tiny no longer ends under the floor.
 - Dying with a little bed as your home wakes you up tiny beside it, and little respawn anchors work too.
-- Through the cracks and further, tiny tools, armour and food are your size and work, and normal ones are too big.
+- Through the cracks and further, tiny tools, armour and food are your size and work, and normal tools and armour are too big.
 - Logging back in down there no longer shows a sky left over from another world, and it stays as dark as where you came from.
 - Friends who shrink side by side no longer land far apart.
 - Keepsakes you have won still count after you die.
@@ -75,7 +94,7 @@ Changes that players notice, newest first.
 - Farm while you are tiny: a tiny hoe tills one pixel, tiny seeds grow on it, a tiny bucket pours water, and bone meal works.
 - Little hoppers, droppers and dispensers work, and you can open them.
 - Little rails and minecarts: lay a track and ride it. Chest, hopper, furnace and TNT minecarts work too.
-- Little water flows, falls and carries things along, and big water runs into holes you dig next to it. Little stairs, slabs and the like put into it are wet.
+- Little water flows, falls and carries things along, and big water runs into holes you dig next to it. Little stairs, slabs and the like put into it are wet, and a tiny bucket wets them too.
 - Little dispensers shoot arrows, snowballs, eggs, potions, fire charges, wind charges and fireworks, and you can throw tiny snowballs, eggs and potions yourself. Whatever you load comes out at its own size.
 - Little pistons push the pieces of blocks too.
 - You can swim in water while you are tiny, and tiny items float in it.
@@ -117,25 +136,32 @@ Changes that players notice, newest first.
 - Build a tiny furnace to smelt and cook tiny things.
 - Tiny grass blocks and the like are grown over on every side.
 - Tiny items are only drawn smaller when you are not tiny yourself, and no longer carry an extra line of text.
+- Tiny potions, books, bundles and shulker boxes tell you what is in them when you point at them, as normal ones do.
 - Hits, bumps, levitation, bubble columns and rockets move you by your own size, so a poke no longer sends you flying.
 - Tiny shields block, tiny armour wears out, and tiny food does everything normal food does.
 - Eating a tiny mushroom changes your size, the same as a normal one. Sneak to place it instead.
 - Mend tiny tools in an anvil with tiny materials. Little anvils work too, so you can do it while you are tiny. Two different tiny tools can no longer be merged.
-- Tiny toy cars can be put down.
+- Tiny toy cars can be put down, and a glove compartment stays the way you sorted it.
+- Toy cars and shulker boxes no longer go into a toy car, nor toy cars into a shulker box, and hitting a full toy car in Creative no longer deletes what is in it.
+- Maps show the blocks you dug into and what you built while tiny.
+- Little doors hang on the side you click, and two next to each other make a double door.
+- Tiny items, animals, boats and minecarts can be seen from further away.
+- A place with very many tiny builds no longer throws players off a server.
 - Sprinting while tiny is no longer extra fast for your size.
 - While you are tiny, normal sized items have a small mark in their corner.
 - Tiny things you drop by dying stay where they fell until you pick them up.
 - Little torches and flowers on their own can be broken, and candles and snow layers pile up.
 - Little blocks sound like what they are made of.
 - Digging makes you hungry, and only tools wear out from it.
+- Soul sand, mud and snow no longer hide your view while you stand on them tiny.
 - Fixed the view in bed floating far above you, and things you drop or throw starting under the floor.
 - Ore is stone with real flecks of ore in it, on the outside and inside the block.
 - Break a block you dug into at normal size and you get it back holes and all, to put down again. Stone, ore and the like need Silk Touch for that. Without it they give their usual drop, less often the more is missing.
 - A block of iron with holes, a log with holes and the like can be crafted into what is still in them.
-- Silk Touch picks up what you built while tiny, all in one piece.
+- Silk Touch picks up what you built while tiny, all in one piece, with the words on its signs.
 - Dig into levers, buttons, pressure plates, doors, trapdoors, fence gates and rails. They keep working until the part that does the work is gone: take the handle off a lever and it stays the way it was.
 - Climb through holes in doors. Cut away the whole hinge side of a door, trapdoor or gate and it falls off, and a rail cut all the way across stops minecarts.
-- Fit matching tiny pieces back into the holes to mend them.
+- Fit matching tiny pieces back into the holes to mend them. A slab takes two tiny ones for each pixel.
 - Dig into cauldrons too, with a pickaxe for tiny iron. A hole through the side or floor lets whatever is above it pour out, faster through a bigger hole.
 - While you are tiny, normal sized crafting tables, furnaces, anvils and other workstations are too big to use.
 - Falls no longer hurt while you are tiny, from any height.
@@ -152,13 +178,11 @@ Changes that players notice, newest first.
 - Torches, signs, banners, levers, plants and other thin things are in your way when you are tiny, and standing on a flame burns.
 - The view of the world you came from is no longer frozen. Animals and friends keep moving, huge and slow.
 - That view is now softly out of focus.
-- Spawner cages are now built out of chunky 3D bars, with a floor inside.
-- Copper grates and vaults are 3D cages too, with exactly the holes you can see. Grates are holed on the floor and top as well.
+- While you are tiny, spawners and copper grates are cages of chunky 3D bars, with exactly the holes you can see. Spawners have a floor inside, and grates are holed on the floor and top as well. Vaults are 3D cages at any size.
 - Iron bars, ladders, chains, cobwebs, vines, rails, string, crystals and other flat things have real thickness, and so do the windows in doors and trapdoors.
 - While tiny, footsteps sound like what you are standing on, even if it is only a pixel thick.
 - Fixed mushrooms not being edible when the game starts straight into a world.
 - Fixed rain and particles hanging in mid air there.
-- Update the server and every player together: this version cannot play with 1.0.0.
 
 ## 1.0.0
 
