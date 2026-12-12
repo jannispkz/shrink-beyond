@@ -207,6 +207,7 @@
     "LittleSnowGolemMixin"
   ],
   "client": [
+    "client.AmbientOcclusionFaceMixin",
     "client.BentEntityPickMixin",
     "client.BentFrustumMixin",
     "client.BentPickMixin",
@@ -236,6 +237,7 @@
     "client.ItemEntityAccessor",
     "client.ItemEntityRendererMixin",
     "client.LevelRendererMixin",
+    "client.LightCacheMixin",
     "client.LivingEntityAccessor",
     "client.LocalPlayerMixin",
     "client.MinecraftMixin",

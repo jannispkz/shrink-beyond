@@ -409,7 +409,7 @@ public class PixelBlock extends BaseEntityBlock {
 
 	@Override
 	protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
-		return 1.0F;
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().openness(level, pos) : 1.0F;
 	}
 
 	@Override

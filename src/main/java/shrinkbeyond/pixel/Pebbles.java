@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -33,6 +34,7 @@ public final class Pebbles {
 	private static final int SIZE = PixelGrid.SIZE;
 	private static final int TEXELS = SIZE * SIZE;
 	private static final int CACHED = 32;
+	static final int ALL_SIDES = 63;
 	public static final BlockState STONE = Blocks.STONE.defaultBlockState();
 
 	private static final Map<Spot, BitSet> RECENT = new LinkedHashMap<>(CACHED, 0.75F, true) {
@@ -46,7 +48,7 @@ public final class Pebbles {
 	private record Sides(boolean[] up, boolean[] down, boolean[] side, boolean turns, int density) {
 	}
 
-	private record Spot(BlockState state, long pos) {
+	private record Spot(BlockState state, long pos, int open) {
 	}
 
 	/** Read the first time it is needed, which is when all blocks exist. */
@@ -113,13 +115,15 @@ public final class Pebbles {
 	/**
 	 * The pixels of a whole block of earth that are stone. Those on the outside are where the texture has them, so the
 	 * block looks the way it did before. Inside there are as many as the texture has, in places no one can see.
+	 *
+	 * @param open the sides that can be seen, one bit a direction
 	 */
-	public static BitSet scatter(BlockState state, BlockPos pos) {
+	static BitSet scatter(BlockState state, BlockPos pos, int open) {
 		Sides sides = Data.BLOCKS.get(state.getBlock());
 		if (sides == null) {
 			return new BitSet();
 		}
-		Spot spot = new Spot(state, pos.asLong());
+		Spot spot = new Spot(state, pos.asLong(), open);
 		synchronized (RECENT) {
 			BitSet known = RECENT.get(spot);
 			if (known != null) {
@@ -132,7 +136,7 @@ public final class Pebbles {
 		boolean snowy = state.hasProperty(BlockStateProperties.SNOWY) && state.getValue(BlockStateProperties.SNOWY);
 		int top = Pixels.below(state) != state ? SIZE - 2 : SIZE - 1;
 		if (!snowy) {
-			surface(stones, sides.up(), sides.down(), sides.side(), sides.turns() ? turns(state, pos) : 0, top);
+			surface(stones, sides.up(), sides.down(), sides.side(), sides.turns() ? turns(state, pos) : 0, top, open);
 		}
 		inside(stones, sides.density(), pos);
 		synchronized (RECENT) {
@@ -161,15 +165,15 @@ public final class Pebbles {
 	}
 
 	/** Marks the pixels on the outside of a block where the textures of its sides have specks. */
-	static void surface(BitSet stones, boolean[] up, boolean[] down, boolean[] side, int turns, int top) {
+	static void surface(BitSet stones, boolean[] up, boolean[] down, boolean[] side, int turns, int top, int open) {
 		if (side != null) {
 			for (int y = 0; y <= top; y++) {
 				for (int along = 0; along < SIZE; along++) {
 					if (side[(SIZE - 1 - y) * SIZE + along]) {
-						stones.set(PixelGrid.index(SIZE - 1 - along, y, 0));
-						stones.set(PixelGrid.index(along, y, SIZE - 1));
-						stones.set(PixelGrid.index(SIZE - 1, y, SIZE - 1 - along));
-						stones.set(PixelGrid.index(0, y, along));
+						mark(stones, SIZE - 1 - along, y, 0, Direction.NORTH, open);
+						mark(stones, along, y, SIZE - 1, Direction.SOUTH, open);
+						mark(stones, SIZE - 1, y, SIZE - 1 - along, Direction.EAST, open);
+						mark(stones, 0, y, along, Direction.WEST, open);
 					}
 				}
 			}
@@ -185,13 +189,34 @@ public final class Pebbles {
 					fromX = next;
 				}
 				if (top == SIZE - 1 && up != null && up[fromZ * SIZE + fromX]) {
-					stones.set(PixelGrid.index(x, SIZE - 1, z));
+					mark(stones, x, SIZE - 1, z, Direction.UP, open);
 				}
 				if (down != null && down[(SIZE - 1 - fromZ) * SIZE + fromX]) {
-					stones.set(PixelGrid.index(x, 0, z));
+					mark(stones, x, 0, z, Direction.DOWN, open);
 				}
 			}
 		}
+	}
+
+	/**
+	 * At an edge of the block two sides may not agree on what a pixel is. Then only those that can be seen count, or what
+	 * looks like earth would turn out to be a stone.
+	 */
+	private static void mark(BitSet stones, int x, int y, int z, Direction side, int open) {
+		if ((open & 1 << side.ordinal()) != 0 || (open & sidesOf(x, y, z)) == 0) {
+			stones.set(PixelGrid.index(x, y, z));
+		}
+	}
+
+	private static int sidesOf(int x, int y, int z) {
+		int sides = 0;
+		for (Direction side : Direction.values()) {
+			int at = side.getAxis().choose(x, y, z);
+			if (at == (side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? SIZE - 1 : 0)) {
+				sides |= 1 << side.ordinal();
+			}
+		}
+		return sides;
 	}
 
 	private static int hash(long pos, int index) {

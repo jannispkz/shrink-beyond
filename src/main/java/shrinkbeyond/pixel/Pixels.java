@@ -2,6 +2,7 @@ package shrinkbeyond.pixel;
 
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
@@ -10,6 +11,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -89,10 +91,21 @@ public final class Pixels {
 		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().material() : Blocks.AIR.defaultBlockState();
 	}
 
+	/** What is here, or was before tiny players dug into it. */
+	public static BlockState before(BlockGetter level, BlockPos pos, BlockState state) {
+		return state.getBlock() instanceof PixelBlock && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid().origin() : state;
+	}
+
 	/** Mobs appear on a dug block that is still mostly there, top and all, if they would on what it is made of. */
 	public static boolean canSpawnOn(BlockGetter level, BlockPos pos, EntityType<?> type) {
 		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels && pixels.grid().isMostlyThere() && pixels.grid().hasTop()
 			&& pixels.grid().material().isValidSpawn(level, pos, type);
+	}
+
+	/** Whether this is a dug block that light did not get through before, and at least half of it is left. */
+	public static boolean isStillSolid(BlockGetter level, BlockPos pos, BlockState state) {
+		return state.getBlock() instanceof PixelBlock && state.getLightEmission() == 0 && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
+			&& pixels.grid().isMostlyItself() && pixels.grid().material().isSolidRender(level, pos);
 	}
 
 	private static boolean conducts(BlockGetter level, BlockPos pos) {
@@ -186,9 +199,33 @@ public final class Pixels {
 		}
 		if (isMaterial(state)) {
 			PixelGrid holes = TinyShapes.pixels(state);
-			return holes != null ? holes : PixelGrid.of(state, state.getShape(level, pos), pos);
+			return holes != null ? holes : PixelGrid.of(state, state.getShape(level, pos), pos, Pebbles.has(state) ? openSides(level, pos) : Pebbles.ALL_SIDES);
 		}
 		return state.canBeReplaced() && state.getFluidState().isEmpty() ? PixelGrid.EMPTY : null;
+	}
+
+	/**
+	 * The sides of a block with no other block against them, one bit a direction. Holes that tiny players dug into the next
+	 * block do not count, or which side that is would change while they dig.
+	 */
+	private static int openSides(BlockGetter level, BlockPos pos) {
+		int open = 0;
+		for (Direction side : Direction.values()) {
+			BlockPos next = pos.relative(side);
+			if ((!(level instanceof LevelReader reader) || reader.hasChunkAt(next)) && isOpen(level, next, side.getOpposite())) {
+				open |= 1 << side.ordinal();
+			}
+		}
+		return open;
+	}
+
+	/** Whether this block leaves what is on this side of it in the open, and did so before tiny players dug into it. */
+	public static boolean isOpen(BlockGetter level, BlockPos pos, Direction side) {
+		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			return pixels.grid().origin().isAir();
+		}
+		BlockState state = level.getBlockState(pos);
+		return !state.canOcclude() || !Block.isFaceFull(state.getOcclusionShape(level, pos), side);
 	}
 
 	/** Puts pixels in the world, as a normal block again when they form exactly that. */

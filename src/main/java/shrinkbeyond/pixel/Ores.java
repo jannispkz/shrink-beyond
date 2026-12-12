@@ -96,7 +96,7 @@ public final class Ores {
 		BitSet flecks = new BitSet(PixelGrid.VOLUME);
 		Ore ore = Data.BLOCKS.get(state.getBlock());
 		if (ore != null) {
-			Pebbles.surface(flecks, ore.flecks(), ore.flecks(), ore.flecks(), 0, SIZE - 1);
+			Pebbles.surface(flecks, ore.flecks(), ore.flecks(), ore.flecks(), 0, SIZE - 1, Pebbles.ALL_SIDES);
 			Pebbles.inside(flecks, Pebbles.count(ore.flecks()), pos);
 		}
 		synchronized (RECENT) {

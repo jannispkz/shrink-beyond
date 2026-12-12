@@ -4,6 +4,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
@@ -28,6 +29,9 @@ public final class MicrobeModels {
 	private static final int SPIRAL_LENGTH = 11;
 	private static final float[][] BALLS = {{0, 0, 0}, {-8, 2, 2}, {7, 4, -3}, {2, -7, 3}, {-3, -5, -7}, {1, 6, 7}};
 	private static final int LEGS = 6;
+	/** Boxes whose sides would lie in one spot are made this much bigger than each other, or those sides flicker. */
+	private static final float APART = 0.01F;
+	private static final CubeDeformation REACHING_IN = new CubeDeformation(APART);
 
 	private MicrobeModels() {
 	}
@@ -81,22 +85,22 @@ public final class MicrobeModels {
 			.texOffs(64, 70).addBox(-5.0F, -4.0F, -7.0F, 3.0F, 3.0F, 3.0F), PartPose.ZERO);
 		CubeListBuilder skin = CubeListBuilder.create()
 			.texOffs(0, 0).addBox(-8.0F, -7.0F, -14.0F, 16.0F, 14.0F, 28.0F)
-			.texOffs(0, 44).addBox(-6.0F, -5.0F, -17.0F, 12.0F, 10.0F, 3.0F)
-			.texOffs(0, 44).addBox(-6.0F, -5.0F, 14.0F, 12.0F, 10.0F, 3.0F);
+			.texOffs(0, 44).addBox(-6.0F, -5.0F, -17.0F, 12.0F, 10.0F, 3.0F, REACHING_IN)
+			.texOffs(0, 44).addBox(-6.0F, -5.0F, 14.0F, 12.0F, 10.0F, 3.0F, REACHING_IN);
 		for (int i = 0; i < 7; i++) {
 			float z = -11.0F + i * 3.7F;
-			skin.texOffs(100, 0).addBox(i % 2 == 0 ? -4.0F : 3.0F, -10.0F, z, 1.0F, 3.0F, 1.0F);
-			skin.texOffs(100, 0).addBox(i % 2 == 0 ? 8.0F : -10.0F, i % 3 - 2.0F, z, 2.0F, 1.0F, 1.0F);
+			skin.texOffs(100, 0).addBox(i % 2 == 0 ? -4.0F : 3.0F, -10.0F, z, 1.0F, 3.0F, 1.0F, REACHING_IN);
+			skin.texOffs(100, 0).addBox(i % 2 == 0 ? 8.0F : -10.0F, i % 3 - 2.0F, z, 2.0F, 1.0F, 1.0F, REACHING_IN);
 		}
 		root.addOrReplaceChild("skin", skin, PartPose.ZERO);
 		root.addOrReplaceChild("eyes", CubeListBuilder.create()
-			.texOffs(40, 44).addBox(-4.5F, -2.5F, -18.0F, 2.0F, 3.0F, 1.0F)
-			.texOffs(40, 44).addBox(2.5F, -2.5F, -18.0F, 2.0F, 3.0F, 1.0F), PartPose.ZERO);
+			.texOffs(40, 44).addBox(-4.5F, -2.5F, -18.0F, 2.0F, 3.0F, 1.0F, new CubeDeformation(2 * APART))
+			.texOffs(40, 44).addBox(2.5F, -2.5F, -18.0F, 2.0F, 3.0F, 1.0F, new CubeDeformation(2 * APART)), PartPose.ZERO);
 		for (int tail = 0; tail < TAILS; tail++) {
 			PartDefinition part = root;
 			for (int i = 0; i < TAIL_LENGTH; i++) {
 				PartPose pose = i == 0 ? PartPose.offset((tail - 1) * 3.5F, tail == 1 ? 2.0F : -2.0F, 16.5F) : PartPose.offset(0.0F, 0.0F, 5.5F);
-				part = part.addOrReplaceChild(i == 0 ? "tail" + tail : "next", CubeListBuilder.create().texOffs(0, 100).addBox(-0.5F, -0.5F, 0.0F, 1.0F, 1.0F, 6.0F), pose);
+				part = part.addOrReplaceChild(i == 0 ? "tail" + tail : "next", CubeListBuilder.create().texOffs(0, 100).addBox(-0.5F, -0.5F, 0.0F, 1.0F, 1.0F, 6.0F, new CubeDeformation(i % 2 * APART)), pose);
 			}
 		}
 		return LayerDefinition.create(mesh, SHEET, SHEET);
@@ -105,11 +109,12 @@ public final class MicrobeModels {
 	private static LayerDefinition balls() {
 		MeshDefinition mesh = new MeshDefinition();
 		for (int i = 0; i < BALLS.length; i++) {
+			float bigger = i * 4 * APART;
 			CubeListBuilder ball = CubeListBuilder.create()
-				.texOffs(0, 0).addBox(-4.0F, -4.0F, -4.0F, 8.0F, 8.0F, 8.0F)
-				.texOffs(0, 0).addBox(-5.0F, -3.0F, -3.0F, 10.0F, 6.0F, 6.0F)
-				.texOffs(0, 0).addBox(-3.0F, -5.0F, -3.0F, 6.0F, 10.0F, 6.0F)
-				.texOffs(0, 0).addBox(-3.0F, -3.0F, -5.0F, 6.0F, 6.0F, 10.0F);
+				.texOffs(0, 0).addBox(-4.0F, -4.0F, -4.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(bigger))
+				.texOffs(0, 0).addBox(-5.0F, -3.0F, -3.0F, 10.0F, 6.0F, 6.0F, new CubeDeformation(bigger + APART))
+				.texOffs(0, 0).addBox(-3.0F, -5.0F, -3.0F, 6.0F, 10.0F, 6.0F, new CubeDeformation(bigger + 2 * APART))
+				.texOffs(0, 0).addBox(-3.0F, -3.0F, -5.0F, 6.0F, 6.0F, 10.0F, new CubeDeformation(bigger + 3 * APART));
 			if (i == 4) {
 				ball.texOffs(64, 0).addBox(-2.5F, -1.5F, -5.5F, 1.0F, 2.0F, 1.0F).texOffs(64, 0).addBox(1.5F, -1.5F, -5.5F, 1.0F, 2.0F, 1.0F);
 			}
@@ -135,8 +140,8 @@ public final class MicrobeModels {
 		PartDefinition root = mesh.getRoot();
 		for (int turn = 0; turn < 2; turn++) {
 			root.addOrReplaceChild("head" + turn, CubeListBuilder.create()
-				.texOffs(0, 0).addBox(-5.0F, -13.0F, -5.0F, 10.0F, 8.0F, 10.0F)
-				.texOffs(0, 24).addBox(-3.5F, -16.0F, -3.5F, 7.0F, 14.0F, 7.0F), PartPose.rotation(0.0F, turn * Mth.PI / 4.0F, 0.0F));
+				.texOffs(0, 0).addBox(-5.0F, -13.0F, -5.0F, 10.0F, 8.0F, 10.0F, new CubeDeformation(turn * APART))
+				.texOffs(0, 24).addBox(-3.5F, -16.0F, -3.5F, 7.0F, 14.0F, 7.0F, new CubeDeformation(turn * APART)), PartPose.rotation(0.0F, turn * Mth.PI / 4.0F, 0.0F));
 		}
 		root.addOrReplaceChild("tail", CubeListBuilder.create()
 			.texOffs(40, 0).addBox(-3.0F, -2.0F, -3.0F, 6.0F, 1.0F, 6.0F)

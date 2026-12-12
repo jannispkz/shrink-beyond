@@ -69,7 +69,7 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 			return own;
 		}
 		PixelGrid original = ORIGINALS.computeIfAbsent(state, key -> PixelGrid.of(key, TinyShapes.normal(key)));
-		ShellLight light = container ? ShellLight.of(level, pos, holes) : ShellLight.even(RoomLight.at(level, pos));
+		ShellLight light = container ? ShellLight.of(level, pos, holes) : RoomLight.on(level, pos, state);
 		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(level, pos.immutable(), holes, original, light);
 		return own.derive().with(ROOM, new Room(holes, original, walls)).build();
 	}
@@ -103,7 +103,7 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		}
 		List<BakedQuad> quads = new ArrayList<>();
 		for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
-			cut(quad, room, quads);
+			cut(quad, room::isOpen, false, quads);
 		}
 		return quads;
 	}
@@ -119,8 +119,17 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		return room.walls().values().stream().flatMap(List::stream).toList();
 	}
 
-	/** Takes the openings out of a face of the model. Faces that touch no opening stay as they are. */
-	private static void cut(BakedQuad quad, Room room, List<BakedQuad> result) {
+	/** The pixels that are not there. */
+	interface Holes {
+		boolean isOpen(int x, int y, int z);
+	}
+
+	/**
+	 * Takes the openings out of a face of the model. Faces that touch no opening stay as they are.
+	 *
+	 * @param within whether to do that with a face in the middle of a pixel too, which goes with that pixel
+	 */
+	static void cut(BakedQuad quad, Holes holes, boolean within, List<BakedQuad> result) {
 		Direction side = quad.getDirection();
 		int normal = side.getAxis().ordinal();
 		int a = normal == 0 ? 2 : 0;
@@ -130,8 +139,9 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 
 		// The layer of pixels right behind the face.
 		float plane = at(vertices, 0, normal);
-		int behind = Math.round(plane * 16) - (positive ? 1 : 0);
-		if (Math.abs(plane * 16 - Math.round(plane * 16)) > 0.01F || behind < 0 || behind > 15) {
+		boolean between = Math.abs(plane * 16 - Math.round(plane * 16)) <= 0.02F;
+		int behind = between ? Math.round(plane * 16) - (positive ? 1 : 0) : (int) Math.floor(plane * 16);
+		if (!between && !within || behind < 0 || behind > 15) {
 			result.add(quad);
 			return;
 		}
@@ -178,7 +188,7 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 			for (int pa = fromA; pa < toA; pa++) {
 				pixel[a] = pa;
 				pixel[b] = pb;
-				solid[pb * 16 + pa] = !room.isOpen(pixel[0], pixel[1], pixel[2]);
+				solid[pb * 16 + pa] = !holes.isOpen(pixel[0], pixel[1], pixel[2]);
 				whole &= solid[pb * 16 + pa];
 			}
 		}

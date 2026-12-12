@@ -1,6 +1,7 @@
 package shrinkbeyond.client;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,15 +64,18 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	/** Brightness of a corner by how many of its three neighbours are missing. */
 	private static final float[] CORNER_SHADE = {0.5F, 0.7F, 0.85F, 1.0F};
 	/** How dark it is inside a hollow block that does not glow, so its openings still look like holes. */
-	private static final float HOLLOW_SHADE = 0.45F;
+	public static final float HOLLOW_SHADE = 0.45F;
 	private static final int NO_SHADE = 255;
 	private static final ResourceLocation WATER = ResourceLocation.withDefaultNamespace("block/water_still");
 	private static final ResourceLocation LAVA = ResourceLocation.withDefaultNamespace("block/lava_still");
 	/** How high water stands that has no more water above it. */
 	private static final int INSIDE = Direction.values().length;
+	/** Faces deeper in the block that it had before anyone dug, like the steps of stairs. The game lights those as usual. */
+	private static final int RECESSED = INSIDE + 1;
 	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
 	/** How far each slice of the inside of a block is shifted along the texture, so that it does not repeat in stripes. */
 	private static final int[] SHIFT = {0, 7, 11, 2, 13, 5, 9, 3, 14, 6, 1, 12, 8, 15, 4, 10};
+	private static final Direction[] TOP_FIRST = {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN};
 	/** Which texels to try, one after the other, in place of a stone. */
 	private static final int[][] NEIGHBOURS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
 
@@ -118,20 +122,56 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	/** The same, but with the look they have at a place, where blocks like sand lie turned one way or another. */
 	static List<List<BakedQuad>> alone(BlockAndTintGetter nowhere, PixelGrid grid, BlockPos pos) {
 		List<List<BakedQuad>> all = new ArrayList<>();
-		for (int i = 0; i <= INSIDE; i++) {
+		for (int i = 0; i <= RECESSED; i++) {
 			all.add(new ArrayList<>());
 		}
 		Map<RenderType, List<BakedQuad>[]> quads = new Faces(nowhere, pos, grid, null, null).quads();
 		// What lies over something else, like the grass on the side of dirt, has to be drawn after it.
 		quads.keySet().stream().sorted((first, second) -> Boolean.compare(first != RenderType.solid(), second != RenderType.solid())).forEach(type -> {
-			for (int i = 0; i <= INSIDE; i++) {
+			for (int i = 0; i <= RECESSED; i++) {
 				all.get(i).addAll(quads.get(type)[i]);
 			}
 		});
 		return all;
 	}
 
-	/** Only the faces on the outside of the block. */
+	/** The faces that are lit like those of any other block. */
+	public static List<BakedQuad> lit(ModelData data, @Nullable RenderType type) {
+		Faces faces = data.get(FACES);
+		List<BakedQuad> lit = new ArrayList<>();
+		for (int i = 0; i <= RECESSED && faces != null; i++) {
+			if (i != INSIDE) {
+				lit.addAll(faces.quads(type, i));
+			}
+		}
+		return lit;
+	}
+
+	/** The sides of a dug block that are in the open, one bit a direction. None for what was built in empty space. */
+	public static int openSides(ModelData data) {
+		Faces faces = data.get(FACES);
+		int open = 0;
+		for (Direction side : Direction.values()) {
+			if (faces != null && !faces.grid.origin().isAir() && faces.isOpen(side)) {
+				open |= 1 << side.ordinal();
+			}
+		}
+		return open;
+	}
+
+	/** Whether this is a hollow block, where the walls inside have their own light. */
+	public static boolean isRoom(ModelData data) {
+		Faces faces = data.get(FACES);
+		return faces != null && TinyShapes.isRoom(faces.grid.origin());
+	}
+
+	/** Whether this is drawn with the many little walls of leaves close up. The game lights those like its sides. */
+	public static boolean isFoliage(ModelData data) {
+		Faces faces = data.get(FACES);
+		return faces != null && !faces.foliage().isEmpty();
+	}
+
+	/** The same as a model, for the game to light. */
 	public BakedModel outside() {
 		return this.outside;
 	}
@@ -144,7 +184,13 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	@Override
 	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
 		PixelGrid grid = data.has(FACES) ? null : gridAt(level, pos);
-		return grid == null || grid.count() == 0 ? data : data.derive().with(FACES, new Faces(level, pos.immutable(), grid, null, null)).build();
+		if (grid == null || grid.count() == 0) {
+			return data;
+		}
+		ShellLight light = TinyShapes.isRoom(grid.origin()) ? RoomLight.on(level, pos, grid.origin()) : null;
+		Faces faces = new Faces(level, pos.immutable(), grid, null, light);
+		faces.closeUp = CloseUp.isNear(pos);
+		return data.derive().with(FACES, faces).build();
 	}
 
 	@Override
@@ -159,12 +205,11 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		if (faces == null) {
 			return List.of();
 		}
-		int index = side == null ? INSIDE : side.ordinal();
-		if (type != null) {
-			return faces.quads().containsKey(type) ? faces.quads().get(type)[index] : List.of();
+		if (side != null) {
+			return faces.quads(type, side.ordinal());
 		}
-		List<BakedQuad> quads = new ArrayList<>();
-		faces.quads().values().forEach(sides -> quads.addAll(sides[index]));
+		List<BakedQuad> quads = new ArrayList<>(faces.quads(type, INSIDE));
+		quads.addAll(faces.quads(type, RECESSED));
 		return quads;
 	}
 
@@ -194,7 +239,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		@Override
 		public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-			return this.outside == (side != null) ? super.getQuads(state, side, random, data, type) : List.of();
+			int index = this.outside ? side == null ? RECESSED : side.ordinal() : side == null ? INSIDE : -1;
+			Faces faces = data.get(FACES);
+			return faces == null || index < 0 ? List.of() : faces.quads(type, index);
 		}
 
 		@Override
@@ -205,6 +252,55 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 	/** One texture on one side of a material. The texture position is a straight line over the side's width and height. */
 	private record Layer(RenderType type, TextureAtlasSprite sprite, int color, float u, float v, float uRight, float vRight, float uUp, float vUp) {
+	}
+
+	/**
+	 * A face of the block as it was before anyone dug into it. What is left of it keeps its texture exactly where the game
+	 * had it, or all of it would move a tiny bit with the first pixel.
+	 *
+	 * @param left where it starts, from 0 to 1 over the side of the block
+	 * @param u the place on the texture at its bottom left corner, then how that changes to the right, and upwards
+	 * @param glow light of its own
+	 */
+	private record Sheet(
+		RenderType type, TextureAtlasSprite sprite, int color, int glow, float left, float bottom, float right, float top, float[] u, float[] v
+	) {
+		float u(float right, float up) {
+			return at(this.u, right, up);
+		}
+
+		float v(float right, float up) {
+			return at(this.v, right, up);
+		}
+
+		private float at(float[] values, float right, float up) {
+			return values[0] + (right - this.left) / (this.right - this.left) * values[1] + (up - this.bottom) / (this.top - this.bottom) * values[2];
+		}
+
+		boolean covers(float right, float up) {
+			return right > this.left && right < this.right && up > this.bottom && up < this.top;
+		}
+
+		/**
+		 * Where the next pixel of the texture starts near the edge of a pixel of the block. The game pulls textures in a
+		 * bit, so that is not quite the same spot. Returns the edge itself when the pixels of the two do not go together.
+		 */
+		float seam(boolean across, float edge) {
+			float middle = across ? (this.bottom + this.top) / 2 : (this.left + this.right) / 2;
+			boolean alongU = Math.abs(this.u[across ? 1 : 2]) > Math.abs(this.v[across ? 1 : 2]);
+			float from = this.texel(alongU, across ? edge : middle, across ? middle : edge);
+			float change = (this.texel(alongU, across ? this.right : middle, across ? middle : this.top)
+				- this.texel(alongU, across ? this.left : middle, across ? middle : this.bottom)) / (across ? this.right - this.left : this.top - this.bottom);
+			float off = Math.round(from) - from;
+			return Math.abs(Math.abs(change) - SIZE) > 0.5F || Math.abs(off) > 0.05F ? edge : edge + off / change;
+		}
+
+		/** How many sixteenths into the texture a spot is. */
+		private float texel(boolean alongU, float right, float up) {
+			return alongU
+				? (this.u(right, up) - this.sprite.getU0()) / (this.sprite.getU1() - this.sprite.getU0()) * SIZE
+				: (this.v(right, up) - this.sprite.getV0()) / (this.sprite.getV1() - this.sprite.getV0()) * SIZE;
+		}
 	}
 
 	/** How a little block looks before it is made little. */
@@ -225,9 +321,12 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		/** That light at the four corners of every visible pixel, in the order the corners are drawn. */
 		private final int[] lights = new int[SIZE * SIZE * 4];
 		private final Map<BlockState, List<Layer>[]> layers = new IdentityHashMap<>();
+		/** The faces each material had before, for every depth on every side. */
+		private final Map<BlockState, List<Sheet>[]> sheets = new IdentityHashMap<>();
 		private final BlockState[] neighbours = new BlockState[27];
 		private final PixelGrid[] neighbourGrids = new PixelGrid[27];
 		private final Boolean[] covered = new Boolean[27];
+		private final Boolean[] open = new Boolean[6];
 
 		private final Map<BlockState, Little> littleBlocks = new IdentityHashMap<>();
 		private final RandomSource random = RandomSource.create();
@@ -238,6 +337,15 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		/** Textures for the visible pixels that do not just show the bit of the block's texture lying over them. */
 		@SuppressWarnings("unchecked")
 		private final List<Layer>[] own = new List[SIZE * SIZE];
+		/** The faces the visible pixels are still a part of, for those that were to be seen before. */
+		@SuppressWarnings("unchecked")
+		private final List<Sheet>[] before = new List[SIZE * SIZE];
+
+		/** Whether somebody tiny is near, for whom leaves have depth. */
+		private boolean closeUp;
+		/** The places where those already have a face, one bit for each pixel in every layer on every side. */
+		@Nullable
+		private BitSet foliage;
 
 		private Direction side;
 		private int depth;
@@ -256,9 +364,22 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			this.light = light;
 		}
 
+		List<BakedQuad> quads(@Nullable RenderType type, int index) {
+			if (type != null) {
+				return this.quads().containsKey(type) ? this.quads().get(type)[index] : List.of();
+			}
+			List<BakedQuad> all = new ArrayList<>();
+			this.quads().values().forEach(sides -> all.addAll(sides[index]));
+			return all;
+		}
+
 		Map<RenderType, List<BakedQuad>[]> quads() {
 			if (this.quads == null) {
 				this.quads = new IdentityHashMap<>();
+				this.foliage = new BitSet();
+				if (this.closeUp && this.original == null) {
+					this.emitFoliage();
+				}
 				for (Direction direction : Direction.values()) {
 					this.side = direction;
 					for (int layer = 0; layer < SIZE; layer++) {
@@ -283,6 +404,62 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			return this.quads;
 		}
 
+		BitSet foliage() {
+			this.quads();
+			return this.foliage;
+		}
+
+		/** Leaves look like they did before they were dug into, without the pixels that are gone. */
+		private void emitFoliage() {
+			BlockState origin = this.grid.origin();
+			if (origin.isAir() || !(Minecraft.getInstance().getBlockRenderer().getBlockModel(origin) instanceof CloseUp.Model model)) {
+				return;
+			}
+			for (RenderType type : model.getRenderTypes(origin, this.random(origin), ModelData.EMPTY)) {
+				for (BakedQuad quad : model.walls(origin, this.random(origin), type)) {
+					int color = shaded(this.tint(origin, quad), 3, 1.0F);
+					List<BakedQuad> parts = new ArrayList<>();
+					RoomModel.cut(quad, (x, y, z) -> !this.grid.isOriginal(this.grid.pixel(x, y, z)), true, parts);
+					for (BakedQuad part : parts) {
+						int[] vertices = part.getVertices().clone();
+						for (int i = 0; i < 4; i++) {
+							vertices[i * 8 + 3] = color;
+						}
+						this.quadsOf(type)[RECESSED].add(new BakedQuad(vertices, -1, part.getDirection(), part.getSprite(), part.isShade(), part.hasAmbientOcclusion()));
+						this.noteFoliage(vertices, part.getDirection());
+					}
+				}
+			}
+		}
+
+		private void noteFoliage(int[] vertices, Direction side) {
+			float deep = Sides.depth(side, at(vertices, 0, 0), at(vertices, 0, 1), at(vertices, 0, 2));
+			if (!isBetweenPixels(deep)) {
+				return;
+			}
+			float left = 1.0F;
+			float bottom = 1.0F;
+			float right = 0.0F;
+			float top = 0.0F;
+			for (int i = 0; i < 4; i++) {
+				float across = Sides.right(side, at(vertices, i, 0), at(vertices, i, 2));
+				float along = Sides.up(side, at(vertices, i, 1), at(vertices, i, 2));
+				left = Math.min(left, across);
+				right = Math.max(right, across);
+				bottom = Math.min(bottom, along);
+				top = Math.max(top, along);
+			}
+			for (int up = Math.round(bottom * SIZE); up < Math.round(top * SIZE); up++) {
+				for (int across = Math.round(left * SIZE); across < Math.round(right * SIZE); across++) {
+					this.foliage.set(spot(side, Math.round(deep * SIZE), across, up));
+				}
+			}
+		}
+
+		private static int spot(Direction side, int depth, int right, int up) {
+			return ((side.ordinal() * SIZE + depth) * SIZE + up) * SIZE + right;
+		}
+
 		TextureAtlasSprite particle() {
 			BlockState material = Pixels.mainMaterial(this.level, this.pos, this.level.getBlockState(this.pos));
 			return Minecraft.getInstance().getBlockRenderer().getBlockModel(material).getParticleIcon(ModelData.EMPTY);
@@ -296,14 +473,22 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					Pixel pixel = this.pixelAt(right, up, this.depth);
 					this.visible[cell] = null;
 					this.own[cell] = null;
-					if (pixel.isAir() || this.original != null && this.depth > 0 && !this.wasThere(right, up, this.depth - 1)) {
+					this.before[cell] = null;
+					if (pixel.isAir() || this.foliage.get(spot(this.side, this.depth, right, up)) || this.original != null && this.depth > 0 && !this.wasThere(right, up, this.depth - 1)) {
 						continue;
 					}
 					Pixel front = this.pixelAt(right, up, this.depth - 1);
-					if (front == null ? !this.isCovered(right, up) : !this.isHidden(pixel, front)) {
+					if (front == null ? !this.isCovered(right, up) && !this.joins(right, up, pixel) : !this.isHidden(pixel, front)) {
 						this.visible[cell] = this.look(right, up, pixel);
-						this.shade[cell] = pixel.isWhole() ? this.shadeAt(right, up) : NO_SHADE;
 						this.dugCake[cell] = this.isDugCake(right, up, pixel);
+						this.before[cell] = this.dugCake[cell] ? null : this.sheetsAt(right, up, pixel);
+						if (this.before[cell] != null) {
+							// The game does not shade whole blocks by the pixels in front of them either.
+							this.shade[cell] = NO_SHADE;
+							any = true;
+							continue;
+						}
+						this.shade[cell] = pixel.isWhole() ? this.shadeAt(right, up) : NO_SHADE;
 						this.own[cell] = this.dugCake[cell] ? null : this.ownLayers(right, up, pixel, this.visible[cell]);
 						this.findLight(right, up);
 						any = true;
@@ -332,7 +517,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				if (!this.isOpenInFront(r, u) || i == 3 && !this.isOpenInFront(r, up) && !this.isOpenInFront(right, u)) {
 					continue;
 				}
-				int packed = this.light.at(PixelGrid.index(this.x(r, this.depth - 1), this.y(u, this.depth - 1), this.z(r, u, this.depth - 1)));
+				int packed = this.light.on(this.side, PixelGrid.index(this.x(r, this.depth - 1), this.y(u, this.depth - 1), this.z(r, u, this.depth - 1)));
 				block += packed & 0xFFFF;
 				sky += packed >>> 16;
 				open++;
@@ -374,6 +559,11 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				this.covered[front] = Block.isFaceFull(shape, this.side.getOpposite());
 			}
 			return this.covered[front];
+		}
+
+		/** Whether this and the normal block in front are one, like two blocks of glass. */
+		private boolean joins(int right, int up, Pixel pixel) {
+			return !pixel.isBuilt() && pixel.state().skipRendering(this.neighbours[this.neighbour(this.x(right, -1), this.y(up, -1), this.z(right, up, -1))], this.side);
 		}
 
 		/** The outside of dirt still shows a bit of the grass that grows right above it. */
@@ -451,20 +641,11 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		/** How far to the right a point of the current side is. */
 		private float right(float x, float z) {
-			return switch (this.side) {
-				case UP, DOWN, SOUTH -> x;
-				case NORTH -> 1.0F - x;
-				case EAST -> 1.0F - z;
-				case WEST -> z;
-			};
+			return Sides.right(this.side, x, z);
 		}
 
 		private float up(float y, float z) {
-			return switch (this.side) {
-				case UP -> 1.0F - z;
-				case DOWN -> z;
-				default -> y;
-			};
+			return Sides.up(this.side, y, z);
 		}
 
 		/** Two bits per corner, in the order the corners are drawn. */
@@ -511,6 +692,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 						this.emitLittle(pixel.state(), this.x(right, this.depth), this.y(up, this.depth), this.z(right, up, this.depth), this.side, shade);
 						continue;
 					}
+					if (this.before[cell] != null) {
+						this.emitBefore(right, up);
+						continue;
+					}
 					int width = 1;
 					int height = 1;
 					if (this.own[cell] == null && shade == (shade & 3) * 0b01010101 && this.isEvenlyLit(cell, cell)) {
@@ -538,8 +723,207 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 
+		/** The faces that a visible pixel still shows a part of, or null when it was not to be seen or is not from this block. */
+		@Nullable
+		private List<Sheet> sheetsAt(int right, int up, Pixel pixel) {
+			if (this.original != null || !this.grid.isOriginal(pixel) || this.depth > 0 && TinyShapes.isRoom(pixel.state())) {
+				return null;
+			}
+			List<Sheet> there = this.sheetsOf(this.coat(this.x(right, this.depth), this.z(right, up, this.depth)));
+			float across = (right + 0.5F) * PIXEL;
+			float along = (up + 0.5F) * PIXEL;
+			if (there.stream().allMatch(sheet -> sheet.covers(across, along))) {
+				return there.isEmpty() ? null : there;
+			}
+			List<Sheet> here = there.stream().filter(sheet -> sheet.covers(across, along)).toList();
+			return here.isEmpty() ? null : here;
+		}
+
+		/** What the outside of the block looks like at a spot: once the grass on top is dug away, there is none on the side. */
+		private BlockState coat(int x, int z) {
+			BlockState origin = this.grid.origin();
+			return this.side.getAxis().isVertical() || this.grid.get(x, SIZE - 1, z) == origin ? origin : Pixels.below(origin);
+		}
+
+		/** All faces the current side of a whole block has at the current depth. */
+		@SuppressWarnings("unchecked")
+		private List<Sheet> sheetsOf(BlockState material) {
+			List<Sheet>[] sides = this.sheets.computeIfAbsent(material, key -> new List[6 * SIZE]);
+			int first = this.side.ordinal() * SIZE;
+			if (sides[first] == null) {
+				for (int i = 0; i < SIZE; i++) {
+					sides[first + i] = new ArrayList<>();
+				}
+				this.findSheets(material, sides, first);
+			}
+			return sides[first + this.depth];
+		}
+
+		private void findSheets(BlockState material, List<Sheet>[] sides, int first) {
+			BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(material);
+			for (RenderType type : model.getRenderTypes(material, this.random(material), ModelData.EMPTY)) {
+				for (Direction direction : new Direction[] {this.side, null}) {
+					for (BakedQuad quad : model.getQuads(material, direction, this.random(material), ModelData.EMPTY, type)) {
+						if (quad.getDirection() == this.side) {
+							int[] vertices = quad.getVertices();
+							float deep = Sides.depth(this.side, at(vertices, 0, 0), at(vertices, 0, 1), at(vertices, 0, 2)) * SIZE;
+							int depth = Math.round(deep);
+							Sheet sheet = depth < 0 || depth >= SIZE || Math.abs(deep - depth) > 0.01F ? null : this.sheet(quad, type, this.tint(material, quad), depth);
+							if (sheet != null) {
+								sides[first + depth].add(sheet);
+							}
+						}
+					}
+				}
+			}
+		}
+
+		/** Null for a face that is at an angle, or that does not start and end between two pixels. */
+		@Nullable
+		private Sheet sheet(BakedQuad quad, RenderType type, int color, int depth) {
+			int[] data = quad.getVertices();
+			float left = 1.0F;
+			float bottom = 1.0F;
+			float right = 0.0F;
+			float top = 0.0F;
+			for (int i = 0; i < 4; i++) {
+				float x = at(data, i, 0);
+				float y = at(data, i, 1);
+				float z = at(data, i, 2);
+				if (Math.abs(Sides.depth(this.side, x, y, z) * SIZE - depth) > 0.01F) {
+					return null;
+				}
+				left = Math.min(left, this.right(x, z));
+				right = Math.max(right, this.right(x, z));
+				bottom = Math.min(bottom, this.up(y, z));
+				top = Math.max(top, this.up(y, z));
+			}
+			if (!isBetweenPixels(left) || !isBetweenPixels(bottom) || !isBetweenPixels(right) || !isBetweenPixels(top) || right <= left || top <= bottom) {
+				return null;
+			}
+			float[][] corners = new float[4][];
+			for (int i = 0; i < 4; i++) {
+				float across = (this.right(at(data, i, 0), at(data, i, 2)) - left) / (right - left);
+				float along = (this.up(at(data, i, 1), at(data, i, 2)) - bottom) / (top - bottom);
+				if (Math.abs(across - Math.round(across)) > 0.01F || Math.abs(along - Math.round(along)) > 0.01F) {
+					return null;
+				}
+				corners[Math.round(along) * 2 + Math.round(across)] = new float[] {at(data, i, 4), at(data, i, 5)};
+			}
+			if (corners[0] == null || corners[1] == null || corners[2] == null) {
+				return null;
+			}
+			return new Sheet(
+				type, quad.getSprite(), color, data[6], left, bottom, right, top,
+				new float[] {corners[0][0], corners[1][0] - corners[0][0], corners[2][0] - corners[0][0]},
+				new float[] {corners[0][1], corners[1][1] - corners[0][1], corners[2][1] - corners[0][1]}
+			);
+		}
+
+		private static boolean isBetweenPixels(float at) {
+			return Math.abs(at * SIZE - Math.round(at * SIZE)) < 0.02F;
+		}
+
+		private static float at(int[] vertices, int corner, int value) {
+			return Float.intBitsToFloat(vertices[corner * (vertices.length / 4) + value]);
+		}
+
+		/** Whether the pixel at one spot goes on into the one at another without anything to be seen between them. */
+		private boolean goesOn(int right, int up, int cell) {
+			return right >= 0 && up >= 0 && right < SIZE && up < SIZE && this.before[cell] != null && this.before[cell].equals(this.before[up * SIZE + right]);
+		}
+
+		/** Draws as much as possible in one go of what is left of the faces the block had before. */
+		private void emitBefore(int right, int up) {
+			int cell = up * SIZE + right;
+			boolean below = this.goesOn(right, up - 1, cell);
+			boolean before = this.goesOn(right - 1, up, cell);
+			boolean above = this.goesOn(right, up + 1, cell);
+			int end = right + 1;
+			while (this.goesOn(end, up, cell) && this.visible[up * SIZE + end] != null
+				&& this.goesOn(end, up - 1, cell) == below && this.goesOn(end, up + 1, cell) == above) {
+				end++;
+			}
+			boolean after = this.goesOn(end, up, cell);
+			int top = up + 1;
+			while (above) {
+				boolean next = this.goesOn(right, top + 1, cell);
+				boolean fits = this.goesOn(right - 1, top, cell) == before && this.goesOn(end, top, cell) == after;
+				for (int x = right; x < end && fits; x++) {
+					fits = this.goesOn(x, top, cell) && this.visible[top * SIZE + x] != null && this.goesOn(x, top + 1, cell) == next;
+				}
+				if (!fits) {
+					break;
+				}
+				above = next;
+				top++;
+			}
+			for (int y = up; y < top; y++) {
+				for (int x = right; x < end; x++) {
+					this.visible[y * SIZE + x] = null;
+				}
+			}
+			for (Sheet sheet : this.before[cell]) {
+				for (float[] column : pieces(sheet, true, right * PIXEL, end * PIXEL, before, after)) {
+					for (float[] row : pieces(sheet, false, up * PIXEL, top * PIXEL, below, above)) {
+						this.emit(sheet, column, row);
+					}
+				}
+			}
+		}
+
+		/**
+		 * Where to cut a part of a face along one direction. Each piece has its start and end, and then where on the face its
+		 * texture starts and ends. At a hole the texture of the next pixel may already have begun, which would show as a thin
+		 * line, so there the last bit of this pixel goes on instead.
+		 */
+		private static List<float[]> pieces(Sheet sheet, boolean across, float from, float to, boolean goesOnBefore, boolean goesOnAfter) {
+			float low = across ? sheet.left : sheet.bottom;
+			float high = across ? sheet.right : sheet.top;
+			float start = Math.max(0.0F, from - OVERLAP);
+			float end = Math.min(1.0F, to + OVERLAP);
+			float first = goesOnBefore ? start : Math.max(start, sheet.seam(across, from));
+			float last = goesOnAfter ? end : Math.min(end, sheet.seam(across, to));
+			List<float[]> pieces = new ArrayList<>(3);
+			if (first > start) {
+				float shown = Math.min(first + INSET, to);
+				pieces.add(new float[] {start, first, shown, shown});
+			}
+			pieces.add(new float[] {first, last, Math.max(low, first), Math.min(high, last)});
+			if (last < end) {
+				float shown = Math.max(last - INSET, from);
+				pieces.add(new float[] {last, end, shown, shown});
+			}
+			return pieces;
+		}
+
+		private void emit(Sheet sheet, float[] column, float[] row) {
+			int[] vertices = new int[32];
+			float depth = this.depth * PIXEL;
+			for (int i = 0; i < 4; i++) {
+				int x = i < 2 ? 0 : 1;
+				int y = i == 0 || i == 3 ? 1 : 0;
+				int at = i * 8;
+				vertices[at] = Float.floatToRawIntBits(Sides.x(this.side, column[x], depth));
+				vertices[at + 1] = Float.floatToRawIntBits(Sides.y(this.side, row[y], depth));
+				vertices[at + 2] = Float.floatToRawIntBits(Sides.z(this.side, column[x], row[y], depth));
+				vertices[at + 3] = shaded(sheet.color, 3, 1.0F);
+				vertices[at + 4] = Float.floatToRawIntBits(sheet.u(column[2 + x], row[2 + y]));
+				vertices[at + 5] = Float.floatToRawIntBits(sheet.v(column[2 + x], row[2 + y]));
+				vertices[at + 6] = sheet.glow;
+				vertices[at + 7] = this.normal();
+			}
+			this.quadsOf(sheet.type)[this.depth == 0 ? this.side.ordinal() : RECESSED].add(
+				new SmoothLight.PartOf(vertices, this.side, sheet.sprite, sheet.left, sheet.bottom, sheet.right, sheet.top)
+			);
+		}
+
+		private int normal() {
+			return (this.side.getStepX() * 127 & 255) | (this.side.getStepY() * 127 & 255) << 8 | (this.side.getStepZ() * 127 & 255) << 16;
+		}
+
 		private boolean matches(int cell, int first, Pixel pixel, int shade, boolean dug) {
-			return this.visible[cell] == pixel && this.own[cell] == null && this.shade[cell] == shade && this.dugCake[cell] == dug && this.isEvenlyLit(cell, first);
+			return this.visible[cell] == pixel && this.before[cell] == null && this.own[cell] == null && this.shade[cell] == shade && this.dugCake[cell] == dug && this.isEvenlyLit(cell, first);
 		}
 
 		/**
@@ -555,35 +939,50 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			int x = this.x(right, this.depth);
 			int y = this.y(up, this.depth);
 			int z = this.z(right, up, this.depth);
-			if (!isSolidCube(pixel.state()) || this.depth == 0 && !this.bordersHole(x, y, z)) {
-				return this.showsOtherStuff(look.state(), right, up) ? flat(this.layersOf(look.state()), right, up, right, up) : null;
+			boolean leaf = !this.foliage.isEmpty() && this.depth > 0 && this.grid.isOriginal(pixel) && this.outsideOf(x, y, z, pixel) != null;
+			if (!leaf && !isSolidCube(pixel.state()) || this.depth == 0 && !this.bordersHole(x, y, z)) {
+				return this.showsOtherStuff(look.state(), right, up) ? flat(this.layersOf(look.state()), right, up, right, up, false) : null;
 			}
 
 			Direction seen = this.side;
-			Direction face = outsideOf(x, y, z);
-			BlockState material = pixel.state();
-			boolean inner = face == null;
-			if (inner) {
-				face = material.hasProperty(BlockStateProperties.AXIS)
-					? Direction.fromAxisAndDirection(material.getValue(BlockStateProperties.AXIS), Direction.AxisDirection.POSITIVE)
-					: material.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
-						? material.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite() : Direction.NORTH;
-			} else if (face.getAxis().isHorizontal()) {
-				material = this.fringe(x, z, pixel).state();
+			Direction face = this.outsideOf(x, y, z, pixel);
+			if (face != null) {
+				this.side = face;
+				int across = this.columnOf(x, z);
+				int high = this.rowOf(y, z);
+				BlockState material = this.grid.isOriginal(pixel) ? this.coat(x, z) : face.getAxis().isHorizontal() ? this.fringe(x, z, pixel).state() : pixel.state();
+				// What is stone stays a stone, also where the block only shows the earth next to it.
+				boolean honest = this.showsItself(material, across, high, pixel.state());
+				List<Layer> layers = this.layersOf(honest ? material : pixel.state());
+				// Where that is just what lies over it anyway, it can be joined with the pixels around it.
+				boolean lying = face == seen && material == look.state() && !this.showsOtherStuff(material, across, high);
+				this.side = seen;
+				return lying ? null : flat(layers, across, high, right, up, honest);
 			}
 
-			this.side = face;
-			int across = Math.min(SIZE - 1, (int) (this.right((x + 0.5F) * PIXEL, (z + 0.5F) * PIXEL) * SIZE));
-			int high = Math.min(SIZE - 1, (int) (this.up((y + 0.5F) * PIXEL, (z + 0.5F) * PIXEL) * SIZE));
+			BlockState material = pixel.state();
+			boolean along = material.hasProperty(BlockStateProperties.AXIS);
+			this.side = along
+				? Direction.fromAxisAndDirection(material.getValue(BlockStateProperties.AXIS), Direction.AxisDirection.POSITIVE)
+				: material.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
+					? material.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite() : Direction.NORTH;
+			int across = this.columnOf(x, z);
 			// A log is the same all the way along. Everything else has rows, which stay rows.
-			if (inner && !material.hasProperty(BlockStateProperties.AXIS)) {
-				across = (across + SHIFT[face.getAxis() == Direction.Axis.X ? x : z]) % SIZE;
+			if (!along) {
+				across = (across + SHIFT[this.side.getAxis() == Direction.Axis.X ? x : z]) % SIZE;
 			}
-			List<Layer> layers = this.layersOf(material);
-			// Where that is just what lies over it anyway, it can be joined with the pixels around it.
-			boolean lying = face == seen && across == right && high == up && material == look.state() && !this.showsOtherStuff(material, across, high);
+			List<Layer> flat = flat(this.layersOf(material), across, this.rowOf(y, z), right, up, false);
 			this.side = seen;
-			return lying ? null : flat(layers, across, high, right, up);
+			return flat;
+		}
+
+		/** Where a pixel of the block is on the current side. */
+		private int columnOf(int x, int z) {
+			return Math.min(SIZE - 1, (int) (this.right((x + 0.5F) * PIXEL, (z + 0.5F) * PIXEL) * SIZE));
+		}
+
+		private int rowOf(int y, int z) {
+			return Math.min(SIZE - 1, (int) (this.up((y + 0.5F) * PIXEL, (z + 0.5F) * PIXEL) * SIZE));
 		}
 
 		private static boolean isSolidCube(BlockState state) {
@@ -591,19 +990,49 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				&& Block.isShapeFullBlock(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
 		}
 
-		/** The side of the block a pixel is part of, the top before the others, or null for one inside. */
+		/**
+		 * The side of the block a pixel takes its colour from, or null for one inside. At an edge that is a side that shows
+		 * what the pixel is, then one that was in the open before anyone dug, and then the top before the others.
+		 */
 		@Nullable
-		private static Direction outsideOf(int x, int y, int z) {
-			if (y == SIZE - 1) {
-				return Direction.UP;
+		private Direction outsideOf(int x, int y, int z, Pixel pixel) {
+			Direction seen = this.side;
+			Direction best = null;
+			int most = -1;
+			for (Direction side : TOP_FIRST) {
+				int at = side.getAxis().choose(x, y, z);
+				if (at != (side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? SIZE - 1 : 0)) {
+					continue;
+				}
+				this.side = side;
+				boolean honest = !this.grid.isOriginal(pixel) || this.showsItself(this.coat(x, z), this.columnOf(x, z), this.rowOf(y, z), pixel.state());
+				int good = (honest ? 2 : 0) + (this.isOpen(side) ? 1 : 0);
+				if (good > most) {
+					best = side;
+					most = good;
+				}
 			}
-			if (z == 0 || z == SIZE - 1) {
-				return z == 0 ? Direction.NORTH : Direction.SOUTH;
+			this.side = seen;
+			return best;
+		}
+
+		private boolean isOpen(Direction side) {
+			if (this.open[side.ordinal()] == null) {
+				this.open[side.ordinal()] = Pixels.isOpen(this.level, this.pos.relative(side), side.getOpposite());
 			}
-			if (x == 0 || x == SIZE - 1) {
-				return x == 0 ? Direction.WEST : Direction.EAST;
+			return this.open[side.ordinal()];
+		}
+
+		/** Whether the texture of a block shows a pixel as what it is: stones in earth as stone, and the flecks in ore as ore. */
+		private boolean showsItself(BlockState material, int right, int up, BlockState pixel) {
+			for (Layer layer : this.layersOf(material)) {
+				int texel = texel(layer, right, up);
+				ResourceLocation name = layer.sprite.contents().name();
+				if (Pebbles.isPebbly(name) && isStone(layer.sprite, texel) != (pixel == Pebbles.STONE) || Ores.has(material) && Ores.isRock(name, texel) == Ores.has(pixel)) {
+					return false;
+				}
 			}
-			return y == 0 ? Direction.DOWN : null;
+			return true;
 		}
 
 		/**
@@ -648,16 +1077,17 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		 *
 		 * @param across the column of the texel to take, counted like the pixels of a side
 		 * @param right the column of the pixel it goes on
+		 * @param exact whether to take that texel as it is
 		 */
-		private static List<Layer> flat(List<Layer> layers, int across, int high, int right, int up) {
+		private static List<Layer> flat(List<Layer> layers, int across, int high, int right, int up, boolean exact) {
 			List<Layer> flat = new ArrayList<>(layers.size());
 			for (Layer layer : layers) {
 				TextureAtlasSprite sprite = layer.sprite;
 				int texel = texel(layer, across, high);
-				if (Ores.isRock(sprite.contents().name(), texel)) {
+				if (!exact && Ores.isRock(sprite.contents().name(), texel)) {
 					texel = Ores.nearestFleck(sprite.contents().name(), texel);
 				}
-				if (isStone(sprite, texel)) {
+				if (!exact && isStone(sprite, texel)) {
 					for (int i = 0; i < NEIGHBOURS.length; i++) {
 						int[] step = NEIGHBOURS[(i + across + high) % NEIGHBOURS.length];
 						int next = Math.floorMod((texel >> 4) + step[1], SIZE) << 4 | Math.floorMod((texel & 15) + step[0], SIZE);
@@ -850,7 +1280,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		@SuppressWarnings("unchecked")
 		private List<BakedQuad>[] quadsOf(RenderType type) {
 			return this.quads.computeIfAbsent(type, key -> {
-				List<BakedQuad>[] lists = new List[INSIDE + 1];
+				List<BakedQuad>[] lists = new List[RECESSED + 1];
 				for (int i = 0; i < lists.length; i++) {
 					lists[i] = new ArrayList<>();
 				}
@@ -859,10 +1289,12 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private void emit(List<Layer> layers, int shade, int cell, float left, float bottom, float right, float top) {
-			float wideLeft = Math.max(0.0F, left - OVERLAP);
-			float wideBottom = Math.max(0.0F, bottom - OVERLAP);
-			float wideRight = Math.min(1.0F, right + OVERLAP);
-			float wideTop = Math.min(1.0F, top + OVERLAP);
+			// Single pixels meet at their corners, where no gap can be. Their edges would flicker if they lay over each other.
+			float over = right - left > PIXEL || top - bottom > PIXEL ? OVERLAP : 0.0F;
+			float wideLeft = Math.max(0.0F, left - over);
+			float wideBottom = Math.max(0.0F, bottom - over);
+			float wideRight = Math.min(1.0F, right + over);
+			float wideTop = Math.min(1.0F, top + over);
 			for (Layer layer : layers) {
 				int[] vertices = new int[32];
 				this.corner(vertices, 0, shade, this.lights[cell * 4 + 0], wideLeft, wideTop, layer, left + INSET, top - INSET);
@@ -877,25 +1309,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		private void corner(int[] vertices, int vertex, int shade, int light, float right, float up, Layer layer, float textureRight, float textureUp) {
 			float depth = this.depth * PIXEL;
-			float x = switch (this.side) {
-				case UP, DOWN, SOUTH -> right;
-				case NORTH -> 1.0F - right;
-				case EAST -> 1.0F - depth;
-				case WEST -> depth;
-			};
-			float y = switch (this.side) {
-				case UP -> 1.0F - depth;
-				case DOWN -> depth;
-				default -> up;
-			};
-			float z = switch (this.side) {
-				case UP -> 1.0F - up;
-				case DOWN -> up;
-				case EAST -> 1.0F - right;
-				case WEST -> right;
-				case SOUTH -> 1.0F - depth;
-				case NORTH -> depth;
-			};
+			float x = Sides.x(this.side, right, depth);
+			float y = Sides.y(this.side, up, depth);
+			float z = Sides.z(this.side, right, up, depth);
 
 			int at = vertex * 8;
 			vertices[at] = Float.floatToRawIntBits(x);
@@ -905,7 +1321,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			vertices[at + 4] = Float.floatToRawIntBits(layer.u + textureRight * layer.uRight + textureUp * layer.uUp);
 			vertices[at + 5] = Float.floatToRawIntBits(layer.v + textureRight * layer.vRight + textureUp * layer.vUp);
 			vertices[at + 6] = light;
-			vertices[at + 7] = (this.side.getStepX() * 127 & 255) | (this.side.getStepY() * 127 & 255) << 8 | (this.side.getStepZ() * 127 & 255) << 16;
+			vertices[at + 7] = this.normal();
 		}
 
 		/**

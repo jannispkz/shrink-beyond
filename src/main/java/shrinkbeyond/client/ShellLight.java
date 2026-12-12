@@ -31,12 +31,15 @@ public final class ShellLight {
 	private final byte[] sky = new byte[PixelGrid.VOLUME];
 	/** The brightest opening on each side of the block, packed, or -1 where a side has none. */
 	private final int[] sides = new int[6];
+	/** What shines on walls from further away, by the way they face and packed. */
+	private final int[] walls;
 
 	private record Known(long outside, ShellLight light) {
 	}
 
-	private ShellLight(boolean only) {
+	private ShellLight(boolean only, int[] walls) {
 		this.only = only;
+		this.walls = walls;
 	}
 
 	public static ShellLight of(BlockAndTintGetter level, BlockPos pos, PixelGrid pixels) {
@@ -51,7 +54,20 @@ public final class ShellLight {
 
 	/** The same light everywhere, or brighter where the game knows better. */
 	static ShellLight even(int packed) {
-		ShellLight light = new ShellLight(false);
+		return even(packed, new int[6], false);
+	}
+
+	/**
+	 * The same light everywhere, and nothing from the game.
+	 *
+	 * @param walls what shines on the walls instead where that is brighter, by the way they face
+	 */
+	static ShellLight even(int packed, int[] walls) {
+		return even(packed, walls, true);
+	}
+
+	private static ShellLight even(int packed, int[] walls, boolean only) {
+		ShellLight light = new ShellLight(only, walls);
 		Arrays.fill(light.block, (byte) LightTexture.block(packed));
 		Arrays.fill(light.sky, (byte) LightTexture.sky(packed));
 		Arrays.fill(light.sides, packed);
@@ -65,6 +81,12 @@ public final class ShellLight {
 	/** At one pixel, packed like all light of the game. */
 	public int at(int index) {
 		return LightTexture.pack(this.block[index], this.sky[index]);
+	}
+
+	/** On a wall that faces one way and has this pixel in front of it. */
+	int on(Direction side, int index) {
+		int far = this.walls[side.ordinal()];
+		return LightTexture.pack(Math.max(this.block[index], LightTexture.block(far)), Math.max(this.sky[index], LightTexture.sky(far)));
 	}
 
 	/** What lights up whatever is seen through the openings on this side. -1 when there are none. */
@@ -87,7 +109,7 @@ public final class ShellLight {
 	}
 
 	private static ShellLight work(PixelGrid pixels, long outside) {
-		ShellLight light = new ShellLight(true);
+		ShellLight light = new ShellLight(true, new int[6]);
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			if (pixels.isFilled(i)) {
 				continue;

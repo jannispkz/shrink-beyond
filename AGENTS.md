@@ -8,6 +8,12 @@ When a change is something players would notice, add a line to the "Unreleased" 
 - Leave out refactors, test tooling, and fixes to things that were never released.
 - No spoilers: do not say what is found further down. `README.md` shows how much to give away.
 
+## Models
+
+`./gradlew checkModels` looks at every block, item and box model, whole and dug into, and fails when two faces are in the same spot, since those flicker. It is part of `./gradlew build`, so a release cannot go out with one. Run it after changing anything that is drawn. Move one of the two faces by 0.01 pixel or more, do not loosen the check.
+
+It cannot see what a renderer draws by hand, without a model. Look at that in the game.
+
 ## Releasing
 
 Only when the user asks for a release.

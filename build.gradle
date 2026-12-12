@@ -22,6 +22,14 @@ minecraft {
 		// All tests without a window: ./gradlew runGameTestServer
 		register('gameTestServer')
 
+		// Looks for faces that flicker in every model, without a window: ./gradlew checkModels
+		register('data') {
+			workingDir = layout.buildDirectory.dir('models')
+			systemProperty 'shrinkbeyond.checkModels', 'true'
+			args '--mod', 'shrinkbeyond', '--client', '--output', layout.buildDirectory.dir('models/out').get().asFile.path,
+				'--existing', layout.projectDirectory.dir('src/main/resources').asFile.path
+		}
+
 		register('client') {
 			systemProperty 'forge.enableGameTest', 'true'
 			// macOS only lets the window open on the first thread
@@ -62,4 +70,15 @@ jar {
 
 tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
+}
+
+// A model with two faces in one spot fails the build
+tasks.register('checkModels') {
+	group = 'verification'
+	description = 'Looks for faces that flicker in every model'
+	dependsOn 'runData'
+}
+
+tasks.named('check') {
+	dependsOn 'checkModels'
 }

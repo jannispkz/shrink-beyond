@@ -50,11 +50,12 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 	private static final int CORNER = 8;
 	private static final int NORMAL = 7;
 	private static final double NEAR = 0.001;
+	private static final double PULLED = 0.05;
 	/** How far apart the two faces of a door or trapdoor are. */
 	private static final double PANEL = 3.0 / 16;
 
-	/** What each face became, since the same faces are drawn for every block like it. */
-	private final Map<BakedQuad, List<BakedQuad>> made = new ConcurrentHashMap<>();
+	/** What the faces of a block became, since the same faces are drawn for every block like it. */
+	private final Map<List<BakedQuad>, List<BakedQuad>> thick = new ConcurrentHashMap<>();
 	/** How thick a sheet gets, or 0 for a panel, which is thick already and only needs sides in its holes. */
 	private final double thickness;
 	/** Whether the faces are the walls of a block with nothing in it, like leaves, which each get depth on their own. */
@@ -99,6 +100,10 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		return sheets ? new ThickModel(model, 1) : model;
 	}
 
+	boolean isShell() {
+		return this.shell;
+	}
+
 	@Override
 	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
 		// The two faces of a sheet may be listed under different sides, so all of them are looked at every time.
@@ -107,14 +112,11 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		for (Direction each : Direction.values()) {
 			all.addAll(this.originalModel.getQuads(state, each, again(first), data, type));
 		}
-		List<BakedQuad> result = new ArrayList<>();
 		if (this.shell) {
 			// None of these can be left out for a solid block next to it, since they are seen from inside too.
-			if (side == null) {
-				all.forEach(quad -> result.addAll(this.made.computeIfAbsent(quad, this::build)));
-			}
-			return result;
+			return side == null ? this.thick.computeIfAbsent(all, this::thicken) : List.of();
 		}
+		List<BakedQuad> result = new ArrayList<>();
 		for (BakedQuad quad : this.originalModel.getQuads(state, side, again(first), data, type)) {
 			// A sheet is drawn again below, a panel keeps its faces.
 			if (this.thickness == 0 || partner(quad, all) == null) {
@@ -122,18 +124,29 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 		if (side == null) {
-			List<BakedQuad> solid = all.stream().filter(quad -> partner(quad, all) == null).toList();
-			for (BakedQuad quad : all) {
-				if (isFirst(quad) && partner(quad, all) != null) {
-					for (BakedQuad part : this.made.computeIfAbsent(quad, this::build)) {
-						if (!isCovered(part, solid)) {
-							result.add(part);
-						}
+			result.addAll(this.thick.computeIfAbsent(all, this::thicken));
+		}
+		return result;
+	}
+
+	/** What the sheets or panels among these faces get. */
+	private List<BakedQuad> thicken(List<BakedQuad> all) {
+		List<BakedQuad> result = new ArrayList<>();
+		if (this.shell) {
+			all.forEach(quad -> result.addAll(this.build(quad)));
+			return List.copyOf(Crossings.apart(List.of(), result));
+		}
+		List<BakedQuad> solid = all.stream().filter(quad -> partner(quad, all) == null).toList();
+		for (BakedQuad quad : all) {
+			if (isFirst(quad) && partner(quad, all) != null) {
+				for (BakedQuad part : this.build(quad)) {
+					if (!isCovered(part, solid)) {
+						result.add(part);
 					}
 				}
 			}
 		}
-		return result;
+		return List.copyOf(Crossings.apart(this.thickness == 0 ? all : solid, result));
 	}
 
 	/** Dice that fall the same way once more. Models that come in several turns pick one with the first throw. */
@@ -228,12 +241,12 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		return true;
 	}
 
-	private static Vec3 corner(BakedQuad quad, int index) {
+	static Vec3 corner(BakedQuad quad, int index) {
 		int[] vertices = quad.getVertices();
 		return new Vec3(at(vertices, index, 0), at(vertices, index, 1), at(vertices, index, 2));
 	}
 
-	private static Vec3 normal(BakedQuad quad) {
+	static Vec3 normal(BakedQuad quad) {
 		Vec3 normal = corner(quad, 1).subtract(corner(quad, 0)).cross(corner(quad, 2).subtract(corner(quad, 0))).normalize();
 		return normal.dot(Vec3.atLowerCornerOf(quad.getDirection().getNormal())) < 0 ? normal.scale(-1) : normal;
 	}
@@ -267,6 +280,10 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		return result;
 	}
 
+	static BakedQuad moved(BakedQuad quad, Vec3 move) {
+		return face(quad, move, false);
+	}
+
 	/** The face moved over, and turned around for the far side of a sheet. */
 	private static BakedQuad face(BakedQuad quad, Vec3 move, boolean turned) {
 		int[] from = quad.getVertices();
@@ -291,8 +308,8 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		double[][] texels = new double[4][];
 		for (int i = 0; i < 4; i++) {
 			texels[i] = new double[] {
-				(at(quad.getVertices(), i, 4) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * width,
-				(at(quad.getVertices(), i, 5) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * height
+				whole((at(quad.getVertices(), i, 4) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * width),
+				whole((at(quad.getVertices(), i, 5) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * height)
 			};
 		}
 		double[] low = {width, height};
@@ -336,6 +353,11 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 				}
 			}
 		}
+	}
+
+	/** The game pulls textures in by a hair, so that nothing of the next one shows. The walls belong where the texels are. */
+	private static double whole(double texel) {
+		return Math.abs(texel - Math.round(texel)) < PULLED ? Math.round(texel) : texel;
 	}
 
 	private static boolean isPainted(boolean[][] painted, int across, int line, int k) {

@@ -84,6 +84,7 @@ public final class PixelGrid {
 	private MapColor mapColor;
 	/** What is sent of {@link #cells}, once somebody needed it. */
 	private byte[] squeezed;
+	private volatile BlockState origin;
 
 	/**
 	 * What a block of these pixels behaves like.
@@ -92,8 +93,9 @@ public final class PixelGrid {
 	 * @param mostly whether at least half of it is there, which yes or no things like carrying redstone power need
 	 * @param dug whether it is what is left of a real block, and not only things tiny players built
 	 * @param itself whether at least half of that real block is left, without what was built into the holes
+	 * @param share how much of the whole block is there, from 0 to 1
 	 */
-	private record Makeup(BlockState material, boolean mostly, boolean dug, boolean itself) {
+	private record Makeup(BlockState material, boolean mostly, boolean dug, boolean itself, float share) {
 	}
 
 	private PixelGrid(byte[] cells, List<Pixel> palette, boolean seeded) {
@@ -120,6 +122,11 @@ public final class PixelGrid {
 
 	/** The same for a block that stands somewhere, where the stones in earth and the flecks of ore are where it has them. */
 	public static PixelGrid of(BlockState found, VoxelShape shape, @Nullable BlockPos pos) {
+		return of(found, shape, pos, Pebbles.ALL_SIDES);
+	}
+
+	/** @param open the sides of the block that can be seen, one bit a direction */
+	static PixelGrid of(BlockState found, VoxelShape shape, @Nullable BlockPos pos, int open) {
 		// Ore that glows because it was touched would never stop once it is dug into.
 		BlockState material = found.getBlock() instanceof RedStoneOreBlock ? found.setValue(RedStoneOreBlock.LIT, false) : found;
 		Editor editor = EMPTY.edit();
@@ -135,7 +142,7 @@ public final class PixelGrid {
 			}
 		});
 		if (pos != null && Pebbles.has(material) && Block.isShapeFullBlock(shape)) {
-			Pebbles.scatter(material, pos).stream().forEach(index -> editor.set(index, Pebbles.STONE));
+			Pebbles.scatter(material, pos, open).stream().forEach(index -> editor.set(index, Pebbles.STONE));
 		}
 		if (pos != null && Ores.has(material) && Block.isShapeFullBlock(shape)) {
 			BitSet flecks = Ores.scatter(material, pos);
@@ -298,7 +305,7 @@ public final class PixelGrid {
 			built += pixel.isWhole() && pixel.isBuilt() ? counts[i] : 0;
 		}
 		if (!dug && whole < VOLUME / 2) {
-			return new Makeup(Blocks.AIR.defaultBlockState(), false, false, false);
+			return new Makeup(Blocks.AIR.defaultBlockState(), false, false, false, (float) whole / VOLUME);
 		}
 
 		BlockState material = Blocks.AIR.defaultBlockState();
@@ -311,7 +318,7 @@ public final class PixelGrid {
 			}
 		}
 		if (!dug) {
-			return new Makeup(material, true, false, false);
+			return new Makeup(material, true, false, false, (float) whole / VOLUME);
 		}
 		// Dirt with grass on top is grass, and rock with ore in it ore. Flecks that only point the way to ore are not enough.
 		for (Pixel pixel : this.palette) {
@@ -321,8 +328,54 @@ public final class PixelGrid {
 				break;
 			}
 		}
-		int half = sizeOf(material) / 2;
-		return new Makeup(material, whole >= half, true, whole - built >= half);
+		int size = sizeOf(material);
+		return new Makeup(material, whole >= size / 2, true, whole - built >= size / 2, Math.min(1.0F, (float) whole / size));
+	}
+
+	/**
+	 * How much light the corners next to this get, from 0 to 1. A whole block makes them dark, and every pixel that is gone
+	 * lets in a little more. All at once would be a jump in the shadows of everything around it.
+	 */
+	public float openness(BlockGetter level, BlockPos pos) {
+		Makeup makeup = this.makeup();
+		float whole = makeup.material.isAir() ? 0.2F : makeup.material.getShadeBrightness(level, pos);
+		return 1.0F - (1.0F - whole) * makeup.share;
+	}
+
+	/**
+	 * The block that the pixels nobody built are what is left of: the one with grass on top, the ore in its rock or the
+	 * earth with stones in it. Air when there are none.
+	 */
+	public BlockState origin() {
+		BlockState origin = this.origin;
+		if (origin == null) {
+			this.origin = origin = this.findOrigin();
+		}
+		return origin;
+	}
+
+	private BlockState findOrigin() {
+		BlockState earth = null;
+		for (Pixel pixel : this.palette) {
+			if (pixel.isBuilt() || pixel.isAir()) {
+				continue;
+			}
+			if (Pixels.below(pixel.state()) != pixel.state() || !this.seeded && Ores.has(pixel.state())) {
+				return pixel.state();
+			}
+			if (Pebbles.has(pixel.state())) {
+				earth = pixel.state();
+			}
+		}
+		return earth != null ? earth : this.makeup().dug ? this.material() : Blocks.AIR.defaultBlockState();
+	}
+
+	/** Whether a pixel was in this block from the start, and is not a fleck that points to ore nearby. */
+	public boolean isOriginal(Pixel pixel) {
+		BlockState origin = this.origin();
+		BlockState state = pixel.state();
+		return !pixel.isBuilt() && !pixel.isAir() && (state == origin || state == Pixels.below(origin)
+			|| state == Pebbles.STONE && Pebbles.has(origin) || state == Ores.rock(origin));
 	}
 
 	/** How many pixels a block of this has before anyone digs into it. */
@@ -340,6 +393,15 @@ public final class PixelGrid {
 
 	/** Whether one side of the block is completely covered, so light and sight cannot pass through it. */
 	public boolean isSideSolid(Direction side) {
+		return this.isWholeSide(side, Pixel::hidesOthers);
+	}
+
+	/** Whether nobody dug or built anything on one side of this block. */
+	public boolean isSideOriginal(Direction side) {
+		return this.isWholeSide(side, this::isOriginal);
+	}
+
+	private boolean isWholeSide(Direction side, Predicate<Pixel> is) {
 		int depth = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? SIZE - 1 : 0;
 		for (int a = 0; a < SIZE; a++) {
 			for (int b = 0; b < SIZE; b++) {
@@ -348,7 +410,7 @@ public final class PixelGrid {
 					case Y -> this.pixel(a, depth, b);
 					case Z -> this.pixel(a, b, depth);
 				};
-				if (!pixel.hidesOthers()) {
+				if (!is.test(pixel)) {
 					return false;
 				}
 			}
@@ -610,6 +672,11 @@ public final class PixelGrid {
 			}
 		}
 		return this.get(first);
+	}
+
+	/** Whether nothing at all is different between the two. */
+	boolean isCopyOf(PixelGrid other) {
+		return this.seeded == other.seeded && this.isSameAs(other);
 	}
 
 	private boolean isSameAs(PixelGrid other) {

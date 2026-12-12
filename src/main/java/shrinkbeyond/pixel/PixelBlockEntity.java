@@ -478,7 +478,11 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		super.loadAdditional(tag, registries);
 		// Emptied and filled anew without leaving, as world edits do with a block that only changes inside.
 		this.taken = false;
-		this.grid = PixelGrid.load(tag, registries.lookupOrThrow(Registries.BLOCK));
+		PixelGrid before = this.grid;
+		PixelGrid loaded = PixelGrid.load(tag, registries.lookupOrThrow(Registries.BLOCK));
+		// Whoever dug here saw it at once, and the server only confirms it. Starting to draw it again would hold that up.
+		boolean known = before.isCopyOf(loaded);
+		this.grid = known ? before : loaded;
 		byte[] signals = tag.getByteArray(SIGNALS);
 		this.signals = signals.length == 24 ? signals : new byte[24];
 		this.logDistance = tag.getInt(LOG_DISTANCE);
@@ -502,7 +506,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		}
 		this.stations.load(tag, registries);
 		this.keepsakes.load(tag, registries);
-		if (this.level != null && this.level.isClientSide) {
+		if (this.level != null && this.level.isClientSide && !known) {
 			this.redraw();
 		}
 	}

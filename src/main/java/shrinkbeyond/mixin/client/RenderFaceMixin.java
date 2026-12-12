@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.PixelBlockEntity;
 
 @Mixin(Block.class)
 abstract class RenderFaceMixin {
@@ -21,6 +22,10 @@ abstract class RenderFaceMixin {
 		if (TinyShapes.opensOn(other, face.getOpposite())
 			|| Shells.isChanged(level, next, other) && !Block.isFaceFull(TinyShapes.of(other, level, next), face.getOpposite())) {
 			info.setReturnValue(true);
+		} else if (level.getBlockEntity(next) instanceof PixelBlockEntity pixels && !pixels.grid().origin().isAir()
+			&& state.skipRendering(pixels.grid().origin(), face) && pixels.grid().isSideOriginal(face.getOpposite())) {
+			// Glass next to dug glass is still one pane with it.
+			info.setReturnValue(false);
 		}
 	}
 }
