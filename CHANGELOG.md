@@ -4,6 +4,8 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.0.1
+
 - Digging a pixel only changes that pixel. The colours, stones and shadows around it stay exactly as they were.
 - Pixels you dig disappear sooner.
 - Leaves keep their depth when you dig into them, hollow blocks keep their light, and glass stays one pane.
