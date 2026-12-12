@@ -342,6 +342,66 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
+	@GameTest(template = EMPTY)
+	public static void aHoleIsMendedInAnyOrder(GameTestHelper helper) {
+		BlockPos pos = helper.absolutePos(BLOCK);
+		for (boolean bottomFirst : new boolean[] {true, false}) {
+			helper.setBlock(BLOCK, Blocks.DIRT);
+			// Two wide, high and deep, so the first piece put back touches little of what is left.
+			List<BlockPos> hole = null;
+			for (int y = 2; hole == null; y++) {
+				List<BlockPos> spots = BlockPos.betweenClosedStream(8, y, 0, 9, y + 1, 1).map(BlockPos::immutable).toList();
+				PixelGrid dirt = Pixels.read(helper.getLevel(), pos);
+				hole = spots.stream().allMatch(at -> dirt.get(at.getX(), at.getY(), at.getZ()).is(Blocks.DIRT)) ? spots : null;
+			}
+			ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 9, hole.getFirst().getY(), -1.5), Items.AIR);
+			for (BlockPos at : hole) {
+				PixelActions.remove(player, new PixelRegion(pos, PixelGrid.index(at.getX(), at.getY(), at.getZ()), 1));
+			}
+			helper.assertValueEqual(Testing.tinyCount(player, Items.DIRT), 8, "dirt dug");
+			Testing.hold(player, Items.DIRT, 8);
+			for (BlockPos at : bottomFirst ? hole : hole.reversed()) {
+				Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 1));
+			}
+			helper.assertBlockPresent(Blocks.DIRT, BLOCK);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void sandIsMendedFromTheBottom(GameTestHelper helper) {
+		helper.setBlock(BLOCK, Blocks.SAND);
+		BlockPos pos = helper.absolutePos(BLOCK);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 16, 8.5), Items.AIR);
+		PixelActions.remove(player, new PixelRegion(pos, PixelGrid.index(4, 14, 4), 1));
+		PixelActions.remove(player, new PixelRegion(pos, PixelGrid.index(4, 15, 4), 1));
+		Testing.hold(player, Items.SAND, 2);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 14, 4.5));
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 15, 4.5));
+		helper.assertBlockPresent(Blocks.SAND, BLOCK);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleGrassNeedsSilkTouch(GameTestHelper helper) {
+		floor(helper);
+		BlockPos above = helper.absolutePos(BLOCK.above());
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK.above(), 8.5, 0, 8.5), Items.AIR);
+		Testing.hold(player, Items.GRASS_BLOCK, 2);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 16, 4.5));
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 10.5, 16, 10.5));
+		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		PixelActions.dig(player, new PixelRegion(above, PixelGrid.index(4, 0, 4), 1));
+		helper.assertValueEqual(Testing.tinyCount(player, Items.DIRT), 1, "dirt from little grass");
+		helper.assertValueEqual(Testing.tinyCount(player, Items.GRASS_BLOCK), 0, "grass without silk touch");
+		ItemStack shovel = new ItemStack(Items.DIAMOND_SHOVEL);
+		shovel.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH), 1);
+		player.setItemInHand(InteractionHand.MAIN_HAND, shovel);
+		PixelActions.dig(player, new PixelRegion(above, PixelGrid.index(10, 0, 10), 1));
+		helper.assertValueEqual(Testing.tinyCount(player, Items.GRASS_BLOCK), 1, "grass with silk touch");
+		helper.succeed();
+	}
+
 	// Other people's land
 
 	private static void knock(GameTestHelper helper, ServerPlayer player, BlockPos block) {

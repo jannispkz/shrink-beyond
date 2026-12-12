@@ -43,6 +43,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
 import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.Pixels;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
@@ -194,11 +195,11 @@ public final class Materials {
 
 	/**
 	 * A little block somebody built comes back as what they put there. What grows gives what the game gives for it, so a
-	 * ripe crop gives its harvest and not just a seed.
+	 * ripe crop gives its harvest and not just a seed, and dirt that got grown over is dirt again without silk touch.
 	 */
 	static List<ItemStack> ofBuilt(ServerLevel level, BlockPos pos, BlockState state, @Nullable Entity digger, ItemStack tool) {
 		boolean grown = Working.isCrop(state) || state.is(Blocks.MELON) || state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT)
-			|| LittlePlants.dropsAsTheGameDoes(state);
+			|| LittlePlants.dropsAsTheGameDoes(state) || Pixels.below(state) != state;
 		// A cake with a candle in it only gives the candle back, as at normal size.
 		if (grown || state.getBlock() instanceof CandleCakeBlock) {
 			BlockState broken = LittlePlants.broken(state);
@@ -226,8 +227,7 @@ public final class Materials {
 		if (state.getBlock() instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) {
 			return List.of(TinyItem.shrink(new ItemStack(Blocks.FLOWER_POT)), TinyItem.shrink(new ItemStack(pot.getPotted())));
 		}
-		Block block = state.is(Blocks.FARMLAND) || state.is(Blocks.DIRT_PATH) ? Blocks.DIRT : state.getBlock();
-		ItemStack stack = new ItemStack(block, LittleBlocks.itemsIn(state));
+		ItemStack stack = new ItemStack(state.getBlock(), LittleBlocks.itemsIn(state));
 		// Stems and shoots are another item than they look. Water and the like are none.
 		return stack.isEmpty() ? Block.getDrops(state, level, pos, null, digger, tool).stream().map(TinyItem::shrink).toList() : List.of(TinyItem.shrink(stack));
 	}

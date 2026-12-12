@@ -60,6 +60,8 @@ public final class PixelLevel implements LevelAccessor {
 
 	private final Level level;
 	private final Map<BlockPos, PixelGrid> grids = new HashMap<>();
+	/** The blocks that were dug into, the way they were before. */
+	private final Map<BlockPos, PixelGrid> undug = new HashMap<>();
 	private final Map<BlockPos, Pixel> before = new LinkedHashMap<>();
 	private final Map<BlockPos, Pixel> after = new LinkedHashMap<>();
 
@@ -103,6 +105,26 @@ public final class PixelLevel implements LevelAccessor {
 		BlockPos key = at.immutable();
 		this.before.putIfAbsent(key, this.pixel(key));
 		this.after.put(key, pixel);
+	}
+
+	/**
+	 * The piece a big block had at this spot before anyone dug there, when one of this kind fits there. Earth also fits
+	 * where a stone or the grass on top of it was. Null when there was nothing like it.
+	 */
+	@Nullable
+	public Pixel lost(BlockPos at, Block block) {
+		PixelGrid grid = this.grid(at);
+		if (grid == null || grid.origin().isAir()) {
+			return null;
+		}
+		BlockState origin = grid.origin();
+		Pixel was = this.undug.computeIfAbsent(blockOf(at), pos -> PixelGrid.undug(origin, pos)).pixel(indexOf(at));
+		if (was.state().is(block)) {
+			return was.isAir() ? null : was;
+		}
+		BlockState earth = Pixels.below(origin);
+		boolean fits = was.state() == origin || was.state() == Pebbles.STONE && Pebbles.has(origin);
+		return fits && earth.is(block) ? Pixel.natural(earth) : null;
 	}
 
 	/** What every changed pixel was before. */

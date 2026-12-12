@@ -48,6 +48,7 @@ import net.minecraft.world.level.block.CartographyTableBlock;
 import net.minecraft.world.level.block.CraftingTableBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.EnchantingTableBlock;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FletchingTableBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
 import net.minecraft.world.level.block.LeverBlock;
@@ -704,7 +705,7 @@ public final class PixelActions {
 		empty.removeIf(at -> !pixels.canChange(at) || !pixels.pixel(at).isAir() && !isWater(pixels.pixel(at))
 			&& !(pixels.pixel(at).state().getBlock() instanceof BaseFireBlock));
 		int count = empty.size();
-		// A hole in a big block is mended with more of that block, starting at its edges.
+		// A hole in a big block is mended with more of that block, from the bottom up where it is sand.
 		while (empty.removeIf(at -> mend(pixels, at, block))) {
 			continue;
 		}
@@ -717,16 +718,15 @@ public final class PixelActions {
 		return price;
 	}
 
+	/** Puts a piece back where the big block had one like it, whatever is left around it. */
 	private static boolean mend(PixelLevel pixels, BlockPos at, Block block) {
-		Map<Pixel, Integer> around = new HashMap<>();
-		for (Direction direction : Direction.values()) {
-			Pixel pixel = pixels.pixel(at.relative(direction));
-			if (!pixel.isBuilt() && pixel.state().is(block) && around.merge(pixel, 1, Integer::sum) == 3) {
-				pixels.set(at, pixel);
-				return true;
-			}
+		Pixel lost = pixels.lost(at, block);
+		// Sand over a hole falls into it first.
+		if (lost == null || block instanceof FallingBlock && pixels.canChange(at.below()) && pixels.pixel(at.below()).isAir()) {
+			return false;
 		}
-		return false;
+		pixels.set(at, lost);
+		return true;
 	}
 
 	/** A drop of water makes way for what is put there, and is not dug. */

@@ -656,11 +656,13 @@ public final class PixelGrid {
 		}
 		// Stairs, slabs and the like never fill the whole block.
 		BlockState main = natural.mainMaterial();
-		PixelGrid original = TinyShapes.pixels(main);
-		if (original == null) {
-			original = of(main, TinyShapes.normal(main), pos);
-		}
-		return natural.isSameAs(original) ? main : null;
+		return natural.isSameAs(undug(main, pos)) ? main : null;
+	}
+
+	/** All pixels a block of this has at a spot before anyone digs into it. */
+	static PixelGrid undug(BlockState material, BlockPos pos) {
+		PixelGrid hollow = TinyShapes.pixels(material);
+		return hollow != null ? hollow : of(material, TinyShapes.normal(material), pos);
 	}
 
 	/** The first pixel from one spot towards another that is not a stone in earth. */
