@@ -25,4 +25,6 @@ GitHub then builds the mod and makes the release (`.github/workflows/release.yml
 
 A tag with a dash, such as `v1.1.0-test`, makes a pre-release, which Jlauncher skips.
 
-CurseForge is not automatic: upload the jar from the GitHub release there, with that version's changelog entry.
+The same run then uploads that release to CurseForge (`.github/workflows/curseforge.yml`, with the repository secret `CURSEFORGE_TOKEN`). Pre-releases do not go there. If only that job fails, re-run the failed job. Never upload the same version twice, CurseForge would list both.
+
+The text on the CurseForge page is not the README and cannot be changed by the upload. Edit it there by hand when the README changes.

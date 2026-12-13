@@ -1,0 +1,57 @@
+# Puts a GitHub release on CurseForge: the same jar, with the same notes. The release workflow calls this after
+# every release. If an upload failed, use "Re-run failed jobs" there, or "Run workflow" here with the tag.
+# Do not run it twice for one version: CurseForge would then list it twice.
+name: CurseForge
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to upload, such as v2.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          PROJECT: '1857412'
+          TAG: ${{ inputs.tag }}
+        run: |
+          [ -n "$CURSEFORGE_TOKEN" ] || { echo "::error::The secret CURSEFORGE_TOKEN is missing"; exit 1; }
+          gh release download "$TAG" --pattern '*.jar' --pattern pack.json
+          api() { curl -sS --fail-with-body -H "X-Api-Token: $CURSEFORGE_TOKEN" "https://minecraft.curseforge.com/api/$1" "${@:2}"; }
+          api game/versions > versions.json
+          api game/version-types > types.json
+          # CurseForge knows several versions called 1.21.1, for plugins and others too. Only the one of Minecraft itself fits.
+          versions="$(jq -c --arg minecraft "$(jq -r '.parts["net.minecraft"]' pack.json)" --slurpfile types types.json '
+            [$types[0][] | select(.slug | startswith("minecraft-")) | .id] as $games
+            | [.[] | select((.name == $minecraft and (.gameVersionTypeID | IN($games[])))
+                or (.name | IN("Forge", "Java 21", "Client", "Server"))) | .id]' versions.json)"
+          [ "$(jq length <<< "$versions")" = 5 ] || { echo "::error::Expected five versions, got $versions"; exit 1; }
+          jq -n \
+            --arg version "${TAG#v}" \
+            --argjson versions "$versions" \
+            --arg changelog "$(gh release view "$TAG" --json body --jq .body)" \
+            '{
+              displayName: "Shrink Beyond \($version)",
+              changelog: $changelog,
+              changelogType: "markdown",
+              releaseType: "release",
+              gameVersions: $versions
+            }' > metadata.json
+          cat metadata.json
+          api "projects/$PROJECT/upload-file" -F 'metadata=<metadata.json' -F "file=@$(ls shrinkbeyond-*.jar)"
