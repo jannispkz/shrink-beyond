@@ -4,6 +4,8 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.1.0
+
 - **Ride animals while you are tiny.** Win over a rabbit, a chicken or a bee with normal food it likes, then climb on with an empty hand. Rabbits are fast and leap high, chickens glide down from any height, and bees fly where you look.
 - **Spiders your size come out in the dark** while you are tiny, and they climb after you. Light keeps them away, and the game rule `tinyMonsters` turns them off.
 - **Hide in grass, flowers and leaves.** Monsters lose sight of you there while you are tiny, and give up soon after, as long as you do not sprint.
