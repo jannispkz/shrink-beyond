@@ -1,5 +1,7 @@
 package shrinkbeyond.client;
 
+import net.minecraft.client.renderer.entity.TntRenderer;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.client.particle.SmokeParticle;
@@ -38,6 +40,7 @@ final class LittleRenderers {
 			event.registerEntityRenderer(Littles.CART.get(), Cart::new);
 			event.registerEntityRenderer(Littles.ARROW.get(), Bolt::new);
 			event.registerEntityRenderer(Littles.THROWN.get(), Thrown::new);
+			event.registerEntityRenderer(Littles.TNT.get(), Tnt::new);
 		});
 		modBus.addListener((RegisterParticleProvidersEvent event) -> event.registerSpriteSet(Littles.SMOKE.get(), sprites -> {
 			SmokeParticle.Provider big = new SmokeParticle.Provider(sprites);
@@ -59,6 +62,21 @@ final class LittleRenderers {
 			pose.pushPose();
 			pose.scale(SCALE, SCALE, SCALE);
 			super.render(thrown, yaw, partialTick, pose, buffers, light);
+			pose.popPose();
+		}
+	}
+
+	private static final class Tnt extends TntRenderer {
+		private Tnt(EntityRendererProvider.Context context) {
+			super(context);
+			this.shadowRadius *= SCALE;
+		}
+
+		@Override
+		public void render(PrimedTnt tnt, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+			pose.pushPose();
+			pose.scale(SCALE, SCALE, SCALE);
+			super.render(tnt, yaw, partialTick, pose, buffers, light);
 			pose.popPose();
 		}
 	}

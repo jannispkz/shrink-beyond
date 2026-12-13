@@ -12,7 +12,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
@@ -47,6 +46,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinyOrbs;
 
 /**
  * What is in a furnace, smoker or blast furnace made of a single pixel. It smelts and burns tiny things, as fast as a
@@ -225,7 +225,7 @@ public final class TinyFurnace extends SimpleContainer {
 				if (recipe.value() instanceof AbstractCookingRecipe cooking) {
 					float worth = this.used.getInt(id) * cooking.getExperience() / TINY_PER_NORMAL;
 					int whole = Mth.floor(worth);
-					ExperienceOrb.award(level, at, level.random.nextFloat() < worth - whole ? whole + 1 : whole);
+					TinyOrbs.award(level, at, level.random.nextFloat() < worth - whole ? whole + 1 : whole);
 					if (player != null) {
 						player.awardRecipes(List.of(recipe));
 					}

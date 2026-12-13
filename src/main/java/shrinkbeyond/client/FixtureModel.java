@@ -16,6 +16,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.ChunkRenderTypeSet;
@@ -36,7 +37,9 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 	/** Position, colour, texture, light and normal of one corner. */
 	private static final int CORNER = 8;
 	private static final ModelProperty<Cut> CUT = new ModelProperty<>();
-	private static final Set<String> CONTENTS = Set.of("block/water_still", "block/lava_still", "block/powder_snow");
+	private static final Set<String> CONTENTS = Set.of(
+		"block/water_still", "block/lava_still", "block/powder_snow", "block/campfire_fire", "block/soul_campfire_fire"
+	);
 	/** The corners of each side of a cube, in the order the game draws them: down, up, north, south, west, east. */
 	private static final int[][][] CORNERS = {
 		{{0, 0, 1}, {0, 0, 0}, {1, 0, 0}, {1, 0, 1}},
@@ -50,9 +53,10 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 	/**
 	 * What the block was, what is left of it, and what shows where it was cut.
 	 *
+	 * @param crossing whether parts of the model run through each other, with faces that nobody sees until one is gone
 	 * @param stick what is left of a lever handle that was dug into, or null
 	 */
-	private record Cut(PixelGrid whole, PixelGrid left, Map<RenderType, List<BakedQuad>> walls, @Nullable List<Peg> stick) {
+	private record Cut(PixelGrid whole, PixelGrid left, Map<RenderType, List<BakedQuad>> walls, boolean crossing, @Nullable List<Peg> stick) {
 	}
 
 	/** One pixel of a lever handle, and where its colour is on the texture. */
@@ -93,7 +97,7 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 			level, pos.immutable(), leftRest.build(), wholeRest.build(),
 			ShellLight.even(LightTexture.pack(level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.SKY, pos)))
 		);
-		return own.derive().with(CUT, new Cut(whole, left, walls, dugStick ? stick : null)).build();
+		return own.derive().with(CUT, new Cut(whole, left, walls, state.getBlock() instanceof CampfireBlock, dugStick ? stick : null)).build();
 	}
 
 	@Override
@@ -116,7 +120,7 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 			for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
 				String texture = quad.getSprite().contents().name().getPath();
 				if (CONTENTS.contains(texture)) {
-					// What is in a cauldron has no pixels to lose.
+					// What is in a cauldron has no pixels to lose, and neither has a fire.
 					quads.add(quad);
 				} else if (!texture.equals("block/lever")) {
 					cut(quad, cut, quads);
@@ -160,7 +164,9 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 		for (int j = 0; j < up; j++) {
 			for (int i = 0; i < across; i++) {
 				Vec3 middle = between(corners, (i + 0.5) / across, (j + 0.5) / up);
-				there[j * across + i] = !isGone(cut, middle.subtract(normal.scale(0.5 / 16)).scale(16));
+				// The walls of the holes have a face there once it can be seen.
+				boolean hidden = cut.crossing() && isPart(cut.whole(), middle.add(normal.scale(0.5 / 16)).scale(16));
+				there[j * across + i] = !hidden && !isGone(cut, middle.subtract(normal.scale(0.5 / 16)).scale(16));
 				whole &= there[j * across + i];
 			}
 		}
@@ -198,6 +204,13 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 		float across = Math.abs(at(vertices, to, 4) - at(vertices, from, 4)) / (sprite.getU1() - sprite.getU0()) * sprite.contents().width();
 		float down = Math.abs(at(vertices, to, 5) - at(vertices, from, 5)) / (sprite.getV1() - sprite.getV0()) * sprite.contents().height();
 		return Math.clamp(Math.round(Math.max(across, down)), 1, 32);
+	}
+
+	private static boolean isPart(PixelGrid whole, Vec3 spot) {
+		int x = (int) Math.floor(spot.x);
+		int y = (int) Math.floor(spot.y);
+		int z = (int) Math.floor(spot.z);
+		return x >= 0 && x < 16 && y >= 0 && y < 16 && z >= 0 && z < 16 && whole.isFilled(x, y, z);
 	}
 
 	/** Whether the pixel that was closest to this spot, in pixels, has been dug out. */

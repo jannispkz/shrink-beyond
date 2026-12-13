@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
@@ -54,6 +55,8 @@ public final class Machines {
 		furnaces();
 		dispensers();
 		hives();
+		// Over, under and between the logs.
+		TinyShapes.gaps(state -> state.getBlock() instanceof CampfireBlock, state -> Fixtures.whole(state).collision());
 		// Climb over the rim to sit in the soil. The ledge around the middle is the way back out.
 		TinyShapes.gaps(state -> state.getBlock() instanceof FlowerPotBlock, state -> without(
 			TinyShapes.normal(state), TinyShapes.box(6, 5, 6, 10, 6, 10), TinyShapes.box(7, 4, 7, 9, 6, 9)

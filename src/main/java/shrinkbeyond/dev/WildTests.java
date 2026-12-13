@@ -3,6 +3,7 @@ package shrinkbeyond.dev;
 import static shrinkbeyond.dev.Testing.EMPTY;
 
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -29,6 +31,7 @@ import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyOrbs;
 import shrinkbeyond.wild.Hiding;
 import shrinkbeyond.wild.Rides;
 import shrinkbeyond.wild.TinyMonsters;
@@ -104,6 +107,21 @@ public class WildTests {
 			.thenWaitUntil(() -> helper.assertTrue(player.getHealth() < 20.0F, "a bite, it is at " + helper.relativeVec(spider[0].position())))
 			.thenExecute(() -> leave(helper, player))
 			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aTinySpiderIsWorthATinyOrb(GameTestHelper helper) {
+		floor(helper);
+		Spider spider = spider(helper, new Vec3(2.5, 2, 2.5));
+		ServerPlayer player = Testing.tiny(helper, new Vec3(1.5, 2, 1.5), Items.AIR);
+		spider.hurt(player.damageSources().playerAttack(player), 1000.0F);
+		helper.succeedWhen(() -> {
+			List<ExperienceOrb> orbs = helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, new AABB(helper.absolutePos(new BlockPos(2, 2, 2))).inflate(2.0));
+			helper.assertTrue(orbs.size() == 1 && TinyOrbs.is(orbs.getFirst()), "one tiny orb, not " + orbs);
+			helper.assertTrue(orbs.getFirst().getValue() == 1, "worth the least there is, not " + orbs.getFirst().getValue());
+			helper.assertTrue(orbs.getFirst().getBbWidth() < 0.05F, "as small as it looks, " + orbs.getFirst().getBbWidth());
+			orbs.getFirst().discard();
+		});
 	}
 
 	@GameTest(template = EMPTY, batch = "spidercalm", timeoutTicks = 400)

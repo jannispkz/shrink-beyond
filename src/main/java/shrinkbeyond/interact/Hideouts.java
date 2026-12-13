@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -377,7 +378,7 @@ public final class Hideouts {
 	}
 
 	/**
-	 * Takes pixels out of one of these, or out of a sign, and tells everyone. Returns what each of the pixels was made
+	 * Takes pixels out of one of these, or out of a sign or hive, and tells everyone. Returns what each of the pixels was made
 	 * of.
 	 */
 	public static List<BlockState> dig(Level level, BlockEntity entity, PixelRegion region) {
@@ -386,7 +387,10 @@ public final class Hideouts {
 			return gone;
 		}
 		BlockPos pos = entity.getBlockPos();
-		if (Shells.isSign(entity.getBlockState()) && Shells.pixels(level, pos, entity.getBlockState()).count() == 0) {
+		if (!isHidingPlace(entity.getBlockState()) && Shells.pixels(level, pos, entity.getBlockState()).count() == 0) {
+			if (entity instanceof BeehiveBlockEntity hive) {
+				hive.emptyAllLivingFromHive(null, entity.getBlockState(), BeehiveBlockEntity.BeeReleaseStatus.EMERGENCY);
+			}
 			level.removeBlock(pos, false);
 		} else {
 			publish(level, entity);
@@ -405,7 +409,7 @@ public final class Hideouts {
 	private static void publish(Level level, BlockEntity entity) {
 		BlockPos pos = entity.getBlockPos();
 		BlockState state = entity.getBlockState();
-		if (Shells.isSign(state)) {
+		if (!isHidingPlace(state)) {
 			level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
 		} else {
 			Hideout view = view(level, pos);

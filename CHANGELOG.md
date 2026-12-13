@@ -4,6 +4,18 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.2.0
+
+Update the server and every player together: this version cannot play with older ones.
+
+- **Campfires work at your size.** Dig into one log by log, walk between them, and cook tiny food on the fire. It burns until the embers are gone.
+- **Beehives and bee nests can be dug open.** There is honeycomb inside, and bees that do not like it. Smoke keeps them calm.
+- Giants can hit each other anywhere, and arrows and everything else that flies hits a giant anywhere. Before, only their feet counted.
+- The hum of the small worlds stops when you leave them.
+- Tiny creatures give a tiny bit of experience, and experience from anything tiny is tiny to look at too.
+- Little TNT can be seen while it burns, flashing and smoking like the big one.
+- Very big giants no longer lose sight of lit TNT, animals, chests and other small things around their feet.
+
 ## 2.1.1
 
 - Little minecarts lean with the track when they go up and down, and you stay in your seat where a slope begins or ends.

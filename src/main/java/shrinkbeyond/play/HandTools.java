@@ -5,9 +5,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -18,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCandleBlock;
 import net.minecraft.world.level.block.BeehiveBlock;
@@ -28,16 +31,19 @@ import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.CarvedPumpkinBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ToolActions;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.mixin.BeehiveBlockAccessor;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
@@ -94,12 +100,27 @@ final class HandTools {
 		return true;
 	}
 
+	/** Digging into a hive upsets who lives there, as breaking one does. Silk touch and smoke keep them calm. */
+	static void wakeBees(ServerPlayer player, BlockPos pos) {
+		ServerLevel level = player.serverLevel();
+		BlockState state = level.getBlockState(pos);
+		if (player.hasInfiniteMaterials() || !(state.getBlock() instanceof BeehiveBlock hive) || !(level.getBlockEntity(pos) instanceof BeehiveBlockEntity bees)
+			|| bees.isEmpty() || CampfireBlock.isSmokeyPos(level, pos) || EnchantmentHelper.hasTag(player.getMainHandItem(), EnchantmentTags.PREVENTS_BEE_SPAWNS_WHEN_MINING)) {
+			return;
+		}
+		((BeehiveBlockAccessor) hive).shrinkbeyond$angerNearbyBees(level, pos);
+		bees.emptyAllLivingFromHive(player, state, BeehiveBlockEntity.BeeReleaseStatus.EMERGENCY);
+	}
+
 	/** What using this hand on the pixel looked at would do, or null when there is nothing for it to do. */
 	@Nullable
 	static Runnable work(Player player, InteractionHand hand, BlockHitResult hit) {
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
 		PixelLevel pixels = new PixelLevel(player.level());
 		Pixel pixel = pixels.pixel(region.first());
+		if (player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof CampfireBlock && PixelActions.canWorkOn(player, region)) {
+			return bigCampfire(player, hand, hit);
+		}
 		if (pixel.isAir() || !PixelActions.canWorkOn(player, region)) {
 			return null;
 		}
@@ -185,6 +206,39 @@ final class HandTools {
 				TinyInventory.pay(player, held, 1);
 			}
 		};
+	}
+
+	/** Someone tiny lights a campfire of the normal size and puts it out like everybody else. */
+	@Nullable
+	private static Runnable bigCampfire(Player player, InteractionHand hand, BlockHitResult hit) {
+		Level level = player.level();
+		BlockPos pos = hit.getBlockPos();
+		BlockState state = level.getBlockState(pos);
+		ItemStack held = player.getItemInHand(hand);
+		boolean charge = TinyItem.grow(held).is(Items.FIRE_CHARGE);
+		if ((charge || TinyItem.grow(held).is(Items.FLINT_AND_STEEL)) && CampfireBlock.canLight(state) && !Fixtures.isDead(level, pos, state)) {
+			return () -> {
+				sound(player, hit.getLocation(), charge ? SoundEvents.FIRECHARGE_USE : SoundEvents.FLINTANDSTEEL_USE);
+				level.setBlock(pos, state.setValue(CampfireBlock.LIT, true), Block.UPDATE_ALL_IMMEDIATE);
+				level.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
+				if (charge) {
+					held.consume(1, player);
+				} else {
+					wear(player, hand);
+				}
+			};
+		}
+		if (TinyItem.isTiny(held) && held.canPerformAction(ToolActions.SHOVEL_FLATTEN) && hit.getDirection() != Direction.DOWN && state.getValue(CampfireBlock.LIT)) {
+			return () -> {
+				if (!level.isClientSide) {
+					level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, pos, 0);
+				}
+				CampfireBlock.dowse(player, level, pos, state);
+				level.setBlock(pos, state.setValue(CampfireBlock.LIT, false), Block.UPDATE_ALL_IMMEDIATE);
+				wear(player, hand);
+			};
+		}
+		return null;
 	}
 
 	/** A path where nothing is on top, or else a campfire put out. */

@@ -134,7 +134,8 @@ abstract class ModelBlockRendererMixin {
 			if (through >= 0) {
 				lights = new int[] {through, through, through, through};
 			}
-		} else if (TinyShapes.opensOn(Pixels.before(level, next, other), side.getOpposite()) && shrinkbeyond$isOnSide(quad, side)) {
+		} else if ((TinyShapes.opensOn(Pixels.before(level, next, other), side.getOpposite()) || Shells.isHive(other) && Shells.isChanged(level, next, other))
+			&& shrinkbeyond$isOnSide(quad, side)) {
 			// What is seen through a hollow block is as dim as the room in it, and not black.
 			int room = RoomLight.at(level, next);
 			lights = new int[] {room, room, room, room};

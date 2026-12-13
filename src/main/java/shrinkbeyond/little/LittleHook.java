@@ -15,7 +15,6 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -37,6 +36,7 @@ import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.player.ItemFishedEvent;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyOrbs;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
 
@@ -279,7 +279,7 @@ public class LittleHook extends FishingHook {
 		Vec3 way = player.position().subtract(this.position()).scale(1.0 / SCALE);
 		item.setDeltaMovement(way.x * 0.1, way.y * 0.1 + Math.sqrt(way.length()) * 0.08, way.z * 0.1);
 		level.addFreshEntity(item);
-		level.addFreshEntity(new ExperienceOrb(level, player.getX(), player.getY() + 0.5 * SCALE, player.getZ(), this.random.nextInt(6) + 1));
+		level.addFreshEntity(TinyOrbs.create(level, player.position().add(0.0, 0.5 * SCALE, 0.0), this.random.nextInt(6) + 1));
 		if (stack.is(ItemTags.FISHES)) {
 			player.awardStat(Stats.FISH_CAUGHT, 1);
 		}

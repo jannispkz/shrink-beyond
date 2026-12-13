@@ -53,6 +53,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.interact.Carrying;
+import shrinkbeyond.little.LittleTnt;
 import shrinkbeyond.play.TinyItem;
 
 /**
@@ -188,9 +189,10 @@ public final class TinySize {
 		return isTiny(entity) || entity instanceof Player player && Depth.of(player.level()) != null;
 	}
 
-	/** A tiny player, animal or item, which fit into the same places. */
+	/** A tiny player, animal, item or bit of experience, which fit into the same places. */
 	public static boolean fitsInTinyPlaces(Entity entity) {
-		return isTiny(entity) || TinyAnimals.is(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem());
+		return isTiny(entity) || TinyAnimals.is(entity) || entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem())
+			|| TinyOrbs.is(entity) || entity instanceof LittleTnt;
 	}
 
 	/** Whether something tiny is drawn from this far off, squared: as far as the normal one would be, but no further than a tiny friend. */

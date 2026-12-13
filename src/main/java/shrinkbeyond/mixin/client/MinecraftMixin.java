@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.client.LastingSounds;
 import shrinkbeyond.client.TravelView;
 
 @Mixin(Minecraft.class)
@@ -20,6 +21,8 @@ abstract class MinecraftMixin {
 	private void shrinkbeyond$skipLoadingScreen(Minecraft client, Screen screen) {
 		if (!TravelView.isWaiting()) {
 			this.updateScreenAndTick(screen);
+		} else {
+			LastingSounds.leave();
 		}
 	}
 }

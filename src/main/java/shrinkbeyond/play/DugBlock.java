@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -25,6 +26,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
@@ -37,6 +39,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -196,20 +199,14 @@ public final class DugBlock extends Item {
 		}
 		ServerLevel level = params.getLevel();
 		BlockPos pos = BlockPos.containing(params.getParameter(LootContextParams.ORIGIN));
-		ItemStack tool = params.getOptionalParameter(LootContextParams.TOOL);
-		List<ItemStack> usual;
-		asking = true;
-		try {
-			usual = Block.getDrops(
-				state, level, pos, entity, params.getOptionalParameter(LootContextParams.THIS_ENTITY), tool == null ? ItemStack.EMPTY : tool
-			);
-		} finally {
-			asking = false;
-		}
+		List<ItemStack> usual = usual(state, params);
 		if (isItself(usual, state)) {
 			CompoundTag holes = new CompoundTag();
 			holes.putIntArray(HOLES, dug.stream().toArray());
-			ItemStack remains = stack(level, onItsOwn(state), holes, 0.0F);
+			BlockItemStateProperties kept = usual.getFirst().get(DataComponents.BLOCK_STATE);
+			BlockState own = onItsOwn(state);
+			// How much honey is in a hive, if it was taken carefully.
+			ItemStack remains = stack(level, kept == null ? own : kept.apply(own), holes, 0.0F);
 			// Its name, and the sherds of a pot.
 			remains.applyComponents(usual.getFirst().getComponentsPatch());
 			return List.of(remains);
@@ -217,6 +214,21 @@ public final class DugBlock extends Item {
 		PixelGrid walls = walls(state);
 		long left = walls.count() - dug.stream().filter(walls::isFilled).count();
 		return level.random.nextInt(walls.count()) < left ? usual : List.of();
+	}
+
+	/** What the game gives for it. */
+	private static List<ItemStack> usual(BlockState state, LootParams.Builder params) {
+		BlockPos pos = BlockPos.containing(params.getParameter(LootContextParams.ORIGIN));
+		ItemStack tool = params.getOptionalParameter(LootContextParams.TOOL);
+		asking = true;
+		try {
+			return Block.getDrops(
+				state, params.getLevel(), pos, params.getOptionalParameter(LootContextParams.BLOCK_ENTITY),
+				params.getOptionalParameter(LootContextParams.THIS_ENTITY), tool == null ? ItemStack.EMPTY : tool
+			);
+		} finally {
+			asking = false;
+		}
 	}
 
 	/** A lever, door, rail, cauldron or the like comes back as itself, with its holes. */
@@ -233,6 +245,13 @@ public final class DugBlock extends Item {
 		Holes.Dug upper = door ? Holes.last(level, pos.above(), state) : null;
 		if (lower == null && upper == null) {
 			return null;
+		}
+		// A campfire only comes back whole with silk touch. Otherwise it gives its charcoal, as long as there are embers.
+		if (state.getBlock() instanceof CampfireBlock) {
+			List<ItemStack> usual = usual(state, params);
+			if (!isItself(usual, state)) {
+				return Fixtures.isBurntOut(state, lower.pixels()) ? List.of() : usual;
+			}
 		}
 		CompoundTag holes = new CompoundTag();
 		if (lower != null) {
@@ -257,11 +276,14 @@ public final class DugBlock extends Item {
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, false);
 		}
+		if (state.hasProperty(BlockStateProperties.LEVEL_HONEY)) {
+			state = state.setValue(BlockStateProperties.LEVEL_HONEY, 0);
+		}
 		return state;
 	}
 
 	private static PixelGrid walls(BlockState state) {
-		return PixelGrid.of(Shells.material(state), TinyShapes.of(state));
+		return Shells.whole(state);
 	}
 
 	/** The pixels there are to see in this. Barrels and crafters are drawn as themselves, other hollow blocks only count. */
@@ -340,6 +362,7 @@ public final class DugBlock extends Item {
 			if (block instanceof DoorBlock) {
 				Holes.set(level, pos.above(), block, Shells.unpack(contents.pixels().getIntArray(UPPER)));
 			}
+			Fixtures.update(level, pos, level.getBlockState(pos));
 		}
 		context.getItemInHand().consume(1, player);
 		return result;

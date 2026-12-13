@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
@@ -34,10 +35,12 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.MinecraftForge;
@@ -523,6 +526,44 @@ public final class GiantSize {
 		if (isGiant(player)) {
 			setScale(player, 1.0);
 		}
+	}
+
+	/**
+	 * The game keeps everyone where their feet are and only looks a few blocks around. Most of a giant is further away
+	 * than that, so those who reach into the area are added here.
+	 *
+	 * @param found who the game found, which is also what comes back
+	 */
+	public static List<Entity> addGiants(Level level, @Nullable Entity except, AABB area, Predicate<? super Entity> wanted, List<Entity> found) {
+		for (Player player : level.players()) {
+			if (player != except && isGiant(player) && wholeBody(player).intersects(area) && !found.contains(player) && wanted.test(player)) {
+				found.add(player);
+			}
+		}
+		return found;
+	}
+
+	/** Everything there is to see of them, which for the biggest is far more than the part that bumps into the world. */
+	private static AABB wholeBody(Entity entity) {
+		AABB middle = entity.getBoundingBox();
+		if (!isColossal(entity)) {
+			return middle;
+		}
+		double more = scaleOf(entity) / HUGE;
+		double wider = (more - 1.0) / 2.0;
+		return middle.inflate(middle.getXsize() * wider, 0.0, middle.getZsize() * wider).expandTowards(0.0, middle.getYsize() * (more - 1.0), 0.0);
+	}
+
+	/**
+	 * Where someone can be hit. Giants hit each other all over. To everyone else the biggest are only their middle, or
+	 * nobody could aim at anything near their feet, and the same goes for a giant who stands that close.
+	 *
+	 * @param from where the eyes of the one who hits are, or what they shot
+	 */
+	public static AABB bodyToHit(Entity target, @Nullable Entity by, Vec3 from) {
+		Entity hitting = by instanceof Projectile shot && shot.getOwner() != null ? shot.getOwner() : by;
+		AABB whole = isGiant(hitting) ? wholeBody(target) : target.getBoundingBox();
+		return whole.contains(from) ? target.getBoundingBox() : whole;
 	}
 
 	/** Changes the size at once, without the animation. */

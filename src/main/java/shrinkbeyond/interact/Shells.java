@@ -11,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -33,7 +34,7 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 
 /**
- * The walls of a chest, barrel or the like, and the boards of signs, as pixels. Tiny players can dig holes in them,
+ * The walls of a chest, barrel, hive or the like, and the boards of signs, as pixels. Tiny players can dig holes in them,
  * and an open lid is really open. The block stays what it is the whole time, with everything stored or written in it.
  */
 public final class Shells {
@@ -63,7 +64,17 @@ public final class Shells {
 
 	/** Whether this is a block that keeps being itself with holes in it. */
 	public static boolean isCarvable(BlockState state) {
-		return Hideouts.isHidingPlace(state) || isSign(state);
+		return Hideouts.isHidingPlace(state) || isSign(state) || isHive(state);
+	}
+
+	public static boolean isHive(BlockState state) {
+		return state.getBlock() instanceof BeehiveBlock;
+	}
+
+	/** Whether this is a hive without any comb left in it, where no bee wants to live. */
+	public static boolean isBare(BlockEntity entity) {
+		return entity.getLevel() != null && isHive(entity.getBlockState()) && !dug(entity).isEmpty()
+			&& pixels(entity.getLevel(), entity.getBlockPos(), entity.getBlockState()).count(Blocks.HONEYCOMB_BLOCK.defaultBlockState()) == 0;
 	}
 
 	public static boolean isSign(BlockState state) {
@@ -142,6 +153,25 @@ public final class Shells {
 		return isCarvable(state) && (isOpen(level, pos, state) || !dug(level.getBlockEntity(pos)).isEmpty());
 	}
 
+	/** All of the walls, with the lid on. A hive is made of planks on the outside and lined with comb, a nest is all comb. */
+	public static PixelGrid whole(BlockState state) {
+		PixelGrid walls = PixelGrid.of(material(state), TinyShapes.of(state));
+		if (!state.is(Blocks.BEEHIVE)) {
+			return walls;
+		}
+		PixelGrid.Editor editor = walls.edit();
+		BlockState comb = Blocks.HONEYCOMB_BLOCK.defaultBlockState();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			int x = i & 15;
+			int y = i >> 8;
+			int z = i >> 4 & 15;
+			if (walls.isFilled(i) && Math.min(Math.min(x, 15 - x), Math.min(Math.min(y, 15 - y), Math.min(z, 15 - z))) > 0) {
+				editor.set(i, comb);
+			}
+		}
+		return editor.build();
+	}
+
 	/** What is left of the walls. */
 	public static PixelGrid pixels(BlockGetter level, BlockPos pos, BlockState state) {
 		BlockEntity entity = level.getBlockEntity(pos);
@@ -151,7 +181,7 @@ public final class Shells {
 		if (known != null && known.state() == state && known.open() == open && known.dug() == dug) {
 			return known.pixels();
 		}
-		PixelGrid.Editor editor = PixelGrid.of(material(state), TinyShapes.of(state)).edit();
+		PixelGrid.Editor editor = whole(state).edit();
 		BlockState air = Blocks.AIR.defaultBlockState();
 		if (open) {
 			forLid(state, index -> editor.set(index, air));
@@ -242,6 +272,9 @@ public final class Shells {
 		}
 		if (state.is(Blocks.DECORATED_POT)) {
 			return Blocks.TERRACOTTA.defaultBlockState();
+		}
+		if (state.is(Blocks.BEE_NEST)) {
+			return Blocks.HONEYCOMB_BLOCK.defaultBlockState();
 		}
 		if (state.is(Blocks.CRAFTER)) {
 			return Blocks.COBBLESTONE.defaultBlockState();

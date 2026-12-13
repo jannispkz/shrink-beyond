@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.CartographyTableBlock;
@@ -228,6 +229,7 @@ public final class PixelActions {
 		if (entity == null || entity instanceof BaseContainerBlockEntity container && !container.canOpen(player)) {
 			return false;
 		}
+		HandTools.wakeBees(player, region.pos());
 		List<BlockState> gone = Hideouts.dig(level, entity, region);
 		if (gone.isEmpty()) {
 			return false;
@@ -238,7 +240,13 @@ public final class PixelActions {
 		// A shulker box is not made of any block you could take home.
 		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
-			gone.forEach(material -> gather(player, player.getMainHandItem(), region.pos(), Pixel.natural(material), null, false, parts, new ArrayList<>()));
+			gone.forEach(material -> {
+				if (Shells.isHive(state) && material.is(Blocks.HONEYCOMB_BLOCK)) {
+					Materials.add(Items.HONEYCOMB, parts);
+				} else {
+					gather(player, player.getMainHandItem(), region.pos(), Pixel.natural(material), null, false, parts, new ArrayList<>());
+				}
+			});
 			TinyDrops.drop(level, region, Materials.collect(player, parts, new HashMap<>()), player);
 		}
 		wearDown(player, gone.size());
@@ -264,8 +272,9 @@ public final class PixelActions {
 		if (!player.hasInfiniteMaterials() && canCollect(player, player.getMainHandItem(), state)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			gone.forEach(material -> {
-				if (isStick(state, material)) {
-					Materials.add(Items.STICK, parts);
+				Item piece = pieceIn(state, material);
+				if (piece != null) {
+					Materials.add(piece, parts);
 				} else {
 					Materials.gather(player, player.getMainHandItem(), region.pos(), material, parts);
 				}
@@ -277,15 +286,21 @@ public final class PixelActions {
 		return true;
 	}
 
-	/** The handle of a lever and the sleepers of a rail. */
-	private static boolean isStick(BlockState fixture, BlockState material) {
-		return (fixture.getBlock() instanceof LeverBlock || fixture.getBlock() instanceof BaseRailBlock) && material.is(Blocks.OAK_PLANKS);
+	/** What a part of one of these gives when that is not simply what it looks like, or null. */
+	@Nullable
+	private static Item pieceIn(BlockState fixture, BlockState material) {
+		// The handle of a lever and the sleepers of a rail.
+		if ((fixture.getBlock() instanceof LeverBlock || fixture.getBlock() instanceof BaseRailBlock) && material.is(Blocks.OAK_PLANKS)) {
+			return Items.STICK;
+		}
+		return fixture.getBlock() instanceof CampfireBlock && material.is(Blocks.COAL_BLOCK) ? Items.CHARCOAL : null;
 	}
 
 	/** Whether this is a piece that digging such a pixel out gives. */
 	private static boolean isPieceOf(BlockState fixture, BlockState material, Item item) {
-		if (isStick(fixture, material)) {
-			return item == Items.STICK;
+		Item piece = pieceIn(fixture, material);
+		if (piece != null) {
+			return item == piece;
 		}
 		Item made = Materials.madeFrom(material.getBlock());
 		return made != null ? item == made : item == material.getBlock().asItem() || material.is(Blocks.STONE) && item == Items.COBBLESTONE;

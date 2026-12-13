@@ -9,6 +9,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinySize;
 
 /**
@@ -26,7 +27,7 @@ abstract class TinyBodyShotMixin {
 	private static AABB shrinkbeyond$roomForTheirSize(
 		Entity target, Level level, Entity shot, Vec3 from, Vec3 to, AABB area, Predicate<Entity> canHit, float room
 	) {
-		return target.getBoundingBox().inflate(room * TinySize.scaleOf(target));
+		return GiantSize.bodyToHit(target, shot, from).inflate(room * TinySize.scaleOf(target));
 	}
 
 	/** And so not a second time. */

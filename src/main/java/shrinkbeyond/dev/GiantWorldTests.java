@@ -12,6 +12,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -137,6 +138,27 @@ public class GiantWorldTests {
 		helper.assertTrue(Bend.curveFor(helper.getLevel(), 16.0) > 0.0, "the overworld curves");
 		helper.assertValueEqual(Bend.curveFor(helper.getLevel().getServer().getLevel(Level.NETHER), 16.0), 0.0, "the Nether");
 		helper.assertValueEqual(Bend.curveFor(helper.getLevel().getServer().getLevel(Level.END), 64.0), 0.0, "the End");
+		helper.succeed();
+	}
+
+	@GameTest(template = YARD)
+	public static void giantsCanBeHitAnywhere(GameTestHelper helper) {
+		floor(helper);
+		for (double scale : new double[] {4.0, 16.0, 64.0}) {
+			ServerPlayer viewer = traveller(helper, GameType.SURVIVAL, scale);
+			ServerPlayer friend = traveller(helper, GameType.SURVIVAL, scale);
+			Testing.move(helper, friend, new Vec3(2.5 + scale * 1.2, GROUND, 2.5));
+			Vec3 eye = viewer.getEyePosition();
+			Vec3 view = new Vec3(1.0, 0.0, 0.0);
+			EntityHitResult hit = Bend.pickEntity(viewer, eye, view, viewer.entityInteractionRange(), viewer.position(), Bend.curveFor(scale));
+			helper.assertTrue(hit != null && hit.getEntity() == friend, "a " + scale + "x giant finds the face of another");
+			Vec3 chest = friend.position().add(0.0, scale * 1.2, 0.0);
+			Vec3 before = chest.add(-scale, 0.0, 0.0);
+			EntityHitResult shot = ProjectileUtil.getEntityHitResult(helper.getLevel(), viewer, before, chest, new AABB(before, chest).inflate(1.0), Entity::isPickable, 0.3F);
+			helper.assertTrue(shot != null && shot.getEntity() == friend, "a shot hits the chest of a " + scale + "x giant");
+			helper.getLevel().getServer().getPlayerList().remove(viewer);
+			helper.getLevel().getServer().getPlayerList().remove(friend);
+		}
 		helper.succeed();
 	}
 

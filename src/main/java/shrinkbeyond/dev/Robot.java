@@ -31,6 +31,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import shrinkbeyond.interact.Fixtures;
+import shrinkbeyond.mixin.client.SoundEngineAccessor;
+import shrinkbeyond.mixin.client.SoundManagerAccessor;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -423,6 +425,13 @@ public class Robot {
 					}
 				}
 			})).join();
+			// What can be heard right now and goes on until something ends it.
+			case "playing" -> {
+				return CLIENT.submit(() -> {
+					SoundEngineAccessor engine = (SoundEngineAccessor) ((SoundManagerAccessor) CLIENT.getSoundManager()).shrinkbeyond$engine();
+					return engine.shrinkbeyond$playing().keySet().stream().map(sound -> sound.getLocation() + (sound.isLooping() ? " goes on" : "")).sorted().toList().toString();
+				}).join();
+			}
 			case "quit" -> CLIENT.execute(CLIENT::stop);
 			default -> {
 				return "what?";

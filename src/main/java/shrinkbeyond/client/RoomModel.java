@@ -63,8 +63,9 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		ModelData own = super.getModelData(level, pos, state, data);
 		// A barrel or crafter is only drawn hollow when it has holes or is open, and then they are its own.
 		boolean container = Hideouts.isHidingPlace(state);
-		PixelGrid holes = own.has(ROOM) || container && !Shells.isChanged(level, pos, state) ? null
-			: container ? Shells.pixels(level, pos, state) : TinyShapes.pixels(state);
+		boolean changed = !own.has(ROOM) && Shells.isChanged(level, pos, state);
+		PixelGrid holes = own.has(ROOM) || container && !changed ? null
+			: container ? Shells.pixels(level, pos, state) : changed ? lined(state, Shells.pixels(level, pos, state)) : TinyShapes.pixels(state);
 		if (holes == null) {
 			return own;
 		}
@@ -72,6 +73,18 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		ShellLight light = container ? ShellLight.of(level, pos, holes) : RoomLight.on(level, pos, state);
 		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(level, pos.immutable(), holes, original, light);
 		return own.derive().with(ROOM, new Room(holes, original, walls)).build();
+	}
+
+	/** The same pixels, with the ones on the inside looking as dim as they do in a whole one. */
+	private static PixelGrid lined(BlockState state, PixelGrid pixels) {
+		BlockState lining = TinyShapes.lining(state);
+		PixelGrid.Editor editor = pixels.edit();
+		for (int i = 0; i < PixelGrid.VOLUME; i++) {
+			if (pixels.get(i) == lining) {
+				editor.set(i, state);
+			}
+		}
+		return editor.build();
 	}
 
 	@Override

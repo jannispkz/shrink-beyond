@@ -15,7 +15,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -44,6 +43,7 @@ import shrinkbeyond.circuit.Working;
 import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinyOrbs;
 
 /**
  * What tiny players get out of a block. It is what the block is made of rather than the block itself: logs and the walls
@@ -250,7 +250,7 @@ public final class Materials {
 			change.put(item, item == EXPERIENCE ? (Long) more : (Long) (after - before));
 			if (item == EXPERIENCE) {
 				if (pieces > 0) {
-					ExperienceOrb.award(player.serverLevel(), player.position(), pieces);
+					TinyOrbs.award(player.serverLevel(), player.position(), pieces);
 				}
 			} else if (pieces > 0) {
 				ItemStack stack = TinyItem.shrink(new ItemStack(item));

@@ -1,5 +1,6 @@
 package shrinkbeyond.dev;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.Direction;
@@ -27,6 +28,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.little.LittleTnt;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -222,6 +224,33 @@ public class FireTests {
 				PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 8), 1));
 				helper.assertValueEqual(Testing.tinyCount(player, Items.TNT), 0, "TNT while it burns");
 			})
+			.thenSucceed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
+	public void littleTntIsSeenUntilItGoesOff(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = worker(helper);
+		Testing.hold(player, Items.TNT, 1);
+		clickFloor(helper, player, 8, 8);
+		AABB around = new AABB(helper.absolutePos(BLOCK)).inflate(1.0);
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				Testing.hold(player, Items.FLINT_AND_STEEL, 1);
+				clickTop(helper, player, 8, 0, 8);
+				helper.assertValueEqual(helper.getLevel().getEntitiesOfClass(LittleTnt.class, around).size(), 1, "burning blocks to be seen at once");
+			})
+			.thenWaitUntil(() -> {
+				List<LittleTnt> seen = helper.getLevel().getEntitiesOfClass(LittleTnt.class, around);
+				helper.assertValueEqual(seen.size(), 1, "burning blocks to be seen");
+				LittleTnt tnt = seen.getFirst();
+				helper.assertTrue(tnt.getFuse() > 0 && tnt.getFuse() < 60, "fuse " + tnt.getFuse());
+				Vec3 at = helper.absoluteVec(Testing.pixel(BLOCK, 8.5, 0.0, 8.5));
+				helper.assertTrue(tnt.position().distanceTo(at) < 0.05, "burns at " + tnt.position() + ", not at " + at);
+				helper.assertTrue(tnt.shouldRenderAtSqrDistance(30.0 * 30.0), "not seen");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(helper.getLevel().getEntitiesOfClass(LittleTnt.class, around).isEmpty(), "still there"))
 			.thenSucceed();
 	}
 

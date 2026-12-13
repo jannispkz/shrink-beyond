@@ -22,7 +22,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -64,6 +63,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.size.TinyAnimals;
+import shrinkbeyond.size.TinyOrbs;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
 
@@ -326,7 +326,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 		} else if (item == Items.EXPERIENCE_BOTTLE) {
 			this.pieces(level);
 			this.sound(level, SoundEvents.SPLASH_POTION_BREAK);
-			ExperienceOrb.award(level, this.position(), 3 + level.random.nextInt(5) + level.random.nextInt(5));
+			TinyOrbs.award(level, this.position(), 3 + level.random.nextInt(5) + level.random.nextInt(5));
 		} else if (item == Items.WIND_CHARGE) {
 			// Just off the wall it hit, or the wall would take all of it.
 			Vec3 off = hit instanceof BlockHitResult wall ? Vec3.atLowerCornerOf(wall.getDirection().getNormal()).scale(0.25 * SCALE) : Vec3.ZERO;

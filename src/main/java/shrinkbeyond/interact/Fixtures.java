@@ -30,10 +30,12 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DetectorRailBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
@@ -48,11 +50,12 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.play.BigCampfire;
 
 /**
- * Levers, buttons, pressure plates, doors, trapdoors, fence gates, rails and cauldrons as pixels. Tiny players dig into
- * them while they stay what they are and keep working, until the part that does the work is gone. A cauldron lets out
- * whatever is above a hole through it.
+ * Levers, buttons, pressure plates, doors, trapdoors, fence gates, rails, cauldrons and campfires as pixels. Tiny players
+ * dig into them while they stay what they are and keep working, until the part that does the work is gone. A cauldron
+ * lets out whatever is above a hole through it, and a campfire goes out without its embers.
  *
  * <p>Which pixels are gone is kept for the block turned one standard way and switched off, so that holes move along when
  * a door swings or a lever flips. {@link Holes} keeps them.
@@ -121,7 +124,8 @@ public final class Fixtures {
 	public static boolean is(BlockState state) {
 		Block block = state.getBlock();
 		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof BasePressurePlateBlock || block instanceof DoorBlock
-			|| block instanceof TrapDoorBlock || block instanceof FenceGateBlock || block instanceof BaseRailBlock || block instanceof AbstractCauldronBlock;
+			|| block instanceof TrapDoorBlock || block instanceof FenceGateBlock || block instanceof BaseRailBlock || block instanceof AbstractCauldronBlock
+			|| block instanceof CampfireBlock;
 	}
 
 	/** What is left of it. */
@@ -331,12 +335,26 @@ public final class Fixtures {
 		return ways;
 	}
 
-	/** Lets redstone notice that a working part is gone or back. */
-	private static void update(ServerLevel level, BlockPos pos, BlockState state) {
+	/** A campfire without embers, which nothing can light. Returns every other block as it is. */
+	public static BlockState putOut(BlockGetter level, BlockPos pos, BlockState state) {
+		return state.getBlock() instanceof CampfireBlock && state.getValue(CampfireBlock.LIT) && isDead(level, pos, state)
+			? state.setValue(CampfireBlock.LIT, false) : state;
+	}
+
+	/** Lets redstone notice that a working part is gone or back, and a fire that there is nothing left to burn. */
+	public static void update(ServerLevel level, BlockPos pos, BlockState state) {
 		if (state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof DetectorRailBlock) {
 			level.scheduleTick(pos, state.getBlock(), 1);
 		} else if (state.getBlock() instanceof PoweredRailBlock) {
 			level.neighborChanged(pos, state.getBlock(), pos);
+		} else if (state.getBlock() instanceof CampfireBlock) {
+			BlockState after = putOut(level, pos, state);
+			if (after != state) {
+				level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, pos, 0);
+				CampfireBlock.dowse(null, level, pos, state);
+				level.setBlockAndUpdate(pos, after);
+			}
+			BigCampfire.dropLoose(level, pos);
 		}
 	}
 
@@ -351,6 +369,11 @@ public final class Fixtures {
 			return dug.pixels().cardinality() * 2 > whole(state).count();
 		}
 		return !parts.working.isEmpty() && contains(dug.pixels(), parts.working);
+	}
+
+	/** Whether these are all of the embers of a campfire. */
+	public static boolean isBurntOut(BlockState campfire, BitSet dug) {
+		return contains(dug, parts(campfire).working);
 	}
 
 	/** Whether a rail was cut through, so that no metal leads from one end to the other. */
@@ -453,6 +476,9 @@ public final class Fixtures {
 		if (block instanceof FenceGateBlock) {
 			return plain.setValue(FenceGateBlock.FACING, Direction.SOUTH);
 		}
+		if (block instanceof CampfireBlock) {
+			return plain.setValue(CampfireBlock.FACING, Direction.SOUTH);
+		}
 		if (block instanceof BaseRailBlock rail) {
 			return plain.setValue(rail.getShapeProperty(), isCorner(shape(state)) ? RailShape.SOUTH_EAST : RailShape.NORTH_SOUTH);
 		}
@@ -484,10 +510,26 @@ public final class Fixtures {
 					parts.looks[i] = Blocks.CAULDRON.defaultBlockState();
 				}
 			}
+		} else if (block instanceof CampfireBlock) {
+			campfire(block, parts);
 		} else {
 			panel(state, parts);
 		}
 		return parts;
+	}
+
+	/** Two logs lying across two others, with the embers on the ground between them. */
+	private static void campfire(Block block, Parts parts) {
+		BlockState wood = Blocks.OAK_PLANKS.defaultBlockState();
+		for (int from : new int[] {1, 11}) {
+			forBox(from, 0, 0, from + 4, 4, 16, (x, y, z) -> parts.looks[PixelGrid.index(x, y, z)] = wood);
+			forBox(0, 3, from, 16, 7, from + 4, (x, y, z) -> parts.looks[PixelGrid.index(x, y, z)] = wood);
+		}
+		BlockState embers = (block == Blocks.SOUL_CAMPFIRE ? Blocks.SOUL_SOIL : Blocks.COAL_BLOCK).defaultBlockState();
+		forBox(5, 0, 0, 11, 1, 16, (x, y, z) -> {
+			parts.looks[PixelGrid.index(x, y, z)] = embers;
+			parts.working.set(PixelGrid.index(x, y, z));
+		});
 	}
 
 	/** A cobblestone foot with a stick leaning south out of it, drawn like the model. */
@@ -625,6 +667,9 @@ public final class Fixtures {
 				case ASCENDING_EAST -> PixelGrid.index(15 - z, 15 - z, x);
 				case ASCENDING_WEST -> PixelGrid.index(15 - z, z, x);
 			};
+		}
+		if (block instanceof CampfireBlock) {
+			return turned(x, y, z, Direction.SOUTH, state.getValue(CampfireBlock.FACING));
 		}
 		return PixelGrid.index(x, y, z);
 	}

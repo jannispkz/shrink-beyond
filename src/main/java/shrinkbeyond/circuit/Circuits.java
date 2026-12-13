@@ -118,6 +118,7 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittleTnt;
 import shrinkbeyond.little.Littles;
 import shrinkbeyond.little.RollingCart;
 import shrinkbeyond.mixin.CircuitWireAccessor;
@@ -274,6 +275,7 @@ public final class Circuits {
 			PAUSED.clear();
 			LittlePush.clear();
 			Hidden.clear();
+			LittleTnt.forget();
 		});
 		MinecraftForge.EVENT_BUS.addListener((LevelEvent.Load event) -> {
 			// Little TNT that was burning when the world was left goes on when somebody is there again.
@@ -961,6 +963,7 @@ public final class Circuits {
 	}
 
 	private static void tick(MinecraftServer server) {
+		LittleTnt.clear();
 		ServerLevel hidden = server.getLevel(Hidden.WORLD);
 		if (hidden == null || WORLDS.isEmpty()) {
 			CHANGED.clear();
@@ -989,10 +992,11 @@ public final class Circuits {
 		// What a machine lit is gone before anybody can take it.
 		bringBack(server, hidden);
 		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
-		for (Entity lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
+		for (PrimedTnt lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
 			Hidden.Place place = Hidden.real(lit.position().add(0.0, 0.5, 0.0));
 			if (place != null) {
 				place.level().sendParticles(Littles.SMOKE.get(), place.at().x, place.at().y, place.at().z, 1, 0.01, 0.01, 0.01, 0.0);
+				LittleTnt.show(lit, place);
 				// What is below is only there once the block it falls through is looked after.
 				BlockPos block = BlockPos.containing(place.at());
 				Circuitry circuits = WORLDS.get(place.level().dimension());
@@ -1870,12 +1874,16 @@ public final class Circuits {
 				PixelActions.dropTiny(place.level(), place.at(), item.getItem());
 			}
 			event.setCanceled(true);
-		} else if (entity instanceof PrimedTnt) {
+		} else if (entity instanceof PrimedTnt tnt) {
 			// With that gone there may be nothing little left to look after, but this has to go off.
-			Hidden.Place place = Hidden.real(entity.position());
+			Hidden.Place place = Hidden.real(entity.position().add(0.0, 0.5, 0.0));
 			if (place != null) {
 				light(place.level(), BlockPos.containing(place.at()));
 				lit = true;
+				// The hidden world may not have it ready for a while.
+				if (!event.loadedFromDisk()) {
+					LittleTnt.show(tnt, place);
+				}
 			}
 		// Nothing lives in there.
 		} else if (entity instanceof ExperienceOrb || entity instanceof FallingBlockEntity || entity instanceof Mob) {

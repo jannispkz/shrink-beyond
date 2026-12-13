@@ -55,6 +55,9 @@ public final class Littles {
 	public static final RegistryObject<EntityType<LittleHook>> HOOK = TYPES.register("little_hook", () -> EntityType.Builder
 		.<LittleHook>of(LittleHook::new, MobCategory.MISC)
 		.noSave().noSummon().sized(0.25F / 16, 0.25F / 16).clientTrackingRange(4).updateInterval(1).build("little_hook"));
+	public static final RegistryObject<EntityType<LittleTnt>> TNT = TYPES.register("little_tnt", () -> EntityType.Builder
+		.<LittleTnt>of(LittleTnt::new, MobCategory.MISC)
+		.noSave().noSummon().sized(0.98F / 16, 0.98F / 16).eyeHeight(0.15F / 16).clientTrackingRange(5).updateInterval(1).build("little_tnt"));
 	public static final RegistryObject<EntityType<LittleBoat>> BOAT = TYPES.register("little_boat", () -> EntityType.Builder
 		.<LittleBoat>of(LittleBoat::new, MobCategory.MISC)
 		.sized(1.375F / 16, 0.5625F / 16).eyeHeight(0.5625F / 16).clientTrackingRange(5).build("little_boat"));
