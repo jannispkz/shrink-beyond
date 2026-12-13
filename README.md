@@ -27,6 +27,7 @@ Made for survival with friends. Everything uses normal items, the normal invento
 - Every pixel you dig gives you a tiny piece. Craft with them in the normal crafting grid.
 - Almost every block has a little one that works: doors, beds, chests, furnaces, signs, brewing stands and many more.
 - Tools, weapons, armour, food, potions, boats and elytra come in your size too.
+- Build a frame of tiny obsidian and light it, and you have a little Nether portal. It leads to one just as little on the other side.
 - Press **R** to dig and build wider, and **Ctrl+Z** to undo.
 - Falls do not hurt while you are tiny.
 
@@ -37,6 +38,15 @@ Made for survival with friends. Everything uses normal items, the normal invento
 | Little redstone can power big redstone, and the other way round | Lay little rails and ride |
 | ![Driving the toy car through the village](docs/media/car.webp) | ![Tiny chickens follow a player through a tiny farm](docs/media/farm.webp) |
 | Drive a toy car, made from red wool and iron nuggets | Plant tiny seeds and keep tiny chickens |
+
+## You are not alone
+
+<img src="docs/media/bee.webp" width="100%" alt="A tiny player rides a bee over a tiny village and the cherry trees behind it">
+
+- Win over a rabbit, a chicken or a bee with normal food it likes, then climb on with an empty hand. Rabbits are fast and leap high, chickens glide down from any height, and bees fly where you look.
+- Spiders your size come out in the dark, and they climb after you. Light keeps them away, and `/gamerule tinyMonsters false` turns them off.
+- Hide in grass, flowers and leaves. Monsters lose sight of you there, as long as you do not sprint.
+- Somebody tiny was here before you. Look closely at the feet of trees, next to flowers, and in and around village houses.
 
 ## Climb into things
 
