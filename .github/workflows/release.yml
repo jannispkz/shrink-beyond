@@ -1,7 +1,7 @@
 # Push a tag such as v1.1.0 and this builds the mod and makes the GitHub release, with the jar and
 # the pack.json that Jlauncher reads. A tag with a dash, such as v1.1.0-test, becomes a pre-release,
 # which Jlauncher skips. "Run workflow" on a branch only builds, as a check.
-# A new release that is not a pre-release also goes to CurseForge (curseforge.yml).
+# A new release that is not a pre-release also goes to CurseForge (curseforge.yml) and Modrinth (modrinth.yml).
 name: Release
 
 on:
@@ -65,6 +65,14 @@ jobs:
     needs: release
     if: needs.release.outputs.new == 'yes'
     uses: ./.github/workflows/curseforge.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
+  modrinth:
+    needs: release
+    if: needs.release.outputs.new == 'yes'
+    uses: ./.github/workflows/modrinth.yml
     with:
       tag: ${{ github.ref_name }}
     secrets: inherit

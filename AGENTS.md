@@ -25,6 +25,6 @@ GitHub then builds the mod and makes the release (`.github/workflows/release.yml
 
 A tag with a dash, such as `v1.1.0-test`, makes a pre-release, which Jlauncher skips.
 
-The same run then uploads that release to CurseForge (`.github/workflows/curseforge.yml`, with the repository secret `CURSEFORGE_TOKEN`). Pre-releases do not go there. If only that job fails, re-run the failed job. Never upload the same version twice, CurseForge would list both.
+The same run then uploads that release to CurseForge (`.github/workflows/curseforge.yml`, with the repository secret `CURSEFORGE_TOKEN`) and to Modrinth (`.github/workflows/modrinth.yml`, with `MODRINTH_TOKEN`). Pre-releases do not go there. If only one of those jobs fails, re-run the failed job. Never upload the same version twice, CurseForge would list both.
 
-The CurseForge page shows the README too, but CurseForge has no way to send it there. When the README changed, run `python3 tools/curseforge_page.py` and paste the result into the project's description there, in Markdown mode. Pictures come from GitHub and need no new paste.
+Both pages show the README. Modrinth gets it with every release. CurseForge has no way to send it there: when the README changed, run `python3 tools/store_page.py curseforge` and paste the result into the project's description there, in Markdown mode. Pictures come from GitHub and need no new paste.

@@ -1,0 +1,69 @@
+# Puts a GitHub release on Modrinth: the README as the page text, then the same jar with the same notes. The release
+# workflow calls this after every release. If it failed, use "Re-run failed jobs" there, or "Run workflow" here with
+# the tag. The token in MODRINTH_TOKEN runs out one day: make a new one at modrinth.com/settings/pats with the scopes
+# "Create versions" and "Write projects".
+name: Modrinth
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to upload, such as v2.1.1
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      PROJECT: 8Otbdcbp
+    steps:
+      - uses: actions/checkout@v7
+
+      # First, because this can safely run twice. Modrinth refuses a file it already has.
+      - name: Update the page
+        run: |
+          [ -n "$MODRINTH_TOKEN" ] || { echo "::error::The secret MODRINTH_TOKEN is missing"; exit 1; }
+          python3 tools/store_page.py modrinth > page.md
+          jq -n --rawfile page page.md '{ body: $page }' > page.json
+          curl -sS --fail-with-body -A release-upload -H "Authorization: $MODRINTH_TOKEN" \
+            -X PATCH -H 'Content-Type: application/json' -d @page.json "https://api.modrinth.com/v2/project/$PROJECT"
+
+      - name: Upload the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern '*.jar' --pattern pack.json
+          jq -n \
+            --arg project "$PROJECT" \
+            --arg version "${TAG#v}" \
+            --arg minecraft "$(jq -r '.parts["net.minecraft"]' pack.json)" \
+            --arg changelog "$(gh release view "$TAG" --json body --jq .body)" \
+            '{
+              project_id: $project,
+              name: "Shrink Beyond \($version)",
+              version_number: $version,
+              changelog: $changelog,
+              version_type: "release",
+              game_versions: [$minecraft],
+              loaders: ["forge"],
+              environment: "client_and_server",
+              dependencies: [],
+              featured: false,
+              file_parts: ["jar"],
+              primary_file: "jar"
+            }' > version.json
+          cat version.json
+          curl -sS --fail-with-body -A release-upload -H "Authorization: $MODRINTH_TOKEN" \
+            -F 'data=<version.json' -F "jar=@$(ls shrinkbeyond-*.jar);type=application/java-archive" \
+            https://api.modrinth.com/v2/version
