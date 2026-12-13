@@ -11,10 +11,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.vehicle.Minecart;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -44,6 +46,7 @@ import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleArrow;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.Littles;
 import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -459,6 +462,39 @@ public class FlowTests {
 				helper.assertValueEqual(all(helper, ItemEntity.class).size(), 2, "the cart and the stick");
 			})
 			.thenSucceed();
+	}
+
+	/** Drawn on every kind of little track, a little cart sits and leans just like a big one on big track. */
+	@GameTest(template = EMPTY)
+	public static void littleCartsLeanWithTheTrack(GameTestHelper helper) {
+		floor(helper);
+		BlockPos block = new BlockPos(1, 2, 1);
+		// A rail going up leans on the block beside it.
+		Direction.Plane.HORIZONTAL.forEach(side -> helper.setBlock(block.relative(side), Blocks.STONE));
+		Minecart big = EntityType.MINECART.create(helper.getLevel());
+		LittleCart little = Littles.CART.get().create(helper.getLevel());
+		Vec3 bigCorner = Vec3.atLowerCornerOf(helper.absolutePos(block));
+		Vec3 littleCorner = Vec3.atLowerCornerOf(first(helper, BLOCK).offset(4, 0, 8)).scale(1.0 / 16);
+		for (RailShape shape : RailShape.values()) {
+			BlockState rail = Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE, shape);
+			helper.setBlock(block, rail);
+			helper.assertValueEqual(helper.getBlockState(block), rail, "big rail");
+			build(helper, 4, rail);
+			Vec3 in = new Vec3(0.6, shape.isAscending() ? 0.6 : 0.1, 0.7);
+			Vec3 onBig = bigCorner.add(in);
+			Vec3 onLittle = littleCorner.add(in.scale(1.0 / 16));
+			for (double further : new double[] {-0.3, 0.0, 0.3}) {
+				Vec3 bigTrack = big.getPosOffs(onBig.x, onBig.y, onBig.z, further);
+				Vec3 littleTrack = little.getPosOffs(onLittle.x, onLittle.y, onLittle.z, further);
+				helper.assertTrue(bigTrack != null == (littleTrack != null), shape + " is only there for one of them");
+				if (bigTrack != null) {
+					double apart = bigTrack.subtract(onBig).distanceTo(littleTrack.subtract(onLittle));
+					helper.assertTrue(apart < 1.0E-6, shape + " is off by " + apart);
+				}
+			}
+			helper.assertTrue(little.getPos(onLittle.x, onLittle.y, onLittle.z) != null, "no track on " + shape);
+		}
+		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)

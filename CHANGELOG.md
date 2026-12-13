@@ -4,6 +4,10 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.1.1
+
+- Little minecarts lean with the track when they go up and down, and you stay in your seat where a slope begins or ends.
+
 ## 2.1.0
 
 - **Ride animals while you are tiny.** Win over a rabbit, a chicken or a bee with normal food it likes, then climb on with an empty hand. Rabbits are fast and leap high, chickens glide down from any height, and bees fly where you look.

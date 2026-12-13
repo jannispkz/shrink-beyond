@@ -98,6 +98,8 @@ public class LittleCart extends Minecart {
 	private double targetZ;
 	private double targetYRot;
 	private double targetXRot;
+	@Nullable
+	private DrawnCart drawn;
 
 	public LittleCart(EntityType<? extends LittleCart> type, Level level) {
 		super(type, level);
@@ -132,7 +134,7 @@ public class LittleCart extends Minecart {
 	}
 
 	@Nullable
-	private static BlockState railAt(Level level, BlockPos pixel) {
+	static BlockState railAt(Level level, BlockPos pixel) {
 		if (!(level.getBlockEntity(PixelLevel.blockOf(pixel)) instanceof PixelBlockEntity pixels)) {
 			return null;
 		}
@@ -188,6 +190,11 @@ public class LittleCart extends Minecart {
 		if (!(this.level() instanceof ServerLevel level)) {
 			if (this.steps > 0) {
 				this.lerpPositionAndRotationStep(this.steps--, this.targetX, this.targetY, this.targetZ, this.targetYRot, this.targetXRot);
+				// Smoothed like that it would cut the corners of the track, and whoever sits in it would float out of it there.
+				Vec3 track = this.nearestTrack();
+				if (track != null) {
+					this.setPos(track);
+				}
 			} else {
 				this.reapplyPosition();
 			}
@@ -377,6 +384,48 @@ public class LittleCart extends Minecart {
 		if (!this.onGround()) {
 			this.setDeltaMovement(this.getDeltaMovement().scale(0.95));
 		}
+	}
+
+	/**
+	 * Where the track under this spot runs. Only drawing asks for it, and it draws a full size cart and makes that small,
+	 * so how far the track is from the spot is told as for a full size cart.
+	 */
+	@Nullable
+	@Override
+	public Vec3 getPos(double x, double y, double z) {
+		return fromPixels(this.drawn().getPos(x * PixelGrid.SIZE, y * PixelGrid.SIZE, z * PixelGrid.SIZE), x, y, z);
+	}
+
+	/** The same a bit further along the track. */
+	@Nullable
+	@Override
+	public Vec3 getPosOffs(double x, double y, double z, double offset) {
+		return fromPixels(this.drawn().getPosOffs(x * PixelGrid.SIZE, y * PixelGrid.SIZE, z * PixelGrid.SIZE, offset), x, y, z);
+	}
+
+	@Nullable
+	private static Vec3 fromPixels(@Nullable Vec3 track, double x, double y, double z) {
+		double less = 1 - PixelGrid.SIZE;
+		return track == null ? null : track.add(x * less, y * less, z * less);
+	}
+
+	/** The spot on the track that runs right past it, or null when there is none. */
+	@Nullable
+	private Vec3 nearestTrack() {
+		for (int up = 0; up <= 1; up++) {
+			Vec3 track = this.drawn().getPos(this.getX() * PixelGrid.SIZE, this.getY() * PixelGrid.SIZE + up, this.getZ() * PixelGrid.SIZE);
+			if (track != null) {
+				return track.scale(PIXEL);
+			}
+		}
+		return null;
+	}
+
+	private DrawnCart drawn() {
+		if (this.drawn == null) {
+			this.drawn = new DrawnCart(this.level());
+		}
+		return this.drawn;
 	}
 
 	@Override

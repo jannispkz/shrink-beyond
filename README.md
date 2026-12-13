@@ -33,7 +33,7 @@ Made for survival with friends. Everything uses normal items, the normal invento
 
 ## Make it move
 
-| ![A tiny player flips a lever and a row of little pistons and lamps lights up a big lamp](docs/media/redstone.webp) | ![Riding a tiny minecart beside the village](docs/media/cart.webp) |
+| ![A tiny player flips a lever and a row of little pistons and lamps lights up a big lamp](docs/media/redstone.webp) | ![Riding a tiny minecart between the legs of a cow and past flowers as tall as trees](docs/media/cart.webp) |
 |:---:|:---:|
 | Little redstone can power big redstone, and the other way round | Lay little rails and ride |
 | ![Driving the toy car through the village](docs/media/car.webp) | ![Tiny chickens follow a player through a tiny farm](docs/media/farm.webp) |
