@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.client.LightCache;
 import shrinkbeyond.pixel.Pixels;
 
-/** The corners of other blocks are lit past a dug block the way they were when it was whole, where it has no light. */
+/** The corners of other blocks are lit past a dug block the way they were when it was whole. */
 @Mixin(targets = "net.minecraft.client.renderer.block.ModelBlockRenderer$Cache")
 abstract class LightCacheMixin implements LightCache {
 	@Shadow

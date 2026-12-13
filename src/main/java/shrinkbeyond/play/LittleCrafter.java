@@ -61,7 +61,7 @@ public final class LittleCrafter implements CraftingContainer {
 		Optional<RecipeHolder<CraftingRecipe>> recipe = CrafterBlock.getPotentialResults(level, input);
 		ItemStack made = recipe.map(found -> found.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
 		if (made.isEmpty()) {
-			LittleMachines.sound(level, region, SoundEvents.CRAFTER_FAIL);
+			LittleMachines.sound(level, region, SoundEvents.CRAFTER_FAIL, 1.0F, 1.0F);
 			return;
 		}
 		if (hidden.getBlockEntity(there) instanceof CrafterBlockEntity lit) {
@@ -78,7 +78,7 @@ public final class LittleCrafter implements CraftingContainer {
 		for (ItemStack stack : out) {
 			LittleMachines.send(level, region, state.getValue(BlockStateProperties.ORIENTATION).front(), TinyItem.shrink(stack));
 		}
-		LittleMachines.sound(level, region, SoundEvents.CRAFTER_CRAFT);
+		LittleMachines.sound(level, region, SoundEvents.CRAFTER_CRAFT, 1.0F, 1.0F);
 	}
 
 	@Override

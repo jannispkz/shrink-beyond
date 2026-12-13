@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -248,10 +249,10 @@ public class OpeningTests {
 		play(player, 100, SOUTH, false, false);
 		helper.assertTrue(y(helper, player) < 0.5, "down the hole" + at(helper, player));
 		int ticks = 0;
-		while (y(helper, player) < 3.2 && ticks++ < 100) {
-			play(player, 1, SOUTH, false, true);
+		while (!(player.onGround() && y(helper, player) > 2.9) && ticks++ < 150) {
+			play(player, 1, SOUTH, true, false);
 		}
-		helper.assertTrue(y(helper, player) >= 3.2, "and out again" + at(helper, player));
+		helper.assertTrue(Math.abs(y(helper, player) - 3.0) < 0.01, "and out again, onto it" + at(helper, player));
 		helper.succeed();
 	}
 
@@ -285,7 +286,7 @@ public class OpeningTests {
 		player.setOnGround(false);
 		play(player, 60, SOUTH, false, false);
 		helper.assertTrue(Math.abs(y(helper, player) - 5) < 0.5, "stays put" + at(helper, player));
-		play(player, 10, SOUTH, false, true);
+		play(player, 20, SOUTH, false, true);
 		helper.assertTrue(y(helper, player) > 7, "climbs" + at(helper, player));
 		double high = y(helper, player);
 		player.setShiftKeyDown(true);
@@ -296,7 +297,7 @@ public class OpeningTests {
 		// Out of the top, and onto it.
 		Testing.move(helper, player, pixel(BLOCK, 8, 12, 8));
 		int ticks = 0;
-		while (y(helper, player) < 16 && ticks++ < 40) {
+		while (y(helper, player) < 16 && ticks++ < 60) {
 			play(player, 1, SOUTH, false, true);
 		}
 		play(player, 30, SOUTH, false, false);
@@ -342,7 +343,11 @@ public class OpeningTests {
 		helper.assertFalse(big.onClimbable(), "big players cannot climb chains");
 
 		Testing.move(helper, player, pixel(BLOCK, 8, 0, 6.2));
-		play(player, 80, SOUTH, true, false);
+		play(player, 40, SOUTH, true, false);
+		double high = y(helper, player);
+		// As fast for their size as anyone goes up a ladder: 0.1176 of a block a tick.
+		helper.assertTrue(high > 4.2 && high < 5.2, "no faster than up a ladder" + at(helper, player));
+		play(player, 120, SOUTH, true, false);
 		helper.assertTrue(y(helper, player) > 16, "up the chain" + at(helper, player));
 		helper.succeed();
 	}
@@ -385,6 +390,16 @@ public class OpeningTests {
 		}
 		play(player, 20, -90.0F, false, false);
 		helper.assertTrue(Math.abs(y(helper, player) - 1.5) < 0.01, "up on the string" + at(helper, player));
+
+		// Walking at it with the jump key down gets them up too.
+		Testing.move(helper, player, pixel(BLOCK, 5, 0, 8));
+		player.setDeltaMovement(Vec3.ZERO);
+		ticks = 0;
+		while (!(player.onGround() && y(helper, player) > 1.4) && ticks++ < 60) {
+			play(player, 1, -90.0F, x(helper, player) < 7.5, x(helper, player) > 6.5);
+		}
+		play(player, 20, -90.0F, false, false);
+		helper.assertTrue(Math.abs(y(helper, player) - 1.5) < 0.01, "and from a walk" + at(helper, player));
 		helper.succeed();
 	}
 

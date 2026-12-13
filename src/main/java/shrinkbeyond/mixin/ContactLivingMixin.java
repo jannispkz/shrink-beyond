@@ -22,7 +22,7 @@ abstract class ContactLivingMixin {
 		if ((self.horizontalCollision || this.jumping) && PixelContact.climbsSnow(self)) {
 			double scale = TinySize.scaleOf(self);
 			// As fast as the mod climbs everything else.
-			info.setReturnValue(new Vec3(info.getReturnValue().x, 0.2 * scale * (2.0 - scale), info.getReturnValue().z));
+			info.setReturnValue(new Vec3(info.getReturnValue().x, 0.2 * scale, info.getReturnValue().z));
 		}
 	}
 

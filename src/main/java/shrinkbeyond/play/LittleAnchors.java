@@ -27,6 +27,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A respawn anchor of one pixel, by the rules of a big one: tiny glowstone charges it, in the nether it is a home that
@@ -123,6 +124,6 @@ final class LittleAnchors {
 
 	private static void sound(Level level, PixelRegion region, SoundEvent sound) {
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.5F, 1.4F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 }

@@ -38,6 +38,7 @@ import shrinkbeyond.mixin.TinyCatAccessor;
 import shrinkbeyond.mixin.TinyWolfAccessor;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** Tiny shears, buckets, bowls, brushes and dyes on animals and snow golems. The game only knows the normal ones. */
 final class HandAnimals {
@@ -124,7 +125,7 @@ final class HandAnimals {
 
 	/** A tiny brush gets a tiny flake off. */
 	private static void brush(Player player, InteractionHand hand, Armadillo armadillo) {
-		player.level().playSound(player, armadillo.getX(), armadillo.getY(), armadillo.getZ(), SoundEvents.ARMADILLO_BRUSH, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(player.level(), player, armadillo.position(), SoundEvents.ARMADILLO_BRUSH, SoundSource.PLAYERS, 1.0F, 1.0F);
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
@@ -141,7 +142,7 @@ final class HandAnimals {
 
 	/** Takes a little off. The fleece is only gone once as much came off as a normal pair of shears would take. */
 	private static void snip(Player player, InteractionHand hand, Sheep sheep) {
-		player.level().playSound(player, sheep.getX(), sheep.getY(), sheep.getZ(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(player.level(), player, sheep.position(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 1.0F, 1.0F);
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
@@ -153,7 +154,7 @@ final class HandAnimals {
 
 	/** Mushrooms come off a few at a time, and once they all did it is a cow. */
 	private static void snip(Player player, InteractionHand hand, MushroomCow cow) {
-		player.level().playSound(player, cow.getX(), cow.getY(), cow.getZ(), SoundEvents.MOOSHROOM_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(player.level(), player, cow.position(), SoundEvents.MOOSHROOM_SHEAR, SoundSource.PLAYERS, 1.0F, 1.0F);
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
@@ -167,7 +168,7 @@ final class HandAnimals {
 
 	/** The pumpkin comes off a snow golem bit by bit, and off a golem your own size in one go. */
 	private static void snip(Player player, InteractionHand hand, SnowGolem golem) {
-		player.level().playSound(player, golem.getX(), golem.getY(), golem.getZ(), SoundEvents.SNOW_GOLEM_SHEAR, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(player.level(), player, golem.position(), SoundEvents.SNOW_GOLEM_SHEAR, SoundSource.PLAYERS, 1.0F, 1.0F);
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
@@ -189,7 +190,7 @@ final class HandAnimals {
 	}
 
 	private static void fill(Player player, InteractionHand hand, Entity animal, ItemStack full, SoundEvent sound) {
-		player.level().playSound(player, animal.getX(), animal.getY(), animal.getZ(), sound, SoundSource.PLAYERS, 0.5F, 1.4F);
+		TinyVoices.little(player.level(), player, animal.position(), sound, SoundSource.PLAYERS, 1.0F, 1.0F);
 		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(full)));
 	}
 

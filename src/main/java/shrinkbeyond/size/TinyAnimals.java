@@ -10,11 +10,12 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.AbstractGolem;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.monster.Spider;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.BabyEntitySpawnEvent;
 
 /**
- * Animals the size of tiny players, which so far means what comes out of a tiny egg, and little golems. Their size is the same attribute
+ * Animals the size of tiny players, which so far means what comes out of a tiny egg, little golems and tiny spiders. Their size is the same attribute
  * modifier players have, so it saves and syncs by itself, and they stay that size when they grow up.
  */
 public final class TinyAnimals {
@@ -31,7 +32,7 @@ public final class TinyAnimals {
 	}
 
 	public static boolean is(Entity entity) {
-		return (entity instanceof Animal || entity instanceof AbstractGolem) && ((LivingEntity) entity).getAttributes() != null
+		return (entity instanceof Animal || entity instanceof AbstractGolem || entity instanceof Spider) && ((LivingEntity) entity).getAttributes() != null
 			&& ((LivingEntity) entity).getAttribute(Attributes.SCALE).hasModifier(TinySize.MODIFIER);
 	}
 

@@ -27,6 +27,7 @@ import shrinkbeyond.giant.SkyBodies;
 import shrinkbeyond.giant.Stomping;
 import shrinkbeyond.giant.StuckArrows;
 import shrinkbeyond.giant.Weightless;
+import shrinkbeyond.home.LittleHomes;
 import shrinkbeyond.interact.Bodies;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Holes;
@@ -47,6 +48,8 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.play.TinyTab;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.wild.Rides;
+import shrinkbeyond.wild.TinyMonsters;
 
 @Mod(ShrinkBeyond.ID)
 public class ShrinkBeyond {
@@ -105,6 +108,9 @@ public class ShrinkBeyond {
 		StuckArrows.register();
 		SkyBodies.register();
 		Weightless.register();
+		TinyMonsters.register();
+		Rides.register();
+		LittleHomes.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
 			ShrinkBeyondClient.register(context.getModEventBus());
 		}

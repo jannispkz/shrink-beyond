@@ -38,6 +38,7 @@ import shrinkbeyond.play.LittleDecor;
 import shrinkbeyond.play.LittleDetails;
 import shrinkbeyond.play.LittleKeepsakes;
 import shrinkbeyond.play.LittleMachines;
+import shrinkbeyond.play.LittlePortals;
 import shrinkbeyond.play.LittleSigns;
 import shrinkbeyond.play.LittleStores;
 import shrinkbeyond.play.PixelKeepsakes;
@@ -135,6 +136,9 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		super.onLoad();
 		if (this.level != null) {
 			Circuits.changed(this.level, this.worldPosition);
+		}
+		if (this.level instanceof ServerLevel server) {
+			LittlePortals.remember(server, this.worldPosition, this.grid);
 		}
 	}
 
@@ -315,6 +319,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		}
 		if (this.level instanceof ServerLevel server) {
 			BigNeighbours.watchLittle(server, this.worldPosition, this.grid, grid);
+			LittlePortals.remember(server, this.worldPosition, grid);
 		}
 		this.grid = grid;
 		this.furnished = false;

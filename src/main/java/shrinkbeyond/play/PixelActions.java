@@ -93,6 +93,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.giant.Footprints;
 import shrinkbeyond.size.Mushrooms;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** Everything tiny players do with pixels. The client runs the same edits right away so nothing feels delayed. */
 public final class PixelActions {
@@ -233,7 +234,7 @@ public final class PixelActions {
 		}
 		SoundType sound = gone.getFirst().getSoundType();
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
+		TinyVoices.little(level, null, at, sound.getBreakSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
 		// A shulker box is not made of any block you could take home.
 		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
@@ -259,7 +260,7 @@ public final class PixelActions {
 		}
 		SoundType sound = gone.getFirst().getSoundType();
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound.getBreakSound(), SoundSource.BLOCKS, sound.getVolume() * 0.35F, sound.getPitch() * 1.6F);
+		TinyVoices.little(level, null, at, sound.getBreakSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
 		if (!player.hasInfiniteMaterials() && canCollect(player, player.getMainHandItem(), state)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			gone.forEach(material -> {
@@ -886,8 +887,8 @@ public final class PixelActions {
 
 	private static void playSound(Player player, PixelRegion region, SoundType type, SoundEvent sound) {
 		Vec3 at = region.box().getCenter();
-		float pitch = region.size() >= 4 ? 1.2F : 1.6F;
-		player.level().playSound(player, at.x, at.y, at.z, sound, SoundSource.BLOCKS, type.getVolume() * 0.35F, type.getPitch() * pitch);
+		float pitch = region.size() >= 4 ? 0.6F : 0.8F;
+		TinyVoices.little(player.level(), player, at, sound, SoundSource.BLOCKS, (type.getVolume() + 1.0F) / 2.0F, type.getPitch() * pitch);
 	}
 
 	/** Puts the real block back on a client that guessed wrong. */

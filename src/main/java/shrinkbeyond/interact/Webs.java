@@ -24,6 +24,7 @@ import net.minecraftforge.network.SimpleChannel;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.BodiesClient;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A cobweb holds a tiny player for good. A friend frees them with a click, on them or on the web with an empty hand.
@@ -86,7 +87,7 @@ public final class Webs {
 	public static void free(ServerPlayer player) {
 		loosen(player, FREE_TICKS);
 		CHANNEL.send(new Freed(FREE_TICKS), PacketDistributor.PLAYER.with(player));
-		player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.COBWEB_BREAK, SoundSource.PLAYERS, 1.0F, 1.4F);
+		TinyVoices.little(player.level(), null, player.position(), SoundEvents.COBWEB_BREAK, SoundSource.PLAYERS, 1.0F, 0.8F);
 	}
 
 	public static void sendWriggled() {

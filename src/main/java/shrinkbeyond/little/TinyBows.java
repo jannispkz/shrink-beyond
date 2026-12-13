@@ -32,6 +32,7 @@ import org.joml.Vector3f;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** The tiny bow and crossbow. They are drawn, loaded and shot like the big ones, and take tiny arrows. */
 final class TinyBows {
@@ -59,7 +60,7 @@ final class TinyBows {
 		if (level instanceof ServerLevel server) {
 			shoot(server, player, player.getUsedItemHand(), bow, drawn, false, power);
 		}
-		sound(level, player, SoundEvents.ARROW_SHOOT, 1.4F + power * 0.5F);
+		sound(level, player, SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (level.random.nextFloat() * 0.4F + 1.2F) + power * 0.5F);
 	}
 
 	static InteractionResultHolder<ItemStack> useCrossbow(Level level, Player player, InteractionHand hand) {
@@ -90,7 +91,7 @@ final class TinyBows {
 		List<ItemStack> drawn = draw(crossbow, ammo, player);
 		if (!drawn.isEmpty()) {
 			crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(drawn));
-			sound(level, player, SoundEvents.CROSSBOW_LOADING_END.value(), 1.6F);
+			sound(level, player, SoundEvents.CROSSBOW_LOADING_END.value(), 1.0F, 1.0F / (level.random.nextFloat() * 0.5F + 1.0F) + 0.2F);
 		}
 	}
 
@@ -102,14 +103,14 @@ final class TinyBows {
 		int charge = CrossbowItem.getChargeDuration(crossbow, player);
 		int held = crossbow.getUseDuration(player) - left;
 		if (held == Mth.ceil(0.2F * charge)) {
-			sound(level, player, SoundEvents.CROSSBOW_LOADING_START.value(), 1.6F);
+			sound(level, player, SoundEvents.CROSSBOW_LOADING_START.value(), 0.5F, 1.0F);
 		} else if (held == Mth.ceil(0.5F * charge)) {
-			sound(level, player, SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 1.6F);
+			sound(level, player, SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.5F, 1.0F);
 		}
 	}
 
-	private static void sound(Level level, LivingEntity player, SoundEvent sound, float pitch) {
-		level.playSound(null, player.getX(), player.getY(), player.getZ(), sound, SoundSource.PLAYERS, 0.35F, pitch);
+	private static void sound(Level level, LivingEntity player, SoundEvent sound, float volume, float pitch) {
+		TinyVoices.little(level, null, player.position(), sound, SoundSource.PLAYERS, volume, pitch);
 	}
 
 	private static boolean isArrow(ItemStack stack) {
@@ -185,7 +186,7 @@ final class TinyBows {
 					Vec3 way = aim(player, angle);
 					arrow.shoot(way.x, way.y, way.z, 3.15F * size, 1.0F);
 					arrow.setSoundEvent(SoundEvents.CROSSBOW_HIT);
-					sound(level, player, SoundEvents.CROSSBOW_SHOOT, 1.6F);
+					sound(level, player, SoundEvents.CROSSBOW_SHOOT, 1.0F, 1.0F);
 				} else {
 					arrow.shootFromRotation(player, player.getXRot(), player.getYRot() + angle, 0.0F, 3.0F * pull * size, 1.0F);
 				}

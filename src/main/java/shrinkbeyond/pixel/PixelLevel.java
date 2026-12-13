@@ -147,7 +147,8 @@ public final class PixelLevel implements LevelAccessor {
 	/** Lets the little blocks next to every change react to it. */
 	public void updateNeighbours() {
 		Deque<BlockPos> changed = new ArrayDeque<>(this.after.keySet());
-		for (int i = 0; i < MOST_REACTIONS && !changed.isEmpty(); i++) {
+		int most = changed.size() + MOST_REACTIONS;
+		for (int i = 0; i < most && !changed.isEmpty(); i++) {
 			BlockPos at = changed.poll();
 			for (Direction direction : Direction.values()) {
 				BlockPos next = at.relative(direction);

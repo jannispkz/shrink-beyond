@@ -47,6 +47,7 @@ import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLight;
 import shrinkbeyond.pixel.Pixels;
 
 /**
@@ -169,6 +170,17 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	public static boolean isFoliage(ModelData data) {
 		Faces faces = data.get(FACES);
 		return faces != null && !faces.foliage().isEmpty();
+	}
+
+	/** What the game does not know about the light inside this block, or null when there is nothing. */
+	@Nullable
+	public static PixelLight lightOf(ModelData data) {
+		Faces faces = data.get(FACES);
+		if (faces == null) {
+			return null;
+		}
+		faces.quads();
+		return faces.inner;
 	}
 
 	/** The same as a model, for the game to light. */
@@ -320,6 +332,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private final ShellLight light;
 		/** That light at the four corners of every visible pixel, in the order the corners are drawn. */
 		private final int[] lights = new int[SIZE * SIZE * 4];
+		/** What the game does not know about the light in here. */
+		@Nullable
+		private PixelLight inner;
 		private final Map<BlockState, List<Layer>[]> layers = new IdentityHashMap<>();
 		/** The faces each material had before, for every depth on every side. */
 		private final Map<BlockState, List<Sheet>[]> sheets = new IdentityHashMap<>();
@@ -351,6 +366,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private int depth;
 		/** Brightness of the face being drawn. */
 		private float brightness = 1.0F;
+		/** The light of what is being drawn itself. What is next to a lamp only gets what the game has for the block. */
+		private int glow;
 
 		/** For every render type, the quads on each side of the block and then the ones inside. */
 		@Nullable
@@ -377,6 +394,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			if (this.quads == null) {
 				this.quads = new IdentityHashMap<>();
 				this.foliage = new BitSet();
+				this.inner = this.original == null ? PixelLight.around(this.level, this.pos) : null;
 				if (this.closeUp && this.original == null) {
 					this.emitFoliage();
 				}
@@ -392,7 +410,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				if (this.grid.hasBuildings()) {
 					for (int i = 0; i < PixelGrid.VOLUME; i++) {
 						if (this.grid.pixel(i).isBuilt()) {
-							this.emitLittle(this.grid.get(i), i & 15, i >> 8, i >> 4 & 15, null, NO_SHADE);
+							this.emitLittle(this.grid.pixel(i), i & 15, i >> 8, i >> 4 & 15, null, NO_SHADE);
 							FluidState fluid = this.grid.get(i).getFluidState();
 							if (!fluid.isEmpty()) {
 								this.emitLiquid(i & 15, i >> 8, i >> 4 & 15, fluid.is(FluidTags.LAVA) ? FluidTags.LAVA : FluidTags.WATER);
@@ -501,9 +519,43 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		/** Smooth, like the game does it: each corner gets what the open pixels around it have on average. */
 		private void findLight(int right, int up) {
 			for (int corner = 0; corner < 4; corner++) {
-				this.lights[(up * SIZE + right) * 4 + corner] = this.light == null || this.depth == 0
-					? 0 : this.cornerLight(right, up, corner < 2 ? -1 : 1, corner == 0 || corner == 3 ? 1 : -1);
+				int across = corner < 2 ? -1 : 1;
+				int along = corner == 0 || corner == 3 ? 1 : -1;
+				int cell = (up * SIZE + right) * 4 + corner;
+				this.lights[cell] = this.light == null || this.depth == 0 ? 0 : this.cornerLight(right, up, across, along);
+				// The outside of a dug block is lit like that of the blocks next to it.
+				if (this.inner != null && (this.depth > 0 || this.pixelAt(right, up, 0).isBuilt())) {
+					this.lights[cell] = InnerLight.brighter(this.lights[cell], this.cornerInside(right, up, across, along));
+				}
 			}
+		}
+
+		private int cornerInside(int right, int up, int across, int along) {
+			int lamps = 0;
+			int sky = 0;
+			int open = 0;
+			boolean reached = false;
+			for (int i = 0; i < 4; i++) {
+				int r = right + (i & 1) * across;
+				int u = up + (i >> 1) * along;
+				int x = this.x(r, this.depth - 1);
+				int y = this.y(u, this.depth - 1);
+				int z = this.z(r, u, this.depth - 1);
+				// No light gets around two walls to the pixel behind them.
+				if (!this.inner.isOpen(x, y, z) || i == 3 && !reached) {
+					continue;
+				}
+				reached |= i > 0;
+				lamps += this.inner.lampsAt(x, y, z) * 16;
+				sky += this.inner.skyAt(x, y, z) * 16;
+				open++;
+			}
+			return open == 0 ? 0 : lamps / open | sky / open << 16;
+		}
+
+		/** The light on something that does not fill its pixel. */
+		private int insideAt(int x, int y, int z) {
+			return this.inner == null ? 0 : LightTexture.pack(this.inner.lampsAt(x, y, z), this.inner.skyAt(x, y, z));
 		}
 
 		private int cornerLight(int right, int up, int across, int along) {
@@ -689,7 +741,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					int shade = this.shade[cell];
 					boolean dug = this.dugCake[cell];
 					if (pixel.isBuilt()) {
-						this.emitLittle(pixel.state(), this.x(right, this.depth), this.y(up, this.depth), this.z(right, up, this.depth), this.side, shade);
+						this.emitLittle(pixel, this.x(right, this.depth), this.y(up, this.depth), this.z(right, up, this.depth), this.side, shade);
 						continue;
 					}
 					if (this.before[cell] != null) {
@@ -713,6 +765,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					}
 					BlockState material = pixel.state();
 					this.brightness = 1.0F;
+					this.glow = LightTexture.pack(material.getLightEmission(), 0);
 					if (this.depth > 0 && TinyShapes.isRoom(material)) {
 						this.brightness = material.getLightEmission() > 0 ? 1.0F : HOLLOW_SHADE;
 						material = TinyShapes.lining(material);
@@ -1136,7 +1189,10 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		/** Draws one side of a whole block at the size of a pixel, or everything that is on no side when there is none given. */
-		private void emitLittle(BlockState state, int x, int y, int z, @Nullable Direction side, int shade) {
+		private void emitLittle(Pixel pixel, int x, int y, int z, @Nullable Direction side, int shade) {
+			BlockState state = pixel.state();
+			int glow = InnerLight.brighter(LightTexture.pack(state.getLightEmission(), 0), this.insideAt(x, y, z));
+			int cell = side == null || !pixel.isWhole() ? -1 : this.rowOf(y, z) * SIZE + this.columnOf(x, z);
 			Little little = this.littleBlocks.computeIfAbsent(state, key -> {
 				BakedModel turf = TurfModels.of(key.getBlock());
 				BakedModel model = turf != null ? turf : Minecraft.getInstance().getBlockRenderer().getBlockModel(key);
@@ -1153,11 +1209,12 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 						float cornerX = Float.intBitsToFloat(vertices[at]);
 						float cornerY = Float.intBitsToFloat(vertices[at + 1]);
 						float cornerZ = Float.intBitsToFloat(vertices[at + 2]);
-						int corner = shade == NO_SHADE ? 0 : this.cornerAt(this.right(cornerX, cornerZ), this.up(cornerY, cornerZ));
+						int corner = side == null ? 0 : this.cornerAt(this.right(cornerX, cornerZ), this.up(cornerY, cornerZ));
 						vertices[at] = Float.floatToRawIntBits((x + cornerX) * PIXEL);
 						vertices[at + 1] = Float.floatToRawIntBits((y + cornerY) * PIXEL);
 						vertices[at + 2] = Float.floatToRawIntBits((z + cornerZ) * PIXEL);
 						vertices[at + 3] = shaded(color, shade >> corner * 2, 1.0F);
+						vertices[at + 6] = InnerLight.brighter(vertices[at + 6], cell < 0 ? glow : InnerLight.brighter(glow, this.lights[cell * 4 + corner]));
 					}
 					boolean outside = side != null && this.depth == 0;
 					this.quadsOf(type)[outside ? side.ordinal() : INSIDE].add(
@@ -1209,7 +1266,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					vertices[at + 3] = color;
 					vertices[at + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
 					vertices[at + 5] = Float.floatToRawIntBits(i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());
-					vertices[at + 6] = lava ? LightTexture.FULL_BRIGHT : 0;
+					vertices[at + 6] = lava ? LightTexture.FULL_BRIGHT : this.insideAt(x, y, z);
 					vertices[at + 7] = (face.getStepX() * 127 & 255) | (face.getStepY() * 127 & 255) << 8 | (face.getStepZ() * 127 & 255) << 16;
 				}
 				RenderType type = lava ? RenderType.solid() : RenderType.translucent();
@@ -1320,7 +1377,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			vertices[at + 3] = shaded(layer.color, shade, this.brightness);
 			vertices[at + 4] = Float.floatToRawIntBits(layer.u + textureRight * layer.uRight + textureUp * layer.uUp);
 			vertices[at + 5] = Float.floatToRawIntBits(layer.v + textureRight * layer.vRight + textureUp * layer.vUp);
-			vertices[at + 6] = light;
+			vertices[at + 6] = InnerLight.brighter(light, this.glow);
 			vertices[at + 7] = this.normal();
 		}
 

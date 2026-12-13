@@ -42,6 +42,7 @@ import shrinkbeyond.mixin.BeehiveBlockAccessor;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * What tiny players do with the things in their hands besides digging and building, by the rules of the big ones:
@@ -269,7 +270,7 @@ final class HandTools {
 	}
 
 	private static void sound(Player player, Vec3 at, SoundEvent sound) {
-		player.level().playSound(player, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.35F, 1.6F);
+		TinyVoices.little(player.level(), player, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	private static void sparkle(Player player, PixelRegion region, ParticleOptions particle) {

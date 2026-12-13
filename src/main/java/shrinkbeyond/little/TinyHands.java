@@ -51,6 +51,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * What a tiny player does with tiny things that shoot, fly or take them somewhere. {@link TinyItem} asks here. Further
@@ -262,8 +263,12 @@ public final class TinyHands {
 		}
 	}
 
-	private static void sound(Level level, Player player, SoundEvent sound) {
-		level.playSound(null, player.getX(), player.getY(), player.getZ(), sound, SoundSource.PLAYERS, 0.35F, 1.6F);
+	private static void sound(Level level, Player player, SoundEvent sound, float volume, float pitch) {
+		TinyVoices.little(level, null, player.position(), sound, SoundSource.PLAYERS, volume, pitch);
+	}
+
+	private static void throwSound(Level level, Player player, SoundEvent sound, float volume) {
+		sound(level, player, sound, volume, 0.4F / (level.random.nextFloat() * 0.4F + 0.8F));
 	}
 
 	/** A pearl or a wind charge, which take a moment before the next one. The big ones wait along with them. */
@@ -271,7 +276,7 @@ public final class TinyHands {
 		if (player.getCooldowns().isOnCooldown(item)) {
 			return InteractionResultHolder.fail(stack);
 		}
-		sound(level, player, sound);
+		throwSound(level, player, sound, 0.5F);
 		if (!level.isClientSide) {
 			LittleThrown.throwBy(player, TinyItem.grow(stack));
 		}
@@ -315,18 +320,18 @@ public final class TinyHands {
 				player.move(MoverType.SELF, new Vec3(0.0, 1.2 * player.getScale(), 0.0));
 			}
 		}
-		sound(level, player, sound);
+		sound(level, player, sound, 1.0F, 1.0F);
 	}
 
 	private static InteractionResultHolder<ItemStack> fish(Level level, Player player, InteractionHand hand) {
 		ItemStack rod = player.getItemInHand(hand);
 		if (player.fishing != null) {
-			sound(level, player, SoundEvents.FISHING_BOBBER_RETRIEVE);
+			throwSound(level, player, SoundEvents.FISHING_BOBBER_RETRIEVE, 1.0F);
 			if (!level.isClientSide) {
 				rod.hurtAndBreak(player.fishing.retrieve(rod), player, LivingEntity.getSlotForHand(hand));
 			}
 		} else {
-			sound(level, player, SoundEvents.FISHING_BOBBER_THROW);
+			throwSound(level, player, SoundEvents.FISHING_BOBBER_THROW, 0.5F);
 			if (level instanceof ServerLevel server) {
 				LittleHook.cast(server, player, rod);
 			}
@@ -339,7 +344,7 @@ public final class TinyHands {
 			return InteractionResultHolder.success(empty);
 		}
 		empty.consume(1, player);
-		sound(level, player, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
+		sound(level, player, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0F, 1.0F);
 		ItemStack map = TinyItem.shrink(MapItem.create(level, player.getBlockX(), player.getBlockZ(), (byte) 0, true, false));
 		if (empty.isEmpty()) {
 			return InteractionResultHolder.consume(map);

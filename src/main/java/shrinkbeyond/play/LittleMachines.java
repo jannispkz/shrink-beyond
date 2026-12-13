@@ -42,6 +42,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** What little hoppers, droppers and dispensers do, by the rules of the big ones. */
 public final class LittleMachines {
@@ -277,7 +278,7 @@ public final class LittleMachines {
 	public static void fire(ServerLevel level, PixelRegion region, BlockState state, LittleContainer inside) {
 		int slot = pickSlot(level.random, inside);
 		if (slot < 0) {
-			sound(level, region, SoundEvents.DISPENSER_FAIL);
+			sound(level, region, SoundEvents.DISPENSER_FAIL, 1.0F, 1.2F);
 			return;
 		}
 		Direction facing = state.getValue(DispenserBlock.FACING);
@@ -294,7 +295,7 @@ public final class LittleMachines {
 		} else if (!dispense(level, region, facing, front, inside, slot)) {
 			spit(level, region, facing, inside.removeItem(slot, 1));
 		}
-		sound(level, region, SoundEvents.DISPENSER_DISPENSE);
+		sound(level, region, SoundEvents.DISPENSER_DISPENSE, 1.0F, 1.0F);
 	}
 
 	private static int pickSlot(RandomSource random, LittleContainer inside) {
@@ -326,7 +327,7 @@ public final class LittleMachines {
 			&& (Gardening.isPourable(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER)
 				|| item == Items.WATER_BUCKET && Gardening.soaks(null, pixels, front))) {
 			if (item == Items.WATER_BUCKET && level.dimensionType().ultraWarm()) {
-				sound(level, region, SoundEvents.FIRE_EXTINGUISH);
+				sound(level, region, SoundEvents.FIRE_EXTINGUISH, 0.5F, 2.0F);
 			} else {
 				pixels.set(front, Gardening.filled(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER));
 				if (!Support.settle(level, pixels, null)) {
@@ -432,8 +433,8 @@ public final class LittleMachines {
 		level.addFreshEntity(item);
 	}
 
-	static void sound(ServerLevel level, PixelRegion region, SoundEvent sound) {
+	static void sound(ServerLevel level, PixelRegion region, SoundEvent sound, float volume, float pitch) {
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.35F, 1.7F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, volume, pitch);
 	}
 }

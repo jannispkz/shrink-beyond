@@ -18,6 +18,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A tiny player in a hopper goes where the items go: into the chest it points at, on into the next hopper, or out of
@@ -89,7 +90,7 @@ final class Hoppers {
 		if (level.noCollision(player, size.makeBoundingBox(out).deflate(1.0E-6))) {
 			player.teleportTo(out.x, out.y, out.z);
 			player.resetFallDistance();
-			level.playSound(null, out.x, out.y, out.z, SoundEvents.HONEY_BLOCK_SLIDE, SoundSource.BLOCKS, 0.4F, 1.6F);
+			TinyVoices.little(level, null, out, SoundEvents.HONEY_BLOCK_SLIDE, SoundSource.BLOCKS, 1.0F, 1.0F);
 		}
 	}
 }

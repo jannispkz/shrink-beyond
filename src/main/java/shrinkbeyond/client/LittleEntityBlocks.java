@@ -46,6 +46,7 @@ import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
+import shrinkbeyond.pixel.PixelLight;
 import shrinkbeyond.play.LittleBells;
 import shrinkbeyond.play.LittleSigns;
 
@@ -93,7 +94,8 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 		if (here.length == 0) {
 			return;
 		}
-		int light = brightest(level, pixels.getBlockPos(), packedLight);
+		int all = brightest(level, pixels.getBlockPos(), packedLight);
+		PixelLight around = InnerLight.around(level, pixels.getBlockPos());
 		for (int index : here) {
 			BlockState state = grid.get(index);
 			ItemStack kept = pixels.keepsakes().shown(index);
@@ -110,6 +112,7 @@ public final class LittleEntityBlocks implements BlockEntityRenderer<PixelBlockE
 				pose.pushPose();
 				pose.translate((index & 15) / 16.0, (index >> 8) / 16.0, (index >> 4 & 15) / 16.0);
 				pose.scale(1.0F / 16.0F, 1.0F / 16.0F, 1.0F / 16.0F);
+				int light = InnerLight.at(around, index & 15, index >> 8, index >> 4 & 15, all);
 				draw(standIn, state, partialTick, pose, buffers, light, overlay);
 				pose.popPose();
 			}

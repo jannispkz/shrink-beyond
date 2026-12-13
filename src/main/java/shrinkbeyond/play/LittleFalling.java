@@ -41,6 +41,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * Little sand, gravel, concrete powder, anvils and stalactites come down by the rules of the big ones, one pixel at a
@@ -345,7 +346,7 @@ public final class LittleFalling {
 	}
 
 	private static void sound(ServerLevel level, Vec3 at, SoundEvent sound) {
-		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.3F, 1.7F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, sound == SoundEvents.ANVIL_LAND ? 0.3F : 1.0F, level.random.nextFloat() * 0.1F + 0.9F);
 	}
 
 	private static void drop(ServerLevel level, BlockPos at, BlockState state) {

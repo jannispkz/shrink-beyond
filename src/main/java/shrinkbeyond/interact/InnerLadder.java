@@ -37,6 +37,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A little ladder on the inside of a cauldron, composter or hopper. Pixels would turn the block into something else, so
@@ -210,7 +211,7 @@ public class InnerLadder extends Entity {
 			if (!player.hasInfiniteMaterials()) {
 				player.getInventory().placeItemBackInInventory(item());
 			}
-			this.level().playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.LADDER_BREAK, SoundSource.BLOCKS, 0.35F, 1.6F);
+			TinyVoices.little(this.level(), null, this.position(), SoundEvents.LADDER_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
 			this.discard();
 		}
 		return true;

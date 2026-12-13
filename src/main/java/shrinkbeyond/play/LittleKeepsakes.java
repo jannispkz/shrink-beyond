@@ -63,6 +63,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * Banners, mob heads, decorated pots, hives, lecterns and chiseled bookshelves made of a single pixel: how they are put
@@ -218,7 +219,7 @@ public final class LittleKeepsakes {
 
 	private static void sound(Level level, PixelRegion region, SoundEvent sound, float pitch) {
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.5F, pitch * 1.4F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, pitch);
 	}
 
 	// Lecterns

@@ -63,7 +63,7 @@ public final class Predators {
 			&& !player.isSpectator() && !player.isCreative() && !player.getAbilities().invulnerable
 			&& !player.isPassenger() && !player.isInvisible() && !Hideouts.isHidden(player)
 			&& player.getPersistentData().getLong(LEFT_ALONE_UNTIL) <= hunter.level().getGameTime()
-			&& hunter.hasLineOfSight(player);
+			&& hunter.getSensing().hasLineOfSight(player);
 	}
 
 	/** Takes a little health, but never the last of it, also where the difficulty makes blows harder. */

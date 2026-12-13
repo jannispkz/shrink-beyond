@@ -25,6 +25,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A composter made of a single pixel. It takes tiny plants and gives tiny bone meal. What it keeps is only how long
@@ -120,7 +121,7 @@ final class LittleComposter implements LittleStation {
 
 	private static void play(Level level, PixelRegion pixel, SoundEvent sound) {
 		Vec3 at = pixel.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.3F, 1.6F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	/** What a little hopper finds here: room for plants on top, or the bone meal at the bottom. */

@@ -247,7 +247,7 @@ public final class Hideouts {
 		}
 		move(player, floor);
 		player.clearFire();
-		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.25F, 1.8F);
+		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.5F, level.random.nextFloat() * 0.1F + 0.9F);
 		welcome(player, pos);
 		return true;
 	}

@@ -33,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * What is in a brewing stand made of a single pixel. It brews tiny potions from tiny things, the way a big one brews
@@ -175,7 +176,7 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 			TinyDrops.scatter(level, pixel, List.of(left));
 		}
 		Vec3 at = pixel.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 0.3F, 1.6F);
+		TinyVoices.little(level, null, at, SoundEvents.BREWING_STAND_BREW, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	@Override

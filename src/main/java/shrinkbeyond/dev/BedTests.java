@@ -16,6 +16,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -188,6 +189,34 @@ public class BedTests {
 		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
 		helper.assertFalse(back.missingRespawnBlock(), "not coming back at the bed");
 		helper.assertTrue(back.pos().distanceTo(Vec3.atCenterOf(block)) < 3.0, "back too far off: " + back.pos());
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	public static void aLittleBedInANicheIsSleptInLyingDown(GameTestHelper helper) {
+		floor(helper);
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = player(helper);
+		place(helper, player, 8);
+		for (int z = 8; z <= 9; z++) {
+			build(helper, 3, 0, z, Blocks.OAK_PLANKS.defaultBlockState());
+			build(helper, 3, 1, z, Blocks.OAK_PLANKS.defaultBlockState());
+			build(helper, 5, 0, z, Blocks.OAK_PLANKS.defaultBlockState());
+			build(helper, 5, 1, z, Blocks.OAK_PLANKS.defaultBlockState());
+			build(helper, 4, 2, z, Blocks.OAK_PLANKS.defaultBlockState());
+		}
+		inWorld(level, player, () -> {
+			time(level, 18000);
+			click(helper, player, 8);
+			helper.assertTrue(player.isSleeping(), "should sleep at night");
+			for (int tick = 0; tick < 5; tick++) {
+				player.tick();
+				player.doTick();
+			}
+			helper.assertTrue(player.isSleeping(), "should stay asleep");
+			helper.assertValueEqual(player.getPose(), Pose.SLEEPING, "lying down");
+			helper.assertTrue(player.getEyeHeight() < 0.2F / 16.0F + 1.0E-4F, "with the eyes on the pillow, not " + player.getEyeHeight() * 16.0F + " above it");
+		});
 		helper.succeed();
 	}
 

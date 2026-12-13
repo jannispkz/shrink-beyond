@@ -65,6 +65,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A tiny snowball, egg, bottle, pearl, charge or rocket in the air. Each does what the normal one does, to what is small
@@ -146,7 +147,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 			level.random.triangle(0.0, 0.002297 * SCALE), 0.05 * SCALE, level.random.triangle(0.0, 0.002297 * SCALE)
 		);
 		level.addFreshEntity(rocket);
-		level.playSound(null, from.x, from.y, from.z, SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(level, null, from, SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.0F, 1.0F);
 	}
 
 	/** Shot out of a tiny crossbow, straight to where it was aimed. */
@@ -164,7 +165,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 		rocket.setPos(player.getX(), player.getEyeY() - 0.15 * SCALE, player.getZ());
 		rocket.shoot(way.x, way.y, way.z, speed, 1.0F);
 		level.addFreshEntity(rocket);
-		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(level, null, player.position(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1.0F, 1.0F);
 	}
 
 	/** A tiny player throws a tiny thing, the way anyone throws the normal one. */
@@ -372,7 +373,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 		player.resetFallDistance();
 		player.hurt(this.damageSources().fall(), 5.0F);
 		level.sendParticles(ParticleTypes.PORTAL, spot.x, spot.y, spot.z, 12, SCALE / 2, SCALE, SCALE / 2, 0.02);
-		level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS, 0.35F, 1.6F);
+		TinyVoices.little(level, null, spot, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
 	}
 
 	/** The closest spot near where a pearl hit that a body fits in, with nothing in between, or null. */
@@ -412,7 +413,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 	}
 
 	private void sound(ServerLevel level, SoundEvent sound) {
-		level.playSound(null, this.getX(), this.getY(), this.getZ(), sound, SoundSource.NEUTRAL, 0.35F, 1.6F);
+		TinyVoices.little(level, null, this.position(), sound, SoundSource.NEUTRAL, 1.0F, level.random.nextFloat() * 0.1F + 0.9F);
 	}
 
 	/** A splash or a lingering cloud, a sixteenth of the size. */
@@ -517,7 +518,7 @@ public class LittleThrown extends ThrowableItemProjectile {
 				);
 			}
 		}
-		level.playSound(null, shot.getX(), shot.getY(), shot.getZ(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 0.35F, 1.6F);
+		TinyVoices.little(level, null, shot.position(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 2.0F, 0.95F + level.random.nextFloat() * 0.1F);
 		double reach = 5 * SCALE;
 		float damage = 5.0F + 2.0F * rocket.explosions().size();
 		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, shot.getBoundingBox().inflate(reach), TinySize::fitsInTinyPlaces)) {

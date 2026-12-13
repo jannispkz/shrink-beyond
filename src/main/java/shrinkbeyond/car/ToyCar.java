@@ -35,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** A red toy car. Tiny players can drive it and use its glove compartment, everyone else just picks it up. */
 public class ToyCar extends Mob {
@@ -146,7 +147,7 @@ public class ToyCar extends Mob {
 			(id, inventory, user) -> new GloveCompartment(id, inventory, this.gloveCompartment),
 			Component.translatable("container.shrinkbeyond.glove_compartment")
 		));
-		this.level().playSound(null, this.blockPosition(), SoundEvents.BARREL_OPEN, SoundSource.NEUTRAL, 0.4F, 1.8F);
+		TinyVoices.little(this.level(), null, this.position(), SoundEvents.BARREL_OPEN, SoundSource.NEUTRAL, 0.5F, this.random.nextFloat() * 0.1F + 0.9F);
 	}
 
 	/** The smallest chest screen, which asks before it takes something. */

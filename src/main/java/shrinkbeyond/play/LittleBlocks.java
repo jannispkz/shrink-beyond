@@ -96,6 +96,7 @@ import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** Doors, stairs, torches and everything else that tiny players put up one by one. */
 public final class LittleBlocks {
@@ -516,7 +517,7 @@ public final class LittleBlocks {
 			return true;
 		}
 		Vec3 at = region.box().getCenter();
-		level.playSound(player, at.x, at.y, at.z, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, 1.4F + level.random.nextFloat() * 0.1F);
+		TinyVoices.little(level, player, at, sound(state.getBlock(), open), SoundSource.BLOCKS, 1.0F, level.random.nextFloat() * 0.1F + 0.9F);
 		Circuits.hear(level, at, open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, GameEvent.Context.of(player));
 		return true;
 	}

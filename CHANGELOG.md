@@ -4,6 +4,18 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- **Ride animals while you are tiny.** Win over a rabbit, a chicken or a bee with normal food it likes, then climb on with an empty hand. Rabbits are fast and leap high, chickens glide down from any height, and bees fly where you look.
+- **Spiders your size come out in the dark** while you are tiny, and they climb after you. Light keeps them away, and the game rule `tinyMonsters` turns them off.
+- **Hide in grass, flowers and leaves.** Monsters lose sight of you there while you are tiny, and give up soon after, as long as you do not sprint.
+- **Somebody tiny was here before you.** Look closely at the feet of trees, next to flowers, and in and around village houses. Only in parts of the world you have not been to yet.
+- **Little Nether portals.** Build a frame of tiny obsidian and light it. It leads to a portal just as little on the other side, and one is built there if there is none.
+- **Light works at your size.** A tiny torch is bright up close and fades with every pixel, and daylight comes into a tiny room through its door and windows. Dark corners are dark now, so bring torches.
+- Ladders, chains, vines and everything else you climb while tiny take as long as they should for your size.
+- Little things sound normal while you are tiny yourself. Only bigger players hear them quiet and squeaky.
+- Sounds come from exactly where they are made, so a little chest in front of you no longer sounds like it is beside you.
+- Lying in a little bed looks right, also when there is a wall next to it.
+- Light inside a hollowed out block no longer makes the outside of that block glow.
+
 ## 2.0.2
 
 - A hole in a big block closes without a trace, in whatever order you put the pieces back.

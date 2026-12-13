@@ -2,6 +2,7 @@ package shrinkbeyond.dev;
 
 import static shrinkbeyond.dev.Testing.EMPTY;
 
+import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -10,10 +11,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -40,6 +43,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** Silverfish, tiny chickens, hopping onto friends, tiny voices and turtle eggs. */
 @GameTestHolder(ShrinkBeyond.ID)
@@ -364,6 +368,29 @@ public class TinyLifeTests {
 		big.playSound(SoundEvents.PLAYER_HURT, 1.0F, 1.0F);
 		helper.assertTrue(heard(small, "hurt").stream().allMatch(packet -> packet.getVolume() == 1.0F && packet.getPitch() == 1.0F), "unchanged");
 		leave(helper, maker, big, small);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void littleThingsSoundNormalToTheTiny(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 2, 1.5), Items.AIR);
+		ServerPlayer small = Testing.tiny(helper, new Vec3(2.6, 2, 2.6), Items.AIR);
+		join(helper, big, small);
+		forget(big, small);
+		Vec3 chest = helper.absoluteVec(new Vec3(2.53, 2.03, 2.41));
+		TinyVoices.little(helper.getLevel(), null, chest, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, 0.5F, 0.95F);
+		checkVoice(helper, big, small, "chest.open");
+		ClientboundSoundPacket plain = heard(small, "chest.open").getFirst();
+		helper.assertTrue(plain.getPitch() == 0.95F && plain.getVolume() > 0.45F && plain.getVolume() <= 0.5F, "as ever, not " + plain.getVolume() + " and " + plain.getPitch());
+
+		// It has to survive being sent, too.
+		RegistryFriendlyByteBuf sent = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
+		ClientboundSoundPacket.STREAM_CODEC.encode(sent, plain);
+		ClientboundSoundPacket got = ClientboundSoundPacket.STREAM_CODEC.decode(sent);
+		double off = new Vec3(got.getX(), got.getY(), got.getZ()).distanceTo(chest);
+		helper.assertTrue(off < 1.0 / 256.0, "from where the chest is, not " + off * 16.0 + " steps away");
+		leave(helper, big, small);
 		helper.succeed();
 	}
 

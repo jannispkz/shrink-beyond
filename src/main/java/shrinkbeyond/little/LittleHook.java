@@ -38,6 +38,7 @@ import net.minecraftforge.event.entity.player.ItemFishedEvent;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * The bobber of a tiny fishing rod. It floats on poured water as well as on any other, and what bites is tiny. The big
@@ -198,7 +199,7 @@ public class LittleHook extends FishingHook {
 				level.sendParticles(ParticleTypes.FISHING, this.getX() + Mth.sin(angle) * away, this.getY(), this.getZ() + Mth.cos(angle) * away,
 					1, 0.0, 0.0, 0.0, 0.0);
 			} else {
-				this.playSound(SoundEvents.FISHING_BOBBER_SPLASH, 0.25F, 1.6F);
+				TinyVoices.little(level, null, this.position(), SoundEvents.FISHING_BOBBER_SPLASH, this.getSoundSource(), 0.25F, 1.0F + (this.random.nextFloat() - this.random.nextFloat()) * 0.4F);
 				level.sendParticles(ParticleTypes.SPLASH, this.getX(), this.getY(), this.getZ(), 6, SCALE / 8, 0.0, SCALE / 8, 0.0);
 				this.nibble = Mth.nextInt(this.random, 20, 40);
 				this.entityData.set(TAUT, true);

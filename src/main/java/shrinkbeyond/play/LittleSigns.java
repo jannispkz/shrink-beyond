@@ -42,6 +42,7 @@ import shrinkbeyond.net.Network;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /** Signs of a single pixel, standing, on a wall or hanging, which are written on, dyed and waxed like big ones. */
 public final class LittleSigns {
@@ -240,7 +241,7 @@ public final class LittleSigns {
 
 	private static void sound(Level level, PixelRegion region, SoundEvent sound) {
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.5F, 1.4F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	/** Which side of the sign the player stands on, as the game works it out for big ones. */

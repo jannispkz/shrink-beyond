@@ -116,7 +116,7 @@ public final class TinySize {
 		});
 		// The air slows someone this small long before they are fast enough to get hurt.
 		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
-			if (isTiny(event.getEntity())) {
+			if (isTiny(event.getEntity()) || TinyAnimals.is(event.getEntity())) {
 				event.setCanceled(true);
 			}
 		});

@@ -44,6 +44,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinyVoices;
 
 /** Tiny things used on a little campfire, composter, cauldron, lodestone, banner or respawn anchor. */
 public final class LittleUses {
@@ -116,7 +117,7 @@ public final class LittleUses {
 			}
 			held.consume(1, player);
 			Vec3 at = region.box().getCenter();
-			level.playSound(null, at.x, at.y, at.z, SoundEvents.CAKE_ADD_CANDLE, SoundSource.BLOCKS, 0.5F, 1.4F);
+			TinyVoices.little(level, null, at, SoundEvents.CAKE_ADD_CANDLE, SoundSource.BLOCKS, 1.0F, 1.0F);
 		}
 		return ItemInteractionResult.sidedSuccess(level.isClientSide);
 	}
@@ -224,7 +225,7 @@ public final class LittleUses {
 			}
 			if (sound != null) {
 				Vec3 at = region.box().getCenter();
-				level.playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.4F, 1.5F);
+				TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 			}
 		}
 		return ItemInteractionResult.sidedSuccess(level.isClientSide);

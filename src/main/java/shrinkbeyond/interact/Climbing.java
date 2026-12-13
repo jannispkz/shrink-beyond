@@ -35,17 +35,23 @@ public final class Climbing {
 			&& TinySize.isTiny(player)
 			&& !player.isSpectator()
 			&& !player.getAbilities().flying
-			&& (Foliage.isInside(player) || canHold(player));
+			&& (Foliage.isInside(player) || canHold(player, false));
 	}
 
-	private static boolean canHold(Player player) {
+	/** String is not climbed like a ladder: whoever grabs it swings themselves up. */
+	public static boolean isAtString(LivingEntity entity) {
+		return entity instanceof Player player && TinySize.isTiny(player) && canHold(player, true);
+	}
+
+	private static boolean canHold(Player player, boolean onlyString) {
 		// No further away than half their own width.
 		double reach = player.getBbWidth() / 2.0;
 		AABB close = player.getBoundingBox().inflate(reach, -1.0E-7, reach);
 		for (BlockPos pos : BlockPos.betweenClosed(
 			BlockPos.containing(close.minX, close.minY, close.minZ), BlockPos.containing(close.maxX, close.maxY, close.maxZ)
 		)) {
-			VoxelShape hold = hold(player.level().getBlockState(pos));
+			BlockState state = player.level().getBlockState(pos);
+			VoxelShape hold = onlyString && !state.is(Blocks.TRIPWIRE) ? null : hold(state);
 			if (hold != null && hold.toAabbs().stream().anyMatch(box -> box.move(pos).intersects(close))) {
 				return true;
 			}

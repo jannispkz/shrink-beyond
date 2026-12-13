@@ -32,6 +32,7 @@ import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /** Striking a little flame. It burns, spreads and goes out in the hidden world, like any fire. */
 public final class LittleFire {
@@ -58,7 +59,7 @@ public final class LittleFire {
 		boolean charge = TinyItem.grow(held).is(Items.FIRE_CHARGE);
 		SoundEvent sound = charge ? SoundEvents.FIRECHARGE_USE : SoundEvents.FLINTANDSTEEL_USE;
 		Vec3 at = region.box().getCenter();
-		level.playSound(player, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.35F, 1.6F);
+		TinyVoices.little(level, player, at, sound, SoundSource.BLOCKS, 1.0F, level.random.nextFloat() * 0.4F + 0.8F);
 		if (!level.isClientSide) {
 			if (!charge) {
 				held.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
@@ -86,14 +87,14 @@ public final class LittleFire {
 		BlockPos first = new BlockPos(pos.getX() * PixelGrid.SIZE, pos.getY() * PixelGrid.SIZE, pos.getZ() * PixelGrid.SIZE);
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			if (grid.get(i).is(Blocks.LAVA)) {
-				lick(pixels, first.offset(i & 15, i >> 8, i >> 4 & 15), random);
+				lick(level, pixels, first.offset(i & 15, i >> 8, i >> 4 & 15), random);
 			}
 		}
 		pixels.updateNeighbours();
 		pixels.write();
 	}
 
-	private static void lick(PixelLevel pixels, BlockPos from, RandomSource random) {
+	private static void lick(Level level, PixelLevel pixels, BlockPos from, RandomSource random) {
 		int steps = random.nextInt(3);
 		BlockPos at = from;
 		for (int i = 0; i < steps; i++) {
@@ -102,7 +103,7 @@ public final class LittleFire {
 			if (there.isAir()) {
 				for (Direction direction : Direction.values()) {
 					if (catches(pixels, at.relative(direction), direction.getOpposite())) {
-						flame(pixels, at);
+						flame(level, pixels, at);
 						return;
 					}
 				}
@@ -114,7 +115,7 @@ public final class LittleFire {
 			for (int i = 0; i < 3; i++) {
 				BlockPos beside = from.offset(random.nextInt(3) - 1, 0, random.nextInt(3) - 1);
 				if (pixels.getBlockState(beside.above()).isAir() && catches(pixels, beside, Direction.UP)) {
-					flame(pixels, beside.above());
+					flame(level, pixels, beside.above());
 				}
 			}
 		}
@@ -125,8 +126,8 @@ public final class LittleFire {
 		return state.ignitedByLava() && state.isFlammable(pixels, at, face);
 	}
 
-	private static void flame(PixelLevel pixels, BlockPos at) {
-		if (pixels.canChange(at)) {
+	private static void flame(Level level, PixelLevel pixels, BlockPos at) {
+		if (pixels.canChange(at) && !LittlePortals.open(level, pixels, at)) {
 			pixels.set(at, Pixel.built(BaseFireBlock.getState(pixels, at)));
 		}
 	}
@@ -167,15 +168,18 @@ public final class LittleFire {
 		pixels.updateNeighbours();
 		if (pixels.write()) {
 			Vec3 middle = Vec3.atCenterOf(at).scale(1.0 / PixelGrid.SIZE);
-			level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.35F, 1.6F);
+			TinyVoices.little(level, null, middle, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
 		}
 	}
 
-	/** Puts a little flame in this pixel, when one can burn there. */
+	/** Puts a little flame in this pixel, when one can burn there. In a frame of little obsidian it opens a portal. */
 	public static boolean kindle(Level level, BlockPos at) {
 		PixelLevel pixels = new PixelLevel(level);
 		if (!pixels.canChange(at) || !pixels.pixel(at).isAir()) {
 			return false;
+		}
+		if (LittlePortals.open(level, pixels, at)) {
+			return pixels.write();
 		}
 		BlockState fire = BaseFireBlock.getState(pixels, at);
 		if (!fire.canSurvive(pixels, at)) {

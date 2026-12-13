@@ -52,15 +52,13 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * Chests, barrels, shulker boxes and ender chests made of a single pixel: how they are placed, joined, opened and
  * heard, by the rules of the big ones. What is in them is a {@link LittleContainer}.
  */
 public final class LittleStores {
-	private static final float VOLUME = 0.5F * 0.35F;
-	private static final float PITCH = 1.6F;
-
 	/** The ones somebody has open. */
 	private static final Map<Spot, Lid> OPEN = new HashMap<>();
 
@@ -361,7 +359,10 @@ public final class LittleStores {
 		// A double chest is only heard once.
 		if (!(state.getBlock() instanceof ChestBlock) || state.getValue(ChestBlock.TYPE) != ChestType.LEFT) {
 			Vec3 at = region.box().getCenter();
-			level.playSound(null, at.x, at.y, at.z, sound(state.getBlock(), open), SoundSource.BLOCKS, VOLUME, (level.random.nextFloat() * 0.1F + 0.9F) * PITCH);
+			if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT) {
+				at = at.relative(ChestBlock.getConnectedDirection(state), 0.5 / PixelGrid.SIZE);
+			}
+			TinyVoices.little(level, null, at, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, level.random.nextFloat() * 0.1F + 0.9F);
 		}
 		if (state.getBlock() instanceof BarrelBlock) {
 			PixelLevel world = new PixelLevel(level);

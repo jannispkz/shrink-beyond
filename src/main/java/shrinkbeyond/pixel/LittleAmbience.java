@@ -3,13 +3,17 @@ package shrinkbeyond.pixel;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCandleBlock;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.TorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The flames, smoke and sparks of little torches, candles, fires, campfires and furnaces. The real block makes them as
+ * The flames, smoke and sparks of little torches, candles, fires, campfires, furnaces and portals. The real block makes them as
  * if it stood where the whole block of pixels is, and the client puts each one in its pixel and makes it that small.
  * Only the client ever sees any of it.
  */
@@ -85,7 +89,7 @@ public final class LittleAmbience {
 	private static boolean hasFlame(BlockState state) {
 		return state.getBlock() instanceof TorchBlock || state.getBlock() instanceof RedstoneTorchBlock
 			|| state.getBlock() instanceof AbstractCandleBlock || state.getBlock() instanceof BaseFireBlock
-			|| state.getBlock() instanceof CampfireBlock || state.getBlock() instanceof AbstractFurnaceBlock;
+			|| state.getBlock() instanceof CampfireBlock || state.getBlock() instanceof AbstractFurnaceBlock || state.getBlock() instanceof NetherPortalBlock;
 	}
 
 	/** As often as the game asks a block to show itself. */
@@ -98,6 +102,8 @@ public final class LittleAmbience {
 			inPixel(pos, first, index, () -> {
 				if (state.getBlock() instanceof BaseFireBlock) {
 					smoke(level, pos, random);
+				} else if (state.getBlock() instanceof NetherPortalBlock) {
+					portal(level, pos, state.getValue(NetherPortalBlock.AXIS), random);
 				} else {
 					state.getBlock().animateTick(state, level, pos, random);
 				}
@@ -111,6 +117,25 @@ public final class LittleAmbience {
 			level.addParticle(
 				ParticleTypes.LARGE_SMOKE, pos.getX() + random.nextDouble(), pos.getY() + random.nextDouble() * 0.5 + 0.5,
 				pos.getZ() + random.nextDouble(), 0.0, 0.0, 0.0
+			);
+		}
+	}
+
+	/** What a portal does. The game's own looks at the blocks next to it to know which way it faces, which are not little ones. */
+	private static void portal(Level level, BlockPos pos, Direction.Axis axis, RandomSource random) {
+		if (random.nextInt(100) == 0) {
+			level.playLocalSound(
+				pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, SoundEvents.PORTAL_AMBIENT, SoundSource.BLOCKS, 0.5F, random.nextFloat() * 0.4F + 0.8F, false
+			);
+		}
+		for (int i = 0; i < 4; i++) {
+			int side = random.nextInt(2) * 2 - 1;
+			double out = 0.5 + 0.25 * side;
+			double speed = random.nextFloat() * 2.0F * side;
+			boolean facesX = axis == Direction.Axis.Z;
+			level.addParticle(
+				ParticleTypes.PORTAL, pos.getX() + (facesX ? out : random.nextDouble()), pos.getY() + random.nextDouble(), pos.getZ() + (facesX ? random.nextDouble() : out),
+				facesX ? speed : (random.nextFloat() - 0.5) * 0.5, (random.nextFloat() - 0.5) * 0.5, facesX ? (random.nextFloat() - 0.5) * 0.5 : speed
 			);
 		}
 	}

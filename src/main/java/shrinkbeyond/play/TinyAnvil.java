@@ -18,6 +18,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.size.TinyVoices;
 
 /** An anvil made of a single pixel. It mends and names things, and wears out like a big one. */
 final class TinyAnvil extends AnvilMenu {
@@ -58,7 +59,9 @@ final class TinyAnvil extends AnvilMenu {
 			broke = Support.use(player.level(), pixels, player) && worn == null;
 		}
 		Vec3 at = this.pixel.box().getCenter();
-		player.level().playSound(null, at.x, at.y, at.z, broke ? SoundEvents.ANVIL_DESTROY : SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.3F, 1.8F);
+		TinyVoices.little(
+			player.level(), null, at, broke ? SoundEvents.ANVIL_DESTROY : SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 1.0F, player.getRandom().nextFloat() * 0.1F + 0.9F
+		);
 	}
 
 	@Override

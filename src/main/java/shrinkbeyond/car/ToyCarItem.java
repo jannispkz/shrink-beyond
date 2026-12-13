@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -12,6 +13,7 @@ import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.size.TinyVoices;
 
 public class ToyCarItem extends Item {
 	public ToyCarItem(Properties properties) {
@@ -51,7 +53,7 @@ public class ToyCarItem extends Item {
 		}
 		car.setContents(context.getItemInHand());
 		level.addFreshEntity(car);
-		car.playSound(SoundEvents.COPPER_PLACE, 0.6F, 1.5F);
+		TinyVoices.little(level, null, car.position(), SoundEvents.COPPER_PLACE, SoundSource.NEUTRAL, 1.0F, 0.8F);
 		context.getItemInHand().shrink(1);
 		return InteractionResult.CONSUME;
 	}

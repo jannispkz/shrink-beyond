@@ -59,9 +59,7 @@ public final class Foliage {
 	/** How someone hanging in foliage moves on, given how they would move on a ladder. */
 	public static Vec3 hang(LivingEntity entity, Vec3 movement) {
 		if (entity.isShiftKeyDown()) {
-			double scale = TinySize.scaleOf(entity);
-			// About as fast as climbing up.
-			return new Vec3(movement.x, -0.15 * scale * (2.0 - scale), movement.z);
+			return new Vec3(movement.x, -0.15 * TinySize.scaleOf(entity), movement.z);
 		}
 		return entity.onGround() ? movement : new Vec3(movement.x, Math.max(movement.y, 0.0), movement.z);
 	}

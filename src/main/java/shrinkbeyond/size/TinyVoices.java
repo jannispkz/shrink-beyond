@@ -8,12 +8,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.PlayLevelSoundEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.giant.GiantSize;
 
 /**
- * To anyone bigger, a tiny player is quiet and squeaky. To anyone smaller, a giant is loud and deep. To themselves and
- * others their size they sound like anyone.
+ * To anyone bigger, a tiny player is quiet and squeaky, and so are the little things they use. To anyone smaller, a
+ * giant is loud and deep. To themselves and others their size they sound like anyone.
  */
 public final class TinyVoices {
 	public static final float VOLUME = 0.35F;
@@ -22,7 +28,54 @@ public final class TinyVoices {
 	public static final float GIANT_VOLUME = 1.0F / VOLUME;
 	public static final float GIANT_PITCH = 1.0F / PITCH;
 
+	/** How many blocks away someone tiny hears a little thing. That is a long way for them. */
+	private static final double LITTLE_RANGE = 4.0;
+
 	private TinyVoices() {
+	}
+
+	/**
+	 * Plays the sound of a little thing, such as a little chest. Anyone tiny hears the normal one for something their size.
+	 *
+	 * @param except the player whose own game plays it when this is called there, and who is left out by the server
+	 * @param volume how loud the normal one is
+	 * @param pitch how high the normal one is
+	 */
+	public static void little(Level level, @Nullable Player except, Vec3 at, SoundEvent sound, SoundSource source, float volume, float pitch) {
+		if (level instanceof ServerLevel server) {
+			play(server, except, at, sound, source, volume, pitch, true);
+		} else if (except != null) {
+			boolean small = TinySize.usesTinyThings(except);
+			level.playSound(except, at.x, at.y, at.z, sound, source, small ? volume : volume * VOLUME, small ? pitch : Math.min(2.0F, pitch * PITCH));
+		}
+	}
+
+	/** Plays a sound an animal or a monster as small as a tiny player makes. Nobody bigger notices the monsters. */
+	public static void creature(ServerLevel level, Entity maker, SoundEvent sound, float volume, float pitch) {
+		play(level, null, maker.position(), sound, maker.getSoundSource(), volume, pitch, !(maker instanceof Enemy));
+	}
+
+	private static void play(
+		ServerLevel level, @Nullable Player except, Vec3 at, SoundEvent sound, SoundSource source, float volume, float pitch, boolean reachesBig
+	) {
+		PlayLevelSoundEvent.AtPosition event = ForgeEventFactory.onPlaySoundAtPosition(
+			level, at.x, at.y, at.z, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), source, volume, pitch
+		);
+		if (event.isCanceled() || event.getSound() == null) {
+			return;
+		}
+		long seed = level.random.nextLong();
+		float high = Math.min(2.0F, pitch * PITCH);
+		for (ServerPlayer listener : level.players()) {
+			boolean small = TinySize.usesTinyThings(listener);
+			double range = small ? LITTLE_RANGE * Math.max(1.0F, volume) : sound.getRange(volume * VOLUME);
+			double away = Math.sqrt(listener.distanceToSqr(at));
+			if (listener != except && away < range && (small || reachesBig)) {
+				listener.connection.send(new ClientboundSoundPacket(
+					event.getSound(), source, at.x, at.y, at.z, small ? (float) (volume * (1.0 - away / range)) : volume * VOLUME, small ? pitch : high, seed
+				));
+			}
+		}
 	}
 
 	/**

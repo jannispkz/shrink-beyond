@@ -136,6 +136,7 @@ import shrinkbeyond.play.LittleStores;
 import shrinkbeyond.play.LittleWeather;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * Makes tiny redstone and tiny gardens work, by the game's own rules. Every block with such things in it, and the blocks
@@ -289,7 +290,7 @@ public final class Circuits {
 				Hidden.Place place = Hidden.real(event.getPosition());
 				if (place != null) {
 					Vec3 at = place.at();
-					place.level().playSound(null, at.x, at.y, at.z, event.getSound(), event.getSource(), event.getNewVolume() * 0.35F, event.getNewPitch() * 1.6F);
+					TinyVoices.little(place.level(), null, at, event.getSound().value(), event.getSource(), event.getNewVolume(), event.getNewPitch());
 				}
 				event.setCanceled(true);
 			}
@@ -1799,7 +1800,7 @@ public final class Circuits {
 
 	private static void hiss(ServerLevel level, PixelRegion region) {
 		Vec3 at = region.box().getCenter();
-		level.playSound(null, at.x, at.y, at.z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.2F, 2.2F + level.random.nextFloat() * 0.4F);
+		TinyVoices.little(level, null, at, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
 		level.sendParticles(Littles.SMOKE.get(), at.x, at.y + 0.05, at.z, 4, 0.02, 0.01, 0.02, 0.0);
 	}
 

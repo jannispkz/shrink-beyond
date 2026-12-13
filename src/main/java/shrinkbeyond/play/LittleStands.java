@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * An armour stand a sixteenth of the size. What it wears is kept at normal size, so that the game draws it, and comes
@@ -58,7 +59,7 @@ public final class LittleStands {
 			float turn = Mth.floor((Mth.wrapDegrees(player.getYRot() - 180.0F) + 22.5F) / 45.0F) * 45.0F;
 			stand.moveTo(at.x, at.y, at.z, turn, 0.0F);
 			server.addFreshEntity(stand);
-			level.playSound(null, at.x, at.y, at.z, SoundEvents.ARMOR_STAND_PLACE, SoundSource.BLOCKS, 0.35F, 1.4F);
+			TinyVoices.little(level, null, at, SoundEvents.ARMOR_STAND_PLACE, SoundSource.BLOCKS, 0.75F, 0.8F);
 			stand.gameEvent(GameEvent.ENTITY_PLACE, player);
 		}
 		held.consume(1, player);

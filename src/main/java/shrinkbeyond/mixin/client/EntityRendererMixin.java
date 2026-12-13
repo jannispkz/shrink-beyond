@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.client.InnerLight;
 import shrinkbeyond.client.RoomLight;
 import shrinkbeyond.client.ShellLight;
 import shrinkbeyond.interact.Hideouts;
@@ -42,6 +43,13 @@ abstract class EntityRendererMixin<T extends Entity> {
 			}
 		} else if (TinySize.fitsInTinyPlaces(entity) && TinyShapes.isRoom(state)) {
 			info.setReturnValue(RoomLight.at(entity.level(), pos));
+		}
+	}
+
+	@Inject(method = "getPackedLightCoords", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$lightByPixels(T entity, float partialTick, CallbackInfoReturnable<Integer> info) {
+		if (TinySize.fitsInTinyPlaces(entity)) {
+			info.setReturnValue(InnerLight.at(entity.level(), entity.getLightProbePosition(partialTick), info.getReturnValue()));
 		}
 	}
 }

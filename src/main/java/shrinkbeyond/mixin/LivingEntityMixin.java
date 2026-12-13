@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Pace;
+import shrinkbeyond.interact.Climbing;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
@@ -92,7 +93,7 @@ abstract class LivingEntityMixin {
 			return entity.getGravity() + (speed - entity.getGravity()) * pace;
 		}
 		double scale = this.shrinkbeyond$scale();
-		return speed * scale * (2.0 - scale);
+		return speed * scale * (scale < 1.0 && Climbing.isAtString(entity) ? 2.0 : 1.0);
 	}
 
 	@ModifyConstant(method = "handleOnClimbable", constant = {@Constant(doubleValue = 0.15F), @Constant(doubleValue = -0.15F)})

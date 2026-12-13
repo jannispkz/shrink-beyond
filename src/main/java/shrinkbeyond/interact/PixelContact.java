@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.HoneyBlock;
 import net.minecraft.world.level.block.MagmaBlock;
+import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.PowderSnowBlock;
 import net.minecraft.world.level.block.SlimeBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
@@ -50,6 +51,7 @@ import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.play.LittlePortals;
 import shrinkbeyond.play.Support;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
@@ -339,6 +341,10 @@ public final class PixelContact {
 			if (block instanceof BubbleColumnBlock && pixel.isBuilt() && in.intersects(inWorld(Shapes.block().bounds(), at))) {
 				column = state;
 				top |= new PixelLevel(level).pixel(at.above()).isAir();
+				continue;
+			}
+			if (block instanceof NetherPortalBlock && in.intersects(inWorld(Shapes.block().bounds(), at)) && felt.add(block)) {
+				LittlePortals.enter(entity, at.immutable());
 				continue;
 			}
 			if (!(block instanceof CactusBlock || block instanceof CampfireBlock || block instanceof WitherRoseBlock

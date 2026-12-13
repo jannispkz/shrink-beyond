@@ -47,6 +47,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * A minecart for little rails. On a rail, the game moves a full size cart over the same rail in the hidden world, where
@@ -314,7 +315,7 @@ public class LittleCart extends Minecart {
 
 	private void light(ServerLevel level, int ticks) {
 		this.entityData.set(FUSE, ticks);
-		level.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 0.35F, 1.6F);
+		TinyVoices.little(level, null, this.position(), SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	private void countDown(ServerLevel level) {

@@ -29,6 +29,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.client.CloseUp;
+import shrinkbeyond.client.InnerLight;
 import shrinkbeyond.client.PixelModel;
 import shrinkbeyond.client.RoomLight;
 import shrinkbeyond.client.RoomModel;
@@ -37,6 +38,7 @@ import shrinkbeyond.client.SmoothLight;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
+import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.Pixels;
 
 /**
@@ -67,14 +69,17 @@ abstract class ModelBlockRendererMixin {
 		if (model instanceof PixelModel pixels) {
 			// The cracks of a block being broken come without data.
 			data = pixels.getModelData(level, pos, state, data);
-			SmoothLight light = this.shrinkbeyond$lightAround(level, state, pos, pose, vertices, random, seed, overlay, data, type, PixelModel.isFoliage(data));
+			// Lamps in a block shine on what is inside. Its own sides are lit by what is around it, like those of any block.
+			BlockState dark = state.getBlock() instanceof PixelBlock ? state.setValue(PixelBlock.LIGHT, 0) : state;
+			SmoothLight light = this.shrinkbeyond$lightAround(level, dark, pos, pose, vertices, random, seed, overlay, data, type, PixelModel.isFoliage(data));
 			if (light == null) {
 				// The game only knows whether a whole side is hidden. The model already left out every pixel that is.
-				this.tesselateBlock(level, pixels.outside(), state, pos, pose, vertices, false, random, seed, overlay, data, type);
+				this.tesselateBlock(level, pixels.outside(), dark, pos, pose, vertices, false, random, seed, overlay, data, type);
 			} else {
 				light.draw(PixelModel.lit(data, type), tint -> this.blockColors.getColor(state, level, pos, tint));
 				vertices = PixelModel.isRoom(data) ? vertices : light.inHoles(level, PixelModel.openSides(data));
 			}
+			vertices = InnerLight.inside(PixelModel.lightOf(data), vertices);
 			this.tesselateBlock(level, pixels.inside(), state, pos, pose, vertices, checkSides, random, seed, overlay, data, type);
 			info.cancel();
 		} else if (model instanceof CloseUp.Model close && close.isDetailed(data)) {

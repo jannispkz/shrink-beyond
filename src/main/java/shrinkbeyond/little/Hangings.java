@@ -33,6 +33,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.size.TinyVoices;
 
 /** Item frames and paintings a sixteenth of the size, which hang on single pixels. */
 public final class Hangings {
@@ -138,8 +139,7 @@ public final class Hangings {
 		return BlockPos.containing(x * PixelGrid.SIZE, y * PixelGrid.SIZE, z * PixelGrid.SIZE);
 	}
 
-	/** A sound as quiet and high as the other little things make. */
 	static void sound(HangingEntity hanging, SoundEvent sound) {
-		hanging.playSound(sound, 0.4F, 1.5F);
+		TinyVoices.little(hanging.level(), null, hanging.position(), sound, hanging.getSoundSource(), 1.0F, 1.0F);
 	}
 }

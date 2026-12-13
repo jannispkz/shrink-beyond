@@ -6,6 +6,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import shrinkbeyond.size.TinyVoices;
 
 /** Digging through a cake is eating it. */
 public final class Cakes {
@@ -26,7 +27,7 @@ public final class Cakes {
 		player.getPersistentData().putInt(EATEN, eaten % PIXELS_PER_FOOD);
 		if (eaten >= PIXELS_PER_FOOD) {
 			player.getFoodData().eat(eaten / PIXELS_PER_FOOD, 0.1F);
-			player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, 0.4F, 1.5F);
+			TinyVoices.play(player.serverLevel(), player, null, SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, 0.5F, 0.9F + player.getRandom().nextFloat() * 0.2F);
 		}
 		return true;
 	}

@@ -30,6 +30,7 @@ import shrinkbeyond.play.Brush;
 import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** Holding the attack button while tiny digs pixels instead of breaking the block. */
 public final class PixelMining {
@@ -177,7 +178,7 @@ public final class PixelMining {
 	private static void knock(LocalPlayer player, BlockState material, PixelRegion region) {
 		SoundType sound = material.getSoundType();
 		Vec3 at = region.box().getCenter();
-		player.level().playSound(player, at.x, at.y, at.z, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 16.0F, sound.getPitch());
+		TinyVoices.little(player.level(), player, at, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 8.0F, sound.getPitch() * 0.5F);
 	}
 
 	/** A bit flying off the side being hit, like off a normal block. */

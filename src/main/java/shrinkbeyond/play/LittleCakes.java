@@ -20,6 +20,7 @@ import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
+import shrinkbeyond.size.TinyVoices;
 
 /** A little cake, which whoever is its size eats bite by bite, as a big one. */
 final class LittleCakes {
@@ -39,7 +40,7 @@ final class LittleCakes {
 			if (onCandle && state.getValue(CandleCakeBlock.LIT) && held.isEmpty()) {
 				put(player, region, state.setValue(CandleCakeBlock.LIT, false));
 				Vec3 at = region.box().getCenter();
-				level.playSound(player, at.x, at.y, at.z, SoundEvents.CANDLE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 1.4F);
+				TinyVoices.little(level, player, at, SoundEvents.CANDLE_EXTINGUISH, SoundSource.BLOCKS, 1.0F, 1.0F);
 				return true;
 			}
 		}

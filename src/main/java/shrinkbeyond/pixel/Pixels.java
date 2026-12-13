@@ -104,8 +104,8 @@ public final class Pixels {
 
 	/** Whether this is a dug block that light did not get through before, and at least half of it is left. */
 	public static boolean isStillSolid(BlockGetter level, BlockPos pos, BlockState state) {
-		return state.getBlock() instanceof PixelBlock && state.getLightEmission() == 0 && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
-			&& pixels.grid().isMostlyItself() && pixels.grid().material().isSolidRender(level, pos);
+		return state.getBlock() instanceof PixelBlock && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
+			&& pixels.grid().isMostlyItself() && pixels.grid().material().getLightEmission() == 0 && pixels.grid().material().isSolidRender(level, pos);
 	}
 
 	private static boolean conducts(BlockGetter level, BlockPos pos) {

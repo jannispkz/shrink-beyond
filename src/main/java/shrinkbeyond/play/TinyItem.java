@@ -54,6 +54,7 @@ import net.minecraft.sounds.SoundSource;
 import shrinkbeyond.little.LittleThrown;
 import shrinkbeyond.little.TinyHands;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /**
  * Any other item, but tiny. Tiny players dig these out of the world, and craft with them. It is an item of its own, so
@@ -209,7 +210,7 @@ public final class TinyItem extends Item {
 			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
 		}
 		if (LittleThrown.isThrowable(content) && TinySize.usesTinyThings(player) && !TinySize.isSpeck(player)) {
-			level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.35F, 1.6F);
+			TinyVoices.little(level, null, player.position(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.5F, 0.4F / (level.random.nextFloat() * 0.4F + 0.8F));
 			if (!level.isClientSide) {
 				LittleThrown.throwBy(player, grow(stack));
 			}

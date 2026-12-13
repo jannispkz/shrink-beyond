@@ -579,7 +579,7 @@ public final class PixelGrid {
 	}
 
 	/** The same for any little block that passes this. Cheap enough to ask every tick. */
-	boolean hasBuilt(Predicate<BlockState> kind) {
+	public boolean hasBuilt(Predicate<BlockState> kind) {
 		return this.palette.stream().anyMatch(pixel -> pixel.isBuilt() && kind.test(pixel.state()));
 	}
 

@@ -48,6 +48,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinySize;
+import shrinkbeyond.size.TinyVoices;
 
 /** Hoeing, buckets, bottling, lighters, mud and bone meal, one pixel at a time. The crops themselves grow in the hidden world. */
 final class Gardening {
@@ -136,7 +137,7 @@ final class Gardening {
 			return false;
 		}
 		clouds.getFirst().setRadius(clouds.getFirst().getRadius() - 0.5F);
-		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL_DRAGONBREATH, SoundSource.NEUTRAL, 0.5F, 1.4F);
+		TinyVoices.little(level, null, player.position(), SoundEvents.BOTTLE_FILL_DRAGONBREATH, SoundSource.NEUTRAL, 1.0F, 1.0F);
 		player.setItemInHand(hand, ItemUtils.createFilledResult(player.getItemInHand(hand), player, TinyItem.shrink(new ItemStack(Items.DRAGON_BREATH))));
 		return true;
 	}
@@ -183,7 +184,7 @@ final class Gardening {
 		}
 		boolean lava = liquid == Blocks.LAVA;
 		if (!lava && level.dimensionType().ultraWarm()) {
-			sound(player, region, SoundEvents.FIRE_EXTINGUISH);
+			TinyVoices.little(player.level(), player, region.box().getCenter(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.0F);
 		} else if (change(player, pixels, at, soaks ? filled(pixels.pixel(at), liquid) : Pixel.built(liquid.defaultBlockState()))) {
 			sound(player, region, lava ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY);
 		} else {
@@ -349,7 +350,7 @@ final class Gardening {
 		}
 		Vec3 middle = region.box().getCenter();
 		level.sendParticles(ParticleTypes.COMPOSTER, middle.x, middle.y, middle.z, 3, 0.02, 0.02, 0.02, 0.0);
-		level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.BONE_MEAL_USE, SoundSource.BLOCKS, 0.35F, 1.6F);
+		TinyVoices.little(level, null, middle, SoundEvents.BONE_MEAL_USE, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	private static boolean change(Player player, PixelLevel pixels, BlockPos at, Pixel pixel) {
@@ -359,6 +360,6 @@ final class Gardening {
 
 	private static void sound(Player player, PixelRegion region, SoundEvent sound) {
 		Vec3 at = region.box().getCenter();
-		player.level().playSound(player, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 0.35F, 1.6F);
+		TinyVoices.little(player.level(), player, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 }
