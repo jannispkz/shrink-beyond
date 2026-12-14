@@ -4,7 +4,7 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
-## 2.2.0 for Minecraft 26.4
+## 2.2.0 for 26.4
 
 Everything from the version for Minecraft 1.21.1 is in here, and it plays the same.
 

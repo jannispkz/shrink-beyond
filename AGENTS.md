@@ -35,7 +35,9 @@ Both pages show the README. Modrinth gets it with every release. CurseForge has 
 
 A release for 26.4 is the same steps on the branch `26.4`, with these differences:
 
-- In `CHANGELOG.md` the section is called "2.2.0 for Minecraft 26.4". `build.gradle` has only the number.
+- In `CHANGELOG.md` the section is called "2.2.0 for 26.4". `build.gradle` has only the number.
 - The tag is `v2.2.0+26.4`. The plus keeps it from becoming the latest release on GitHub, because Jlauncher installs that one and is on 1.21.1.
 
-The number says what is in it: 2.2.0 and 2.2.0 for Minecraft 26.4 have the same features.
+The number says what is in it: 2.2.0 for 1.21.1 and 2.2.0 for 26.4 have the same features.
+
+Releases are titled "Shrink Beyond 2.2.0 for 26.4", the same on GitHub, CurseForge and Modrinth and for every Minecraft version, as most big mods do. The workflow makes the title.

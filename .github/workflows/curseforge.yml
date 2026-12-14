@@ -43,11 +43,11 @@ jobs:
                 or (.name | IN("Forge", "Java 21", "Client", "Server"))) | .id]' versions.json)"
           [ "$(jq length <<< "$versions")" = 5 ] || { echo "::error::Expected five versions, got $versions"; exit 1; }
           jq -n \
-            --arg version "${TAG#v}" \
+            --arg title "$(gh release view "$TAG" --json name --jq .name)" \
             --argjson versions "$versions" \
             --arg changelog "$(gh release view "$TAG" --json body --jq .body)" \
             '{
-              displayName: "Shrink Beyond \($version)",
+              displayName: $title,
               changelog: $changelog,
               changelogType: "markdown",
               releaseType: "release",
