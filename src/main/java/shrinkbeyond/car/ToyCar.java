@@ -37,11 +37,12 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
 
-/** A red toy car. Tiny players can drive it and use its glove compartment, everyone else just picks it up. */
+/** A red toy car with two seats. Tiny players can drive it and use its glove compartment, everyone else just picks it up. */
 public class ToyCar extends Mob {
 	private static final double SCALE = 0.1;
 	private static final float TURNING = 4.5F;
 	private static final int GLOVE_COMPARTMENT = 9;
+	private static final int SEATS = 2;
 
 	/** It closes when the car is gone or out of reach, or whoever looks in it is no longer tiny. */
 	private final SimpleContainer gloveCompartment = new SimpleContainer(GLOVE_COMPARTMENT) {
@@ -60,6 +61,8 @@ public class ToyCar extends Mob {
 	private boolean tiny;
 	/** How hard the car pushes forward, which builds up slowly. */
 	private float drive;
+	/** Which way the car pointed when the view of whoever sits in it was last turned along. */
+	private float lastYaw = Float.NaN;
 
 	public ToyCar(EntityType<? extends ToyCar> type, Level level) {
 		super(type, level);
@@ -86,6 +89,19 @@ public class ToyCar extends Mob {
 			}
 		}
 		super.tick();
+		// The first tick there is nothing to compare with.
+		float turned = Float.isNaN(this.lastYaw) ? 0.0F : Mth.wrapDegrees(this.getYRot() - this.lastYaw);
+		for (Entity rider : this.getPassengers()) {
+			if (rider instanceof Player player && player.isLocalPlayer()) {
+				rider.setYRot(rider.getYRot() + turned);
+			}
+		}
+		this.lastYaw = this.getYRot();
+	}
+
+	@Override
+	protected boolean canAddPassenger(Entity passenger) {
+		return this.getPassengers().size() < SEATS;
 	}
 
 	@Nullable
@@ -99,9 +115,6 @@ public class ToyCar extends Mob {
 		float turn = -driver.xxa * TURNING * Mth.clamp(this.drive * 2.0F, -1.0F, 1.0F);
 		this.setYRot(this.getYRot() + turn);
 		this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
-		if (driver.isLocalPlayer()) {
-			driver.setYRot(driver.getYRot() + turn);
-		}
 		if (this.level().isClientSide && Math.abs(this.drive) > 0.1F && this.tickCount % 3 == 0) {
 			this.playSound(SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 0.05F, 0.9F + Math.abs(this.drive) * 0.7F);
 		}
@@ -135,7 +148,7 @@ public class ToyCar extends Mob {
 			this.discard();
 		} else if (player.isSecondaryUseActive()) {
 			this.openGloveCompartment(player);
-		} else if (!this.isVehicle()) {
+		} else if (this.canAddPassenger(player) && !player.isPassenger()) {
 			player.setYRot(this.getYRot());
 			player.startRiding(this);
 		}

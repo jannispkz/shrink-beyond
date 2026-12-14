@@ -457,4 +457,32 @@ public class AmongCreaturesTests {
 		helper.assertFalse(driver.containerMenu.stillValid(driver), "still open without a car");
 		helper.succeed();
 	}
+
+	private static ToyCar car(GameTestHelper helper, Vec3 at) {
+		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel());
+		car.setPos(helper.absoluteVec(at));
+		helper.getLevel().addFreshEntity(car);
+		return car;
+	}
+
+	@GameTest(template = EMPTY)
+	public static void twoFitInTheToyCar(GameTestHelper helper) {
+		floor(helper);
+		ToyCar car = car(helper, new Vec3(2.5, 2.0, 2.5));
+		ServerPlayer driver = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		ServerPlayer friend = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		ServerPlayer third = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		for (ServerPlayer player : List.of(driver, friend, third)) {
+			car.interact(player, InteractionHand.MAIN_HAND);
+		}
+		helper.assertTrue(driver.getVehicle() == car && friend.getVehicle() == car, "two should fit in");
+		helper.assertFalse(third.isPassenger(), "and no more than that");
+		helper.assertTrue(car.getControllingPassenger() == driver, "the first one drives");
+		car.positionRider(driver);
+		car.positionRider(friend);
+		helper.assertTrue(driver.position().distanceTo(friend.position()) > 0.06, "they sit in each other");
+		driver.stopRiding();
+		helper.assertTrue(car.getControllingPassenger() == friend, "then the other one can drive");
+		helper.succeed();
+	}
 }
