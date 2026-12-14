@@ -18,9 +18,9 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.CollisionGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.RedStoneOreBlock;
 import net.minecraft.world.level.material.MapColor;
@@ -521,8 +521,18 @@ public final class PixelGrid {
 			}
 
 			@Override
+			public boolean alwaysCollideWithFluid() {
+				return false;
+			}
+
+			@Override
 			public boolean canStandOnFluid(FluidState above, FluidState fluid) {
 				return false;
+			}
+
+			@Override
+			public VoxelShape getCollisionShape(BlockState state, CollisionGetter level, BlockPos pos) {
+				return state.getCollisionShape(level, pos, this);
 			}
 		};
 	}
@@ -766,17 +776,17 @@ public final class PixelGrid {
 	}
 
 	public static PixelGrid load(CompoundTag tag, HolderGetter<Block> blocks) {
-		byte[] cells = tag.contains(SQUEEZED) ? unsqueeze(tag.getByteArray(SQUEEZED)) : tag.getByteArray(PIXELS);
+		byte[] cells = tag.contains(SQUEEZED) ? unsqueeze(tag.getByteArray(SQUEEZED).orElseGet(() -> new byte[0])) : tag.getByteArray(PIXELS).orElseGet(() -> new byte[0]);
 		if (cells.length != VOLUME) {
 			return EMPTY;
 		}
 		List<Pixel> palette = new ArrayList<>();
 		palette.add(Pixel.AIR);
-		ListTag materials = tag.getList("materials", Tag.TAG_COMPOUND);
+		ListTag materials = tag.getListOrEmpty("materials");
 		for (int i = 0; i < materials.size(); i++) {
-			CompoundTag material = materials.getCompound(i);
+			CompoundTag material = materials.getCompoundOrEmpty(i);
 			BlockState state = NbtUtils.readBlockState(blocks, material);
-			palette.add(material.getBoolean("built") ? Pixel.built(state) : Pixel.natural(state));
+			palette.add(material.getBooleanOr("built", false) ? Pixel.built(state) : Pixel.natural(state));
 		}
 
 		// A material from a removed mod loads as air, so those pixels have to become empty.
@@ -787,7 +797,7 @@ public final class PixelGrid {
 				safe[i] = 0;
 			}
 		}
-		PixelGrid grid = new PixelGrid(safe, palette, tag.getBoolean(SEEDED));
+		PixelGrid grid = new PixelGrid(safe, palette, tag.getBooleanOr(SEEDED, false));
 		if (tag.contains(GRASS_ON_TOP)) {
 			return grid;
 		}

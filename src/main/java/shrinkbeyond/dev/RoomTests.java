@@ -2,7 +2,7 @@ package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelBlock;
@@ -26,7 +26,7 @@ import shrinkbeyond.size.TinySize;
 import static shrinkbeyond.dev.Testing.EMPTY;
 import static shrinkbeyond.dev.Testing.pixel;
 
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class RoomTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 
@@ -40,7 +40,7 @@ public class RoomTests {
 		return helper.getLevel().noCollision(player);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void onlyTinyPlayersFitInAPumpkin(GameTestHelper helper) {
 		helper.setBlock(BLOCK, pumpkin(Direction.NORTH));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
@@ -68,7 +68,7 @@ public class RoomTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void lookingFromInsideAPumpkin(GameTestHelper helper) {
 		helper.setBlock(BLOCK, pumpkin(Direction.NORTH));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
@@ -82,7 +82,7 @@ public class RoomTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void pumpkinsStayHollowInPixels(GameTestHelper helper) {
 		BlockState carved = pumpkin(Direction.WEST);
 		helper.setBlock(BLOCK, carved);
@@ -100,7 +100,7 @@ public class RoomTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDugPumpkinKeepsItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK, pumpkin(Direction.NORTH));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 11), Items.AIR);

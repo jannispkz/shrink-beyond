@@ -5,9 +5,7 @@ import java.util.List;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.AfterBatch;
-import net.minecraft.gametest.framework.BeforeBatch;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.server.level.ServerLevel;
@@ -16,16 +14,17 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.Pixel;
@@ -37,7 +36,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** Little fields: hoeing, water, seeds, bone meal and the harvest. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GardenTests {
 	private static final String EMPTY = Testing.EMPTY;
 	/** The air above the ground. Pixels of the ground are at height -1 from here. */
@@ -84,7 +83,7 @@ public class GardenTests {
 	private static void randomTick(GameTestHelper helper, BlockPos block, int x, int y) {
 		ServerLevel hidden = helper.getLevel().getServer().getLevel(Hidden.WORLD);
 		BlockPos at = Hidden.of(helper.getLevel().dimension(), helper.absolutePos(block), PixelGrid.index(x, y, 8));
-		hidden.getBlockState(at).randomTick(hidden, at, hidden.random);
+		hidden.getBlockState(at).randomTick(hidden, at, hidden.getRandom());
 	}
 
 	private static void dig(GameTestHelper helper, ServerPlayer player, BlockPos block, int x, int y) {
@@ -96,7 +95,7 @@ public class GardenTests {
 		helper.assertTrue(TinyItem.isTiny(held) && TinyItem.grow(held).is(item), "holding " + TinyItem.grow(held));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyFarmersTillSowFeedAndReap(GameTestHelper helper) {
 		ground(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer player = farmer(helper, 4.5);
@@ -124,7 +123,7 @@ public class GardenTests {
 		}).thenWaitUntil(() -> helper.assertValueEqual(Testing.tinyCount(player, Items.WHEAT), 1, "tiny wheat")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingTheSoilBringsInTheCrop(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
 		build(helper, new BlockPos(4, -1, 8), farmland(), new BlockPos(4, 0, 8), wheat(7));
@@ -140,7 +139,7 @@ public class GardenTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aDropOfWaterKeepsSoilWet(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
 		// A hole for the water next to the field, with ground all around it.
@@ -153,7 +152,7 @@ public class GardenTests {
 		helper.startSequence()
 			.thenIdle(5)
 			.thenExecute(() -> randomTick(helper, GROUND, 4, 15))
-			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, GROUND, 4, 15).state().getValue(FarmBlock.MOISTURE), 7, "moisture"))
+			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, GROUND, 4, 15).state().getValue(FarmlandBlock.MOISTURE), 7, "moisture"))
 			.thenIdle(20)
 			.thenExecute(() -> {
 				helper.assertTrue(at(helper, GROUND, 6, 15).state().is(Blocks.WATER), "water gone");
@@ -167,7 +166,7 @@ public class GardenTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void drySoilWithNothingOnItTurnsToDirt(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
 		build(helper, new BlockPos(4, -1, 8), farmland(), new BlockPos(10, -1, 8), Blocks.AIR.defaultBlockState());
@@ -181,7 +180,7 @@ public class GardenTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleBucketsFillFromBigWater(GameTestHelper helper) {
 		ground(helper, Blocks.STONE);
 		BlockPos pond = BLOCK.east();
@@ -196,7 +195,7 @@ public class GardenTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSugarCaneStandsByADrop(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
 		ServerPlayer player = farmer(helper, 4.5);
@@ -219,7 +218,7 @@ public class GardenTests {
 	}
 
 	/** Big water stands a little lower than its banks, where the cane is. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSugarCaneStandsByAPond(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
 		helper.setBlock(GROUND.west(), Blocks.WATER);
@@ -254,7 +253,7 @@ public class GardenTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleBambooStartsAsAShoot(GameTestHelper helper) {
 		ground(helper, Blocks.DIRT);
 		// Big dirt has pebbles in it, and nothing grows on those.
@@ -275,52 +274,30 @@ public class GardenTests {
 		}).thenSucceed();
 	}
 
-	@BeforeBatch(batch = ShrinkBeyond.ID + "." + FAST)
-	public static void fast(ServerLevel level) {
-		level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(4096, level.getServer());
-	}
-
-	@AfterBatch(batch = ShrinkBeyond.ID + "." + FAST)
-	public static void usual(ServerLevel level) {
-		level.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(3, level.getServer());
-	}
-
-	@BeforeBatch(batch = ShrinkBeyond.ID + "." + RAIN)
-	public static void rain(ServerLevel level) {
-		fast(level);
-		level.setWeatherParameters(0, 100000, true, false);
-		level.setRainLevel(1.0F);
-	}
-
-	@AfterBatch(batch = ShrinkBeyond.ID + "." + RAIN)
-	public static void clearUp(ServerLevel level) {
-		usual(level);
-		level.setWeatherParameters(100000, 0, false, false);
-		level.setRainLevel(0.0F);
-	}
-
 	/** One bed in the open, one with a roof in the same block, and one with a roof in the block above. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = RAIN, skyAccess = true)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = RAIN, skyAccess = true)
 	public static void rainDoesNotGetThroughALittleRoof(GameTestHelper helper) {
+		// The test world is a desert.
+		helper.setBiome(Biomes.PLAINS);
 		ground(helper, Blocks.STONE);
 		BlockState roof = Blocks.OAK_PLANKS.defaultBlockState();
 		build(helper, new BlockPos(2, 0, 8), farmland(), new BlockPos(2, 1, 8), wheat(0),
 			new BlockPos(6, 0, 8), farmland(), new BlockPos(6, 1, 8), wheat(0), new BlockPos(6, 5, 8), roof,
 			new BlockPos(10, 0, 8), farmland(), new BlockPos(10, 1, 8), wheat(0), new BlockPos(10, 20, 8), roof);
 		helper.startSequence()
-			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, BLOCK, 2, 0).state().getValue(FarmBlock.MOISTURE), 7, "moisture in the open"))
+			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, BLOCK, 2, 0).state().getValue(FarmlandBlock.MOISTURE), 7, "moisture in the open"))
 			.thenIdle(40)
 			.thenExecute(() -> {
 				for (int x = 6; x <= 10; x += 4) {
 					BlockState soil = at(helper, BLOCK, x, 0).state();
-					helper.assertTrue(soil.is(Blocks.FARMLAND) && soil.getValue(FarmBlock.MOISTURE) == 0, "under the roof at " + x + ": " + soil);
+					helper.assertTrue(soil.is(Blocks.FARMLAND) && soil.getValue(FarmlandBlock.MOISTURE) == 0, "under the roof at " + x + ": " + soil);
 				}
 			})
 			.thenSucceed();
 	}
 
 	/** Only the lower half grows, so there is never a third one on top. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = FAST)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = FAST)
 	public static void littlePitcherPlantsAreTwoHigh(GameTestHelper helper) {
 		ground(helper, Blocks.STONE);
 		BlockState plant = Blocks.PITCHER_CROP.defaultBlockState().setValue(PitcherCropBlock.AGE, 3);

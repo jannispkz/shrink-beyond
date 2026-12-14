@@ -1,17 +1,17 @@
 package shrinkbeyond.play;
 
 import java.util.List;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.depth.Depth;
@@ -28,29 +28,30 @@ public final class TinyDrops {
 		// Whatever dropped or threw it did so with the force for a normal item, which would send it flying. A big player
 		// still throws as far as ever, or they would pick it straight back up: falling 16 times as gently, that takes a
 		// quarter of the speed.
-		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-			if (!event.getLevel().isClientSide && !event.loadedFromDisk() && event.getEntity() instanceof ItemEntity item && TinyItem.isTiny(item.getItem())) {
+		EntityJoinLevelEvent.BUS.addListener(event -> {
+			if (!event.getLevel().isClientSide() && !event.loadedFromDisk() && event.getEntity() instanceof ItemEntity item && TinyItem.isTiny(item.getItem())) {
 				boolean thrownByBig = item.getOwner() instanceof Player thrower && !TinySize.isTiny(thrower);
 				item.setDeltaMovement(item.getDeltaMovement().scale(thrownByBig ? Math.sqrt(TinySize.TINY_SCALE) : TinySize.TINY_SCALE));
 			}
 		});
 		// Someone big would sweep up what a tiny friend dropped without even noticing, so they have to bend down for it.
 		// Further down players are only drawn big, and are smaller than any of it.
-		MinecraftForge.EVENT_BUS.addListener((EntityItemPickupEvent event) -> {
+		EntityItemPickupEvent.BUS.addListener(event -> {
 			if (isOverlooked(event.getItem().getItem(), event.getEntity())) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
-		// Tiny things are hard to find again, so what someone lost by dying waits for them.
-		MinecraftForge.EVENT_BUS.addListener((LivingDropsEvent event) -> {
-			if (event.getEntity() instanceof Player) {
-				for (ItemEntity item : event.getDrops()) {
-					if (TinyItem.isTiny(item.getItem())) {
-						item.setUnlimitedLifetime();
-					}
-				}
-			}
-		});
+	}
+
+	/** What someone lets go of by dying. Tiny things are hard to find again, so those wait for them. */
+	@Nullable
+	public static ItemEntity lost(LivingEntity loser, ItemStack stack, boolean around, boolean thrown) {
+		ItemEntity item = loser.createItemStackToDrop(stack, around, thrown);
+		if (item != null && loser instanceof Player && TinyItem.isTiny(stack)) {
+			item.setUnlimitedLifetime();
+		}
+		return item;
 	}
 
 	/** Whether this is something tiny that somebody big walks over without picking it up. */
@@ -65,7 +66,7 @@ public final class TinyDrops {
 
 	/** @param digger whoever dug it out, who can take it back by undoing */
 	static void drop(Level level, PixelRegion region, List<ItemStack> stacks, @Nullable Player digger) {
-		if (level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
+		if (level instanceof ServerLevel server && server.getGameRules().get(GameRules.BLOCK_DROPS)) {
 			scatter(level, region, stacks, digger);
 		}
 	}
@@ -76,7 +77,7 @@ public final class TinyDrops {
 	}
 
 	private static void scatter(Level level, PixelRegion region, List<ItemStack> stacks, @Nullable Player digger) {
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		AABB box = region.box();
 		double spread = box.getXsize() / 4.0;
 		double halfHeight = 0.125 * TinySize.TINY_SCALE;
@@ -123,6 +124,6 @@ public final class TinyDrops {
 
 	private static List<ItemEntity> find(Player player, AABB area, ItemStack wanted) {
 		return player.level().getEntitiesOfClass(ItemEntity.class, area, item -> ItemStack.isSameItemSameComponents(item.getItem(), wanted)
-			&& player.getUUID().equals(((ItemThrowerAccessor) item).shrinkbeyond$thrower()));
+			&& ((ItemThrowerAccessor) item).shrinkbeyond$thrower() != null && ((ItemThrowerAccessor) item).shrinkbeyond$thrower().matches(player));
 	}
 }

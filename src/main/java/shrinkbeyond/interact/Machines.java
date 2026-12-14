@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.animal.Bee;
+import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.BellBlock;
@@ -26,12 +26,11 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.size.TinySize;
 
@@ -51,7 +50,7 @@ public final class Machines {
 	private Machines() {
 	}
 
-	public static void register(IEventBus bus) {
+	public static void register(BusGroup group) {
 		furnaces();
 		dispensers();
 		hives();
@@ -68,13 +67,13 @@ public final class Machines {
 		// The horns on top are solid, so what is between them is a real dip. Standing in it is stepping on the shrieker.
 		TinyShapes.gaps(state -> state.is(Blocks.SCULK_SHRIEKER), state -> shrieker());
 
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Pre event) -> {
+		TickEvent.PlayerTickEvent.Pre.BUS.addListener(event -> {
 			// Before the tick, because the server guesses ahead during it and then puts the player back.
-			if (event.player instanceof ServerPlayer player && !player.isSpectator()) {
+			if (event.player() instanceof ServerPlayer player && !player.isSpectator()) {
 				tick(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingJumpEvent event) -> {
+		LivingEvent.LivingJumpEvent.BUS.addListener(event -> {
 			// Jumping with the head already up in a bell.
 			if (event.getEntity() instanceof ServerPlayer player && IN_A_BELL.contains(player.getUUID())) {
 				BlockPos bell = bellAround(player);
@@ -83,12 +82,13 @@ public final class Machines {
 				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((LivingChangeTargetEvent event) -> {
+		LivingChangeTargetEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof Bee && event.getNewTarget() instanceof ServerPlayer player && isInHive(player)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> IN_A_BELL.remove(event.getEntity().getUUID()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> IN_A_BELL.remove(event.getEntity().getUUID()));
 	}
 
 	private static void furnaces() {
@@ -285,7 +285,7 @@ public final class Machines {
 				default -> new Vec3(facing.getStepX() * LAUNCH_SIDEWAYS, LAUNCH_LIFT, facing.getStepZ() * LAUNCH_SIDEWAYS);
 			});
 			// Sends the speed to the player's own game.
-			player.hurtMarked = true;
+			player.syncVelocity = true;
 		}
 	}
 }

@@ -2,11 +2,16 @@ package shrinkbeyond.mixin;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.redstone.Orientation;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,14 +28,17 @@ abstract class CircuitLiquidMixin {
 	}
 
 	@Inject(method = "neighborChanged", at = @At("HEAD"))
-	private void shrinkbeyond$feelHeat(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moved, CallbackInfo info) {
+	private void shrinkbeyond$feelHeat(BlockState state, Level level, BlockPos pos, Block block, @Nullable Orientation from, boolean moved, CallbackInfo info) {
 		Circuits.feelHeat(level, pos);
 	}
 
 	@Inject(method = "updateShape", at = @At("HEAD"))
 	private void shrinkbeyond$feelHeat(
-		BlockState state, Direction side, BlockState next, LevelAccessor level, BlockPos pos, BlockPos from, CallbackInfoReturnable<BlockState> info
+		BlockState state, LevelReader reader, ScheduledTickAccess ticks, BlockPos pos, Direction side, BlockPos from, BlockState next, RandomSource random,
+		CallbackInfoReturnable<BlockState> info
 	) {
-		Circuits.feelHeat(level, pos);
+		if (reader instanceof LevelAccessor level) {
+			Circuits.feelHeat(level, pos);
+		}
 	}
 }

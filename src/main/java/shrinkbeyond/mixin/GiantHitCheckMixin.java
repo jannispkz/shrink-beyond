@@ -16,7 +16,7 @@ abstract class GiantHitCheckMixin {
 	@Shadow
 	public ServerPlayer player;
 
-	@Redirect(method = "handleInteract", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
+	@Redirect(method = {"handleInteract", "handleAttack"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"))
 	private AABB shrinkbeyond$asCloseAsTheyLook(Entity target) {
 		return GiantSize.bodyToHit(target, this.player, this.player.getEyePosition());
 	}

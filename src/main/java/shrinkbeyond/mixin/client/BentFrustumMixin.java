@@ -23,13 +23,13 @@ abstract class BentFrustumMixin {
 	@Shadow
 	private double camZ;
 
-	@Inject(method = "cubeInFrustum", at = @At("RETURN"), cancellable = true)
+	@Inject(method = "cubeInFrustum(DDDDDD)I", at = @At("RETURN"), cancellable = true)
 	private void shrinkbeyond$seeAroundTheBend(
-		double minX, double minY, double minZ, double maxX, double maxY, double maxZ, CallbackInfoReturnable<Boolean> visible
+		double minX, double minY, double minZ, double maxX, double maxY, double maxZ, CallbackInfoReturnable<Integer> result
 	) {
-		if (!visible.getReturnValueZ()
+		if (result.getReturnValueI() >= 0
 			&& WorldBend.isVisible(this.intersection, this.camX, this.camY, this.camZ, minX, minY, minZ, maxX, maxY, maxZ)) {
-			visible.setReturnValue(true);
+			result.setReturnValue(FrustumIntersection.INTERSECT);
 		}
 	}
 }

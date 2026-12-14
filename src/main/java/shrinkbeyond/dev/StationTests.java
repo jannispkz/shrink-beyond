@@ -6,14 +6,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -35,7 +35,7 @@ import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -49,7 +49,7 @@ import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
 /** The little work stations. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class StationTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos FLOOR = new BlockPos(2, 2, 2);
@@ -62,7 +62,7 @@ public class StationTests {
 
 	/** Clicks a face of one pixel in the space above the floor. */
 	private static void click(GameTestHelper helper, ServerPlayer player, int x, int y, int z, Direction face) {
-		Vec3 at = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
+		Vec3 at = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.5));
 		Testing.rightClick(player, Testing.hit(helper, FLOOR.above(), face, at.x, at.y, at.z));
 	}
 
@@ -101,7 +101,7 @@ public class StationTests {
 	}
 
 	// Long enough for a giant tested next door to tread on it, so these run apart from them.
-	@GameTest(template = EMPTY, timeoutTicks = 400, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 400, environment = "slow")
 	public static void tinySmokerCooksFoodTwiceAsFast(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.SMOKER, 4, 4);
@@ -122,7 +122,7 @@ public class StationTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 400, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 400, environment = "slow")
 	public static void tinyBlastFurnaceSmeltsAndGivesExperience(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.BLAST_FURNACE, 4, 4);
@@ -144,7 +144,7 @@ public class StationTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyGrindstoneMendsAndTakesOffEnchantments(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.GRINDSTONE, 4, 4);
@@ -168,28 +168,28 @@ public class StationTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyStonecutterCutsTinyStone(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.STONECUTTER, 4, 4);
 		StonecutterMenu menu = (StonecutterMenu) open(helper, player, 4, 0, 4);
 		give(player, menu, tiny(Items.STONE, 1));
-		helper.assertTrue(menu.getNumRecipes() > 0, "cuts for tiny stone");
+		helper.assertTrue(menu.getVisibleRecipes().size() > 0, "cuts for tiny stone");
 		menu.clickMenuButton(player, 0);
 		ItemStack cut = menu.getSlot(1).getItem();
 		helper.assertTrue(TinyItem.isTiny(cut), "what comes out is tiny, not " + cut);
-		int forStone = menu.getNumRecipes();
+		int forStone = menu.getVisibleRecipes().size();
 		// Swapping it for another tiny thing gives the cuts of that one.
 		menu.getSlot(0).set(tiny(Items.SANDSTONE, 1));
-		helper.assertTrue(menu.getRecipes().stream().allMatch(recipe -> recipe.value().getIngredients().getFirst().test(new ItemStack(Items.SANDSTONE))), "sandstone cuts, not the " + forStone + " stone ones");
+		helper.assertTrue(menu.getVisibleRecipes().entries().stream().allMatch(cuts -> cuts.input().test(new ItemStack(Items.SANDSTONE))), "sandstone cuts, not the " + forStone + " stone ones");
 		menu.clickMenuButton(player, 0);
 		menu.quickMoveStack(player, 1);
-		helper.assertTrue(player.getInventory().items.stream().anyMatch(stack -> TinyItem.isTiny(stack)), "taken");
+		helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> TinyItem.isTiny(stack)), "taken");
 		player.closeContainer();
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinySmithingTableUpgradesAndTrims(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.SMITHING_TABLE, 4, 4);
@@ -218,7 +218,7 @@ public class StationTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bigCartographyTableIsTooBig(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		helper.setBlock(FLOOR.above(), Blocks.CARTOGRAPHY_TABLE);
@@ -240,7 +240,7 @@ public class StationTests {
 		return player;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyEnchantingTableEnchantsTinyThings(GameTestHelper helper) {
 		ServerPlayer player = atEnchantingTable(helper, 0);
 		helper.assertTrue(above(helper, 8, 0, 8).is(Blocks.ENCHANTING_TABLE), "a little table stands there");
@@ -265,7 +265,7 @@ public class StationTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleBookshelvesCount(GameTestHelper helper) {
 		ServerPlayer player = atEnchantingTable(helper, 5);
 		EnchantmentMenu menu = (EnchantmentMenu) open(helper, player, 8, 0, 8);
@@ -276,7 +276,7 @@ public class StationTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyBooksAreEnchantedAndGoOnTinyThings(GameTestHelper helper) {
 		ServerPlayer player = atEnchantingTable(helper, 0);
 		EnchantmentMenu menu = (EnchantmentMenu) open(helper, player, 8, 0, 8);
@@ -318,7 +318,7 @@ public class StationTests {
 		return TinyItem.isTiny(stack) && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 600, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 600, environment = "slow")
 	public static void tinyBrewingStandBrews(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.BREWING_STAND, 4, 4);
@@ -340,9 +340,9 @@ public class StationTests {
 			helper.assertTrue(menu.getSlot(3).getItem().isEmpty(), "the wart is used up");
 			helper.assertValueEqual(menu.getSlot(4).getItem().getCount(), 1, "powder left");
 			helper.assertFalse(Testing.hasAdvancement(player, "nether/brew_potion"), "an advancement for nothing");
-			menu.clicked(0, 0, ClickType.QUICK_MOVE, player);
+			menu.clicked(0, 0, ContainerInput.QUICK_MOVE, player);
 			helper.assertTrue(Testing.hasAdvancement(player, "nether/brew_potion"), "no advancement for the first potion");
-			helper.assertTrue(menu.getSlot(0).getItem().isEmpty() && player.getInventory().items.stream().filter(stack -> holds(stack, Potions.AWKWARD)).count() == 1, "one potion taken");
+			helper.assertTrue(menu.getSlot(0).getItem().isEmpty() && player.getInventory().getNonEquipmentItems().stream().filter(stack -> holds(stack, Potions.AWKWARD)).count() == 1, "one potion taken");
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
 			PixelActions.remove(player, new PixelRegion(helper.absolutePos(FLOOR.above()), PixelGrid.index(4, 0, 4), 1));
 			helper.assertValueEqual(Testing.tinyCount(player, Items.BLAZE_POWDER), 1, "powder spills out");
@@ -352,7 +352,7 @@ public class StationTests {
 	}
 
 	// Long enough for the hopper to pass its things on.
-	@GameTest(template = EMPTY, timeoutTicks = 200, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 200, environment = "slow")
 	public static void littleHopperFeedsBrewingStand(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.BREWING_STAND, 4, 4);
@@ -378,7 +378,7 @@ public class StationTests {
 		return (PixelBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(FLOOR.above()));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 800, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 800, environment = "slow")
 	public static void tinyFoodCooksOnLittleCampfire(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.CAMPFIRE, 4, 4);
@@ -401,7 +401,7 @@ public class StationTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 200, environment = "slow")
 	public static void littleComposterGivesTinyBoneMeal(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.COMPOSTER, 4, 4);
@@ -425,7 +425,7 @@ public class StationTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 200, environment = "slow")
 	public static void littleHoppersWorkLittleComposter(GameTestHelper helper) {
 		onStone(helper);
 		BlockPos block = helper.absolutePos(FLOOR.above());
@@ -445,7 +445,7 @@ public class StationTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleCauldronHoldsTinyBuckets(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		put(helper, player, Items.CAULDRON, 4, 4);
@@ -459,7 +459,7 @@ public class StationTests {
 		helper.assertTrue(ItemStack.matches(hand, tiny(Items.GLASS_BOTTLE, 1)) && above(helper, 4, 0, 4).getValue(LayeredCauldronBlock.LEVEL) == 3, "poured back: " + hand);
 
 		ItemStack dyed = tiny(Items.LEATHER_HELMET, 1);
-		dyed.set(DataComponents.DYED_COLOR, new DyedItemColor(0xFF0000, true));
+		dyed.set(DataComponents.DYED_COLOR, new DyedItemColor(0xFF0000));
 		hand = useOn(helper, player, dyed, 4, 0, 4);
 		helper.assertTrue(!hand.has(DataComponents.DYED_COLOR) && above(helper, 4, 0, 4).getValue(LayeredCauldronBlock.LEVEL) == 2, "washed");
 		hand = useOn(helper, player, potion(Potions.WATER), 4, 0, 4);

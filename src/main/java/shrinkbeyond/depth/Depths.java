@@ -3,7 +3,7 @@ package shrinkbeyond.depth;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.microbe.Microbes;
@@ -27,12 +27,12 @@ public final class Depths {
 	private Depths() {
 	}
 
-	public static void register(IEventBus bus) {
-		GENERATORS.register(bus);
-		DepthBlocks.register(bus);
-		Microbes.register(bus);
+	public static void register(BusGroup group) {
+		GENERATORS.register(group);
+		DepthBlocks.register(group);
+		Microbes.register(group);
 		Journey.register();
 		Homecoming.register();
-		Watching.register();
+		Watching.register(group);
 	}
 }

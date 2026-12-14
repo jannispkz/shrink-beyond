@@ -8,8 +8,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.network.CustomPayloadEvent;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -44,7 +47,7 @@ import shrinkbeyond.play.PixelActions;
 /** The messages between the game and the server. */
 public final class Network {
 	private static final SimpleChannel CHANNEL = ChannelBuilder.named(ShrinkBeyond.id("main"))
-		.networkProtocolVersion(24)
+		.networkProtocolVersion(25)
 		.simpleChannel()
 		.play()
 		.serverbound()
@@ -62,6 +65,7 @@ public final class Network {
 			PixelRegion.STREAM_CODEC, WriteSign::region, ByteBufCodecs.BOOL, WriteSign::front,
 			ByteBufCodecs.stringUtf8(LittleSigns.LONGEST_LINE).apply(ByteBufCodecs.list(4)), WriteSign::lines, WriteSign::new
 		), onServer((player, sign) -> LittleSigns.write(player, sign.region(), sign.front(), sign.lines())))
+		.addMain(PickSlot.class, ByteBufCodecs.VAR_INT.<RegistryFriendlyByteBuf>cast().map(PickSlot::new, PickSlot::slot), onServer((player, pick) -> pick(player, pick.slot())))
 		.clientbound()
 		.addMain(EditSign.class, StreamCodec.composite(PixelRegion.STREAM_CODEC, EditSign::region, ByteBufCodecs.BOOL, EditSign::front, EditSign::new), (sign, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -92,7 +96,7 @@ public final class Network {
 			}
 		})
 		.addMain(PlaceAbove.class, StreamCodec.composite(
-			ResourceLocation.STREAM_CODEC, PlaceAbove::biome, ByteBufCodecs.FLOAT, PlaceAbove::light, PlaceAbove::new
+			Identifier.STREAM_CODEC, PlaceAbove::biome, ByteBufCodecs.FLOAT, PlaceAbove::light, PlaceAbove::new
 		).<RegistryFriendlyByteBuf>cast(), (place, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				OldPlace.recall(place.biome(), place.light());
@@ -173,6 +177,16 @@ public final class Network {
 	private Network() {
 	}
 
+	/** The game only lets a player ask for a whole block, so this is how what they pick from little ones gets into their hand. */
+	private static void pick(ServerPlayer player, int slot) {
+		Inventory inventory = player.getInventory();
+		if (slot >= Inventory.getSelectionSize() && slot < inventory.getNonEquipmentItems().size()) {
+			inventory.pickSlot(slot);
+			player.connection.send(new ClientboundSetHeldSlotPacket(inventory.getSelectedSlot()));
+			player.inventoryMenu.broadcastChanges();
+		}
+	}
+
 	/** A little sign is there for this player to write on. */
 	public record EditSign(PixelRegion region, boolean front) {
 	}
@@ -189,6 +203,10 @@ public final class Network {
 	}
 
 	public record Undo() {
+	}
+
+	/** A player wants what lies in this slot of their inventory in their hand. */
+	public record PickSlot(int slot) {
 	}
 
 	/** A player started pressing one of their hips. */
@@ -216,7 +234,7 @@ public final class Network {
 	}
 
 	/** What the place a player in the gap got too small for was like, for a game that has no pictures of it. */
-	public record PlaceAbove(ResourceLocation biome, float light) {
+	public record PlaceAbove(Identifier biome, float light) {
 	}
 
 	/** What lives right now in the place a player got too small for. */
@@ -274,8 +292,8 @@ public final class Network {
 		for (StuckArrows.Spot spot : arrows.spots()) {
 			buffer.writeBoolean(spot != null);
 			if (spot != null) {
-				buffer.writeVec3(spot.at());
-				buffer.writeVec3(spot.way());
+				Vec3.STREAM_CODEC.encode(buffer, spot.at());
+				Vec3.STREAM_CODEC.encode(buffer, spot.way());
 			}
 		}
 	}
@@ -285,7 +303,7 @@ public final class Network {
 		int count = buffer.readVarInt();
 		List<StuckArrows.Spot> spots = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			spots.add(buffer.readBoolean() ? new StuckArrows.Spot(buffer.readVec3(), buffer.readVec3()) : null);
+			spots.add(buffer.readBoolean() ? new StuckArrows.Spot(Vec3.STREAM_CODEC.decode(buffer), Vec3.STREAM_CODEC.decode(buffer)) : null);
 		}
 		return new Arrows(entity, spots);
 	}

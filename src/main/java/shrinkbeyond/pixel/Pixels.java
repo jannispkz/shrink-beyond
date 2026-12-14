@@ -1,6 +1,7 @@
 package shrinkbeyond.pixel;
 
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -12,7 +13,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -21,7 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -54,36 +55,36 @@ public final class Pixels {
 	private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ShrinkBeyond.ID);
 
 	public static final RegistryObject<PixelBlock> BLOCK = BLOCKS.register("pixels", () -> new PixelBlock(
-		BlockBehaviour.Properties.of()
+		BlockBehaviour.Properties.of().setId(BLOCKS.key("pixels"))
 			.strength(1.5F, 3.0F)
 			.dynamicShape()
 			.forceSolidOn()
 			.noLootTable()
 			.lightLevel(state -> state.getValue(PixelBlock.LIGHT))
-			.pushReaction(PushReaction.BLOCK)
+			.pushReaction(PushReaction.IMMOVEABLE)
 			// A dug block is still stone, wood or sand, see PixelBlock.
 			.isValidSpawn((state, level, pos, type) -> canSpawnOn(level, pos, type))
 			.isRedstoneConductor((state, level, pos) -> conducts(level, pos))
 			.ignitedByLava()
 			.randomTicks()
 			.isSuffocating((state, level, pos) -> false)
-			.isViewBlocking((state, level, pos) -> false)
+			.isViewBlocking((state, level, pos, box) -> false)
 	));
 	public static final RegistryObject<BlockEntityType<PixelBlockEntity>> BLOCK_ENTITY = BLOCK_ENTITIES.register(
-		"pixels", () -> BlockEntityType.Builder.of(PixelBlockEntity::new, BLOCK.get()).build(null)
+		"pixels", () -> new BlockEntityType<>(PixelBlockEntity::new, Set.of(BLOCK.get()))
 	);
 
 	private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ShrinkBeyond.ID);
 	public static final RegistryObject<EntityType<FallingPixels>> FALLING = ENTITIES.register("falling_pixels", () -> EntityType.Builder
-		.<FallingPixels>of(FallingPixels::new, MobCategory.MISC).sized(0.98F, 0.98F).clientTrackingRange(10).updateInterval(20).build("falling_pixels"));
+		.<FallingPixels>of(FallingPixels::new, MobCategory.MISC).sized(0.98F, 0.98F).clientTrackingRange(10).updateInterval(20).build(ENTITIES.key("falling_pixels")));
 
 	private Pixels() {
 	}
 
-	public static void register(IEventBus bus) {
-		BLOCKS.register(bus);
-		BLOCK_ENTITIES.register(bus);
-		ENTITIES.register(bus);
+	public static void register(BusGroup group) {
+		BLOCKS.register(group);
+		BLOCK_ENTITIES.register(group);
+		ENTITIES.register(group);
 	}
 
 	/** What a block of pixels behaves like, see {@link PixelGrid#material}. Air for anything else. */
@@ -105,7 +106,7 @@ public final class Pixels {
 	/** Whether this is a dug block that light did not get through before, and at least half of it is left. */
 	public static boolean isStillSolid(BlockGetter level, BlockPos pos, BlockState state) {
 		return state.getBlock() instanceof PixelBlock && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels
-			&& pixels.grid().isMostlyItself() && pixels.grid().material().getLightEmission() == 0 && pixels.grid().material().isSolidRender(level, pos);
+			&& pixels.grid().isMostlyItself() && pixels.grid().material().getLightEmission() == 0 && pixels.grid().material().isSolidRender();
 	}
 
 	private static boolean conducts(BlockGetter level, BlockPos pos) {
@@ -166,7 +167,7 @@ public final class Pixels {
 			// Banners, heads, pots, hives, lecterns and bookshelves keep what makes them what they are.
 			|| LittleKeepsakes.canBuild(state)
 			// And beds can be slept in.
-			|| state.getBlock() instanceof BedBlock
+			|| state.getBlock() instanceof AbstractBedBlock
 			// These two keep a little something of their own, which the hidden world looks after.
 			|| state.is(Blocks.COMPARATOR)
 			|| state.is(Blocks.DAYLIGHT_DETECTOR)
@@ -225,7 +226,7 @@ public final class Pixels {
 			return pixels.grid().origin().isAir();
 		}
 		BlockState state = level.getBlockState(pos);
-		return !state.canOcclude() || !Block.isFaceFull(state.getOcclusionShape(level, pos), side);
+		return !state.canOcclude() || !Block.isFaceFull(state.getOcclusionShape(), side);
 	}
 
 	/** Puts pixels in the world, as a normal block again when they form exactly that. */
@@ -244,8 +245,8 @@ public final class Pixels {
 		if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			pixels.setGrid(grid);
 		}
-		if (!level.isClientSide) {
-			level.blockUpdated(pos, BLOCK.get());
+		if (!level.isClientSide()) {
+			level.updateNeighborsAt(pos, BLOCK.get());
 			state.updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
 		}
 	}

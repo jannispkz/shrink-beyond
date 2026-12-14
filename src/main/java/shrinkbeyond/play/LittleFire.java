@@ -9,12 +9,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCandleBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
@@ -59,10 +57,10 @@ public final class LittleFire {
 		boolean charge = TinyItem.grow(held).is(Items.FIRE_CHARGE);
 		SoundEvent sound = charge ? SoundEvents.FIRECHARGE_USE : SoundEvents.FLINTANDSTEEL_USE;
 		Vec3 at = region.box().getCenter();
-		TinyVoices.little(level, player, at, sound, SoundSource.BLOCKS, 1.0F, level.random.nextFloat() * 0.4F + 0.8F);
-		if (!level.isClientSide) {
+		TinyVoices.little(level, player, at, sound, SoundSource.BLOCKS, 1.0F, level.getRandom().nextFloat() * 0.4F + 0.8F);
+		if (!level.isClientSide()) {
 			if (!charge) {
-				held.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+				held.hurtAndBreak(1, player, hand.asEquipmentSlot());
 			} else if (!player.hasInfiniteMaterials()) {
 				held.shrink(1);
 			}
@@ -80,7 +78,7 @@ public final class LittleFire {
 	 * tick, so every drop of lava in it takes its own.
 	 */
 	public static void lavaCatches(ServerLevel level, BlockPos pos, PixelGrid grid, RandomSource random) {
-		if (!grid.hasLava() || !level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) {
+		if (!grid.hasLava() || !level.canSpreadFireAround(pos)) {
 			return;
 		}
 		PixelLevel pixels = new PixelLevel(level);
@@ -107,7 +105,7 @@ public final class LittleFire {
 						return;
 					}
 				}
-			} else if (there.blocksMotion()) {
+			} else if (there.is(BlockTags.BLOCKS_LAVA_FIRE_SPREAD)) {
 				return;
 			}
 		}
@@ -168,7 +166,7 @@ public final class LittleFire {
 		pixels.updateNeighbours();
 		if (pixels.write()) {
 			Vec3 middle = Vec3.atCenterOf(at).scale(1.0 / PixelGrid.SIZE);
-			TinyVoices.little(level, null, middle, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
+			TinyVoices.little(level, null, middle, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.8F);
 		}
 	}
 

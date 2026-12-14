@@ -2,7 +2,7 @@ package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -10,7 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
@@ -27,7 +27,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.TinyItem;
 
 /** Tiny redstone, run by the game's own rules in the hidden world. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class CircuitTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -59,7 +59,7 @@ public class CircuitTests {
 	private static BlockState dust() {
 		BlockState state = Blocks.REDSTONE_WIRE.defaultBlockState();
 		for (Direction side : Direction.Plane.HORIZONTAL) {
-			state = state.setValue(RedStoneWireBlock.PROPERTY_BY_DIRECTION.get(side), RedstoneSide.SIDE);
+			state = state.setValue(RedstoneWireBlock.PROPERTY_BY_DIRECTION.get(side), RedstoneSide.SIDE);
 		}
 		return state;
 	}
@@ -84,7 +84,7 @@ public class CircuitTests {
 		helper.assertValueEqual(state.getValue(RedstoneLampBlock.LIT), lit, "little lamp lit");
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleLeverLightsLittleLamp(GameTestHelper helper) {
 		floor(helper);
 		build(helper, BLOCK, 2, lever(), 3, dust(), 4, dust(), 5, dust(), 6, lamp());
@@ -96,8 +96,8 @@ public class CircuitTests {
 			})
 			.thenWaitUntil(() -> expectLamp(helper, BLOCK, 6, true))
 			.thenExecute(() -> {
-				helper.assertValueEqual(at(helper, BLOCK, 3, 0).getValue(RedStoneWireBlock.POWER), 15, "power next to the lever");
-				helper.assertValueEqual(at(helper, BLOCK, 5, 0).getValue(RedStoneWireBlock.POWER), 13, "power two pixels on");
+				helper.assertValueEqual(at(helper, BLOCK, 3, 0).getValue(RedstoneWireBlock.POWER), 15, "power next to the lever");
+				helper.assertValueEqual(at(helper, BLOCK, 5, 0).getValue(RedstoneWireBlock.POWER), 13, "power two pixels on");
 				helper.assertTrue(at(helper, BLOCK, 2, 0).getValue(LeverBlock.POWERED), "lever not down");
 				pull(helper, BLOCK, 2);
 			})
@@ -105,7 +105,7 @@ public class CircuitTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleWireCrossesIntoTheNextBlock(GameTestHelper helper) {
 		floor(helper);
 		BlockPos west = BLOCK.west();
@@ -118,7 +118,7 @@ public class CircuitTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigLeverPowersLittleWire(GameTestHelper helper) {
 		floor(helper);
 		BlockPos west = BLOCK.west();
@@ -137,7 +137,7 @@ public class CircuitTests {
 	}
 
 	/** A little wire and a big one next to it must not keep each other on after the lever is off. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleWirePowersBigWireAndLetsGo(GameTestHelper helper) {
 		floor(helper);
 		BlockPos east = BLOCK.east();
@@ -148,20 +148,20 @@ public class CircuitTests {
 			.thenIdle(5)
 			.thenExecute(() -> pull(helper, BLOCK, 11))
 			.thenWaitUntil(() -> {
-				helper.assertTrue(helper.getBlockState(east).getValue(RedStoneWireBlock.POWER) > 0, "big dust got nothing");
+				helper.assertTrue(helper.getBlockState(east).getValue(RedstoneWireBlock.POWER) > 0, "big dust got nothing");
 				helper.assertBlockProperty(east.east(), RedstoneLampBlock.LIT, true);
 			})
 			.thenIdle(10)
 			.thenExecute(() -> pull(helper, BLOCK, 11))
 			.thenWaitUntil(() -> {
-				helper.assertValueEqual(helper.getBlockState(east).getValue(RedStoneWireBlock.POWER), 0, "big dust power");
-				helper.assertValueEqual(at(helper, BLOCK, 15, 0).getValue(RedStoneWireBlock.POWER), 0, "little dust power");
+				helper.assertValueEqual(helper.getBlockState(east).getValue(RedstoneWireBlock.POWER), 0, "big dust power");
+				helper.assertValueEqual(at(helper, BLOCK, 15, 0).getValue(RedstoneWireBlock.POWER), 0, "little dust power");
 				helper.assertBlockProperty(east.east(), RedstoneLampBlock.LIT, false);
 			})
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleTorchTurnsOffAndRepeaterPassesOn(GameTestHelper helper) {
 		floor(helper);
 		// Dust runs into a little stone and turns off the torch on its other side. A repeater passes on what the torch gives.
@@ -179,7 +179,7 @@ public class CircuitTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littlePistonPushesALittleBlock(GameTestHelper helper) {
 		floor(helper);
 		BlockState piston = Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.EAST);
@@ -201,7 +201,7 @@ public class CircuitTests {
 	}
 
 	/** What a big block is made of stays put. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littlePistonCannotPushMoreThanTwelve(GameTestHelper helper) {
 		floor(helper);
 		BlockState piston = Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.DOWN);
@@ -217,7 +217,7 @@ public class CircuitTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyThingsPressLittlePlates(GameTestHelper helper) {
 		floor(helper);
 		build(helper, BLOCK, 4, Blocks.OAK_PRESSURE_PLATE.defaultBlockState(), 5, dust(), 6, lamp());
@@ -234,7 +234,7 @@ public class CircuitTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDustFallsOffWithItsFloor(GameTestHelper helper) {
 		floor(helper);
 		build(helper, BLOCK, 5, dust());
@@ -254,7 +254,7 @@ public class CircuitTests {
 	}
 
 	/** Placing by hand: dust and a lever, as a tiny player does it. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersLayRedstone(GameTestHelper helper) {
 		floor(helper);
 		BlockPos floor = BLOCK.below();
@@ -271,7 +271,7 @@ public class CircuitTests {
 				helper.assertTrue(at(helper, BLOCK, 3, 0).is(Blocks.LEVER), "no lever");
 				pull(helper, BLOCK, 3);
 			})
-			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, BLOCK, 5, 0).getValue(RedStoneWireBlock.POWER), 14, "power"))
+			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, BLOCK, 5, 0).getValue(RedstoneWireBlock.POWER), 14, "power"))
 			.thenSucceed();
 	}
 }

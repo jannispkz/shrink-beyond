@@ -1,31 +1,30 @@
 package shrinkbeyond.dev;
 
 import java.util.List;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.AfterBatch;
-import net.minecraft.gametest.framework.BeforeBatch;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleTnt;
@@ -39,7 +38,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Little flames and little lava. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class FireTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -47,34 +46,10 @@ public class FireTests {
 	private static final int TIMEOUT = 3000;
 	/** The test world keeps fire still, so these run on their own with it let loose. */
 	private static final String BATCH = "littlefire";
-	/** The game puts the mod's name before the batch of a test, but not before that of these. */
-	private static final String SET_UP = ShrinkBeyond.ID + "." + BATCH;
 
-	@BeforeBatch(batch = SET_UP)
-	public static void letFireSpread(ServerLevel level) {
-		level.getGameRules().getRule(GameRules.RULE_DOFIRETICK).set(true, level.getServer());
-	}
-
-	@AfterBatch(batch = SET_UP)
-	public static void keepFireStill(ServerLevel level) {
-		level.getGameRules().getRule(GameRules.RULE_DOFIRETICK).set(false, level.getServer());
-	}
-
-	@BeforeBatch(batch = ShrinkBeyond.ID + ".littlerain")
-	public static void rain(ServerLevel level) {
-		letFireSpread(level);
-		level.setWeatherParameters(0, 100000, true, false);
-		level.setRainLevel(1.0F);
-	}
-
-	@AfterBatch(batch = ShrinkBeyond.ID + ".littlerain")
-	public static void clearUp(ServerLevel level) {
-		keepFireStill(level);
-		level.setWeatherParameters(100000, 0, false, false);
-		level.setRainLevel(0.0F);
-	}
-
+	/** Room to burn, and somebody in the world close enough for fire to burn at all, but far out of everybody's way. */
 	private static void floor(GameTestHelper helper) {
+		helper.getLevel().addNewPlayer(Testing.survivor(helper, new Vec3(2.5, 80.0, 2.5), Items.AIR));
 		for (int x = 0; x < 5; x++) {
 			for (int z = 0; z < 5; z++) {
 				helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
@@ -118,8 +93,8 @@ public class FireTests {
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, x + 0.5, y + 1.0, z + 0.5));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void flintAndSteelStrikesAFlameThatGoesOut(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void flintAndSteelStrikesAFlameThatGoesOut(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = worker(helper);
 		Testing.hold(player, Items.FLINT_AND_STEEL, 1);
@@ -131,8 +106,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void fireChargeIsUsedUp(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void fireChargeIsUsedUp(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = worker(helper);
 		Testing.hold(player, Items.FIRE_CHARGE, 3);
@@ -142,12 +117,12 @@ public class FireTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void littleFireBurnsLittleWool(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void littleFireBurnsLittleWool(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 6; x < 11; x++) {
 			for (int z = 6; z < 11; z++) {
-				set(helper, x, 0, z, Blocks.WHITE_WOOL.defaultBlockState());
+				set(helper, x, 0, z, Blocks.WOOL.pick(DyeColor.WHITE).defaultBlockState());
 			}
 		}
 		set(helper, 2, 0, 2, Blocks.STONE.defaultBlockState());
@@ -162,17 +137,17 @@ public class FireTests {
 			int burned = 0;
 			for (int x = 6; x < 11; x++) {
 				for (int z = 6; z < 11; z++) {
-					burned += at(helper, x, 0, z).is(Blocks.WHITE_WOOL) ? 0 : 1;
+					burned += at(helper, x, 0, z).is(Blocks.WOOL.pick(DyeColor.WHITE)) ? 0 : 1;
 				}
 			}
 			helper.assertTrue(burned >= 3, "burned: " + burned);
 		}).thenExecute(() -> helper.assertTrue(at(helper, 2, 0, 2).is(Blocks.STONE), "stone burned")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void burntPiecesOfBigWoolLeaveNothing(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void burntPiecesOfBigWoolLeaveNothing(GameTestHelper helper) {
 		floor(helper);
-		helper.setBlock(BLOCK, Blocks.WHITE_WOOL);
+		helper.setBlock(BLOCK, Blocks.WOOL.pick(DyeColor.WHITE));
 		BlockPos above = BLOCK.above();
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(above, 8.5, 0.0, 12.5), Items.AIR);
 		// Dug once, so that the block is made of pixels.
@@ -194,8 +169,8 @@ public class FireTests {
 		}).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void littleFireLightsLittleTnt(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void littleFireLightsLittleTnt(GameTestHelper helper) {
 		floor(helper);
 		// On netherrack the flame stays until it gets to the TNT beside it.
 		set(helper, 8, 0, 8, Blocks.NETHERRACK.defaultBlockState());
@@ -207,8 +182,8 @@ public class FireTests {
 		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(!at(helper, 9, 1, 8).is(Blocks.TNT), "the TNT was not lit")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void burningTntCannotBeTakenBack(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void burningTntCannotBeTakenBack(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = worker(helper);
 		Testing.hold(player, Items.TNT, 1);
@@ -227,8 +202,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void littleTntIsSeenUntilItGoesOff(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void littleTntIsSeenUntilItGoesOff(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = worker(helper);
 		Testing.hold(player, Items.TNT, 1);
@@ -255,8 +230,8 @@ public class FireTests {
 	}
 
 	/** Redstone lights it at once too, and then it is no longer there to take. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void tntLitByALeverOrPlateCannotBeTakenBack(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void tntLitByALeverOrPlateCannotBeTakenBack(GameTestHelper helper) {
 		floor(helper);
 		set(helper, 5, 0, 8, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR));
 		set(helper, 11, 0, 8, Blocks.STONE_PRESSURE_PLATE.defaultBlockState());
@@ -270,7 +245,7 @@ public class FireTests {
 		helper.startSequence()
 			.thenIdle(10)
 			.thenExecute(() -> {
-				ArmorStand stand = new ArmorStand(EntityType.ARMOR_STAND, helper.getLevel());
+				ArmorStand stand = new ArmorStand(EntityTypes.ARMOR_STAND, helper.getLevel());
 				stand.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
 				stand.refreshDimensions();
 				stand.setPos(helper.absoluteVec(Testing.pixel(BLOCK, 11.5, 0.0, 8.5)));
@@ -289,8 +264,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void waterPutsALittleFlameOut(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void waterPutsALittleFlameOut(GameTestHelper helper) {
 		floor(helper);
 		set(helper, 8, 0, 8, Blocks.NETHERRACK.defaultBlockState());
 		ServerPlayer player = worker(helper);
@@ -303,8 +278,8 @@ public class FireTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void aBlockGoesWhereAFlameWas(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void aBlockGoesWhereAFlameWas(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = worker(helper);
 		Testing.hold(player, Items.FLINT_AND_STEEL, 1);
@@ -315,8 +290,8 @@ public class FireTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void littleFireBurnsTinyPlayersAndThings(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void littleFireBurnsTinyPlayersAndThings(GameTestHelper helper) {
 		floor(helper);
 		set(helper, 8, 0, 8, Blocks.NETHERRACK.defaultBlockState());
 		set(helper, 8, 1, 8, Blocks.FIRE.defaultBlockState());
@@ -335,8 +310,8 @@ public class FireTests {
 		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(!item.isAlive(), "the stick did not burn up")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "littlerain", skyAccess = true)
-	public void rainPutsLittleFlamesOut(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = "littlerain", skyAccess = true)
+	public static void rainPutsLittleFlamesOut(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 4; x < 12; x++) {
 			set(helper, x, 0, 8, Blocks.OAK_PLANKS.defaultBlockState());
@@ -349,8 +324,8 @@ public class FireTests {
 		}).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "littlerain", skyAccess = true)
-	public void rainLeavesFlamesOnNetherrack(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = "littlerain", skyAccess = true)
+	public static void rainLeavesFlamesOnNetherrack(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK.below(), Blocks.AIR);
 		PixelLevel pixels = new PixelLevel(helper.getLevel());
@@ -385,8 +360,8 @@ public class FireTests {
 		set(helper, to + 1, 0, 8, Blocks.STONE.defaultBlockState());
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void lavaIsPouredRunsAndIsScoopedUp(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void lavaIsPouredRunsAndIsScoopedUp(GameTestHelper helper) {
 		floor(helper);
 		channel(helper, 6, 10);
 		ServerPlayer player = pourer(helper, Items.LAVA_BUCKET);
@@ -408,8 +383,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void littleLavaBurnsTinyPlayersAndThings(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void littleLavaBurnsTinyPlayersAndThings(GameTestHelper helper) {
 		floor(helper);
 		channel(helper, 8, 8);
 		set(helper, 8, 0, 8, Blocks.LAVA.defaultBlockState());
@@ -417,7 +392,7 @@ public class FireTests {
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 0.0, 8.5), Items.AIR);
 		ItemEntity item = new ItemEntity(helper.getLevel(), there.x, there.y, there.z, TinyItem.shrink(new ItemStack(Items.STICK)), 0, 0, 0);
 		helper.getLevel().addFreshEntity(item);
-		for (int i = 0; i < 100; i++) {
+		for (int i = 0; i < 15; i++) {
 			player.setPos(there);
 			player.tick();
 			player.doTick();
@@ -428,8 +403,8 @@ public class FireTests {
 		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(!item.isAlive(), "the stick did not burn up")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void waterOntoALavaSourceMakesObsidian(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void waterOntoALavaSourceMakesObsidian(GameTestHelper helper) {
 		floor(helper);
 		channel(helper, 8, 9);
 		set(helper, 9, 0, 8, Blocks.STONE.defaultBlockState());
@@ -442,8 +417,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void runningLavaAndWaterMakeCobblestone(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void runningLavaAndWaterMakeCobblestone(GameTestHelper helper) {
 		floor(helper);
 		channel(helper, 4, 12);
 		set(helper, 4, 0, 8, Blocks.LAVA.defaultBlockState());
@@ -458,8 +433,8 @@ public class FireTests {
 		}).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void bigLavaRunsIntoADugHole(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void bigLavaRunsIntoADugHole(GameTestHelper helper) {
 		floor(helper);
 		BlockPos lava = BLOCK.west();
 		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
@@ -480,8 +455,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void waterAgainstBigLavaTurnsToObsidian(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void waterAgainstBigLavaTurnsToObsidian(GameTestHelper helper) {
 		floor(helper);
 		BlockPos lava = BLOCK.west();
 		helper.setBlock(lava.north(), Blocks.STONE);
@@ -498,8 +473,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void lavaFallingIntoBigWaterTurnsToStone(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void lavaFallingIntoBigWaterTurnsToStone(GameTestHelper helper) {
 		floor(helper);
 		for (Direction direction : Direction.Plane.HORIZONTAL) {
 			helper.setBlock(BLOCK.below().relative(direction), Blocks.STONE);
@@ -515,8 +490,8 @@ public class FireTests {
 	}
 
 	/** The edge of the water is where it would run out over its own surface, so that is looked after in another way. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void lavaFallingOntoTheEdgeOfBigWaterTurnsToStone(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void lavaFallingOntoTheEdgeOfBigWaterTurnsToStone(GameTestHelper helper) {
 		floor(helper);
 		for (Direction direction : Direction.Plane.HORIZONTAL) {
 			helper.setBlock(BLOCK.below().relative(direction), Blocks.STONE);
@@ -532,8 +507,8 @@ public class FireTests {
 	}
 
 	/** With a lamp in there the block is looked after already, so nothing tells the lava to look again but the digging. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void bigLavaRunsIntoAHoleDugNextToALittleLamp(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void bigLavaRunsIntoAHoleDugNextToALittleLamp(GameTestHelper helper) {
 		floor(helper);
 		BlockPos lava = BLOCK.west();
 		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
@@ -559,8 +534,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = BATCH)
-	public void bigLavaRunsIntoAHoleThatWasThereBeforeNextToALittleLamp(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = BATCH)
+	public static void bigLavaRunsIntoAHoleThatWasThereBeforeNextToALittleLamp(GameTestHelper helper) {
 		floor(helper);
 		BlockPos lava = BLOCK.west();
 		helper.setBlock(BLOCK, Blocks.COBBLESTONE);
@@ -579,8 +554,8 @@ public class FireTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
-	public void littleLavaSetsLittleWoodAlight(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, environment = BATCH)
+	public static void littleLavaSetsLittleWoodAlight(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 5; x < 12; x++) {
 			for (int z = 5; z < 12; z++) {
@@ -592,7 +567,7 @@ public class FireTests {
 		boolean burning = false;
 		// Its turn comes about once a minute, so it is given a good many at once.
 		for (int i = 0; i < 200 && !burning; i++) {
-			helper.getLevel().getBlockState(block).randomTick(helper.getLevel(), block, helper.getLevel().random);
+			helper.getLevel().getBlockState(block).randomTick(helper.getLevel(), block, helper.getLevel().getRandom());
 			burning = Pixels.read(helper.getLevel(), block).hasFire();
 		}
 		helper.assertTrue(burning, "nothing caught");

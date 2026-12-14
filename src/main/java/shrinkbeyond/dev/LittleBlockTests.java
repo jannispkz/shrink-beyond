@@ -1,17 +1,19 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.entity.InsideBlockEffectApplier;
+import net.minecraft.world.item.DyeColor;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraft.world.entity.animal.SnowGolem;
+import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -35,10 +37,9 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Hidden;
-import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -50,7 +51,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyAnimals;
 
 /** Little cakes, cobwebs, growing things, hanging signs, sensors and golems. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class LittleBlockTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -112,17 +113,17 @@ public class LittleBlockTests {
 	private static void randomTick(GameTestHelper helper, int x, int y) {
 		ServerLevel hidden = helper.getLevel().getServer().getLevel(Hidden.WORLD);
 		BlockPos at = Hidden.of(helper.getLevel().dimension(), helper.absolutePos(BLOCK), PixelGrid.index(x, y, 8));
-		hidden.getBlockState(at).randomTick(hidden, at, hidden.random);
+		hidden.getBlockState(at).randomTick(hidden, at, hidden.getRandom());
 	}
 
 	/** Puts someone at a spot in pixels and lets what is little there have a go at them. */
 	private static void standIn(GameTestHelper helper, ServerPlayer player, double x, double y) {
 		Testing.move(helper, player, Testing.pixel(BLOCK, x, y, 8.5));
 		BlockPos pos = helper.absolutePos(BLOCK);
-		helper.getLevel().getBlockState(pos).entityInside(helper.getLevel(), pos, player);
+		helper.getLevel().getBlockState(pos).entityInside(helper.getLevel(), pos, player, InsideBlockEffectApplier.NOOP, true);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleCakeIsEatenInSevenBites(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.CAKE.defaultBlockState());
@@ -139,8 +140,8 @@ public class LittleBlockTests {
 
 		build(helper, p(4, 0), Blocks.CAKE.defaultBlockState());
 		player.getFoodData().setFoodLevel(4);
-		click(helper, player, Items.RED_CANDLE, Direction.UP, 4.5, 0.5);
-		helper.assertTrue(at(helper, 4, 0).is(Blocks.RED_CANDLE_CAKE), "no candle on it: " + at(helper, 4, 0));
+		click(helper, player, Items.DYED_CANDLE.pick(DyeColor.RED), Direction.UP, 4.5, 0.5);
+		helper.assertTrue(at(helper, 4, 0).is(Blocks.DYED_CANDLE_CAKE.pick(DyeColor.RED)), "no candle on it: " + at(helper, 4, 0));
 		helper.assertValueEqual(player.getFoodData().getFoodLevel(), 4, "ate while putting a candle on");
 		click(helper, player, Items.FLINT_AND_STEEL, Direction.UP, 4.5, 0.9);
 		helper.assertTrue(at(helper, 4, 0).getValue(BlockStateProperties.LIT), "not lit: " + at(helper, 4, 0));
@@ -149,10 +150,10 @@ public class LittleBlockTests {
 		player.getInventory().clearContent();
 		click(helper, player, Items.AIR, Direction.UP, 4.5, 0.4);
 		helper.assertTrue(at(helper, 4, 0).is(Blocks.CAKE) && at(helper, 4, 0).getValue(CakeBlock.BITES) == 1, "not a cut cake");
-		helper.succeedWhen(() -> helper.assertValueEqual(Testing.tinyCount(player, Items.RED_CANDLE), 1, "candles"));
+		helper.succeedWhen(() -> helper.assertValueEqual(Testing.tinyCount(player, Items.DYED_CANDLE.pick(DyeColor.RED)), 1, "candles"));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleCobwebHoldsSomeoneItsSize(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.COBWEB.defaultBlockState());
@@ -164,7 +165,7 @@ public class LittleBlockTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleChorusGrows(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.END_STONE.defaultBlockState(), p(4, 1), Blocks.CHORUS_FLOWER.defaultBlockState());
@@ -177,7 +178,7 @@ public class LittleBlockTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDripstoneFillsALittleCauldron(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		BlockState stone = Blocks.STONE.defaultBlockState();
@@ -200,7 +201,7 @@ public class LittleBlockTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void boneMealWorksOnLittleDripleafAndNylium(GameTestHelper helper) {
 		floor(helper, Blocks.CRIMSON_NYLIUM);
 		helper.setBlock(new BlockPos(2, 1, 2), Blocks.NETHERRACK);
@@ -223,7 +224,7 @@ public class LittleBlockTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleDripleafGivesWay(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.DIRT.defaultBlockState(), p(4, 1), Blocks.BIG_DRIPLEAF.defaultBlockState());
@@ -239,7 +240,7 @@ public class LittleBlockTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSoulSandMakesBubblesThatLift(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		BlockState stone = Blocks.STONE.defaultBlockState();
@@ -273,7 +274,7 @@ public class LittleBlockTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleHangingSignsHangAndAreWritten(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		BlockState stone = Blocks.STONE.defaultBlockState();
@@ -284,7 +285,7 @@ public class LittleBlockTests {
 		PixelRegion region = new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(4, 1, 8), 1);
 		LittleSigns.write(player, region, true, List.of("Tiny", "", "", ""));
 		PixelBlockEntity pixels = (PixelBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
-		helper.assertValueEqual(pixels.writing(region.corner()).front().getMessage(0, false).getString(), "Tiny", "words");
+		helper.assertValueEqual(pixels.writing(region.corner()).front().getMessages(false).get(0).getString(), "Tiny", "words");
 		click(helper, player, Items.OAK_HANGING_SIGN, Direction.DOWN, 4.5, 1);
 		helper.assertTrue(at(helper, 4, 0).is(Blocks.OAK_HANGING_SIGN), "none chained under it: " + at(helper, 4, 0));
 
@@ -295,7 +296,7 @@ public class LittleBlockTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "quiet")
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = "quiet")
 	public static void aLittleSculkSensorHearsTinySteps(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.SCULK_SENSOR.defaultBlockState());
@@ -318,7 +319,7 @@ public class LittleBlockTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "quiet")
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = "quiet")
 	public static void aLittleSculkSensorHearsLittleBuilding(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.SCULK_SENSOR.defaultBlockState());
@@ -339,7 +340,7 @@ public class LittleBlockTests {
 		return helper.getLevel().getEntitiesOfClass(kind, new AABB(helper.absolutePos(BLOCK)).inflate(1.0));
 	}
 
-	@GameTest(template = EMPTY, batch = "quiet")
+	@GameTest(structure = EMPTY, environment = "quiet")
 	public static void aLittleSnowGolemComesToLife(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), Blocks.SNOW_BLOCK.defaultBlockState(), p(4, 1), Blocks.SNOW_BLOCK.defaultBlockState());
@@ -353,7 +354,7 @@ public class LittleBlockTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = "quiet")
+	@GameTest(structure = EMPTY, environment = "quiet")
 	public static void aLittleIronGolemComesToLifeAndIsMended(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		BlockState iron = Blocks.IRON_BLOCK.defaultBlockState();
@@ -366,7 +367,7 @@ public class LittleBlockTests {
 		helper.assertTrue(TinyAnimals.is(golem) && golem.isPlayerCreated(), "not a little friendly one");
 		golem.setHealth(50.0F);
 		Testing.hold(player, Items.IRON_INGOT, 2);
-		player.interactOn(golem, InteractionHand.MAIN_HAND);
+		player.interactOn(golem, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertValueEqual(golem.getHealth(), 75.0F, "health");
 		ItemStack left = player.getMainHandItem();
 		helper.assertTrue(TinyItem.isTiny(left) && left.getCount() == 1, "ingots left: " + left);
@@ -374,7 +375,7 @@ public class LittleBlockTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void nothingComesToLifeInTheHiddenWorld(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		BlockState snow = Blocks.SNOW_BLOCK.defaultBlockState();
@@ -391,20 +392,20 @@ public class LittleBlockTests {
 	}
 
 	/** The game keeps hundreds of chunks around each spot something little runs in. At this height they have to be light. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theHiddenWorldIsLight(GameTestHelper helper) {
 		ServerLevel hidden = helper.getLevel().getServer().getLevel(Hidden.WORLD);
 		// Far from where any test has little things running.
-		ChunkPos middle = new ChunkPos(40000 + hidden.random.nextInt(10000), 40000 + hidden.random.nextInt(10000));
-		ChunkAccess chunk = hidden.getChunk(middle.x, middle.z);
+		ChunkPos middle = new ChunkPos(40000 + hidden.getRandom().nextInt(10000), 40000 + hidden.getRandom().nextInt(10000));
+		ChunkAccess chunk = hidden.getChunk(middle.x(), middle.z());
 		helper.assertTrue(chunk instanceof LevelChunk, "not finished: " + chunk.getPersistedStatus());
 		helper.assertTrue(hidden.getBiome(middle.getWorldPosition()).is(Biomes.THE_VOID), "not the void, where it never rains");
 		int highest = hidden.getHeight(Heightmap.Types.MOTION_BLOCKING, middle.getMinBlockX(), middle.getMinBlockZ());
-		helper.assertValueEqual(highest, hidden.getMinBuildHeight(), "highest block");
+		helper.assertValueEqual(highest, hidden.getMinY(), "highest block");
 		int around = 0;
 		for (int x = -10; x <= 10; x++) {
 			for (int z = -10; z <= 10; z++) {
-				ChunkAccess other = hidden.getChunkSource().getChunk(middle.x + x, middle.z + z, ChunkStatus.EMPTY, false);
+				ChunkAccess other = hidden.getChunkSource().getChunk(middle.x() + x, middle.z() + z, ChunkStatus.EMPTY, false);
 				if (other == null) {
 					continue;
 				}

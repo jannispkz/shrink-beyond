@@ -10,8 +10,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DirtPathBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.PathBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
@@ -72,10 +72,10 @@ public final class Support {
 				continue;
 			}
 			BlockPos next = update.at.relative(update.from);
-			BlockState state = pixel.state().updateShape(update.from, pixels.getBlockState(next), pixels, update.at, next);
+			BlockState state = pixel.state().updateShape(pixels, pixels, update.at, update.from, next, pixels.getBlockState(next), pixels.getRandom());
 			// Cactus and sugar cane only break a moment later, and little things do not get one.
 			if (!state.isAir() && !LittleFalling.isStalactite(state) && !state.canSurvive(pixels, update.at)) {
-				state = state.getBlock() instanceof FarmBlock || state.getBlock() instanceof DirtPathBlock
+				state = state.getBlock() instanceof FarmlandBlock || state.getBlock() instanceof PathBlock
 					? Blocks.DIRT.defaultBlockState()
 					: Blocks.AIR.defaultBlockState();
 			}

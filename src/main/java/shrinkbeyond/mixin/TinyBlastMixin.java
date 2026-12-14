@@ -1,32 +1,45 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import shrinkbeyond.interact.Blasts;
+import shrinkbeyond.size.TinySize;
 
-@Mixin(Explosion.class)
+@Mixin(ServerExplosion.class)
 abstract class TinyBlastMixin {
-	/** How much of the throw the one being thrown right now really got. */
+	/** Who is being thrown right now. */
 	@Unique
-	private Vec3 shrinkbeyond$got;
+	private Entity shrinkbeyond$thrown;
 
-	@Redirect(method = "explode", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-	private void shrinkbeyond$throwNoFurtherThanAPiston(Entity entity, Vec3 after) {
-		Vec3 before = entity.getDeltaMovement();
-		Vec3 limited = Blasts.limit(entity, before, after);
-		this.shrinkbeyond$got = limited == after ? null : limited.subtract(before);
-		entity.setDeltaMovement(limited);
+	@Redirect(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isPushedByExplosions()Z"))
+	private boolean shrinkbeyond$whoIsThrown(Entity entity) {
+		this.shrinkbeyond$thrown = entity;
+		return entity.isPushedByExplosions();
 	}
 
-	/** A player's own game is told how hard they were thrown, and moves them by that. */
-	@ModifyArg(method = "explode", at = @At(value = "INVOKE", target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"), index = 1)
-	private Object shrinkbeyond$tellThemTheSame(Object knockback) {
-		return this.shrinkbeyond$got == null ? knockback : this.shrinkbeyond$got;
+	/** A player's own game is told this as well, and moves them by it. */
+	@Redirect(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;scale(D)Lnet/minecraft/world/phys/Vec3;"))
+	private Vec3 shrinkbeyond$throwNoFurtherThanAPiston(Vec3 direction, double power) {
+		Vec3 push = direction.scale(power);
+		Vec3 before = this.shrinkbeyond$thrown.getDeltaMovement();
+		Vec3 after = before.add(push);
+		Vec3 limited = Blasts.limit(this.shrinkbeyond$thrown, before, after);
+		return limited == after ? push : limited.subtract(before);
+	}
+
+	/** That is all there is to take off, while other pushes get weaker for someone tiny, see EntityMixin. */
+	@Redirect(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;pushFromExplosion(Lnet/minecraft/world/phys/Vec3;)V"))
+	private void shrinkbeyond$throwThem(Entity entity, Vec3 push) {
+		if (TinySize.isTiny(entity)) {
+			entity.addDeltaMovement(push);
+			entity.needsSync = true;
+		} else {
+			entity.pushFromExplosion(push);
+		}
 	}
 }

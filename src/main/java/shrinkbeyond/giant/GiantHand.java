@@ -18,7 +18,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
@@ -33,12 +32,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.Tags;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.listener.Priority;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -66,24 +64,24 @@ public final class GiantHand {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.HarvestCheck event) -> {
+		PlayerEvent.HarvestCheck.BUS.addListener(event -> {
 			if (isBare(event.getEntity()) && pickaxe().isCorrectToolForDrops(event.getTargetBlock())) {
 				event.setCanHarvest(true);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.BreakSpeed event) -> {
+		PlayerEvent.BreakSpeed.BUS.addListener(event -> {
 			if (isBare(event.getEntity()) && event.getState().is(BlockTags.MINEABLE_WITH_PICKAXE)) {
 				event.setNewSpeed(event.getNewSpeed() * pickaxe().getDestroySpeed(event.getState()));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (AttackEntityEvent event) -> {
+		AttackEntityEvent.BUS.addListener(Priority.LOWEST, event -> {
 			// Only a hit with the whole arm behind it, as for the sweep of a sword.
 			if (event.getEntity() instanceof ServerPlayer giant && event.getTarget() instanceof LivingEntity target
 				&& giant.getAttackStrengthScale(0.5F) > 0.9F) {
 				sweep(giant, target);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> RESTING.clear());
+		ServerStoppedEvent.BUS.addListener(event -> RESTING.clear());
 		GiantPatch.register();
 	}
 
@@ -168,7 +166,7 @@ public final class GiantHand {
 		if (width == 1 || held && tool.isEmpty() || !Stomping.isBreaking(player)) {
 			return;
 		}
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		long now = level.getGameTime();
 		// One punch at a time, or holding the button down would eat the world.
 		if (now < RESTING.getOrDefault(player.getUUID(), 0L)) {
@@ -178,7 +176,7 @@ public final class GiantHand {
 		RESTING.put(player.getUUID(), now + pause(player) - 3);
 		if (face == null) {
 			Vec3 look = player.getLookAngle();
-			face = Direction.getNearest(look.x, look.y, look.z).getOpposite();
+			face = Direction.getApproximateNearest(look.x, look.y, look.z).getOpposite();
 		}
 		// Grass and snow are no wall: a hand that big goes straight through them into the ground.
 		if (aimed.canBeReplaced() && aimed.getFluidState().isEmpty() && level.getBlockState(middle.below()).isFaceSturdy(level, middle.below(), Direction.UP)) {
@@ -226,7 +224,7 @@ public final class GiantHand {
 
 		Punch(ServerPlayer player, BlockPos middle, BlockState aimed, ItemStack tool, float hardest, int size) {
 			this.player = player;
-			this.level = player.serverLevel();
+			this.level = player.level();
 			this.middle = middle;
 			this.aimed = aimed;
 			this.tool = tool;
@@ -250,7 +248,7 @@ public final class GiantHand {
 				if (worth < 0) {
 					continue;
 				}
-				if (this.level.random.nextInt(this.quiet) == 0) {
+				if (this.level.getRandom().nextInt(this.quiet) == 0) {
 					this.level.levelEvent(2001, pos, Block.getId(state));
 				}
 				work += Earthworks.TAKEN;
@@ -282,7 +280,7 @@ public final class GiantHand {
 			} else {
 				this.player.awardStat(Stats.BLOCK_MINED.get(state.getBlock()));
 				given.forEach(this::add);
-				state.spawnAfterBreak(this.level, pos, this.tool, false);
+				state.spawnAfterBreak(this.level, pos, this.tool, false, this.player);
 			}
 			return true;
 		}
@@ -318,7 +316,7 @@ public final class GiantHand {
 
 	/** Whether this block is swept up along with the one they aimed at. */
 	private static boolean comesAlong(ServerPlayer player, ItemStack tool, BlockPos pos, BlockState state, float hardest) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getBlock() instanceof GameMasterBlock) {
 			return false;
 		}
@@ -334,7 +332,7 @@ public final class GiantHand {
 			return false;
 		}
 		float hardness = state.getBlock() instanceof PixelBlock ? material.getDestroySpeed(level, pos) : state.getDestroySpeed(level, pos);
-		if (hardness < 0.0F || hardness > hardest || !tool.getItem().canAttackBlock(state, level, pos, player)) {
+		if (hardness < 0.0F || hardness > hardest || !tool.canDestroyBlock(state, level, pos, player)) {
 			return false;
 		}
 		// What the hand or tool cannot get stays where it is, instead of being lost.
@@ -354,7 +352,7 @@ public final class GiantHand {
 		// Standing on it counts too.
 		box = box.expandTowards(0.0, 1.0, 0.0);
 		Vec3 from = box.getCenter();
-		for (LivingEntity victim : giant.serverLevel().getEntitiesOfClass(LivingEntity.class, box, victim -> canHit(giant, victim))) {
+		for (LivingEntity victim : giant.level().getEntitiesOfClass(LivingEntity.class, box, victim -> canHit(giant, victim))) {
 			hit(giant, victim, from);
 		}
 	}
@@ -368,7 +366,7 @@ public final class GiantHand {
 		Vec3 from = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
 		double reach = width * 0.5;
 		AABB box = AABB.ofSize(from, width, width, width);
-		for (LivingEntity victim : giant.serverLevel().getEntitiesOfClass(LivingEntity.class, box, victim -> victim != target && canHit(giant, victim))) {
+		for (LivingEntity victim : giant.level().getEntitiesOfClass(LivingEntity.class, box, victim -> victim != target && canHit(giant, victim))) {
 			if (victim.distanceToSqr(from) <= reach * reach) {
 				hit(giant, victim, from);
 			}
@@ -379,10 +377,10 @@ public final class GiantHand {
 		if (victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof ArmorStand || giant.hasIndirectPassenger(victim)) {
 			return false;
 		}
-		if (victim instanceof Player player && (player.isCreative() || !giant.canHarmPlayer(player) || !giant.server.isPvpAllowed())) {
+		if (victim instanceof Player player && (player.isCreative() || !giant.canHarmPlayer(player) || !giant.level().isPvpAllowed())) {
 			return false;
 		}
-		if (victim instanceof OwnableEntity pet && giant.getUUID().equals(pet.getOwnerUUID())) {
+		if (Company.isPetOf(victim, giant)) {
 			return false;
 		}
 		// Someone as big as them is not just caught up in it.
@@ -391,18 +389,18 @@ public final class GiantHand {
 
 	/** Whatever is on the weapon counts for everyone caught, as it does for the sweep of a sword. */
 	private static void hit(ServerPlayer giant, LivingEntity victim, Vec3 from) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		ItemStack weapon = giant.getWeaponItem();
 		DamageSource source = giant.damageSources().playerAttack(giant);
 		float damage = EnchantmentHelper.modifyDamage(level, weapon, victim, source, (float) giant.getAttributeValue(Attributes.ATTACK_DAMAGE));
-		if (victim.hurt(source, damage)) {
+		if (victim.hurtServer(level, source, damage)) {
 			Vec3 away = victim.position().subtract(from);
 			float knockback = EnchantmentHelper.modifyKnockback(level, weapon, victim, source, (float) giant.getAttributeValue(Attributes.ATTACK_KNOCKBACK));
-			victim.knockback(0.4 + 0.1 * Math.sqrt(width(giant)) + 0.5 * knockback, -away.x, -away.z);
-			victim.hurtMarked = true;
+			victim.knockback(0.4 + 0.1 * Math.sqrt(width(giant)) + 0.5 * knockback, -away.x, -away.z, source, damage);
+			victim.syncVelocity = true;
 			// Being caught in it is no smash, or Wind Burst would go off once for every one of them.
-			float fall = giant.fallDistance;
-			giant.fallDistance = 0.0F;
+			double fall = giant.fallDistance;
+			giant.fallDistance = 0.0;
 			EnchantmentHelper.doPostAttackEffects(level, victim, source);
 			giant.fallDistance = fall;
 		}

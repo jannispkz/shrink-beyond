@@ -4,39 +4,40 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.AmethystClusterBlock;
+import net.minecraft.world.level.block.AbstractCrystalClusterBlock;
 import net.minecraft.world.level.block.BaseCoralPlantTypeBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.ChainBlock;
-import net.minecraft.world.level.block.GlowLichenBlock;
+import net.minecraft.world.level.block.HangingMossBlock;
 import net.minecraft.world.level.block.HangingRootsBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.MangroveRootsBlock;
-import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.MossyCarpetBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.SpeleothemBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
-import net.minecraft.world.level.block.SculkVeinBlock;
 import net.minecraft.world.level.block.SporeBlossomBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Windows;
 
@@ -45,27 +46,25 @@ import shrinkbeyond.interact.Windows;
  * windows of a door get sides. The sides are worked out from the texture, so every side of a pixel has the colour of
  * that pixel.
  */
-public class ThickModel extends BakedModelWrapper<BakedModel> {
-	/** Position, colour, texture, light and normal of one corner. */
-	private static final int CORNER = 8;
-	private static final int NORMAL = 7;
+public class ThickModel extends ChangedModel {
 	private static final double NEAR = 0.001;
+	/** Some packs pull textures in by a hair, so that nothing of the next one shows. */
 	private static final double PULLED = 0.05;
 	/** How far apart the two faces of a door or trapdoor are. */
 	private static final double PANEL = 3.0 / 16;
 
-	/** What the faces of a block became, since the same faces are drawn for every block like it. */
-	private final Map<List<BakedQuad>, List<BakedQuad>> thick = new ConcurrentHashMap<>();
+	/** What the parts of a block became, since the same ones are drawn for every block like it. */
+	private final Map<List<BlockStateModelPart>, BlockStateModelPart> thick = new ConcurrentHashMap<>();
 	/** How thick a sheet gets, or 0 for a panel, which is thick already and only needs sides in its holes. */
 	private final double thickness;
 	/** Whether the faces are the walls of a block with nothing in it, like leaves, which each get depth on their own. */
 	private final boolean shell;
 
-	private ThickModel(BakedModel original, double pixels) {
+	private ThickModel(BlockStateModel original, double pixels) {
 		this(original, pixels, false);
 	}
 
-	private ThickModel(BakedModel original, double pixels, boolean shell) {
+	private ThickModel(BlockStateModel original, double pixels, boolean shell) {
 		super(original);
 		this.thickness = pixels / 16;
 		this.shell = shell;
@@ -73,18 +72,18 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 
 	/** The model for a common block that only gets its depth close up, or null for all others. */
 	@Nullable
-	static BakedModel closeUp(BlockState state, BakedModel model) {
+	static BlockStateModel closeUp(BlockState state, BlockStateModel model) {
 		Block block = state.getBlock();
 		if (block instanceof LeavesBlock || block instanceof MangroveRootsBlock) {
 			return new ThickModel(model, 1, true);
 		}
-		boolean plant = block instanceof BushBlock || block instanceof SugarCaneBlock || block instanceof BaseCoralPlantTypeBlock
-			|| block == Blocks.KELP || block == Blocks.KELP_PLANT || block instanceof HangingRootsBlock || block instanceof SporeBlossomBlock;
+		boolean plant = block instanceof VegetationBlock || block instanceof SugarCaneBlock || block instanceof BaseCoralPlantTypeBlock
+			|| block == Blocks.KELP || block == Blocks.KELP_PLANT || block instanceof HangingRootsBlock || block instanceof HangingMossBlock || block instanceof SporeBlossomBlock;
 		return plant ? new ThickModel(model, 1) : null;
 	}
 
 	/** The model to use for a block: a thick one when it has flat parts, otherwise the model as it is. */
-	static BakedModel of(BlockState state, BakedModel model) {
+	static BlockStateModel of(BlockState state, BlockStateModel model) {
 		Block block = state.getBlock();
 		if (Windows.hasWindows(state)) {
 			return new ThickModel(model, 0);
@@ -93,8 +92,8 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			return new ThickModel(model, 0.5);
 		}
 		boolean sheets = block instanceof LadderBlock || block instanceof ChainBlock || block instanceof LanternBlock || block instanceof ScaffoldingBlock
-			|| block instanceof WebBlock || block instanceof VineBlock || block instanceof GlowLichenBlock || block instanceof SculkVeinBlock
-			|| block instanceof BaseRailBlock || block instanceof PointedDripstoneBlock || block instanceof AmethystClusterBlock
+			|| block instanceof WebBlock || block instanceof VineBlock || block instanceof MultifaceBlock
+			|| block instanceof BaseRailBlock || block instanceof SpeleothemBlock || block instanceof AbstractCrystalClusterBlock || block instanceof MossyCarpetBlock
 			|| block == Blocks.CAVE_VINES || block == Blocks.CAVE_VINES_PLANT || block == Blocks.TWISTING_VINES || block == Blocks.TWISTING_VINES_PLANT
 			|| block == Blocks.WEEPING_VINES || block == Blocks.WEEPING_VINES_PLANT;
 		return sheets ? new ThickModel(model, 1) : model;
@@ -105,28 +104,60 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 	}
 
 	@Override
-	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
+	public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
+		parts.add(this.thick.computeIfAbsent(Models.parts(this.original, level, pos, state, random), this::build));
+	}
+
+	@Override
+	public void collectParts(RandomSource random, List<BlockStateModelPart> parts) {
+		parts.add(this.thick.computeIfAbsent(Models.parts(this.original, random), this::build));
+	}
+
+	private BlockStateModelPart build(List<BlockStateModelPart> parts) {
 		// The two faces of a sheet may be listed under different sides, so all of them are looked at every time.
-		long first = random.nextLong();
-		List<BakedQuad> all = new ArrayList<>(this.originalModel.getQuads(state, null, again(first), data, type));
-		for (Direction each : Direction.values()) {
-			all.addAll(this.originalModel.getQuads(state, each, again(first), data, type));
-		}
+		List<BakedQuad> all = Models.all(parts);
+		List<BakedQuad> thick = this.thicken(all);
+		Material.Baked particle = this.original.particleMaterial();
 		if (this.shell) {
 			// None of these can be left out for a solid block next to it, since they are seen from inside too.
-			return side == null ? this.thick.computeIfAbsent(all, this::thicken) : List.of();
+			return new Shell(thick, particle);
 		}
-		List<BakedQuad> result = new ArrayList<>();
-		for (BakedQuad quad : this.originalModel.getQuads(state, side, again(first), data, type)) {
-			// A sheet is drawn again below, a panel keeps its faces.
-			if (this.thickness == 0 || partner(quad, all) == null) {
-				result.add(quad);
-			}
+		List<List<BakedQuad>> quads = new ArrayList<>();
+		for (int i = 0; i < 6; i++) {
+			quads.add(this.kept(Models.quads(parts, Direction.from3DDataValue(i)), all));
 		}
-		if (side == null) {
-			result.addAll(this.thick.computeIfAbsent(all, this::thicken));
+		List<BakedQuad> rest = new ArrayList<>(this.kept(Models.quads(parts, null), all));
+		rest.addAll(thick);
+		quads.add(rest);
+		return new QuadPart(quads, particle, parts.isEmpty() || parts.getFirst().useAmbientOcclusion(), false);
+	}
+
+	/** A sheet is drawn again, a panel keeps its faces. */
+	private List<BakedQuad> kept(List<BakedQuad> quads, List<BakedQuad> all) {
+		return this.thickness == 0 ? quads : quads.stream().filter(quad -> this.partner(quad, all) == null).toList();
+	}
+
+	/** The many little walls of leaves. */
+	private record Shell(List<BakedQuad> walls, Material.Baked particleMaterial) implements OwnPart {
+		@Override
+		public List<BakedQuad> getQuads(@Nullable Direction side) {
+			return side == null ? this.walls : List.of();
 		}
-		return result;
+
+		@Override
+		public boolean useAmbientOcclusion() {
+			return true;
+		}
+
+		@Override
+		public int materialFlags() {
+			return Models.flags(this);
+		}
+
+		@Override
+		public void draw(Canvas canvas) {
+			new SmoothLight(canvas, canvas.state(), canvas.state().isCollisionShapeFullBlock(canvas.level(), canvas.pos())).draw(this.walls);
+		}
 	}
 
 	/** What the sheets or panels among these faces get. */
@@ -147,22 +178,6 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			}
 		}
 		return List.copyOf(Crossings.apart(this.thickness == 0 ? all : solid, result));
-	}
-
-	/** Dice that fall the same way once more. Models that come in several turns pick one with the first throw. */
-	private static RandomSource again(long first) {
-		return new LegacyRandomSource(first) {
-			private boolean thrown;
-
-			@Override
-			public long nextLong() {
-				if (this.thrown) {
-					return super.nextLong();
-				}
-				this.thrown = true;
-				return first;
-			}
-		};
 	}
 
 	/**
@@ -217,7 +232,7 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		Vec3 normal = normal(quad);
 		double behind = this.thickness == 0 ? PANEL : 0;
 		for (BakedQuad other : all) {
-			if (other != quad && other.getSprite() == quad.getSprite() && normal(other).dot(normal) < -1 + NEAR
+			if (other != quad && Quads.sprite(other) == Quads.sprite(quad) && normal(other).dot(normal) < -1 + NEAR
 				&& Math.abs(corner(quad, 0).subtract(corner(other, 0)).dot(normal) - behind) < NEAR && isBehind(quad, other, normal)) {
 				return other;
 			}
@@ -242,13 +257,12 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 	}
 
 	static Vec3 corner(BakedQuad quad, int index) {
-		int[] vertices = quad.getVertices();
-		return new Vec3(at(vertices, index, 0), at(vertices, index, 1), at(vertices, index, 2));
+		return new Vec3(quad.position(index));
 	}
 
 	static Vec3 normal(BakedQuad quad) {
 		Vec3 normal = corner(quad, 1).subtract(corner(quad, 0)).cross(corner(quad, 2).subtract(corner(quad, 0))).normalize();
-		return normal.dot(Vec3.atLowerCornerOf(quad.getDirection().getNormal())) < 0 ? normal.scale(-1) : normal;
+		return normal.dot(Vec3.atLowerCornerOf(quad.direction().getUnitVec3i())) < 0 ? normal.scale(-1) : normal;
 	}
 
 	/** The front, back and sides that a face turns into. */
@@ -260,7 +274,7 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		if (this.thickness > 0) {
 			front = normal.scale(this.thickness / 2);
 			back = normal.scale(-this.thickness / 2);
-			Direction.Axis axis = quad.getDirection().getAxis();
+			Direction.Axis axis = quad.direction().getAxis();
 			double facing = axis.choose(normal.x, normal.y, normal.z);
 			if (Math.abs(facing) > 1 - NEAR) {
 				// A sheet lying against the side of its block stays inside it, and a pixel thick one on the edge between two
@@ -286,30 +300,28 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 
 	/** The face moved over, and turned around for the far side of a sheet. */
 	private static BakedQuad face(BakedQuad quad, Vec3 move, boolean turned) {
-		int[] from = quad.getVertices();
-		int[] vertices = from.clone();
+		int[] from = Quads.corners(quad);
+		int[] corners = from.clone();
 		for (int i = 0; i < 4; i++) {
 			int source = turned ? (4 - i) % 4 : i;
-			System.arraycopy(from, source * CORNER, vertices, i * CORNER, CORNER);
-			Vec3 spot = corner(quad, source).add(move);
-			place(vertices, i, spot);
-			vertices[i * CORNER + NORMAL] = 0;
+			System.arraycopy(from, source * Quads.CORNER, corners, i * Quads.CORNER, Quads.CORNER);
+			place(corners, i, corner(quad, source).add(move));
 		}
-		Direction direction = turned ? quad.getDirection().getOpposite() : quad.getDirection();
-		return new BakedQuad(vertices, quad.getTintIndex(), direction, quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+		return Quads.like(quad, corners, turned ? quad.direction().getOpposite() : quad.direction());
 	}
 
 	/** A wall wherever a painted texel borders an empty one, from the back to the front, a pixel of depth at a time. */
 	private void sides(BakedQuad quad, Vec3 front, Vec3 back, List<BakedQuad> result) {
-		TextureAtlasSprite sprite = quad.getSprite();
+		TextureAtlasSprite sprite = Quads.sprite(quad);
 		int width = sprite.contents().width();
 		int height = sprite.contents().height();
+		int[] corners = Quads.corners(quad);
 		// Where each corner is on the texture, in texels.
 		double[][] texels = new double[4][];
 		for (int i = 0; i < 4; i++) {
 			texels[i] = new double[] {
-				whole((at(quad.getVertices(), i, 4) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * width),
-				whole((at(quad.getVertices(), i, 5) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * height)
+				whole((Quads.at(corners, i, Quads.U) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * width),
+				whole((Quads.at(corners, i, Quads.V) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * height)
 			};
 		}
 		double[] low = {width, height};
@@ -355,7 +367,7 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		}
 	}
 
-	/** The game pulls textures in by a hair, so that nothing of the next one shows. The walls belong where the texels are. */
+	/** The walls belong where the texels are. */
 	private static double whole(double texel) {
 		return Math.abs(texel - Math.round(texel)) < PULLED ? Math.round(texel) : texel;
 	}
@@ -372,7 +384,7 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		Vec3 front, Vec3 back, int slices, List<BakedQuad> result
 	) {
 		int along = 1 - across;
-		TextureAtlasSprite sprite = quad.getSprite();
+		TextureAtlasSprite sprite = Quads.sprite(quad);
 		double edge = Math.clamp(step > 0 ? line + 1 : line, low[across], high[across]);
 		double from = Math.clamp(start, low[along], high[along]);
 		double to = Math.clamp(end, low[along], high[along]);
@@ -390,18 +402,16 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 			double[] runs = {from, to, to, from};
 			double[] colours = {texel, texel, texel + depth, texel + depth};
 			boolean flip = spots[1].subtract(spots[0]).cross(spots[2].subtract(spots[0])).dot(outward) < 0;
-			int[] vertices = quad.getVertices().clone();
+			int[] corners = Quads.corners(quad);
 			for (int i = 0; i < 4; i++) {
 				int source = flip ? (4 - i) % 4 : i;
-				place(vertices, i, spots[source]);
+				place(corners, i, spots[source]);
 				double u = across == 0 ? colours[source] : runs[source];
 				double v = across == 0 ? runs[source] : colours[source];
-				vertices[i * CORNER + 4] = Float.floatToRawIntBits(sprite.getU((float) (u / sprite.contents().width())));
-				vertices[i * CORNER + 5] = Float.floatToRawIntBits(sprite.getV((float) (v / sprite.contents().height())));
-				vertices[i * CORNER + NORMAL] = 0;
+				Quads.set(corners, i, Quads.U, sprite.getU((float) (u / sprite.contents().width())));
+				Quads.set(corners, i, Quads.V, sprite.getV((float) (v / sprite.contents().height())));
 			}
-			Direction direction = Direction.getNearest(outward.x, outward.y, outward.z);
-			result.add(new BakedQuad(vertices, quad.getTintIndex(), direction, sprite, quad.isShade(), quad.hasAmbientOcclusion()));
+			result.add(Quads.like(quad, corners, Direction.getApproximateNearest(outward.x, outward.y, outward.z)));
 		}
 	}
 
@@ -420,13 +430,9 @@ public class ThickModel extends BakedModelWrapper<BakedModel> {
 		return start.add(corner(quad, 1).subtract(start).scale(one)).add(corner(quad, 3).subtract(start).scale(three));
 	}
 
-	private static void place(int[] vertices, int corner, Vec3 spot) {
-		vertices[corner * CORNER] = Float.floatToRawIntBits((float) spot.x);
-		vertices[corner * CORNER + 1] = Float.floatToRawIntBits((float) spot.y);
-		vertices[corner * CORNER + 2] = Float.floatToRawIntBits((float) spot.z);
-	}
-
-	private static float at(int[] vertices, int corner, int offset) {
-		return Float.intBitsToFloat(vertices[corner * CORNER + offset]);
+	private static void place(int[] corners, int corner, Vec3 spot) {
+		Quads.set(corners, corner, 0, (float) spot.x);
+		Quads.set(corners, corner, 1, (float) spot.y);
+		Quads.set(corners, corner, 2, (float) spot.z);
 	}
 }

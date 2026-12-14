@@ -1,6 +1,5 @@
 package shrinkbeyond.giant;
 
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -69,8 +68,8 @@ public final class BlackHole {
 	 * higher up behind them than someone looking ahead or up.
 	 */
 	private static Vec3 behind(Vec3 view, float yaw) {
-		double down = Math.toDegrees(Math.asin(Mth.clamp(-view.y, -1.0, 1.0)));
-		double up = Math.toRadians(Mth.clamp(down, LOWEST, HIGHEST));
+		double down = Math.toDegrees(Math.asin(Math.clamp(-view.y, -1.0, 1.0)));
+		double up = Math.toRadians(Math.clamp(down, LOWEST, HIGHEST));
 		Vec3 back = Vec3.directionFromRotation(0.0F, yaw).scale(-Math.cos(up));
 		return new Vec3(back.x, Math.sin(up), back.z);
 	}

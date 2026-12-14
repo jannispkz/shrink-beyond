@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,13 +25,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.VaultBlock;
 import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelBlock;
@@ -41,7 +40,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.PixelActions;
 
 /** Spots are counted in pixels from the corner of the test area. Blocks under test stand on a floor, two blocks up. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class HideawayTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final int GROUND = 32;
@@ -163,7 +162,7 @@ public class HideawayTests {
 		Pixels.write(helper.getLevel(), helper.absolutePos(BLOCK.north()), editor.build());
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bookshelvesInARowAreOneHideaway(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 1; x <= 3; x++) {
@@ -182,7 +181,7 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void mazesConnectOnAllSides(GameTestHelper helper) {
 		floor(helper);
 		BlockPos above = BLOCK.above();
@@ -202,7 +201,7 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void mazesStayHollowInPixels(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.HONEYCOMB_BLOCK);
 		PixelGrid hollow = TinyShapes.pixels(helper.getBlockState(BLOCK));
@@ -213,7 +212,7 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void loomsOpenAtTheFront(GameTestHelper helper) {
 		floor(helper);
 		for (Direction front : Direction.Plane.HORIZONTAL) {
@@ -226,7 +225,7 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void jukeboxesHaveStairsUnderTheSlot(GameTestHelper helper) {
 		floor(helper);
 		// Level with the top all around, so the only place to go down is the slot.
@@ -249,7 +248,7 @@ public class HideawayTests {
 		return state;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void emptySlotsAreBunks(GameTestHelper helper) {
 		floor(helper);
 		// Facing north, slot 0 is at the east end.
@@ -273,28 +272,28 @@ public class HideawayTests {
 
 	/** Midnight just long enough to try something. Other tests share this world. */
 	private static void atNight(ServerLevel level, Runnable test) {
-		long time = level.getDayTime();
-		level.setDayTime(18000);
+		long time = level.getOverworldClockTime();
+		Testing.setTime(level, 18000);
 		level.updateSkyBrightness();
 		try {
 			test.run();
 		} finally {
-			level.setDayTime(time);
+			Testing.setTime(level, time);
 			level.updateSkyBrightness();
 		}
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void sleepingInABunk(GameTestHelper helper) {
 		helper.setBlock(BLOCK, shelf(Direction.NORTH));
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 1, 6), Items.AIR);
 		BlockPos shelf = helper.absolutePos(BLOCK);
-		long time = level.getDayTime();
-		level.setDayTime(6000);
+		long time = level.getOverworldClockTime();
+		Testing.setTime(level, 6000);
 		level.updateSkyBrightness();
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 2, 15));
-		level.setDayTime(time);
+		Testing.setTime(level, time);
 		level.updateSkyBrightness();
 		helper.assertFalse(player.isSleeping(), "no sleeping by day");
 
@@ -303,7 +302,7 @@ public class HideawayTests {
 			try {
 				Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8, 2, 15));
 				helper.assertTrue(player.isSleeping(), "should sleep at night");
-				helper.assertTrue(player.getRespawnPosition() == null, "a bunk is no home");
+				helper.assertTrue(Testing.home(player) == null, "a bunk is no home");
 				Vec3 lying = player.position().subtract(Vec3.atLowerCornerOf(shelf)).scale(16);
 				helper.assertTrue(Math.abs(lying.x - 8) < 0.01 && lying.y > 1 && lying.y < 2 && lying.z < 8, "should lie in the bunk, not at " + lying);
 				helper.assertTrue(player.getBedOrientation() == Direction.SOUTH, "head to the back");
@@ -323,7 +322,7 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void booksStillGoIntoShelvesFromABunk(GameTestHelper helper) {
 		helper.setBlock(BLOCK, shelf(Direction.NORTH));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 1, 6), Items.BOOK);
@@ -333,10 +332,10 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void spawnersAndGratesAreCages(GameTestHelper helper) {
 		floor(helper);
-		for (Block cage : List.of(Blocks.SPAWNER, Blocks.COPPER_GRATE, Blocks.WAXED_OXIDIZED_COPPER_GRATE)) {
+		for (Block cage : List.of(Blocks.SPAWNER, Blocks.COPPER_GRATE.weathering().unaffected(), Blocks.COPPER_GRATE.waxed().oxidized())) {
 			helper.setBlock(BLOCK, cage);
 			for (Direction side : Direction.Plane.HORIZONTAL) {
 				Set<BlockPos> reached = walk(helper, outside(side, 6));
@@ -349,30 +348,30 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void gratesAreHoledOnEverySideAndLineUp(GameTestHelper helper) {
 		floor(helper);
-		helper.setBlock(BLOCK, Blocks.COPPER_GRATE);
+		helper.setBlock(BLOCK, Blocks.COPPER_GRATE.weathering().unaffected());
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 1, 8), Items.AIR);
 		helper.assertTrue(fits(helper, player, BLOCK, 5.5, 0, 8.5), "the floor should have holes to step into");
 		helper.assertTrue(fits(helper, player, BLOCK, 5.5, 15, 8.5), "the top should have holes to drop through");
-		helper.setBlock(BLOCK.south(), Blocks.COPPER_GRATE);
+		helper.setBlock(BLOCK.south(), Blocks.COPPER_GRATE.weathering().unaffected());
 		assertReached(helper, walk(helper, outside(Direction.NORTH, 6)), spot(BLOCK.south(), 8, 1, 8), "on into a second grate");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void footstepsSoundLikeWhatHoldsYou(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK.below(), Blocks.GRASS_BLOCK);
-		helper.setBlock(BLOCK, Blocks.COPPER_GRATE);
+		helper.setBlock(BLOCK, Blocks.COPPER_GRATE.weathering().unaffected());
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 1, 8.5), Items.AIR);
 		player.move(MoverType.SELF, new Vec3(0.0, -0.01, 0.0));
-		helper.assertTrue(helper.getLevel().getBlockState(player.getOnPosLegacy()).is(Blocks.COPPER_GRATE), "should hear the grate, not the grass under it");
+		helper.assertTrue(helper.getLevel().getBlockState(player.getOnPosLegacy()).is(Blocks.COPPER_GRATE.weathering().unaffected()), "should hear the grate, not the grass under it");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void trialSpawnersOnlyHaveGapsHighUp(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.TRIAL_SPAWNER);
@@ -382,7 +381,7 @@ public class HideawayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void vaultsHaveGapsAboveTheirBase(GameTestHelper helper) {
 		floor(helper);
 		for (boolean ominous : new boolean[] {false, true}) {

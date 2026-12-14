@@ -3,8 +3,7 @@ package shrinkbeyond.mixin;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.animal.SnowGolem;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraftforge.event.ForgeEventFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,14 +18,14 @@ abstract class LittleSnowGolemMixin {
 	/** A little snow golem leaves little snow behind, and no big snow. */
 	@Redirect(
 		method = "aiStep",
-		at = @At(value = "INVOKE", target = "Lnet/minecraftforge/event/ForgeEventFactory;getMobGriefingEvent(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;)Z", remap = false)
+		at = @At(value = "INVOKE", target = "Lnet/minecraftforge/event/ForgeEventFactory;getMobGriefingEvent(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;)Z", remap = false)
 	)
-	private boolean shrinkbeyond$littleSnow(Level level, Entity golem) {
+	private boolean shrinkbeyond$littleSnow(ServerLevel level, Entity golem) {
 		boolean may = ForgeEventFactory.getMobGriefingEvent(level, golem);
 		if (!may || !TinyAnimals.is(golem)) {
 			return may;
 		}
-		LittleGolems.snow((ServerLevel) level, golem);
+		LittleGolems.snow(level, golem);
 		return false;
 	}
 

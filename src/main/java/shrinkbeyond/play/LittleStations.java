@@ -10,9 +10,9 @@ import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
-import net.minecraft.world.inventory.ItemCombinerMenuSlotDefinition;
 import net.minecraft.world.inventory.MenuConstructor;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
@@ -21,9 +21,9 @@ import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.event.enchanting.EnchantmentLevelSetEvent;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
@@ -57,9 +57,9 @@ public final class LittleStations {
 	private LittleStations() {
 	}
 
-	public static void register(IEventBus bus) {
-		MENUS.register(bus);
-		MinecraftForge.EVENT_BUS.addListener(TinyEnchanting::offer);
+	public static void register(BusGroup group) {
+		MENUS.register(group);
+		EnchantmentLevelSetEvent.BUS.addListener(TinyEnchanting::offer);
 	}
 
 	/** Opens the little station that is clicked, and says whether it is one of these. */
@@ -71,7 +71,7 @@ public final class LittleStations {
 			return true;
 		}
 		if (state.is(Blocks.BREWING_STAND)) {
-			if (player.level().getBlockEntity(pixel.pos()) instanceof PixelBlockEntity pixels && !player.level().isClientSide
+			if (player.level().getBlockEntity(pixel.pos()) instanceof PixelBlockEntity pixels && !player.level().isClientSide()
 				&& pixels.stations().at(pixel.corner(), state) instanceof TinyBrewing brewing) {
 				brewing.open(player, pixel);
 			}
@@ -100,7 +100,7 @@ public final class LittleStations {
 		} else {
 			return false;
 		}
-		if (!player.level().isClientSide) {
+		if (!player.level().isClientSide()) {
 			player.openMenu(new SimpleMenuProvider(menu, Component.translatable(title)));
 		}
 		return true;
@@ -114,6 +114,17 @@ public final class LittleStations {
 		private Smithing(int id, Inventory inventory, ContainerLevelAccess access, @Nullable PixelRegion pixel) {
 			super(id, inventory, access);
 			this.pixel = pixel;
+			for (int index = 0; index < RESULT_SLOT; index++) {
+				Slot old = this.slots.get(index);
+				Slot either = new Slot(old.container, old.getContainerSlot(), old.x, old.y, old.getSection()) {
+					@Override
+					public boolean mayPlace(ItemStack stack) {
+						return old.mayPlace(TinyItem.grow(stack));
+					}
+				};
+				either.index = old.index;
+				this.slots.set(index, either);
+			}
 		}
 
 		@Override
@@ -122,25 +133,10 @@ public final class LittleStations {
 		}
 
 		@Override
-		protected ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {
-			ItemCombinerMenuSlotDefinition normal = super.createInputSlotDefinitions();
-			ItemCombinerMenuSlotDefinition.Builder either = ItemCombinerMenuSlotDefinition.create();
-			for (ItemCombinerMenuSlotDefinition.SlotDefinition slot : normal.getSlots()) {
-				either.withSlot(slot.slotIndex(), slot.x(), slot.y(), stack -> slot.mayPlace().test(TinyItem.grow(stack)));
-			}
-			ItemCombinerMenuSlotDefinition.SlotDefinition result = normal.getResultSlot();
-			return either.withResultSlot(result.slotIndex(), result.x(), result.y()).build();
-		}
-
-		@Override
 		public boolean canMoveIntoInputSlots(ItemStack stack) {
 			return super.canMoveIntoInputSlots(TinyItem.grow(stack));
 		}
 
-		@Override
-		public int getSlotToQuickMoveTo(ItemStack stack) {
-			return super.getSlotToQuickMoveTo(TinyItem.grow(stack));
-		}
 
 		@Override
 		public void createResult() {
@@ -150,11 +146,11 @@ public final class LittleStations {
 			boolean tiny = TinyItem.isTiny(base);
 			ItemStack result = ItemStack.EMPTY;
 			// It all has to be of one size.
-			if (TinyItem.isTiny(template) == tiny && TinyItem.isTiny(addition) == tiny) {
+			if (TinyItem.isTiny(template) == tiny && TinyItem.isTiny(addition) == tiny && this.player.level() instanceof ServerLevel level) {
 				SmithingRecipeInput input = new SmithingRecipeInput(TinyItem.grow(template), TinyItem.grow(base), TinyItem.grow(addition));
-				var recipe = this.player.level().getRecipeManager().getRecipeFor(RecipeType.SMITHING, input, this.player.level());
+				var recipe = level.recipeAccess().getRecipeFor(RecipeType.SMITHING, input, level);
 				if (recipe.isPresent()) {
-					result = recipe.get().value().assemble(input, this.player.level().registryAccess());
+					result = recipe.get().value().assemble(input);
 					this.resultSlots.setRecipeUsed(recipe.get());
 				}
 			}

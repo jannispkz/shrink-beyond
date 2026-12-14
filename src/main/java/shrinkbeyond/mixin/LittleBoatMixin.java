@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -11,10 +12,11 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.little.LittleBoat;
+import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** What the big boat keeps to itself about water, speed and size. */
-@Mixin(Boat.class)
+@Mixin(AbstractBoat.class)
 abstract class LittleBoatMixin {
 	@Shadow
 	private double waterLevel;
@@ -31,9 +33,9 @@ abstract class LittleBoatMixin {
 	}
 
 	@Inject(method = "isUnderwater", at = @At("RETURN"), cancellable = true)
-	private void shrinkbeyond$sinkInDrops(CallbackInfoReturnable<Boat.Status> info) {
+	private void shrinkbeyond$sinkInDrops(CallbackInfoReturnable<AbstractBoat.Status> info) {
 		if (info.getReturnValue() == null && (Object) this instanceof LittleBoat boat && boat.isUnderPoured()) {
-			info.setReturnValue(Boat.Status.UNDER_WATER);
+			info.setReturnValue(AbstractBoat.Status.UNDER_WATER);
 		}
 	}
 
@@ -46,6 +48,13 @@ abstract class LittleBoatMixin {
 	@ModifyConstant(method = "controlBoat", constant = {@Constant(floatValue = 0.005F), @Constant(floatValue = 0.04F)})
 	private float shrinkbeyond$rowBySize(float strength) {
 		return (Object) this instanceof LittleBoat ? (float) (strength * TinySize.TINY_SCALE) : strength;
+	}
+
+	@Inject(method = "getPickResult", at = @At("RETURN"), cancellable = true)
+	private void shrinkbeyond$pickALittleOne(CallbackInfoReturnable<ItemStack> info) {
+		if ((Object) this instanceof LittleBoat) {
+			info.setReturnValue(TinyItem.shrink(info.getReturnValue()));
+		}
 	}
 
 	/** Who it bumps into, or takes aboard. */

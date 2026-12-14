@@ -10,15 +10,22 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -41,23 +48,27 @@ import shrinkbeyond.play.TinyItem;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.crafting.display.RecipeDisplayId;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
-import net.minecraftforge.common.MinecraftForge;
 import shrinkbeyond.giant.GiantSize;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import shrinkbeyond.ShrinkBeyond;
@@ -129,7 +140,7 @@ public class Robot {
 			MinecraftServer server = CLIENT.getSingleplayerServer();
 			server.submit(() -> {
 				ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
-				server.getCommands().performPrefixedCommand(player.createCommandSourceStack().withPermission(4), line.substring(1));
+				server.getCommands().performPrefixedCommand(player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.OWNER), line.substring(1));
 			}).join();
 			return "ok";
 		}
@@ -137,30 +148,45 @@ public class Robot {
 		String[] words = line.split(" ");
 		switch (words[0]) {
 			case "world" -> {
-				while (!CLIENT.submit(() -> CLIENT.screen instanceof TitleScreen && CLIENT.getOverlay() == null).join()) {
+				while (!CLIENT.submit(() -> CLIENT.gui.screen() instanceof TitleScreen && CLIENT.gui.overlay() == null).join()) {
 					Thread.sleep(200);
 				}
 				boolean flat = words[2].equals("flat");
 				CLIENT.execute(() -> CLIENT.createWorldOpenFlows().createFreshLevel(
 					words[1],
-					new LevelSettings(words[1], GameType.SURVIVAL, false, Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT),
+					new LevelSettings(words[1], GameType.SURVIVAL, new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT),
 					new WorldOptions(12345L, true, false),
-					registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
-						.getOrThrow(flat ? WorldPresets.FLAT : WorldPresets.NORMAL).createWorldDimensions(),
-					CLIENT.screen
+					registries -> registries.lookupOrThrow(Registries.WORLD_PRESET)
+						.getOrThrow(flat ? WorldPresets.FLAT : WorldPresets.NORMAL).value().createWorldDimensions(),
+					CLIENT.gui.screen()
 				));
-				while (CLIENT.player == null || CLIENT.screen != null) {
+				while (CLIENT.player == null || CLIENT.gui.screen() != null) {
 					Thread.sleep(200);
 				}
 				ticks(40);
 			}
 			// Lets a second robot on this computer join, for testing with two players.
 			case "open" -> {
-				while (!CLIENT.submit(() -> CLIENT.screen instanceof TitleScreen && CLIENT.getOverlay() == null).join()) {
+				while (!CLIENT.submit(() -> CLIENT.gui.screen() instanceof TitleScreen && CLIENT.gui.overlay() == null).join()) {
 					Thread.sleep(200);
 				}
 				CLIENT.execute(() -> CLIENT.createWorldOpenFlows().openWorld(words[1], () -> {}));
-				while (CLIENT.player == null || CLIENT.screen != null) {
+				while (CLIENT.player == null || CLIENT.gui.screen() != null) {
+					if (CLIENT.gui.screen() instanceof DeathScreen) {
+						CLIENT.submit(() -> CLIENT.player.respawn()).join();
+					}
+					// A world from an older version asks before and after it is brought over. Its first button goes on.
+					CLIENT.submit(() -> {
+						Screen screen = CLIENT.gui.screen();
+						if (screen instanceof BackupConfirmScreen || screen instanceof ConfirmScreen) {
+							for (GuiEventListener child : screen.children()) {
+								if (child instanceof Button button && button.active) {
+									button.onPress(new MouseButtonInfo(0, 0));
+									break;
+								}
+							}
+						}
+					}).join();
 					Thread.sleep(200);
 				}
 				ticks(40);
@@ -171,14 +197,14 @@ public class Robot {
 				server.getConnection().startTcpServerListener(InetAddress.getByName("127.0.0.1"), PORT);
 			}
 			case "join" -> {
-				while (!CLIENT.submit(() -> CLIENT.screen instanceof TitleScreen && CLIENT.getOverlay() == null).join()) {
+				while (!CLIENT.submit(() -> CLIENT.gui.screen() instanceof TitleScreen && CLIENT.gui.overlay() == null).join()) {
 					Thread.sleep(200);
 				}
-				ServerAddress address = new ServerAddress("127.0.0.1", PORT);
+				ServerAddress address = ServerAddress.parseString("127.0.0.1:" + PORT);
 				CLIENT.execute(() -> ConnectScreen.startConnecting(
-					CLIENT.screen, CLIENT, address, new ServerData("test", address.toString(), ServerData.Type.OTHER), false, null
+					CLIENT.gui.screen(), CLIENT, address, new ServerData("test", address.toString(), ServerData.Type.OTHER), false, null
 				));
-				while (CLIENT.player == null || CLIENT.screen != null) {
+				while (CLIENT.player == null || CLIENT.gui.screen() != null) {
 					Thread.sleep(200);
 				}
 				ticks(40);
@@ -188,7 +214,7 @@ public class Robot {
 				CLIENT.player.setYRot(Float.parseFloat(words[1]));
 				CLIENT.player.setXRot(Float.parseFloat(words[2]));
 			}).join();
-			case "slot" -> CLIENT.submit(() -> CLIENT.player.getInventory().selected = Integer.parseInt(words[1])).join();
+			case "slot" -> CLIENT.submit(() -> CLIENT.player.getInventory().setSelectedSlot(Integer.parseInt(words[1]))).join();
 			case "tap" -> {
 				CLIENT.submit(() -> KeyMapping.click(key(words[1]).getKey())).join();
 				ticks(2);
@@ -208,10 +234,12 @@ public class Robot {
 				KeyMapping.click(key(words[1]).getKey());
 			}).join();
 			case "release" -> CLIENT.submit(() -> key(words[1]).setDown(false)).join();
-			case "click" -> CLIENT.submit(() -> CLIENT.screen.mouseClicked(Double.parseDouble(words[1]), Double.parseDouble(words[2]), 0)).join();
+			case "click" -> CLIENT.submit(() -> CLIENT.gui.screen().mouseClicked(new MouseButtonEvent(Double.parseDouble(words[1]), Double.parseDouble(words[2]), new MouseButtonInfo(1, 0)), false)).join();
 			case "fov" -> CLIENT.submit(() -> CLIENT.options.fov().set(Integer.parseInt(words[1]))).join();
+			case "improved" -> CLIENT.submit(() -> CLIENT.options.improvedTransparency().set(words[1].equals("on"))).join();
+			case "fog" -> CLIENT.submit(() -> CLIENT.options.improvedFog().set(words[1].equals("on"))).join();
 			case "chunks" -> CLIENT.submit(() -> CLIENT.options.renderDistance().set(Integer.parseInt(words[1]))).join();
-			case "hud" -> CLIENT.submit(() -> CLIENT.options.hideGui = words[1].equals("off")).join();
+			case "hud" -> CLIENT.submit(() -> hideHud(words[1].equals("off"))).join();
 			// Takes pictures at half size until "stop", while the commands in between are carried out.
 			case "record" -> {
 				AtomicBoolean running = recording = new AtomicBoolean(true);
@@ -223,13 +251,7 @@ public class Robot {
 					try {
 						while (running.get() && images.size() < 500) {
 							ticks(1);
-							CLIENT.submit(() -> {
-								NativeImage full = Screenshot.takeScreenshot(CLIENT.getMainRenderTarget());
-								NativeImage half = new NativeImage(full.getWidth() / 2, full.getHeight() / 2, false);
-								full.resizeSubRectTo(0, 0, full.getWidth(), full.getHeight(), half);
-								full.close();
-								images.add(half);
-							}).join();
+							images.add(picture(2));
 							times.append(' ').append(Util.getMillis() - last);
 							last = Util.getMillis();
 						}
@@ -272,7 +294,7 @@ public class Robot {
 			case "cut" -> {
 				MinecraftServer server = CLIENT.getSingleplayerServer();
 				return server.submit(() -> {
-					ServerLevel level = server.getPlayerList().getPlayers().getFirst().serverLevel();
+					ServerLevel level = server.getPlayerList().getPlayers().getFirst().level();
 					int[] at = Arrays.stream(words, 1, 10).mapToInt(Integer::parseInt).toArray();
 					BlockPos pos = new BlockPos(at[0], at[1], at[2]);
 					int dug = 0;
@@ -293,7 +315,7 @@ public class Robot {
 				MinecraftServer server = CLIENT.getSingleplayerServer();
 				String spec = words[7];
 				return server.submit(() -> {
-					ServerLevel level = server.getPlayerList().getPlayers().getFirst().serverLevel();
+					ServerLevel level = server.getPlayerList().getPlayers().getFirst().level();
 					BlockState state;
 					try {
 						state = BlockStateParser.parseForBlock(level.holderLookup(Registries.BLOCK), spec, false).blockState();
@@ -315,21 +337,20 @@ public class Robot {
 				MinecraftServer server = CLIENT.getSingleplayerServer();
 				server.submit(() -> {
 					ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
-					player.getInventory().add(TinyItem.shrink(new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(words[1])), Integer.parseInt(words[2]))));
+					player.getInventory().add(TinyItem.shrink(new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(words[1])), Integer.parseInt(words[2]))));
 				}).join();
 			}
 			case "camera" ->CLIENT.submit(() -> CLIENT.options.setCameraType(CameraType.valueOf(words[1]))).join();
 			case "move" -> {
-				CLIENT.submit(() -> CLIENT.gameMode.handleInventoryMouseClick(CLIENT.player.containerMenu.containerId, Integer.parseInt(words[1]), 0, ClickType.valueOf(words[2]), CLIENT.player)).join();
+				CLIENT.submit(() -> CLIENT.gameMode.handleContainerInput(CLIENT.player.containerMenu.containerId, Integer.parseInt(words[1]), 0, ContainerInput.valueOf(words[2]), CLIENT.player)).join();
 				ticks(4);
 			}
 			case "recipe" -> {
-				CLIENT.submit(() -> CLIENT.gameMode.handlePlaceRecipe(
-					CLIENT.player.containerMenu.containerId, CLIENT.level.getRecipeManager().byKey(ResourceLocation.parse(words[1])).orElseThrow(), words.length > 2
-				)).join();
+				CLIENT.submit(() -> CLIENT.gameMode.handlePlaceRecipe(CLIENT.player.containerMenu.containerId, recipe(words[1]), words.length > 2)).join();
 				ticks(6);
 			}
-			case "close" -> CLIENT.submit(() -> CLIENT.setScreen(null)).join();
+			case "respawn" -> CLIENT.submit(() -> CLIENT.player.respawn()).join();
+			case "close" -> CLIENT.submit(() -> CLIENT.gui.setScreen(null)).join();
 			// Shows what a second player would see of one of the biggest giants far away: x y z yaw state.
 			case "titan" -> CLIENT.submit(() -> Titans.update(new Network.Titan(
 				java.util.UUID.nameUUIDFromBytes("titan".getBytes()), Double.parseDouble(words[1]), Double.parseDouble(words[2]), Double.parseDouble(words[3]),
@@ -337,13 +358,9 @@ public class Robot {
 			))).join();
 			case "shot" -> {
 				ticks(3);
-				CLIENT.submit(() -> {
-					try (NativeImage image = Screenshot.takeScreenshot(CLIENT.getMainRenderTarget())) {
-						image.writeToFile(answers.resolveSibling(words[1] + ".png"));
-					} catch (IOException error) {
-						throw new RuntimeException(error);
-					}
-				}).join();
+				try (NativeImage image = picture(1)) {
+					image.writeToFile(answers.resolveSibling(words[1] + ".png"));
+				}
 			}
 			// One picture per tick.
 			case "film" -> {
@@ -352,7 +369,7 @@ public class Robot {
 				long last = Util.getMillis();
 				for (int i = 0; i < Integer.parseInt(words[2]); i++) {
 					ticks(1);
-					CLIENT.submit(() -> images.add(Screenshot.takeScreenshot(CLIENT.getMainRenderTarget()))).join();
+					images.add(picture(1));
 					times.append(' ').append(Util.getMillis() - last);
 					last = Util.getMillis();
 				}
@@ -378,8 +395,8 @@ public class Robot {
 						: String.valueOf(CLIENT.hitResult);
 					return "at " + player.position() + " moving " + player.getDeltaMovement() + " scale " + player.getScale() + " ground " + player.onGround() + " health " + player.getHealth()
 						+ " looking at " + hit + " target " + PixelMining.target(CLIENT) + " items " + items(player)
-						+ " screen " + CLIENT.screen + " fps " + CLIENT.getFps() + " drawn " + CLIENT.levelRenderer.getSectionStatistics()
-						+ " camera " + CLIENT.gameRenderer.getMainCamera().getPosition();
+						+ " rain " + CLIENT.level.getRainLevel(1.0F) + " screen " + CLIENT.gui.screen() + " fps " + CLIENT.getFps()
+						+ " camera " + CLIENT.gameRenderer.mainCamera().position() + " chunks " + CLIENT.level.getChunkSource().gatherStats();
 				}).join();
 			}
 			case "reload" -> CLIENT.submit(CLIENT::reloadResourcePacks).join().join();
@@ -414,11 +431,11 @@ public class Robot {
 				return way.toString();
 			}
 			// Writes down what this player hears from now on, with how high and how loud.
-			case "listen" -> CLIENT.submit(() -> MinecraftForge.EVENT_BUS.addListener((PlaySoundEvent event) -> {
+			case "listen" -> CLIENT.submit(() -> PlaySoundEvent.BUS.addListener(event -> {
 				SoundInstance sound = event.getSound();
 				if (sound != null) {
 					try {
-						Files.writeString(answers.resolveSibling("sounds.log"), "%s pitch %s\n".formatted(sound.getLocation(), pitch(sound)),
+						Files.writeString(answers.resolveSibling("sounds.log"), "%s pitch %s\n".formatted(sound.getIdentifier(), pitch(sound)),
 							StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 					} catch (IOException error) {
 						throw new RuntimeException(error);
@@ -429,7 +446,7 @@ public class Robot {
 			case "playing" -> {
 				return CLIENT.submit(() -> {
 					SoundEngineAccessor engine = (SoundEngineAccessor) ((SoundManagerAccessor) CLIENT.getSoundManager()).shrinkbeyond$engine();
-					return engine.shrinkbeyond$playing().keySet().stream().map(sound -> sound.getLocation() + (sound.isLooping() ? " goes on" : "")).sorted().toList().toString();
+					return engine.shrinkbeyond$playing().keySet().stream().map(sound -> sound.getIdentifier() + (sound.isLooping() ? " goes on" : "")).sorted().toList().toString();
 				}).join();
 			}
 			case "quit" -> CLIENT.execute(CLIENT::stop);
@@ -443,7 +460,7 @@ public class Robot {
 	/** A sound only knows its pitch once the game has picked which recording to play. */
 	private static String pitch(SoundInstance sound) {
 		try {
-			sound.resolve(CLIENT.getSoundManager());
+			sound.resolveAndSelectSound(CLIENT.getSoundManager());
 			return "%.2f".formatted(sound.getPitch());
 		} catch (RuntimeException error) {
 			return "?";
@@ -451,7 +468,7 @@ public class Robot {
 	}
 
 	private static String items(Player player) {
-		return player.getInventory().items.stream().filter(stack -> !stack.isEmpty()).map(stack -> stack.getCount() + " " + stack.getHoverName().getString()).toList().toString();
+		return player.getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).map(stack -> stack.getCount() + " " + stack.getHoverName().getString()).toList().toString();
 	}
 
 	private static void lookAtHoop() {
@@ -471,13 +488,34 @@ public class Robot {
 		}
 	}
 
+	/** What is on the screen, at full size or a fraction of it. The graphics card hands it over a little later. */
+	private static NativeImage picture(int fraction) {
+		CompletableFuture<NativeImage> picture = new CompletableFuture<>();
+		CLIENT.execute(() -> Screenshot.takeScreenshot(CLIENT.gameRenderer.mainRenderTarget(), fraction, picture::complete));
+		return picture.join();
+	}
+
+	private static void hideHud(boolean hidden) {
+		if (CLIENT.gui.hud.isHidden() != hidden) {
+			CLIENT.gui.hud.toggle();
+		}
+	}
+
+	/** The first recipe in the recipe book that makes this. */
+	private static RecipeDisplayId recipe(String item) {
+		Item wanted = BuiltInRegistries.ITEM.getValue(Identifier.parse(item));
+		return CLIENT.player.getRecipeBook().getCollections().stream().flatMap(group -> group.getRecipes().stream())
+			.filter(entry -> entry.resultItems(SlotDisplayContext.fromLevel(CLIENT.level)).stream().anyMatch(stack -> stack.is(wanted)))
+			.findFirst().orElseThrow().id();
+	}
+
 	private static void ticks(int ticks) throws InterruptedException {
 		// Players start counting again when they change worlds.
-		int until = CLIENT.gui.getGuiTicks() + ticks;
-		while (CLIENT.gui.getGuiTicks() < until) {
+		int until = CLIENT.gui.hud.getGuiTicks() + ticks;
+		while (CLIENT.gui.hud.getGuiTicks() < until) {
 			// Something outside the game can open the pause menu, and then time stands still for ever.
-			if (CLIENT.screen instanceof PauseScreen) {
-				CLIENT.execute(() -> CLIENT.setScreen(null));
+			if (CLIENT.gui.screen() instanceof PauseScreen) {
+				CLIENT.execute(() -> CLIENT.gui.setScreen(null));
 			}
 			Thread.sleep(10);
 		}
@@ -491,6 +529,9 @@ public class Robot {
 			case "use" -> CLIENT.options.keyUse;
 			case "pick" -> CLIENT.options.keyPickItem;
 			case "forward" -> CLIENT.options.keyUp;
+			case "back" -> CLIENT.options.keyDown;
+			case "left" -> CLIENT.options.keyLeft;
+			case "right" -> CLIENT.options.keyRight;
 			case "jump" -> CLIENT.options.keyJump;
 			case "sneak" -> CLIENT.options.keyShift;
 			case "sprint" -> CLIENT.options.keySprint;

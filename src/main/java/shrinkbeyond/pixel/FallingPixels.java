@@ -7,7 +7,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -19,18 +18,21 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import shrinkbeyond.Saving;
 import shrinkbeyond.play.PixelActions;
 
 /** A dug block of sand, gravel or the like on its way down, holes and all. It moves and lands like the game's own. */
 public class FallingPixels extends Entity {
-	private static final EntityDataAccessor<CompoundTag> PIXELS = SynchedEntityData.defineId(FallingPixels.class, EntityDataSerializers.COMPOUND_TAG);
+	private static final EntityDataAccessor<CompoundTag> PIXELS = SynchedEntityData.defineId(FallingPixels.class, Saving.SYNCED);
 
 	/** Everything the block was holding, to put back where it lands. Only the server has this. */
 	private CompoundTag block = new CompoundTag();
@@ -79,7 +81,7 @@ public class FallingPixels extends Entity {
 	@Override
 	public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
 		super.onSyncedDataUpdated(key);
-		if (PIXELS.equals(key) && this.level().isClientSide) {
+		if (PIXELS.equals(key) && this.level().isClientSide()) {
 			this.grid = PixelGrid.load(this.entityData.get(PIXELS), this.level().holderLookup(Registries.BLOCK));
 		}
 	}
@@ -89,6 +91,7 @@ public class FallingPixels extends Entity {
 		this.time++;
 		this.applyGravity();
 		this.move(MoverType.SELF, this.getDeltaMovement());
+		this.applyEffectsFromBlocks();
 		this.handlePortal();
 		if (this.level() instanceof ServerLevel level && this.isAlive()) {
 			BlockPos pos = this.blockPosition();
@@ -100,7 +103,7 @@ public class FallingPixels extends Entity {
 				if (!there.is(Blocks.MOVING_PISTON)) {
 					this.land(level, pos, there);
 				}
-			} else if (this.time > 100 && (pos.getY() <= level.getMinBuildHeight() || pos.getY() > level.getMaxBuildHeight()) || this.time > 600) {
+			} else if (this.time > 100 && (pos.getY() <= level.getMinY() || pos.getY() > level.getMaxY() + 1) || this.time > 600) {
 				this.comeApart(level, pos);
 			}
 		}
@@ -126,8 +129,8 @@ public class FallingPixels extends Entity {
 	/** It could not come down in one piece, so it leaves what breaking it would have. */
 	private void comeApart(ServerLevel level, BlockPos pos) {
 		this.discard();
-		if (level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
-			PixelActions.leftBy(level, pos, this.grid, Map.of()).forEach(this::spawnAtLocation);
+		if (level.getGameRules().get(GameRules.ENTITY_DROPS)) {
+			PixelActions.leftBy(level, pos, this.grid, Map.of()).forEach(stack -> this.spawnAtLocation(level, stack));
 		}
 		PixelBlockEntity.spill(level, pos, this.block);
 		if (this.isAnvil()) {
@@ -141,12 +144,12 @@ public class FallingPixels extends Entity {
 
 	/** A falling anvil hurts whoever it comes down on. */
 	@Override
-	public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
-		int blocks = Mth.ceil(distance - 1.0F);
-		if (blocks > 0 && !this.level().isClientSide && this.isAnvil()) {
+	public boolean causeFallDamage(double distance, float multiplier, DamageSource source) {
+		int blocks = Mth.ceil(distance - 1.0);
+		if (blocks > 0 && this.level() instanceof ServerLevel level && this.isAnvil()) {
 			float damage = Math.min(blocks * 2, 40);
-			this.level().getEntities(this, this.getBoundingBox(), EntitySelector.NO_CREATIVE_OR_SPECTATOR.and(EntitySelector.LIVING_ENTITY_STILL_ALIVE))
-				.forEach(entity -> entity.hurt(this.damageSources().anvil(this), damage));
+			level.getEntities(this, this.getBoundingBox(), EntitySelector.NO_CREATIVE_OR_SPECTATOR.and(EntitySelector.LIVING_ENTITY_STILL_ALIVE))
+				.forEach(entity -> entity.hurtServer(level, this.damageSources().anvil(this), damage));
 		}
 		return false;
 	}
@@ -177,15 +180,20 @@ public class FallingPixels extends Entity {
 	}
 
 	@Override
-	protected void addAdditionalSaveData(CompoundTag tag) {
-		tag.put("block", this.block);
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		return false;
+	}
+
+	@Override
+	protected void addAdditionalSaveData(ValueOutput tag) {
+		tag.store("block", CompoundTag.CODEC, this.block);
 		tag.putInt("time", this.time);
 	}
 
 	@Override
-	protected void readAdditionalSaveData(CompoundTag tag) {
-		this.block = tag.getCompound("block");
-		this.time = tag.getInt("time");
+	protected void readAdditionalSaveData(ValueInput tag) {
+		this.block = tag.read("block", CompoundTag.CODEC).orElseGet(CompoundTag::new);
+		this.time = tag.getIntOr("time", 0);
 		this.grid = PixelGrid.load(this.block, this.level().holderLookup(Registries.BLOCK));
 		this.entityData.set(PIXELS, this.grid.save());
 	}

@@ -1,7 +1,7 @@
 package shrinkbeyond.mixin.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -12,16 +12,18 @@ import shrinkbeyond.client.TravelView;
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
 	@Shadow
-	private void updateScreenAndTick(Screen screen) {
+	private void updateLevelInEngines(ClientLevel level, boolean stopSound) {
 		throw new AssertionError();
 	}
 
-	/** This also stops all sounds, which would give away that the player is in another world. */
-	@Redirect(method = "setLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;updateScreenAndTick(Lnet/minecraft/client/gui/screens/Screen;)V"))
-	private void shrinkbeyond$skipLoadingScreen(Minecraft client, Screen screen) {
-		if (!TravelView.isWaiting()) {
-			this.updateScreenAndTick(screen);
-		} else {
+	/** Normally all sounds stop, which would give away that the player is in another world. */
+	@Redirect(
+		method = "setLevel",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;updateLevelInEngines(Lnet/minecraft/client/multiplayer/ClientLevel;)V")
+	)
+	private void shrinkbeyond$keepSounds(Minecraft client, ClientLevel level) {
+		this.updateLevelInEngines(level, !TravelView.isWaiting());
+		if (TravelView.isWaiting()) {
 			LastingSounds.leave();
 		}
 	}

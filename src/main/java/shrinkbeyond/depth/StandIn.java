@@ -1,10 +1,11 @@
 package shrinkbeyond.depth;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -20,9 +21,9 @@ final class StandIn {
 		Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, Blocks.BIRCH_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.MANGROVE_PLANKS, Blocks.CHERRY_PLANKS,
 		Blocks.CRIMSON_PLANKS, Blocks.WARPED_PLANKS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE, Blocks.SMOOTH_SANDSTONE, Blocks.NETHERRACK,
 		Blocks.MOSS_BLOCK, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.CALCITE, Blocks.MUD,
-		Blocks.WHITE_CONCRETE, Blocks.ORANGE_CONCRETE, Blocks.MAGENTA_CONCRETE, Blocks.LIGHT_BLUE_CONCRETE, Blocks.YELLOW_CONCRETE,
-		Blocks.LIME_CONCRETE, Blocks.PINK_CONCRETE, Blocks.GRAY_CONCRETE, Blocks.LIGHT_GRAY_CONCRETE, Blocks.CYAN_CONCRETE,
-		Blocks.PURPLE_CONCRETE, Blocks.BLUE_CONCRETE, Blocks.BROWN_CONCRETE, Blocks.GREEN_CONCRETE, Blocks.RED_CONCRETE, Blocks.BLACK_CONCRETE
+		Blocks.CONCRETE.pick(DyeColor.WHITE), Blocks.CONCRETE.pick(DyeColor.ORANGE), Blocks.CONCRETE.pick(DyeColor.MAGENTA), Blocks.CONCRETE.pick(DyeColor.LIGHT_BLUE), Blocks.CONCRETE.pick(DyeColor.YELLOW),
+		Blocks.CONCRETE.pick(DyeColor.LIME), Blocks.CONCRETE.pick(DyeColor.PINK), Blocks.CONCRETE.pick(DyeColor.GRAY), Blocks.CONCRETE.pick(DyeColor.LIGHT_GRAY), Blocks.CONCRETE.pick(DyeColor.CYAN),
+		Blocks.CONCRETE.pick(DyeColor.PURPLE), Blocks.CONCRETE.pick(DyeColor.BLUE), Blocks.CONCRETE.pick(DyeColor.BROWN), Blocks.CONCRETE.pick(DyeColor.GREEN), Blocks.CONCRETE.pick(DyeColor.RED), Blocks.CONCRETE.pick(DyeColor.BLACK)
 	};
 
 	private static final String[] SHAPES = {"_stairs", "_slab", "_wall", "_fence_gate", "_fence", "_trapdoor", "_door", "_pressure_plate", "_button", "_pane"};
@@ -43,7 +44,7 @@ final class StandIn {
 			return DepthBlocks.GRASS.get().defaultBlockState();
 		}
 		if (state.is(Blocks.CHERRY_LEAVES)) {
-			return Blocks.PINK_WOOL.defaultBlockState();
+			return Blocks.WOOL.pick(DyeColor.PINK).defaultBlockState();
 		}
 		if (state.getBlock() instanceof LeavesBlock || state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) == MapColor.PLANT) {
 			return DepthBlocks.LEAF.get().defaultBlockState();
@@ -57,7 +58,7 @@ final class StandIn {
 			return state;
 		}
 
-		ResourceLocation name = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+		Identifier name = BuiltInRegistries.BLOCK.getKey(state.getBlock());
 		for (String shape : SHAPES) {
 			if (name.getPath().endsWith(shape)) {
 				String base = name.getPath().substring(0, name.getPath().length() - shape.length());

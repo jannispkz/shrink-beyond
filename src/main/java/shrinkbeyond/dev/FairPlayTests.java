@@ -6,17 +6,20 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EntityReference;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,7 +33,7 @@ import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.PotDecorations;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Orbit;
@@ -43,7 +46,7 @@ import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.PixelActions;
 
 /** Nothing is taken from others, made out of nothing or lost on the way. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class FairPlayTests {
 	private static final String EMPTY = "shrinkbeyond:empty";
 	private static final String YARD = "shrinkbeyond:yard";
@@ -60,7 +63,7 @@ public class FairPlayTests {
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(block), index, 1));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void claimedLandIsSafeFromTinyPlayers(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		helper.setBlock(BLOCK.east(), Blocks.STONE);
@@ -86,7 +89,7 @@ public class FairPlayTests {
 	/** Orbs of the same size can end up as one that counts for several. */
 	private static int experience(GameTestHelper helper) {
 		return helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).stream()
-			.map(orb -> orb.saveWithoutId(new CompoundTag())).mapToInt(orb -> orb.getInt("Value") * orb.getInt("Count")).sum();
+			.map(Testing::saved).mapToInt(orb -> orb.getIntOr("Value", 0) * orb.getIntOr("Count", 0)).sum();
 	}
 
 	/** Wherever in the block it is. */
@@ -94,7 +97,7 @@ public class FairPlayTests {
 		PixelActions.remove(player, new PixelRegion(helper.absolutePos(BLOCK), index, 1));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoingADigDoesNotMakeExperience(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
 		ServerPlayer player = digger(helper, BLOCK);
@@ -116,7 +119,7 @@ public class FairPlayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void undoingTakesYouBeingThere(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = digger(helper, BLOCK);
@@ -153,30 +156,30 @@ public class FairPlayTests {
 		return (T) level.getBlockEntity(pos);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDugPotKeepsItsSherdsAndAChestItsName(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		PotDecorations sides = new PotDecorations(
-			Optional.of(Items.HEART_POTTERY_SHERD), Optional.empty(), Optional.of(Items.SKULL_POTTERY_SHERD), Optional.of(Items.BRICK)
+			Optional.of(new ItemStackTemplate(Items.HEART_POTTERY_SHERD)), Optional.empty(), Optional.of(new ItemStackTemplate(Items.SKULL_POTTERY_SHERD)), Optional.of(new ItemStackTemplate(Items.BRICK))
 		);
 		helper.setBlock(BLOCK, Blocks.DECORATED_POT);
-		ItemStack pot = DecoratedPotBlockEntity.createDecoratedPotItem(sides);
-		((DecoratedPotBlockEntity) helper.getBlockEntity(BLOCK)).applyComponentsFromItemStack(pot);
+		ItemStack pot = DecoratedPotBlockEntity.createDecoratedPotInstance(sides);
+		helper.getBlockEntity(BLOCK, DecoratedPotBlockEntity.class).applyComponentsFromItemStack(pot);
 		DecoratedPotBlockEntity again = pickUpAndPutDown(helper, Items.AIR);
-		helper.assertValueEqual(again.getDecorations().ordered(), sides.ordered(), "sherds");
+		helper.assertValueEqual(again.getDecorations(), sides, "sherds");
 
 		helper.setBlock(BLOCK, Blocks.AIR);
 		helper.setBlock(BLOCK, Blocks.CHEST);
 		ItemStack named = new ItemStack(Items.CHEST);
 		named.set(DataComponents.CUSTOM_NAME, Component.literal("Buttons"));
-		((ChestBlockEntity) helper.getBlockEntity(BLOCK)).applyComponentsFromItemStack(named);
+		helper.getBlockEntity(BLOCK, ChestBlockEntity.class).applyComponentsFromItemStack(named);
 		ChestBlockEntity chest = pickUpAndPutDown(helper, Items.IRON_AXE);
 		helper.assertValueEqual(chest.getDisplayName().getString(), "Buttons", "name");
 		helper.assertFalse(chest.components().has(DataComponents.CONTAINER), "nothing else comes along");
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantLeavingTheWorldSetsTheirFriendDown(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 2, 0), new BlockPos(23, 2, 23))) {
 			helper.setBlock(pos, Blocks.GRASS_BLOCK);
@@ -186,7 +189,7 @@ public class FairPlayTests {
 			GiantSize.setScale(giant, size);
 			giant.refreshDimensions();
 			ServerPlayer friend = Testing.survivor(helper, new Vec3(12.5, 3.0, 14.5), Items.AIR);
-			helper.assertTrue(friend.startRiding(giant, true), "could not get on the shoulder");
+			helper.assertTrue(friend.startRiding(giant, true, true), "could not get on the shoulder");
 			giant.positionRider(friend);
 			double up = friend.getY() - giant.getY();
 			helper.assertTrue(up > 20.0, "not on the shoulder but " + up + " up");
@@ -196,7 +199,7 @@ public class FairPlayTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aBlackHoleLeavesOthersTheirThings(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = Testing.survivor(helper, new Vec3(4.5, 3.0, 4.5), Items.AIR);
@@ -208,9 +211,9 @@ public class FairPlayTests {
 		ItemEntity thrown = new ItemEntity(level, near.x, near.y, near.z, new ItemStack(Items.APPLE));
 		thrown.setThrower(friend);
 		ItemEntity beside = new ItemEntity(level, friend.getX(), friend.getY(), friend.getZ(), new ItemStack(Items.APPLE));
-		Wolf wolf = EntityType.WOLF.create(level);
+		Wolf wolf = EntityTypes.WOLF.create(level, EntitySpawnReason.COMMAND);
 		wolf.setPos(near);
-		wolf.setOwnerUUID(UUID.randomUUID());
+		wolf.setOwnerReference(EntityReference.of(UUID.randomUUID()));
 		boolean takesOwn = !Orbit.isSomeoneElses(own, player);
 		boolean leavesThrown = Orbit.isSomeoneElses(thrown, player);
 		boolean leavesBeside = Orbit.isSomeoneElses(beside, player);

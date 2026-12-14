@@ -5,7 +5,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.FrontAndTop;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ServerboundContainerSlotStateChangedPacket;
@@ -15,7 +15,7 @@ import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.HangingEntity;
@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComparatorBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -42,10 +42,9 @@ import net.minecraft.world.level.block.state.properties.BellAttachType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.little.Hangings;
 import shrinkbeyond.little.LittleFrame;
@@ -62,7 +61,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** Little flower pots, jukeboxes and bells, and that what goes into them comes out once. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class DecorTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -106,7 +105,7 @@ public class DecorTests {
 		ItemStack wanted = tiny(item, 1);
 		int lying = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.5)).stream()
 			.map(ItemEntity::getItem).filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
-		return lying + player.getInventory().items.stream()
+		return lying + player.getInventory().getNonEquipmentItems().stream()
 			.filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
 	}
 
@@ -129,7 +128,7 @@ public class DecorTests {
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(x, 0, 8), 1));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittlePotTakesAPlantAndGivesItBack(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -158,7 +157,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleJukeboxTakesADiscAndGivesItBack(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -189,7 +188,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleHoppersAndComparatorsWorkALittleJukebox(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.JUKEBOX.defaultBlockState());
@@ -201,7 +200,7 @@ public class DecorTests {
 		inside(helper, 4, 1).setItem(2, tiny(Items.MUSIC_DISC_CAT, 1));
 		helper.startSequence()
 			// A disc that plays "ward" reads as ten, however full the jukebox is.
-			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, 6).getValue(RedStoneWireBlock.POWER), 10, "signal"))
+			.thenWaitUntil(() -> helper.assertValueEqual(at(helper, 6).getValue(RedstoneWireBlock.POWER), 10, "signal"))
 			.thenIdle(30)
 			.thenExecute(() -> {
 				helper.assertTrue(at(helper, 4).getValue(JukeboxBlock.HAS_RECORD), "not playing");
@@ -215,7 +214,7 @@ public class DecorTests {
 	private static final List<Vec3> RINGS = new CopyOnWriteArrayList<>();
 
 	static {
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, PlayLevelSoundEvent.AtPosition.class, event -> {
+		PlayLevelSoundEvent.AtPosition.BUS.addListener(Priority.LOWEST, event -> {
 			if (event.getSound() != null && event.getSound().value() == SoundEvents.BELL_BLOCK) {
 				RINGS.add(event.getPosition());
 			}
@@ -227,7 +226,7 @@ public class DecorTests {
 		return RINGS.stream().filter(around::contains).count();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleBellRingsByHandAndByRedstone(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -273,10 +272,10 @@ public class DecorTests {
 	/** Clicks the stand this many pixels of a big stand above its feet, as the game tells the server. */
 	private static void use(ServerPlayer player, ArmorStand stand, ItemStack held, double height) {
 		player.setItemInHand(InteractionHand.MAIN_HAND, held);
-		stand.interactAt(player, new Vec3(0.0, height * stand.getScale(), 0.0), InteractionHand.MAIN_HAND);
+		player.interactOn(stand, InteractionHand.MAIN_HAND, new Vec3(0.0, height * stand.getScale(), 0.0));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleArmourStandWearsTinyThings(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -312,7 +311,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anExplosionLeavesTinyThingsOfALittleArmourStand(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -326,12 +325,12 @@ public class DecorTests {
 	}
 
 	/** A stand has no place for what animals wear, so that stays in the hand. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anArmourStandKeepsNothingMadeForAnimals(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
-		ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new Vec3(1.5, 2.0, 1.5));
-		for (Item item : new Item[] {Items.IRON_HORSE_ARMOR, Items.WOLF_ARMOR, Items.RED_CARPET}) {
+		ArmorStand stand = helper.spawn(EntityTypes.ARMOR_STAND, new Vec3(1.5, 2.0, 1.5));
+		for (Item item : new Item[] {Items.IRON_HORSE_ARMOR, Items.WOLF_ARMOR, Items.CARPET.pick(DyeColor.RED)}) {
 			use(player, stand, tiny(item, 1), 1.2);
 			helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "left of " + item);
 		}
@@ -360,7 +359,7 @@ public class DecorTests {
 	}
 
 	/** Or it would end up behind a wall across from them. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleFramesAndPaintingsDropThingsRightThere(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -370,7 +369,7 @@ public class DecorTests {
 		List<HangingEntity> all = hanging(helper, HangingEntity.class);
 		helper.assertValueEqual(all.size(), 2, "hanging");
 		for (HangingEntity one : all) {
-			ItemEntity item = one.spawnAtLocation(new ItemStack(Items.DIAMOND));
+			ItemEntity item = one.spawnAtLocation(helper.getLevel(), new ItemStack(Items.DIAMOND));
 			Vec3 away = item.position().subtract(one.position()).scale(16);
 			helper.assertTrue(away.horizontalDistance() < 0.5, "fell " + away + " pixels away from " + one);
 			helper.assertTrue(helper.getLevel().noCollision(item), "in the wall");
@@ -379,7 +378,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleItemFrameShowsAndGivesBackATinyThing(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -398,19 +397,19 @@ public class DecorTests {
 		helper.assertValueEqual(hanging(helper, LittleFrame.class).size(), 1, "two in one place");
 
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND));
-		frame.interact(player, InteractionHand.MAIN_HAND);
+		frame.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(frame.getItem().isEmpty(), "took a normal diamond");
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.DIAMOND, 2));
-		frame.interact(player, InteractionHand.MAIN_HAND);
+		frame.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(frame.getItem().is(Items.DIAMOND), "nothing in it");
 		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "diamonds left");
-		frame.interact(player, InteractionHand.MAIN_HAND);
+		frame.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertValueEqual(frame.getRotation(), 1, "turned");
 
 		// What is saved comes back where it was.
-		CompoundTag saved = frame.saveWithoutId(new CompoundTag());
+		CompoundTag saved = Testing.saved(frame);
 		LittleFrame again = new LittleFrame(Hangings.FRAME.get(), helper.getLevel());
-		again.load(saved);
+		again.load(Testing.read(helper, saved));
 		helper.assertTrue(again.getBoundingBox().getCenter().distanceTo(box.getCenter()) < 1.0E-6, "moved on loading");
 
 		player.getInventory().clearContent();
@@ -426,7 +425,7 @@ public class DecorTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleGlowFrameGlowsAndComesBackAsOne(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -436,7 +435,7 @@ public class DecorTests {
 		helper.assertValueEqual(hanging(helper, LittleFrame.class).size(), 2, "frames");
 		LittleFrame frame = hanging(helper, LittleFrame.class).stream().filter(LittleFrame::isGlowing).findFirst().orElseThrow();
 		LittleFrame again = new LittleFrame(Hangings.FRAME.get(), helper.getLevel());
-		again.load(frame.saveWithoutId(new CompoundTag()));
+		again.load(Testing.read(helper, Testing.saved(frame)));
 		helper.assertTrue(again.isGlowing(), "went out on loading");
 		helper.assertFalse(again.isCurrentlyGlowing(), "seen through walls after loading");
 		for (LittleFrame hanging : hanging(helper, LittleFrame.class)) {
@@ -447,7 +446,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittlePaintingFillsTheWallItHasAndComesBackTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -462,7 +461,7 @@ public class DecorTests {
 		helper.assertTrue(Math.abs(box.getXsize() * 16 - width) < 0.01 && Math.abs(box.getYsize() * 16 - height) < 0.01, "box " + box);
 		helper.assertTrue(painting.survives(), "does not hold");
 		LittlePainting again = new LittlePainting(Hangings.PAINTING.get(), helper.getLevel());
-		again.load(painting.saveWithoutId(new CompoundTag()));
+		again.load(Testing.read(helper, Testing.saved(painting)));
 		helper.assertTrue(again.getBoundingBox().getCenter().distanceTo(box.getCenter()) < 1.0E-6, "moved on loading");
 
 		player.getInventory().clearContent();
@@ -477,10 +476,10 @@ public class DecorTests {
 	}
 
 	private static String line(LittleSigns.Writing writing, boolean front, int line) {
-		return writing.side(front).getMessage(line, false).getString();
+		return writing.side(front).getMessages(false).get(line).getString();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleSignIsWrittenDyedAndWaxed(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -501,14 +500,14 @@ public class DecorTests {
 		LittleSigns.write(player, region, true, List.of("Home", "", "", ""));
 		helper.assertValueEqual(line(pixels(helper).writing(index), true, 0), "Home", "second go");
 
-		ItemStack dye = tiny(Items.RED_DYE, 2);
+		ItemStack dye = tiny(Items.DYE.pick(DyeColor.RED), 2);
 		click(helper, player, dye, 4);
 		helper.assertValueEqual(pixels(helper).writing(index).front().getColor(), DyeColor.RED, "colour");
 		helper.assertValueEqual(dye.getCount(), 1, "dye left");
 
 		// Words stay through saving and loading, as they do for whoever comes near.
 		PixelBlockEntity copy = new PixelBlockEntity(helper.absolutePos(BLOCK), Pixels.BLOCK.get().defaultBlockState());
-		copy.loadWithComponents(pixels(helper).getUpdateTag(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+		copy.loadWithComponents(Testing.read(helper, pixels(helper).getUpdateTag(helper.getLevel().registryAccess())));
 		helper.assertValueEqual(line(copy.writing(index), true, 0), "Home", "words after loading");
 
 		click(helper, player, tiny(Items.HONEYCOMB, 1), 4);
@@ -525,7 +524,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleSignHangsOnALittleWall(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -545,7 +544,7 @@ public class DecorTests {
 		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(x, y, 8);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleCrafterCraftsTinyThingsWhenPowered(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -583,7 +582,7 @@ public class DecorTests {
 		}).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aComparatorCountsTheFilledAndShutSlotsOfALittleCrafter(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -598,11 +597,11 @@ public class DecorTests {
 		player.containerMenu.getSlot(2).set(tiny(Items.STICK, 1));
 		player.closeContainer();
 		helper.startSequence()
-			.thenWaitUntil(() -> helper.assertValueEqual(pixel(helper, 6, 0).getValue(RedStoneWireBlock.POWER), 3, "signal"))
+			.thenWaitUntil(() -> helper.assertValueEqual(pixel(helper, 6, 0).getValue(RedstoneWireBlock.POWER), 3, "signal"))
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anExplosionSpillsWhatIsInALittleChestOnce(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -630,7 +629,7 @@ public class DecorTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleSignComesOffOnceWhenTheFloorGoes(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);

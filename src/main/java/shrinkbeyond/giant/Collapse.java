@@ -16,15 +16,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -61,7 +63,7 @@ public final class Collapse {
 
 	/** @param lowest nothing under this height falls, so the ground stays where it is */
 	static void start(ServerPlayer giant, BlockPos first, int lowest) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		if (QUEUED.contains(GlobalPos.of(level.dimension(), first))) {
 			return;
 		}
@@ -118,13 +120,13 @@ public final class Collapse {
 
 	/** Squashes one thing that holds nothing else up, like a flower or a torch. */
 	static void breakNow(ServerPlayer giant, BlockPos pos, BlockState state) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		if (!isPlant(state)) {
-			for (ItemStack drop : Block.getDrops(state, level, pos, level.getBlockEntity(pos))) {
+			for (ItemStack drop : Block.getDrops(state, level, pos, level.getBlockEntity(pos), giant, ItemStack.EMPTY)) {
 				Block.popResource(level, pos, drop);
 			}
 		}
-		if (level.random.nextInt(8) == 0) {
+		if (level.getRandom().nextInt(8) == 0) {
 			level.levelEvent(2001, pos, Block.getId(state));
 		}
 		remove(level, pos, state);
@@ -158,7 +160,7 @@ public final class Collapse {
 	}
 
 	private int fall(int most) {
-		RandomSource random = this.level.random;
+		RandomSource random = this.level.getRandom();
 		int fallen = 0;
 		while (fallen < most && !this.blocks.isEmpty()) {
 			BlockPos pos = this.blocks.poll();
@@ -181,7 +183,7 @@ public final class Collapse {
 				continue;
 			}
 			if (!isPlant(state)) {
-				for (ItemStack drop : Block.getDrops(state, this.level, pos, this.level.getBlockEntity(pos))) {
+				for (ItemStack drop : Block.getDrops(state, this.level, pos, this.level.getBlockEntity(pos), null, ItemStack.EMPTY)) {
 					this.keep(drop);
 				}
 				if (this.places.size() < 64 && random.nextInt(8) == 0) {
@@ -195,12 +197,12 @@ public final class Collapse {
 
 	/** Sends a block flying, which lands as a block again. */
 	static void throwAway(ServerLevel level, BlockPos pos, BlockState state, Vec3 from) {
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		Vec3 away = Vec3.atCenterOf(pos).subtract(from).multiply(1.0, 0.0, 1.0).normalize();
 		double speed = 0.2 + random.nextDouble() * 0.4;
 		FallingBlockEntity rubble = FallingBlockEntity.fall(level, pos, state);
 		rubble.setDeltaMovement(away.x * speed, 0.25 + random.nextDouble() * 0.45, away.z * speed);
-		rubble.hurtMarked = true;
+		rubble.syncVelocity = true;
 	}
 
 	private static void remove(ServerLevel level, BlockPos pos, BlockState state) {
@@ -208,7 +210,7 @@ public final class Collapse {
 	}
 
 	private static boolean isPlant(BlockState state) {
-		return state.canBeReplaced() || state.is(BlockTags.LEAVES) || state.getBlock() instanceof BushBlock;
+		return state.canBeReplaced() || state.is(BlockTags.LEAVES) || state.getBlock() instanceof VegetationBlock;
 	}
 
 	/** Puts the same things together, so that a house does not turn into hundreds of items lying around. */
@@ -252,7 +254,7 @@ public final class Collapse {
 		}
 		for (Moved container : moving) {
 			BlockPos.MutableBlockPos to = container.from.mutable();
-			while (to.getY() > this.level.getMinBuildHeight() && this.isEmpty(to.below())) {
+			while (to.getY() > this.level.getMinY() && this.isEmpty(to.below())) {
 				to.move(Direction.DOWN);
 			}
 			if (to.equals(container.from)) {
@@ -264,7 +266,7 @@ public final class Collapse {
 			this.level.setBlock(to, container.state, Block.UPDATE_ALL);
 			BlockEntity entity = this.level.getBlockEntity(to);
 			if (entity != null) {
-				entity.loadWithComponents(container.saved, this.level.registryAccess());
+				entity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, this.level.registryAccess(), container.saved));
 				entity.setChanged();
 				this.level.sendBlockUpdated(to, container.state, container.state, Block.UPDATE_CLIENTS);
 			}

@@ -7,6 +7,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
@@ -47,17 +48,17 @@ public final class LittleStands {
 		}
 		AABB pixel = region.box();
 		Vec3 at = new Vec3(pixel.getCenter().x, pixel.minY, pixel.getCenter().z);
-		AABB space = EntityType.ARMOR_STAND.getDimensions().scale((float) TinySize.TINY_SCALE).makeBoundingBox(at);
+		AABB space = EntityTypes.ARMOR_STAND.getDimensions().scale((float) TinySize.TINY_SCALE).makeBoundingBox(at);
 		if (!level.noCollision(null, space) || !level.getEntities((Entity) null, space).isEmpty()) {
 			return false;
 		}
 		if (level instanceof ServerLevel server) {
 			ArmorStand stand = new ArmorStand(server, at.x, at.y, at.z);
-			EntityType.<ArmorStand>createDefaultStackConfig(server, TinyItem.grow(held), player).accept(stand);
+			EntityType.<ArmorStand>createDefaultStackConfig(server, TinyItem.grow(held), player).apply(stand);
 			stand.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
 			stand.refreshDimensions();
 			float turn = Mth.floor((Mth.wrapDegrees(player.getYRot() - 180.0F) + 22.5F) / 45.0F) * 45.0F;
-			stand.moveTo(at.x, at.y, at.z, turn, 0.0F);
+			stand.snapTo(at.x, at.y, at.z, turn, 0.0F);
 			server.addFreshEntity(stand);
 			TinyVoices.little(level, null, at, SoundEvents.ARMOR_STAND_PLACE, SoundSource.BLOCKS, 0.75F, 0.8F);
 			stand.gameEvent(GameEvent.ENTITY_PLACE, player);

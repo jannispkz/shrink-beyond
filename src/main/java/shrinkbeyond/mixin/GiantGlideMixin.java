@@ -13,10 +13,9 @@ import shrinkbeyond.giant.GiantSize;
  */
 @Mixin(LivingEntity.class)
 abstract class GiantGlideMixin {
-	/** The third move in this method is the one for gliding, after the ones for water and lava. */
 	@ModifyArg(
-		method = "travel",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V", ordinal = 2)
+		method = "travelFallFlying",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V")
 	)
 	private Vec3 shrinkbeyond$glideFurther(Vec3 movement) {
 		return movement.scale(GiantSize.pace((LivingEntity) (Object) this));

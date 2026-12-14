@@ -13,7 +13,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -24,6 +23,7 @@ import shrinkbeyond.interact.Solids;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.little.LittleBoat;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittleCushion;
 import shrinkbeyond.little.LittlePainting;
 import shrinkbeyond.pixel.LittleChoking;
 import shrinkbeyond.pixel.PixelBlock;
@@ -46,10 +46,10 @@ abstract class EntityMixin {
 	}
 
 	/** Cows, friends and arrows push with the force for someone big, which would send a tiny player across the room. */
-	@Redirect(method = "push(DDD)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"))
-	private Vec3 shrinkbeyond$pushGently(Vec3 movement, double x, double y, double z) {
-		double scale = TinySize.scaleOf((Entity) (Object) this);
-		return movement.add(x * scale, y * scale, z * scale);
+	@Redirect(method = "push(DDD)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;addDeltaMovement(DDD)V"))
+	private void shrinkbeyond$pushGently(Entity pushed, double x, double y, double z) {
+		double scale = TinySize.scaleOf(pushed);
+		pushed.addDeltaMovement(x * scale, y * scale, z * scale);
 	}
 
 	/** Tiny things are seen from as far as the normal ones, though no further than a tiny friend. */
@@ -57,27 +57,34 @@ abstract class EntityMixin {
 	private void shrinkbeyond$seeTinyThings(double distance, CallbackInfoReturnable<Boolean> info) {
 		Entity self = (Entity) (Object) this;
 		if (!info.getReturnValueZ() && (TinySize.fitsInTinyPlaces(self) || self instanceof LittleBoat || self instanceof LittleCart
-			|| self instanceof LittlePainting)) {
+			|| self instanceof LittlePainting || self instanceof LittleCushion)) {
 			info.setReturnValue(TinySize.isInSight(self, distance));
 		}
 	}
 
 	/** A column of bubbles a block wide does nothing to legs that big, just as rivers do not carry them off. */
-	@Inject(method = {"onAboveBubbleCol", "onInsideBubbleColumn"}, at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$standInTheBubbles(boolean down, CallbackInfo info) {
-		if (GiantSize.isGiant((Entity) (Object) this)) {
+	@Inject(method = "handleOnInsideBubbleColumn", at = @At("HEAD"), cancellable = true)
+	private static void shrinkbeyond$standInTheBubbles(Entity entity, boolean down, CallbackInfo info) {
+		if (GiantSize.isGiant(entity)) {
 			info.cancel();
 		}
 	}
 
-	@ModifyConstant(method = "onInsideBubbleColumn", constant = {@Constant(doubleValue = -0.3), @Constant(doubleValue = 0.03), @Constant(doubleValue = 0.7), @Constant(doubleValue = 0.06)})
-	private double shrinkbeyond$bubbleGently(double speed) {
-		return speed * TinySize.scaleOf((Entity) (Object) this);
+	@Inject(method = "handleOnAboveBubbleColumn", at = @At("HEAD"), cancellable = true)
+	private static void shrinkbeyond$standOverTheBubbles(Entity entity, boolean down, BlockPos pos, CallbackInfo info) {
+		if (GiantSize.isGiant(entity)) {
+			info.cancel();
+		}
 	}
 
-	@ModifyConstant(method = "onAboveBubbleCol", constant = {@Constant(doubleValue = -0.9), @Constant(doubleValue = 0.03), @Constant(doubleValue = 1.8), @Constant(doubleValue = 0.1)})
-	private double shrinkbeyond$bubbleUpGently(double speed) {
-		return speed * TinySize.scaleOf((Entity) (Object) this);
+	@ModifyConstant(method = "handleOnInsideBubbleColumn", constant = {@Constant(doubleValue = -0.3), @Constant(doubleValue = 0.03), @Constant(doubleValue = 0.7), @Constant(doubleValue = 0.06)})
+	private static double shrinkbeyond$bubbleGently(double speed, Entity entity) {
+		return speed * TinySize.scaleOf(entity);
+	}
+
+	@ModifyConstant(method = "handleOnAboveBubbleColumn", constant = {@Constant(doubleValue = -0.9), @Constant(doubleValue = 0.03), @Constant(doubleValue = 1.8), @Constant(doubleValue = 0.1)})
+	private static double shrinkbeyond$bubbleUpGently(double speed, Entity entity) {
+		return speed * TinySize.scaleOf(entity);
 	}
 
 	/** The game ignores movement shorter than this, which would be a whole step for someone small enough. */
@@ -87,10 +94,10 @@ abstract class EntityMixin {
 	}
 
 	/** Footsteps and the bobbing view follow the distance walked, counted in steps of the player's own size. */
-	@ModifyConstant(method = "move", constant = @Constant(floatValue = 0.6F))
-	private float shrinkbeyond$takeSmallerSteps(float stepLength) {
+	@ModifyConstant(method = "applyMovementEmissionAndPlaySound", constant = @Constant(doubleValue = 0.6F))
+	private double shrinkbeyond$takeSmallerSteps(double stepLength) {
 		Entity entity = (Entity) (Object) this;
-		return (float) (stepLength / (TinyMovement.stride(entity) * GiantSize.scaleOf(entity)));
+		return stepLength / (TinyMovement.stride(entity) * GiantSize.scaleOf(entity));
 	}
 
 	/**
@@ -105,15 +112,6 @@ abstract class EntityMixin {
 		}
 	}
 
-	/** Flowing water would sweep tiny players away before they can swim anywhere. */
-	@ModifyArg(
-		method = "updateFluidHeightAndDoFluidPushing(Ljava/util/function/Predicate;)V",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 1)
-	)
-	private Vec3 shrinkbeyond$pushLess(Vec3 push) {
-		Entity self = (Entity) (Object) this;
-		return push.scale(self instanceof LittleBoat ? TinySize.TINY_SCALE : TinySize.scaleOf(self));
-	}
 
 	@ModifyConstant(method = "spawnSprintParticle", constant = @Constant(doubleValue = 0.1))
 	private double shrinkbeyond$kickUpDustAtTheFeet(double height) {

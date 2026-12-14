@@ -10,11 +10,11 @@ import net.minecraft.core.FrontAndTop;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.level.Level;
@@ -22,11 +22,12 @@ import net.minecraft.world.level.block.AnvilBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.ConcretePowderBlock;
+import net.minecraft.world.level.block.CopperChestBlock;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.EndRodBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.CalibratedSculkSensorBlock;
 import net.minecraft.world.level.block.CandleCakeBlock;
@@ -44,14 +45,14 @@ import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
-import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.SpeleothemBlock;
 import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
@@ -68,6 +69,7 @@ import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -172,7 +174,7 @@ public final class LittleBlocks {
 			.defaultBlockState();
 		boolean hangs = ON_WALLS.containsValue(state.getBlock()) || state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock
 			|| block instanceof TripWireHookBlock;
-		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof BedBlock
+		boolean facesAway = block instanceof StairBlock || block instanceof DoorBlock || block instanceof FenceGateBlock || block instanceof AbstractBedBlock
 			|| block instanceof CalibratedSculkSensorBlock;
 		boolean upper = face == Direction.DOWN || onWall && Mth.frac(hit.getLocation().y * PixelGrid.SIZE) > 0.5;
 		// Wet where it goes into a little source, as big ones are. Sea pickles and coral are wet unless told otherwise.
@@ -181,9 +183,9 @@ public final class LittleBlocks {
 		}
 		if (block instanceof GrowingPlantHeadBlock head) {
 			// How much longer it grows is up to chance.
-			return head.getStateForPlacement(pixels);
+			return head.getStateForPlacement(pixels.getRandom());
 		}
-		if (block instanceof PointedDripstoneBlock) {
+		if (block instanceof SpeleothemBlock) {
 			return LittleFalling.pointed(state, face, pixels, at);
 		}
 		if (block instanceof BambooStalkBlock) {
@@ -210,10 +212,10 @@ public final class LittleBlocks {
 			// Faces the way you do, and goes down burning unless it goes into water.
 			return state.setValue(CampfireBlock.FACING, ahead).setValue(CampfireBlock.LIT, !state.getValue(CampfireBlock.WATERLOGGED));
 		}
-		if (block instanceof RedStoneWireBlock) {
+		if (block instanceof RedstoneWireBlock) {
 			// A lone bit of dust is a cross, until something next to it says otherwise.
 			for (Direction side : Direction.Plane.HORIZONTAL) {
-				state = state.setValue(RedStoneWireBlock.PROPERTY_BY_DIRECTION.get(side), RedstoneSide.SIDE);
+				state = state.setValue(RedstoneWireBlock.PROPERTY_BY_DIRECTION.get(side), RedstoneSide.SIDE);
 			}
 			return state;
 		}
@@ -329,7 +331,7 @@ public final class LittleBlocks {
 		// Concrete powder that goes into a drop of water sets, and a wet sponge dries where water boils away.
 		if (state.getBlock() instanceof ConcretePowderBlock powder && pixels.getFluidState(at).is(FluidTags.WATER) && LittleFalling.concrete(powder) != null) {
 			state = LittleFalling.concrete(powder);
-		} else if (state.is(Blocks.WET_SPONGE) && pixels.dimensionType().ultraWarm()) {
+		} else if (state.is(Blocks.WET_SPONGE) && pixels.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, PixelLevel.blockOf(at))) {
 			state = Blocks.SPONGE.defaultBlockState();
 		}
 		pixels.set(at, Pixel.built(state));
@@ -344,18 +346,20 @@ public final class LittleBlocks {
 				.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
 				.trySetValue(BlockStateProperties.WATERLOGGED, Gardening.isScoopable(there))));
 		}
-		if (state.getBlock() instanceof BedBlock) {
-			BlockPos head = at.relative(state.getValue(BedBlock.FACING));
+		if (state.getBlock() instanceof AbstractBedBlock) {
+			BlockPos head = at.relative(state.getValue(AbstractBedBlock.FACING));
 			Pixel there = pixels.pixel(head);
 			if (!pixels.canChange(head) || !there.isAir() && !(there.isBuilt() && TinyWater.isLiquid(there.state()))) {
 				return false;
 			}
-			pixels.set(head, Pixel.built(state.setValue(BedBlock.PART, BedPart.HEAD)));
+			pixels.set(head, Pixel.built(state.setValue(AbstractBedBlock.PART, BedPart.HEAD)));
 		}
 		if (!holds(state, pixels, at)) {
 			return false;
 		}
-		pixels.set(at, Pixel.built(Block.updateFromNeighbourShapes(state, pixels, at)));
+		// Half of a copper chest would turn into the kind that the other one is, which has yet to hear what they both are.
+		boolean joins = state.getBlock() instanceof CopperChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE;
+		pixels.set(at, Pixel.built(joins ? state : Block.updateFromNeighbourShapes(state, pixels, at)));
 		return !pixels.pixel(at).isAir();
 	}
 
@@ -449,13 +453,13 @@ public final class LittleBlocks {
 		Pixel pixel = pixels.pixel(region.first());
 		BlockState state = pixel.state();
 		if (state.is(Blocks.CRAFTING_TABLE)) {
-			if (!level.isClientSide) {
+			if (!level.isClientSide()) {
 				TinyCrafting.openTable(player, region);
 			}
 			return true;
 		}
 		if (pixel.isBuilt() && state.is(BlockTags.ANVIL)) {
-			if (!level.isClientSide) {
+			if (!level.isClientSide()) {
 				TinyAnvil.open(player, region);
 			}
 			return true;
@@ -464,12 +468,12 @@ public final class LittleBlocks {
 			return true;
 		}
 		if (pixel.isBuilt() && TinyFurnace.isOne(state)) {
-			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
+			if (!level.isClientSide() && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity furnaces) {
 				furnaces.furnace(region.corner()).open(player, region);
 			}
 			return true;
 		}
-		if (pixel.isBuilt() && state.getBlock() instanceof BedBlock) {
+		if (pixel.isBuilt() && state.getBlock() instanceof AbstractBedBlock) {
 			if (player instanceof ServerPlayer sleeper) {
 				LittleBeds.use(sleeper, region, state);
 			}
@@ -479,7 +483,7 @@ public final class LittleBlocks {
 			return LittleAnchors.use(player, region, state);
 		}
 		if (pixel.isBuilt() && LittleStores.isStore(state)) {
-			if (!level.isClientSide) {
+			if (!level.isClientSide()) {
 				LittleStores.open(player, region, state);
 			}
 			return true;
@@ -487,7 +491,7 @@ public final class LittleBlocks {
 		// Jukeboxes, pots and bookshelves have no screen, see LittleDecor.
 		if (pixel.isBuilt() && LittleContainer.isOne(state) && !(state.getBlock() instanceof JukeboxBlock)
 			&& !LittleKeepsakes.hasNoScreen(state)) {
-			if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixelsThere) {
+			if (!level.isClientSide() && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixelsThere) {
 				pixelsThere.container(region.corner()).open(player, region);
 			}
 			return true;
@@ -517,7 +521,7 @@ public final class LittleBlocks {
 			return true;
 		}
 		Vec3 at = region.box().getCenter();
-		TinyVoices.little(level, player, at, sound(state.getBlock(), open), SoundSource.BLOCKS, 1.0F, level.random.nextFloat() * 0.1F + 0.9F);
+		TinyVoices.little(level, player, at, sound(state.getBlock(), open), SoundSource.BLOCKS, 1.0F, level.getRandom().nextFloat() * 0.1F + 0.9F);
 		Circuits.hear(level, at, open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, GameEvent.Context.of(player));
 		return true;
 	}
@@ -525,7 +529,7 @@ public final class LittleBlocks {
 	private static boolean worksByHand(BlockState state) {
 		Block block = state.getBlock();
 		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof DiodeBlock || block instanceof NoteBlock
-			|| block instanceof DaylightDetectorBlock || block instanceof RedStoneWireBlock || block instanceof SweetBerryBushBlock
+			|| block instanceof DaylightDetectorBlock || block instanceof RedstoneWireBlock || block instanceof SweetBerryBushBlock
 			|| block instanceof CaveVines || block instanceof BellBlock;
 	}
 
@@ -543,7 +547,7 @@ public final class LittleBlocks {
 			FenceGateSoundAccessor sounds = (FenceGateSoundAccessor) block;
 			return open ? sounds.shrinkbeyond$opens() : sounds.shrinkbeyond$closes();
 		}
-		BlockSetType type = block instanceof TrapDoorBlock trapdoor ? ((TrapDoorTypeAccessor) trapdoor).shrinkbeyond$type() : BlockSetType.OAK;
+		BlockSetType type = block instanceof TrapDoorBlock trapdoor ? ((TrapDoorTypeAccessor) trapdoor).shrinkbeyond$type() : BlockSetType.DEFAULT_WOOD;
 		return open ? type.trapdoorOpen() : type.trapdoorClose();
 	}
 }

@@ -7,12 +7,11 @@ import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.dispenser.BlockSource;
-import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DropItemDispenseBehavior;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -126,7 +125,7 @@ public final class BigDispensers {
 			return true;
 		}
 		// Netherrack takes it under a torch or the like too.
-		return pixel.state().is(Blocks.NETHERRACK) && pixels.grid().get(next).propagatesSkylightDown(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+		return pixel.state().is(Blocks.NETHERRACK) && pixels.grid().get(next).propagatesSkylightDown();
 	}
 
 	/** The little blocks of one kind in a block, nearest first, with positions that count pixels. */
@@ -165,7 +164,7 @@ public final class BigDispensers {
 			if (!extra.isEmpty()) {
 				ItemStack left = source.blockEntity().insertItem(extra);
 				if (!left.isEmpty()) {
-					DefaultDispenseItemBehavior.spawnItem(level, left, 6, facing, DispenserBlock.getDispensePosition(source));
+					DropItemDispenseBehavior.spawnItem(level, left, 6, facing, DispenserBlock.getDispensePosition(source));
 				}
 			}
 		}

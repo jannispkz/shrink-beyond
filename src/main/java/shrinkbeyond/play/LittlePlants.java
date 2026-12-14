@@ -5,19 +5,30 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AzaleaBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.BigDripleafStemBlock;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.BonemealableFeaturePlacerBlock;
+import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.ChorusPlantBlock;
-import net.minecraft.world.level.block.FungusBlock;
+import net.minecraft.world.level.block.FireflyBushBlock;
+import net.minecraft.world.level.block.HangingMossBlock;
+import net.minecraft.world.level.block.MossyCarpetBlock;
+import net.minecraft.world.level.block.MushroomBlock;
+import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.NetherFungusBlock;
 import net.minecraft.world.level.block.NetherrackBlock;
 import net.minecraft.world.level.block.NyliumBlock;
 import net.minecraft.world.level.block.RootedDirtBlock;
 import net.minecraft.world.level.block.SeaPickleBlock;
+import net.minecraft.world.level.block.ShelfMushroomBlock;
+import net.minecraft.world.level.block.ShortDryGrassBlock;
 import net.minecraft.world.level.block.SmallDripleafBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -27,9 +38,9 @@ import net.minecraft.world.level.block.GrassBlock;
 import net.minecraft.world.level.block.GrowingPlantBodyBlock;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.HugeMushroomBlock;
-import net.minecraft.world.level.block.MossBlock;
-import net.minecraft.world.level.block.PinkPetalsBlock;
+import net.minecraft.world.level.block.FlowerBedBlock;
 import net.minecraft.world.level.block.SeagrassBlock;
+import net.minecraft.world.level.block.TallDryGrassBlock;
 import net.minecraft.world.level.block.TallFlowerBlock;
 import net.minecraft.world.level.block.TallGrassBlock;
 import net.minecraft.world.level.block.TallSeagrassBlock;
@@ -37,9 +48,8 @@ import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
-import net.minecraft.world.level.levelgen.feature.configurations.RandomPatchConfiguration;
-import net.minecraft.world.level.levelgen.feature.configurations.SimpleBlockConfiguration;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.SimpleBlockFeature;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Working;
@@ -108,7 +118,7 @@ final class LittlePlants {
 			}
 			return roomAbove;
 		}
-		if (block instanceof MossBlock) {
+		if (block instanceof BonemealableFeaturePlacerBlock) {
 			return roomAbove && (!(level instanceof ServerLevel server) || Circuits.bonemealOnce(server, region.pos(), region.corner()));
 		}
 		// So do the grounds of the Nether and rooted dirt.
@@ -116,19 +126,21 @@ final class LittlePlants {
 		if (!pixel.isBuilt() && !ground) {
 			return false;
 		}
-		if (ground || block instanceof AzaleaBlock || block instanceof FungusBlock || block instanceof SmallDripleafBlock
-			|| block instanceof BigDripleafBlock || block instanceof BigDripleafStemBlock || block instanceof SeaPickleBlock) {
+		if (ground || block instanceof AzaleaBlock || block instanceof NetherFungusBlock || block instanceof SmallDripleafBlock
+			|| block instanceof BigDripleafBlock || block instanceof BigDripleafStemBlock || block instanceof SeaPickleBlock
+			|| block instanceof BushBlock || block instanceof FireflyBushBlock || block instanceof ShortDryGrassBlock || block instanceof TallDryGrassBlock
+			|| block instanceof HangingMossBlock || block instanceof MossyCarpetBlock || block instanceof ShelfMushroomBlock) {
 			// The game does these in the hidden world.
-			return ((BonemealableBlock) block).isValidBonemealTarget(pixels, at, state)
+			return takesBoneMeal((BonemealableBlock) block, pixels, at, state)
 				&& (!(level instanceof ServerLevel server) || Circuits.bonemealOnce(server, region.pos(), region.corner()));
 		}
 		if (block instanceof TallGrassBlock) {
 			BlockState tall = (state.is(Blocks.FERN) ? Blocks.LARGE_FERN : Blocks.TALL_GRASS).defaultBlockState();
 			return roomAbove && putUpTall(pixels, at, tall);
 		}
-		boolean petals = block instanceof PinkPetalsBlock;
-		if (petals && state.getValue(PinkPetalsBlock.AMOUNT) < 4) {
-			pixels.set(at, Pixel.built(state.cycle(PinkPetalsBlock.AMOUNT)));
+		boolean petals = block instanceof FlowerBedBlock;
+		if (petals && state.getValue(FlowerBedBlock.AMOUNT) < 4) {
+			pixels.set(at, Pixel.built(state.cycle(FlowerBedBlock.AMOUNT)));
 			return true;
 		}
 		if (petals || block instanceof TallFlowerBlock) {
@@ -138,11 +150,11 @@ final class LittlePlants {
 			return true;
 		}
 		if (block instanceof GlowLichenBlock lichen) {
-			if (!lichen.isValidBonemealTarget(pixels, at, state)) {
+			if (!lichen.isValidBonemealTarget(pixels, at, state, BonemealSource.INTERACTION)) {
 				return false;
 			}
-			if (!level.isClientSide) {
-				lichen.getSpreader().spreadFromRandomFaceTowardRandomDirection(state, pixels, at, level.random);
+			if (!level.isClientSide()) {
+				lichen.getSpreader().spreadFromRandomFaceTowardRandomDirection(state, pixels, at, level.getRandom());
 			}
 			return true;
 		}
@@ -154,6 +166,17 @@ final class LittlePlants {
 			return true;
 		}
 		return false;
+	}
+
+	/** Whether bone meal does something here. The game only answers that for trees and mushrooms in a world of its own, so the hidden one has the last word. */
+	static boolean takesBoneMeal(BonemealableBlock plant, PixelLevel pixels, BlockPos at, BlockState state) {
+		if (plant instanceof MushroomBlock || plant instanceof SaplingBlock) {
+			return true;
+		}
+		if (plant instanceof AzaleaBlock) {
+			return pixels.getFluidState(at.above()).isEmpty();
+		}
+		return plant.isValidBonemealTarget(pixels, at, state, BonemealSource.INTERACTION);
 	}
 
 	/** Bone meal out of a dispenser on whatever is at this pixel. Returns false when it does nothing there. */
@@ -173,7 +196,7 @@ final class LittlePlants {
 
 	/** Grass and flowers come up around where the bone meal went, as {@link GrassBlock#performBonemeal} does it. */
 	private static void overgrow(ServerLevel level, PixelLevel pixels, BlockPos ground) {
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		BlockPos above = ground.above();
 		attempts:
 		for (int i = 0; i < 128; i++) {
@@ -196,7 +219,7 @@ final class LittlePlants {
 			if (!there.isAir()) {
 				continue;
 			}
-			BlockState plant = random.nextInt(8) == 0 ? flower(level, PixelLevel.blockOf(at), at) : Blocks.SHORT_GRASS.defaultBlockState();
+			BlockState plant = random.nextInt(8) == 0 ? flower(level, pixels, at) : Blocks.SHORT_GRASS.defaultBlockState();
 			if (plant == null || !plant.canSurvive(pixels, at)) {
 				continue;
 			}
@@ -210,11 +233,10 @@ final class LittlePlants {
 
 	/** One of the flowers that grow in this biome, or null when none do. */
 	@Nullable
-	private static BlockState flower(ServerLevel level, BlockPos block, BlockPos at) {
-		List<ConfiguredFeature<?, ?>> flowers = level.getBiome(block).value().getGenerationSettings().getFlowerFeatures();
-		return !flowers.isEmpty() && flowers.get(0).config() instanceof RandomPatchConfiguration patch
-			&& patch.feature().value().feature().value().config() instanceof SimpleBlockConfiguration one
-			? one.toPlace().getState(level.random, at)
+	private static BlockState flower(ServerLevel level, PixelLevel pixels, BlockPos at) {
+		List<Feature> flowers = level.getBiome(PixelLevel.blockOf(at)).value().getGenerationSettings().getBoneMealFeatures();
+		return !flowers.isEmpty() && Util.getRandom(flowers, level.getRandom()) instanceof SimpleBlockFeature one
+			? one.toPlace().value().getOptionalState(pixels, level.getRandom(), at)
 			: null;
 	}
 

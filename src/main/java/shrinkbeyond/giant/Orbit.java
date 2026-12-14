@@ -19,7 +19,6 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TraceableEntity;
@@ -29,7 +28,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -38,6 +36,7 @@ import net.minecraftforge.event.server.ServerStoppedEvent;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.depth.Trip;
 import shrinkbeyond.mixin.ItemThrowerAccessor;
@@ -86,31 +85,32 @@ public final class Orbit {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> List.copyOf(event.getServer().getPlayerList().getPlayers()).forEach(Orbit::tick));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> List.copyOf(event.server().getPlayerList().getPlayers()).forEach(Orbit::tick));
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player && isIn(player.level())) {
 				resume(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> {
 			PAINTING.remove(event.getEntity().getUUID());
 			ARRIVED.remove(event.getEntity().getUUID());
 			LANDING.remove(event.getEntity().getUUID());
 			HOLES.remove(event.getEntity().getUUID());
 		});
 		// Commands and other mods can take someone down as well.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+		PlayerEvent.PlayerChangedDimensionEvent.BUS.addListener(event -> {
 			if (event.getFrom() == LEVEL && event.getEntity() instanceof ServerPlayer player && player.getPersistentData().contains(STATE)) {
 				forget(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener(Orbit::onDeath);
-		MinecraftForge.EVENT_BUS.addListener((PlayerSetSpawnEvent event) -> {
-			if (event.getSpawnLevel() == LEVEL) {
-				event.setCanceled(true);
+		LivingDeathEvent.BUS.addListener(Orbit::onDeath);
+		PlayerSetSpawnEvent.BUS.addListener(event -> {
+			if (event.getConfig() != null && event.getConfig().respawnData().dimension() == LEVEL) {
+				return true;
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+		ServerStoppedEvent.BUS.addListener(event -> {
 			PAINTING.clear();
 			ARRIVED.clear();
 			LANDING.clear();
@@ -139,14 +139,14 @@ public final class Orbit {
 	}
 
 	public static void enter(ServerPlayer player) {
-		if (!canEnter(player) || player.server.getLevel(LEVEL) == null) {
+		if (!canEnter(player) || player.level().getServer().getLevel(LEVEL) == null) {
 			return;
 		}
 		PAINTING.add(player.getUUID());
 		Vec3 origin = player.position();
 		double radius = Bend.PLANET_RADIUS;
 		player.level().playSound(null, origin.x, origin.y, origin.z, SoundEvents.PUFFER_FISH_BLOW_UP, SoundSource.PLAYERS, 4.0F, 0.4F);
-		GlobeMap.paint(player.serverLevel(), origin, radius).whenCompleteAsync((picture, failure) -> {
+		GlobeMap.paint(player.level(), origin, radius).whenCompleteAsync((picture, failure) -> {
 			// Anything can have happened in the meantime.
 			boolean stillWaiting = PAINTING.remove(player.getUUID());
 			if (failure != null) {
@@ -154,7 +154,7 @@ public final class Orbit {
 			} else if (stillWaiting && !player.hasDisconnected() && canEnter(player)) {
 				ascend(player, origin, radius, picture);
 			}
-		}, player.server);
+		}, player.level().getServer());
 	}
 
 	private static void ascend(ServerPlayer player, Vec3 origin, double radius, byte[] picture) {
@@ -165,8 +165,8 @@ public final class Orbit {
 		state.putDouble("radius", radius);
 		state.putFloat("yaw", player.getYRot());
 		player.getPersistentData().put(STATE, state);
-		ARRIVED.put(player.getUUID(), player.server.getTickCount());
-		thud(player.serverLevel(), origin);
+		ARRIVED.put(player.getUUID(), player.level().getServer().getTickCount());
+		thud(player.level(), origin);
 
 		// Nobody is taken along to space.
 		player.ejectPassengers();
@@ -175,7 +175,7 @@ public final class Orbit {
 		player.resetFallDistance();
 		Network.sendTo(player, new Network.Globe(picture));
 		send(player, state, true);
-		Journey.travel(player, player.server.getLevel(LEVEL), top(state), Trip.LEAP);
+		Journey.travel(player, player.level().getServer().getLevel(LEVEL), top(state), Trip.LEAP);
 	}
 
 	/** One size smaller: back down into the world the planet is a picture of. */
@@ -185,7 +185,7 @@ public final class Orbit {
 		}
 		CompoundTag state = state(player);
 		HOLES.remove(player.getUUID());
-		LANDING.put(player.getUUID(), player.server.getTickCount());
+		LANDING.put(player.getUUID(), player.level().getServer().getTickCount());
 		// Written down, for whoever leaves the game before they are down.
 		state.putBoolean("landing", true);
 		hover(player);
@@ -193,36 +193,36 @@ public final class Orbit {
 		player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PUFFER_FISH_BLOW_OUT, SoundSource.PLAYERS, 2.0F, 0.5F);
 		// The world down there has to be back by the time they touch it.
 		BlockPos origin = BlockPos.containing(origin(state));
-		player.server.overworld().getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(origin), LOADED_CHUNKS, origin);
+		player.level().getServer().overworld().getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(origin), LOADED_CHUNKS);
 	}
 
 	/**
 	 * Nobody loses their things up here either: whoever is beaten comes back down one size, alive. What kills no matter
 	 * what still does.
 	 */
-	private static void onDeath(LivingDeathEvent event) {
+	private static boolean onDeath(LivingDeathEvent event) {
 		if (!(event.getEntity() instanceof ServerPlayer player) || !isIn(player.level())) {
-			return;
+			return false;
 		}
 		if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			// None of this waits for their next visit.
 			LANDING.remove(player.getUUID());
 			ARRIVED.remove(player.getUUID());
 			HOLES.remove(player.getUUID());
-			return;
+			return false;
 		}
-		event.setCanceled(true);
 		player.setHealth(6.0F);
 		player.clearFire();
 		player.level().playSound(null, player.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.5F, 1.5F);
 		descend(player, GiantSize.COLOSSAL);
+		return true;
 	}
 
 	private static void descend(ServerPlayer player, double scale) {
 		if (!isIn(player.level())) {
 			return;
 		}
-		ServerLevel ground = player.server.overworld();
+		ServerLevel ground = player.level().getServer().overworld();
 		Vec3 spot = origin(state(player));
 		forget(player);
 		player.resetFallDistance();
@@ -246,7 +246,7 @@ public final class Orbit {
 		}
 		CompoundTag state = state(player);
 		Vec3 top = top(state);
-		int now = player.server.getTickCount();
+		int now = player.level().getServer().getTickCount();
 		Integer landing = LANDING.get(player.getUUID());
 		if (landing != null) {
 			// Small enough again, and back where they stood.
@@ -255,7 +255,7 @@ public final class Orbit {
 			}
 			return;
 		}
-		if (state.getBoolean("drifting")) {
+		if (state.getBooleanOr("drifting", false)) {
 			if (!player.getAbilities().flying || !player.getAbilities().mayfly) {
 				hover(player);
 			}
@@ -267,14 +267,14 @@ public final class Orbit {
 			switch (hole.tick(now, player.getViewVector(1.0F), player.getYRot())) {
 				case LIGHT -> {
 					Network.sendTo(player, new Network.Hole(hole.way().x, hole.way().y, hole.way().z, false));
-					player.playNotifySound(SoundEvents.PORTAL_AMBIENT, SoundSource.PLAYERS, 1.0F, 0.5F);
+					Sounds.tell(player, SoundEvents.PORTAL_AMBIENT, SoundSource.PLAYERS, 1.0F, 0.5F);
 				}
 				case PULL -> {
 					Network.sendTo(player, new Network.Hole(hole.way().x, hole.way().y, hole.way().z, true));
-					player.playNotifySound(SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 1.0F, 0.7F);
+					Sounds.tell(player, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 1.0F, 0.7F);
 					// The world down there has to be there by the time they fall into it.
 					BlockPos below = BlockPos.containing(origin(state));
-					player.server.overworld().getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(below), LOADED_CHUNKS, below);
+					player.level().getServer().overworld().getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(below), LOADED_CHUNKS);
 				}
 				case SWALLOW -> {
 					swallow(player);
@@ -299,7 +299,7 @@ public final class Orbit {
 		// Down there, the giant takes off.
 		Vec3 origin = origin(state);
 		FarSight.leave(new Network.Titan(player.getUUID(), origin.x, origin.y, origin.z, player.getYRot(), (float) SCALE, Network.Titan.JUMPED));
-		thud(player.server.overworld(), origin);
+		thud(player.level().getServer().overworld(), origin);
 	}
 
 	private static boolean isPulled(ServerPlayer player) {
@@ -309,22 +309,22 @@ public final class Orbit {
 
 	/** Everything that floats near them, apart from other players and what is theirs. */
 	private static List<Entity> around(ServerPlayer player) {
-		return player.serverLevel().getEntities(player, player.getBoundingBox().inflate(AROUND), entity -> !(entity instanceof Player) && !isSomeoneElses(entity, player));
+		return player.level().getEntities(player, player.getBoundingBox().inflate(AROUND), entity -> !(entity instanceof Player) && !isSomeoneElses(entity, player));
 	}
 
 	/** Whether another player threw or tamed this, or is closer to it. */
 	public static boolean isSomeoneElses(Entity entity, ServerPlayer player) {
 		if (entity instanceof ItemEntity item && ((ItemThrowerAccessor) item).shrinkbeyond$thrower() != null) {
-			return !player.getUUID().equals(((ItemThrowerAccessor) item).shrinkbeyond$thrower());
+			return !((ItemThrowerAccessor) item).shrinkbeyond$thrower().matches(player);
 		}
 		if (entity instanceof TraceableEntity thrown && thrown.getOwner() instanceof Player owner) {
 			return owner != player;
 		}
-		if (entity instanceof OwnableEntity tamed && tamed.getOwnerUUID() != null) {
-			return !tamed.getOwnerUUID().equals(player.getUUID());
+		if (entity instanceof OwnableEntity tamed && tamed.getOwnerReference() != null) {
+			return !tamed.getOwnerReference().matches(player);
 		}
 		double near = entity.distanceToSqr(player);
-		return player.serverLevel().players().stream().anyMatch(other -> other != player && !other.isSpectator() && entity.distanceToSqr(other) < near);
+		return player.level().players().stream().anyMatch(other -> other != player && !other.isSpectator() && entity.distanceToSqr(other) < near);
 	}
 
 	/**
@@ -334,9 +334,9 @@ public final class Orbit {
 	private static void swallow(ServerPlayer player) {
 		Vec3 origin = origin(state(player));
 		around(player).forEach(Entity::discard);
-		SkyBodies.bringBack(player.server);
+		SkyBodies.bringBack(player.level().getServer());
 		forget(player);
-		Journey.fallHome(player, player.server.overworld(), origin);
+		Journey.fallHome(player, player.level().getServer().overworld(), origin);
 	}
 
 	private static void hover(ServerPlayer player) {
@@ -347,7 +347,7 @@ public final class Orbit {
 
 	/** Whether this giant has finished growing since they got here. */
 	private static boolean isGrown(ServerPlayer player) {
-		return player.server.getTickCount() - ARRIVED.getOrDefault(player.getUUID(), -10000) > GROW_TICKS + 20;
+		return player.level().getServer().getTickCount() - ARRIVED.getOrDefault(player.getUUID(), -10000) > GROW_TICKS + 20;
 	}
 
 	/** Everything that only goes for someone up here. */
@@ -365,35 +365,35 @@ public final class Orbit {
 	private static void resume(ServerPlayer player) {
 		CompoundTag state = state(player);
 		// They were nearly down.
-		if (state.getBoolean("landing")) {
+		if (state.getBooleanOr("landing", false)) {
 			descend(player, GiantSize.COLOSSAL);
 			return;
 		}
-		if (state.getBoolean("drifting")) {
+		if (state.getBooleanOr("drifting", false)) {
 			hover(player);
 		}
-		GlobeMap.paint(player.server.overworld(), origin(state), state.getDouble("radius")).thenAcceptAsync(picture -> {
+		GlobeMap.paint(player.level().getServer().overworld(), origin(state), state.getDoubleOr("radius", 0.0)).thenAcceptAsync(picture -> {
 			if (!player.hasDisconnected() && isIn(player.level())) {
 				Network.sendTo(player, new Network.Globe(picture));
 				send(player, state(player), false);
 			}
-		}, player.server);
+		}, player.level().getServer());
 	}
 
 	/** What is known about someone up here. Whoever got here some other way belongs to the spawn point. */
 	private static CompoundTag state(ServerPlayer player) {
 		CompoundTag data = player.getPersistentData();
 		if (!data.contains(STATE)) {
-			BlockPos spawn = player.server.overworld().getSharedSpawnPos();
+			BlockPos spawn = player.level().getServer().overworld().getRespawnData().pos();
 			CompoundTag state = new CompoundTag();
 			state.putDouble("x", spawn.getX() + 0.5);
 			state.putDouble("y", spawn.getY());
 			state.putDouble("z", spawn.getZ() + 0.5);
 			data.put(STATE, state);
 		}
-		CompoundTag state = data.getCompound(STATE);
+		CompoundTag state = data.getCompoundOrEmpty(STATE);
 		// Whoever was up here before planets had a size.
-		if (state.getDouble("radius") < 1.0) {
+		if (state.getDoubleOr("radius", 0.0) < 1.0) {
 			state.putDouble("radius", Bend.PLANET_RADIUS);
 		}
 		return state;
@@ -401,18 +401,18 @@ public final class Orbit {
 
 	/** Where in the real world they grew. */
 	private static Vec3 origin(CompoundTag state) {
-		return new Vec3(state.getDouble("x"), state.getDouble("y"), state.getDouble("z"));
+		return new Vec3(state.getDoubleOr("x", 0.0), state.getDoubleOr("y", 0.0), state.getDoubleOr("z", 0.0));
 	}
 
 	/** The top of the planet up here, which is that same spot. Two giants who grew close to each other end up close to each other. */
 	private static Vec3 top(CompoundTag state) {
-		return new Vec3(state.getDouble("x") / SCALE, FLOOR, state.getDouble("z") / SCALE);
+		return new Vec3(state.getDoubleOr("x", 0.0) / SCALE, FLOOR, state.getDoubleOr("z", 0.0) / SCALE);
 	}
 
 	private static void send(ServerPlayer player, CompoundTag state, boolean arriving) {
 		Vec3 top = top(state);
-		int mode = LANDING.containsKey(player.getUUID()) ? Network.Space.LANDING : state.getBoolean("drifting") ? Network.Space.DRIFTING : Network.Space.STANDING;
-		Network.sendTo(player, new Network.Space(top.x, top.z, (float) state.getDouble("radius"), state.getFloat("yaw"), mode, arriving));
+		int mode = LANDING.containsKey(player.getUUID()) ? Network.Space.LANDING : state.getBooleanOr("drifting", false) ? Network.Space.DRIFTING : Network.Space.STANDING;
+		Network.sendTo(player, new Network.Space(top.x, top.z, (float) state.getDoubleOr("radius", 0.0), state.getFloatOr("yaw", 0.0F), mode, arriving));
 	}
 
 	/**
@@ -425,14 +425,14 @@ public final class Orbit {
 			return null;
 		}
 		CompoundTag state = state(player);
-		if (state.getBoolean("drifting") && !LANDING.containsKey(player.getUUID())) {
+		if (state.getBooleanOr("drifting", false) && !LANDING.containsKey(player.getUUID())) {
 			return null;
 		}
-		int now = player.server.getTickCount();
+		int now = player.level().getServer().getTickCount();
 		Integer landing = LANDING.get(player.getUUID());
 		double grown = landing != null
-			? 1.0 - Mth.clamp((double) (now - landing) / SHRINK_TICKS, 0.0, 1.0)
-			: Mth.clamp((double) (now - ARRIVED.getOrDefault(player.getUUID(), -10000) - 10) / GROW_TICKS, 0.0, 1.0);
+			? 1.0 - Math.clamp((double) (now - landing) / SHRINK_TICKS, 0.0, 1.0)
+			: Math.clamp((double) (now - ARRIVED.getOrDefault(player.getUUID(), -10000) - 10) / GROW_TICKS, 0.0, 1.0);
 		Vec3 origin = origin(state);
 		float scale = (float) (GiantSize.COLOSSAL * Math.pow(SCALE / GiantSize.COLOSSAL, grown));
 		return new Network.Titan(player.getUUID(), origin.x, origin.y, origin.z, player.getYRot(), scale, Network.Titan.STANDING);
@@ -484,7 +484,7 @@ public final class Orbit {
 			return Optional.empty();
 		}
 		CompoundTag state = state(player);
-		Vec3 body = bodySpot(top(state), state.getFloat("yaw"), sun);
+		Vec3 body = bodySpot(top(state), state.getFloatOr("yaw", 0.0F), sun);
 		return Optional.of(body).filter(spot -> isInReach(player.getEyePosition(), player.getViewVector(1.0F), spot, sun));
 	}
 }

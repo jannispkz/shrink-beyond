@@ -2,9 +2,8 @@ package shrinkbeyond.little;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -13,11 +12,11 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
@@ -29,6 +28,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import shrinkbeyond.Saving;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
@@ -41,63 +41,66 @@ final class TinyBows {
 	private TinyBows() {
 	}
 
-	static InteractionResultHolder<ItemStack> useBow(Player player, InteractionHand hand) {
+	static InteractionResult useBow(Player player, InteractionHand hand) {
 		ItemStack bow = player.getItemInHand(hand);
 		if (ammo(player, false).isEmpty()) {
-			return InteractionResultHolder.fail(bow);
+			return InteractionResult.FAIL;
 		}
 		player.startUsingItem(hand);
-		return InteractionResultHolder.consume(bow);
+		return InteractionResult.CONSUME.heldItemTransformedTo(bow);
 	}
 
-	static void releaseBow(ItemStack bow, Level level, Player player, int held) {
+	static boolean releaseBow(ItemStack bow, Level level, Player player, int held) {
 		float power = BowItem.getPowerForTime(held);
 		ItemStack ammo = ammo(player, false);
 		if (power < 0.1F || ammo.isEmpty()) {
-			return;
+			return false;
 		}
 		List<ItemStack> drawn = draw(bow, ammo, player);
 		if (level instanceof ServerLevel server) {
 			shoot(server, player, player.getUsedItemHand(), bow, drawn, false, power);
 		}
-		sound(level, player, SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (level.random.nextFloat() * 0.4F + 1.2F) + power * 0.5F);
+		sound(level, player, SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (level.getRandom().nextFloat() * 0.4F + 1.2F) + power * 0.5F);
+		return true;
 	}
 
-	static InteractionResultHolder<ItemStack> useCrossbow(Level level, Player player, InteractionHand hand) {
+	static InteractionResult useCrossbow(Level level, Player player, InteractionHand hand) {
 		ItemStack crossbow = player.getItemInHand(hand);
 		ChargedProjectiles loaded = crossbow.get(DataComponents.CHARGED_PROJECTILES);
 		if (loaded != null && !loaded.isEmpty()) {
 			if (level instanceof ServerLevel server) {
 				crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
-				shoot(server, player, hand, crossbow, loaded.getItems(), true, 1.0F);
+				shoot(server, player, hand, crossbow, loaded.itemCopies().toList(), true, 1.0F);
 				if (player instanceof ServerPlayer shooter) {
 					CriteriaTriggers.SHOT_CROSSBOW.trigger(shooter, TinyItem.grow(crossbow));
 				}
 			}
-			return InteractionResultHolder.consume(crossbow);
+			return InteractionResult.CONSUME.heldItemTransformedTo(crossbow);
 		}
 		if (ammo(player, true).isEmpty()) {
-			return InteractionResultHolder.fail(crossbow);
+			return InteractionResult.FAIL;
 		}
 		player.startUsingItem(hand);
-		return InteractionResultHolder.consume(crossbow);
+		return InteractionResult.CONSUME.heldItemTransformedTo(crossbow);
 	}
 
-	static void releaseCrossbow(ItemStack crossbow, Level level, Player player, int held) {
+	static boolean releaseCrossbow(ItemStack crossbow, Level level, Player player, int held) {
 		ItemStack ammo = ammo(player, true);
 		if (held < CrossbowItem.getChargeDuration(crossbow, player) || CrossbowItem.isCharged(crossbow) || ammo.isEmpty()) {
-			return;
+			return false;
 		}
 		List<ItemStack> drawn = draw(crossbow, ammo, player);
-		if (!drawn.isEmpty()) {
-			crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(drawn));
-			sound(level, player, SoundEvents.CROSSBOW_LOADING_END.value(), 1.0F, 1.0F / (level.random.nextFloat() * 0.5F + 1.0F) + 0.2F);
+		if (drawn.isEmpty()) {
+			return false;
 		}
+		crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(drawn));
+		sound(level, player, SoundEvents.CROSSBOW_LOADING_END.value(), 1.0F, 1.0F / (level.getRandom().nextFloat() * 0.5F + 1.0F) + 0.2F);
+		return true;
 	}
 
 	/** The creaks of winding it up. */
 	static void windCrossbow(ItemStack crossbow, Level level, LivingEntity player, int left) {
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			return;
 		}
 		int charge = CrossbowItem.getChargeDuration(crossbow, player);
@@ -192,8 +195,9 @@ final class TinyBows {
 				}
 				arrow.setCritArrow(pull == 1.0F);
 				level.addFreshEntity(arrow);
+				arrow.applyOnProjectileSpawned(level, ammo);
 			}
-			weapon.hurtAndBreak(rocket ? 3 : 1, player, LivingEntity.getSlotForHand(hand));
+			weapon.hurtAndBreak(rocket ? 3 : 1, player, hand.asEquipmentSlot());
 		}
 	}
 
@@ -207,13 +211,14 @@ final class TinyBows {
 
 	/** The game's own arrow, with everything the bow gives it, handed on to a little one. */
 	private static AbstractArrow arrow(ServerLevel level, Player player, ItemStack weapon, ItemStack ammo) {
-		AbstractArrow big = ((ArrowItem) TinyItem.grow(ammo).getItem()).createArrow(level, ammo, player, weapon);
+		// It remembers the normal bow, as that is what the game knows how to reward.
+		AbstractArrow big = ((ArrowItem) TinyItem.grow(ammo).getItem()).createArrow(level, ammo, player, TinyItem.grow(weapon));
 		// Further down it is the player's own size, and still the tiny arrow to pick up.
 		if (Depth.of(level) != null) {
 			return big;
 		}
 		LittleArrow arrow = new LittleArrow(Littles.ARROW.get(), level);
-		arrow.load(big.saveWithoutId(new CompoundTag()));
+		Saving.copy(big, arrow);
 		arrow.setOwner(player);
 		arrow.setPos(player.getX(), player.getEyeY() - 0.1 * SCALE, player.getZ());
 		return arrow;

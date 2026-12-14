@@ -3,38 +3,38 @@ package shrinkbeyond.dev;
 import static shrinkbeyond.dev.Testing.EMPTY;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.sensing.Sensor;
 import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
-import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.goat.Goat;
-import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.size.TinyNameTag;
 import shrinkbeyond.size.TinySize;
 
 /** Creatures and bodies around tiny players. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class CreatureTests {
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -61,14 +61,14 @@ public class CreatureTests {
 		helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void animalsFollowFoodHeldByTheTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
 		// Further apart than monsters notice someone tiny from.
-		Cow cow = helper.spawn(EntityType.COW, new BlockPos(0, 2, 0));
-		Goat goat = helper.spawn(EntityType.GOAT, new BlockPos(0, 2, 0));
-		Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(0, 2, 0));
+		Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(0, 2, 0));
+		Goat goat = helper.spawn(EntityTypes.GOAT, new BlockPos(0, 2, 0));
+		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, new BlockPos(0, 2, 0));
 		ServerPlayer player = tiny(helper, new Vec3(4.5, 2, 4.5));
 		join(helper, player);
 
@@ -77,15 +77,15 @@ public class CreatureTests {
 		boolean emptyHanded = follow.canUse();
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
 		boolean cowComes = follow.canUse();
-		Sensor<? super Goat> smell = SensorType.GOAT_TEMPTATIONS.create();
+		Sensor<? super Goat> smell = SensorType.FOOD_TEMPTATIONS.create();
 		for (int i = 0; i < 40; i++) {
 			smell.tick(level, goat);
 		}
 		boolean goatComes = goat.getBrain().getMemory(MemoryModuleType.TEMPTING_PLAYER).orElse(null) == player;
 		TargetingConditions hunt = TargetingConditions.forCombat().range(16.0).ignoreLineOfSight();
-		boolean hunted = hunt.test(zombie, player);
+		boolean hunted = hunt.test(level, zombie, player);
 		TinySize.setScale(player, 1.0);
-		boolean huntedBig = hunt.test(zombie, player);
+		boolean huntedBig = hunt.test(level, zombie, player);
 		leave(helper, player);
 
 		helper.assertFalse(emptyHanded, "nothing to follow without food");
@@ -100,8 +100,10 @@ public class CreatureTests {
 	private static boolean shotAt(GameTestHelper helper, ServerPlayer target, double aside) {
 		Vec3 from = target.position().add(-1.0, 0.05, aside);
 		Vec3 way = new Vec3(2.0, 0.0, 0.0);
-		Snowball ball = new Snowball(helper.getLevel(), from.x, from.y, from.z);
+		Snowball ball = new Snowball(helper.getLevel(), from.x, from.y, from.z, new ItemStack(Items.SNOWBALL));
 		ball.setDeltaMovement(way);
+		// The game leaves no room around anyone for what has only just been thrown.
+		ball.tickCount = 20;
 		boolean thrown = ProjectileUtil.getHitResultOnMoveVector(ball, entity -> entity == target).getType() == HitResult.Type.ENTITY;
 		boolean arrow = ProjectileUtil.getEntityHitResult(
 			helper.getLevel(), ball, from, from.add(way), new AABB(from, from.add(way)).inflate(1.0), entity -> entity == target
@@ -110,7 +112,7 @@ public class CreatureTests {
 		return arrow;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void shotsHaveToReachTheTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer small = tiny(helper, new Vec3(2.5, 2, 1.5));
@@ -139,14 +141,14 @@ public class CreatureTests {
 		return Math.abs(first.getDeltaMovement().x);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinyBarelyShoveTheBig(GameTestHelper helper) {
 		floor(helper);
 		Vec3 middle = new Vec3(2.5, 2, 2.5);
 		Vec3 beside = middle.add(0.3, 0, 0);
-		Cow cow = helper.spawn(EntityType.COW, new BlockPos(2, 2, 2));
+		Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(2, 2, 2));
 		cow.setPos(helper.absoluteVec(middle));
-		Villager villager = helper.spawn(EntityType.VILLAGER, new BlockPos(2, 2, 2));
+		Villager villager = helper.spawn(EntityTypes.VILLAGER, new BlockPos(2, 2, 2));
 		villager.setPos(helper.absoluteVec(middle));
 		ServerPlayer large = big(helper, beside);
 		ServerPlayer small = tiny(helper, beside);
@@ -166,7 +168,7 @@ public class CreatureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void twoTinyOnesShoveLikeAnyone(GameTestHelper helper) {
 		floor(helper);
 		Vec3 middle = new Vec3(2.5, 2, 2.5);
@@ -178,7 +180,7 @@ public class CreatureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void namesSitOnTinyHeads(GameTestHelper helper) {
 		double head = tiny(helper, new Vec3(2.5, 2, 2.5)).getBbHeight();
 		double tiny = TinySize.TINY_SCALE;

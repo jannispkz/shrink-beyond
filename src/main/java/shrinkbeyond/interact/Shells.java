@@ -7,7 +7,7 @@ import java.util.function.IntConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -139,7 +139,7 @@ public final class Shells {
 		if (entity == null || entity.getLevel() == null || !(entity instanceof LidBlockEntity lid)) {
 			return false;
 		}
-		if (entity.getLevel().isClientSide) {
+		if (entity.getLevel().isClientSide()) {
 			return lid.getOpenNess(1.0F) > 0.0F;
 		}
 		if (entity instanceof EnderChestBlockEntity ender) {
@@ -256,13 +256,13 @@ public final class Shells {
 	/** What the walls are made of, seen from inside. */
 	public static BlockState material(BlockState state) {
 		if (state.getBlock() instanceof SignBlock sign) {
-			ResourceLocation planks = ResourceLocation.parse(sign.type().name() + "_planks");
+			Identifier planks = Identifier.parse(sign.type().name() + "_planks");
 			return BuiltInRegistries.BLOCK.getOptional(planks).orElse(Blocks.OAK_PLANKS).defaultBlockState();
 		}
 		if (state.getBlock() instanceof ShulkerBoxBlock box) {
 			DyeColor color = box.getColor();
 			return color == null ? Blocks.PURPUR_BLOCK.defaultBlockState()
-				: BuiltInRegistries.BLOCK.get(ResourceLocation.withDefaultNamespace(color.getName() + "_concrete")).defaultBlockState();
+				: BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace(color.getName() + "_concrete")).defaultBlockState();
 		}
 		if (state.is(Blocks.ENDER_CHEST)) {
 			return Blocks.OBSIDIAN.defaultBlockState();

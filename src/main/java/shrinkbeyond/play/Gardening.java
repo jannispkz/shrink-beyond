@@ -11,12 +11,12 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.AreaEffectCloud;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.AbstractCandleBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.SimpleWaterloggedBlock;
@@ -62,7 +63,7 @@ final class Gardening {
 	static boolean isTool(Player player, ItemStack held) {
 		Item item = TinyItem.grow(held).getItem();
 		return (TinyItem.isTiny(held) || player.hasInfiniteMaterials())
-			&& (item instanceof HoeItem || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL
+			&& (TinyItem.grow(held).is(ItemTags.HOES) || item == Items.BUCKET || item == Items.WATER_BUCKET || item == Items.BONE_MEAL
 			|| item == Items.GLASS_BOTTLE || item == Items.LAVA_BUCKET || LittleFire.isLighter(item) || isWaterBottle(held));
 	}
 
@@ -73,8 +74,9 @@ final class Gardening {
 
 	/** Uses a garden tool on what is looked at. Returns false when there is nothing for it to do. */
 	static boolean use(Player player, InteractionHand hand, BlockHitResult hit) {
-		Item item = TinyItem.grow(player.getItemInHand(hand)).getItem();
-		if (item instanceof HoeItem) {
+		ItemStack held = TinyItem.grow(player.getItemInHand(hand));
+		Item item = held.getItem();
+		if (held.is(ItemTags.HOES)) {
 			return till(player, hand, hit);
 		}
 		if (item == Items.WATER_BUCKET || item == Items.LAVA_BUCKET) {
@@ -114,7 +116,7 @@ final class Gardening {
 		BlockPos at = region.first();
 		Pixel soil = pixels.pixel(at);
 		BlockState mud = Blocks.MUD.defaultBlockState();
-		if (hit.getDirection() == Direction.DOWN || !soil.state().is(BlockTags.CONVERTABLE_TO_MUD) || !pixels.canChange(at)
+		if (hit.getDirection() == Direction.DOWN || !soil.state().is(BlockTags.CONVERTIBLE_TO_MUD) || !pixels.canChange(at)
 			|| !PixelActions.canWorkOn(player, region) || !change(player, pixels, at, soil.isBuilt() ? Pixel.built(mud) : Pixel.natural(mud))) {
 			return false;
 		}
@@ -142,31 +144,14 @@ final class Gardening {
 		return true;
 	}
 
+	/** What a hoe makes of the ground is up to the game, see {@link HandTools#transform}. */
 	private static boolean till(Player player, InteractionHand hand, BlockHitResult hit) {
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
-		PixelLevel pixels = new PixelLevel(player.level());
-		BlockPos at = region.first();
-		Pixel soil = pixels.pixel(at);
-		BlockState state = soil.state();
-		Pixel tilled;
-		if (state.is(Blocks.COARSE_DIRT) || state.is(Blocks.ROOTED_DIRT)) {
-			tilled = soil.isBuilt() ? Pixel.built(Blocks.DIRT.defaultBlockState()) : Pixel.natural(Blocks.DIRT.defaultBlockState());
-		} else if ((state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.DIRT) || state.is(Blocks.DIRT_PATH))
-			&& hit.getDirection() != Direction.DOWN && pixels.getBlockState(at.above()).isAir()) {
-			tilled = Pixel.built(Blocks.FARMLAND.defaultBlockState());
-		} else {
+		Runnable tilling = HandTools.transform(player, hand, hit);
+		if (tilling == null || !new PixelLevel(player.level()).canChange(region.first()) || !PixelActions.canWorkOn(player, region)) {
 			return false;
 		}
-		if (!pixels.canChange(at) || !PixelActions.canWorkOn(player, region) || !change(player, pixels, at, tilled)) {
-			return false;
-		}
-		sound(player, region, SoundEvents.HOE_TILL);
-		if (!player.level().isClientSide) {
-			if (state.is(Blocks.ROOTED_DIRT)) {
-				PixelActions.dropTiny((ServerLevel) player.level(), region.box().getCenter(), new ItemStack(Items.HANGING_ROOTS));
-			}
-			player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
-		}
+		tilling.run();
 		return true;
 	}
 
@@ -183,7 +168,7 @@ final class Gardening {
 			return false;
 		}
 		boolean lava = liquid == Blocks.LAVA;
-		if (!lava && level.dimensionType().ultraWarm()) {
+		if (!lava && level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, region.pos())) {
 			TinyVoices.little(player.level(), player, region.box().getCenter(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.0F);
 		} else if (change(player, pixels, at, soaks ? filled(pixels.pixel(at), liquid) : Pixel.built(liquid.defaultBlockState()))) {
 			sound(player, region, lava ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY);
@@ -216,7 +201,7 @@ final class Gardening {
 	static boolean soaks(@Nullable Player player, PixelLevel pixels, BlockPos at) {
 		BlockState state = pixels.pixel(at).state();
 		return pixels.pixel(at).isBuilt() && state.getBlock() instanceof SimpleWaterloggedBlock block && !state.getValue(BlockStateProperties.WATERLOGGED)
-			&& block.canPlaceLiquid(player, pixels, at, state, Fluids.WATER);
+			&& block.canPlaceLiquid(player, pixels, at, state, Fluids.WATER.defaultFluidState());
 	}
 
 	/** Water can be poured where there is nothing, or where water only runs past. */
@@ -331,7 +316,7 @@ final class Gardening {
 			}
 			return true;
 		}
-		if (!(pixel.state().getBlock() instanceof BonemealableBlock plant) || !plant.isValidBonemealTarget(pixels, at, pixel.state())) {
+		if (!(pixel.state().getBlock() instanceof BonemealableBlock plant) || !LittlePlants.takesBoneMeal(plant, pixels, at, pixel.state())) {
 			return false;
 		}
 		if (player.level() instanceof ServerLevel level) {

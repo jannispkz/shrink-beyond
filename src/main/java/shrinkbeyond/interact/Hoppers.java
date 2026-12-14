@@ -14,7 +14,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import shrinkbeyond.size.TinySize;
@@ -35,12 +34,12 @@ final class Hoppers {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player) {
 				tick(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> SLIDING.remove(event.getEntity().getUUID()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> SLIDING.remove(event.getEntity().getUUID()));
 	}
 
 	private static void tick(ServerPlayer player) {

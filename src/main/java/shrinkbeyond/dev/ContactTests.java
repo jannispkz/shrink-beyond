@@ -1,5 +1,6 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import static shrinkbeyond.dev.Testing.EMPTY;
 import static shrinkbeyond.dev.Testing.pixel;
 
@@ -8,12 +9,12 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -21,7 +22,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
@@ -33,7 +34,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Bounces;
 import shrinkbeyond.interact.TinyShapes;
@@ -50,7 +51,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** What little and dug pixels do to a body on them or in them, and what little pistons do with one. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class ContactTests {
 	/** The air above the floor. Pixels of the floor are at height -1 from here. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -148,7 +149,7 @@ public class ContactTests {
 
 	// Slippery, slow and bouncy
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleIceSlides(GameTestHelper helper) {
 		floor(helper);
 		row(helper, 2, Blocks.STONE);
@@ -162,7 +163,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugIceStaysSlippery(GameTestHelper helper) {
 		floor(helper);
 		dug(helper, Blocks.BLUE_ICE);
@@ -171,7 +172,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void soulSandAndHoneySlow(GameTestHelper helper) {
 		floor(helper);
 		row(helper, 2, Blocks.STONE);
@@ -201,7 +202,7 @@ public class ContactTests {
 	}
 
 	/** Big players sink in a little, which would put tiny eyes below the ground. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPlayersStandOnTopOfSoftGround(GameTestHelper helper) {
 		floor(helper);
 		for (BlockState ground : softGrounds()) {
@@ -221,7 +222,7 @@ public class ContactTests {
 	}
 
 	/** Someone big has sunk in a little, so that is where they are when they get small. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void shrinkingOnSoftGroundLeavesYouOnTop(GameTestHelper helper) {
 		floor(helper);
 		for (BlockState ground : softGrounds()) {
@@ -248,7 +249,7 @@ public class ContactTests {
 	}
 
 	/** Only its foot is solid for everyone else. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPlayersStandOnTheDeskOfALectern(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.LECTERN.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
@@ -261,7 +262,7 @@ public class ContactTests {
 	}
 
 	/** Whoever is big stands on its foot, with their feet in the desk. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void shrinkingOnALecternPutsYouOnItsDesk(GameTestHelper helper) {
 		floor(helper);
 		for (Direction facing : Direction.Plane.HORIZONTAL) {
@@ -283,7 +284,7 @@ public class ContactTests {
 	}
 
 	/** A friend puts layer after layer where they are, or they are teleported into it. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void nobodyTinyStaysInSnow(GameTestHelper helper) {
 		floor(helper);
 		for (int layers = 1; layers <= 8; layers++) {
@@ -296,7 +297,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleThingsStayOnTopOfSoftGround(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.SOUL_SAND);
@@ -305,7 +306,7 @@ public class ContactTests {
 		boat.setPos(helper.absoluteVec(pixel(BLOCK, 5, 17, 5)));
 		arrow.setPos(helper.absoluteVec(pixel(BLOCK, 11, 20, 11)));
 		arrow.setDeltaMovement(0.0, -0.1, 0.0);
-		ArmorStand stand = new ArmorStand(EntityType.ARMOR_STAND, helper.getLevel());
+		ArmorStand stand = new ArmorStand(EntityTypes.ARMOR_STAND, helper.getLevel());
 		stand.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
 		stand.refreshDimensions();
 		stand.setPos(helper.absoluteVec(pixel(BLOCK, 5, 16, 11)));
@@ -319,7 +320,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugSoulSandSlows(GameTestHelper helper) {
 		floor(helper);
 		dug(helper, Blocks.SOUL_SAND);
@@ -327,7 +328,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void soulSpeedWorksOnLittleSouls(GameTestHelper helper) {
 		floor(helper);
 		row(helper, 2, Blocks.STONE);
@@ -359,7 +360,7 @@ public class ContactTests {
 		return most;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleSlimeBouncesAsHighAsRealSlime(GameTestHelper helper) {
 		floor(helper);
 		// Put down by hand, on the floor under the spot they fall on.
@@ -372,17 +373,17 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleBedsBounce(GameTestHelper helper) {
 		floor(helper);
-		BlockState foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
-		build(helper, new BlockPos(8, 0, 8), foot, new BlockPos(8, 0, 9), foot.setValue(BedBlock.PART, BedPart.HEAD));
+		BlockState foot = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(AbstractBedBlock.FACING, Direction.SOUTH);
+		build(helper, new BlockPos(8, 0, 8), foot, new BlockPos(8, 0, 9), foot.setValue(AbstractBedBlock.PART, BedPart.HEAD));
 		double high = bounce(helper, 0.5625, 8);
 		helper.assertTrue(high > 1.5 && high < 4.0, "a drop of 8 pixels should bounce about a third of the way back, not " + high);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugSlimeThrowsHigher(GameTestHelper helper) {
 		floor(helper);
 		dug(helper, Blocks.SLIME_BLOCK);
@@ -391,7 +392,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleHoneyIsSlidDownSlowly(GameTestHelper helper) {
 		floor(helper);
 		Object[] wall = new Object[24];
@@ -413,7 +414,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugHoneyCanStillBeClimbed(GameTestHelper helper) {
 		floor(helper);
 		dug(helper, Blocks.HONEY_BLOCK);
@@ -423,7 +424,7 @@ public class ContactTests {
 
 	// Things that hurt
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleMagmaBurnsUnlessSneaking(GameTestHelper helper) {
 		floor(helper);
 		row(helper, 8, Blocks.MAGMA_BLOCK);
@@ -441,7 +442,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugMagmaBurns(GameTestHelper helper) {
 		floor(helper);
 		dug(helper, Blocks.MAGMA_BLOCK);
@@ -459,7 +460,7 @@ public class ContactTests {
 		return item;
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleCactusStingsAndEatsTinyThings(GameTestHelper helper) {
 		floor(helper);
 		build(helper,
@@ -485,7 +486,7 @@ public class ContactTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleBushesRosesAndFiresHurt(GameTestHelper helper) {
 		floor(helper);
 		build(helper,
@@ -512,7 +513,7 @@ public class ContactTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littlePowderSnowSwallowsWithoutLeather(GameTestHelper helper) {
 		floor(helper);
 		row(helper, 5, Blocks.POWDER_SNOW);
@@ -557,7 +558,7 @@ public class ContactTests {
 		helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSlimeOnAPistonLaunches(GameTestHelper helper) {
 		floor(helper);
 		build(helper,
@@ -575,7 +576,7 @@ public class ContactTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleHoneyOnAPistonCarries(GameTestHelper helper) {
 		floor(helper);
 		// A pixel off the floor, or the honey would try to take the floor with it.
@@ -595,7 +596,7 @@ public class ContactTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aWallOfLittlePixelsPushesOnce(GameTestHelper helper) {
 		floor(helper);
 		// The honey takes the planks beside it along, so two pixels run into them at the same time.
@@ -615,7 +616,7 @@ public class ContactTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littlePistonsDoNotPushThroughWalls(GameTestHelper helper) {
 		floor(helper);
 		build(helper,

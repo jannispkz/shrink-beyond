@@ -2,7 +2,7 @@ package shrinkbeyond.little;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -12,7 +12,7 @@ import net.minecraft.tags.PaintingVariantTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.decoration.HangingEntity;
-import net.minecraft.world.entity.decoration.PaintingVariant;
+import net.minecraft.world.entity.decoration.painting.PaintingVariant;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -24,7 +24,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
@@ -42,17 +42,17 @@ public final class Hangings {
 	public static final RegistryObject<EntityType<LittleFrame>> FRAME = TYPES.register("little_frame", () -> EntityType.Builder
 		.<LittleFrame>of(LittleFrame::new, MobCategory.MISC)
 		.sized(0.05F, 0.05F).clientTrackingRange(4).updateInterval(Integer.MAX_VALUE)
-		.build("little_frame"));
+		.build(TYPES.key("little_frame")));
 	public static final RegistryObject<EntityType<LittlePainting>> PAINTING = TYPES.register("little_painting", () -> EntityType.Builder
 		.<LittlePainting>of(LittlePainting::new, MobCategory.MISC)
 		.sized(0.05F, 0.05F).clientTrackingRange(4).updateInterval(Integer.MAX_VALUE)
-		.build("little_painting"));
+		.build(TYPES.key("little_painting")));
 
 	private Hangings() {
 	}
 
-	public static void register(IEventBus bus) {
-		TYPES.register(bus);
+	public static void register(BusGroup group) {
+		TYPES.register(group);
 	}
 
 	public static boolean isOne(ItemStack held) {
@@ -76,7 +76,7 @@ public final class Hangings {
 		if (made == null) {
 			return false;
 		}
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			made.playPlacementSound();
 			level.addFreshEntity(made);
 			made.gameEvent(GameEvent.ENTITY_PLACE, player);
@@ -97,22 +97,22 @@ public final class Hangings {
 		LittlePainting painting = new LittlePainting(PAINTING.get(), level);
 		painting.hangAt(pixel, face);
 		List<Holder<PaintingVariant>> fitting = new ArrayList<>();
-		level.registryAccess().registryOrThrow(Registries.PAINTING_VARIANT).getTagOrEmpty(PaintingVariantTags.PLACEABLE).forEach(fitting::add);
+		level.registryAccess().lookupOrThrow(Registries.PAINTING_VARIANT).getTagOrEmpty(PaintingVariantTags.PLACEABLE).forEach(fitting::add);
 		fitting.removeIf(variant -> {
-			painting.setVariant(variant);
+			painting.show(variant);
 			return !painting.survives();
 		});
 		int biggest = fitting.stream().mapToInt(variant -> variant.value().area()).max().orElse(0);
 		fitting.removeIf(variant -> variant.value().area() < biggest);
-		return Util.getRandomSafe(fitting, level.random).map(variant -> {
-			painting.setVariant(variant);
+		return Util.getRandomSafe(fitting, level.getRandom()).map(variant -> {
+			painting.show(variant);
 			return painting;
 		}).orElse(null);
 	}
 
 	/** Moves what falls out of it as close as it belongs, or it would end up behind the wall across from it. */
 	static ItemEntity inFront(HangingEntity hanging, ItemEntity item) {
-		Vec3 out = Vec3.atLowerCornerOf(hanging.getDirection().getNormal()).multiply(1.0, 0.0, 1.0).scale(0.15 / PixelGrid.SIZE);
+		Vec3 out = Vec3.atLowerCornerOf(hanging.getDirection().getUnitVec3i()).multiply(1.0, 0.0, 1.0).scale(0.15 / PixelGrid.SIZE);
 		item.setPos(hanging.getX() + out.x, item.getY(), hanging.getZ() + out.z);
 		return item;
 	}

@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.Result;
 import net.minecraftforge.event.level.BlockEvent;
 import shrinkbeyond.net.Network;
 
@@ -70,7 +70,7 @@ public final class Protection {
 	/** Whether this giant may take the block here, the way a player breaking it may. */
 	public static boolean allows(ServerPlayer giant, BlockPos pos) {
 		Answers answers = answers(giant);
-		long now = giant.serverLevel().getGameTime();
+		long now = giant.level().getGameTime();
 		long at = pos.asLong();
 		if (answers.refused.get(at) > now) {
 			return false;
@@ -80,15 +80,14 @@ public final class Protection {
 
 	/** Asks afresh. Returns the experience breaking it gives, or -1 when they may not. */
 	static int ask(ServerPlayer giant, BlockPos pos) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		Answers answers = answers(giant);
 		long now = level.getGameTime();
 		BlockPos spot = pos.immutable();
 		long at = spot.asLong();
 		if (level.mayInteract(giant, spot)) {
-			BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(level, spot, level.getBlockState(spot), giant);
-			MinecraftForge.EVENT_BUS.post(event);
-			if (!event.isCanceled() && mayTakeOtherHalf(giant, level, spot)) {
+			BlockEvent.BreakEvent event = breaking(giant, level, spot, level.getBlockState(spot));
+			if (!event.getResult().isDenied() && mayTakeOtherHalf(giant, level, spot)) {
 				answers.allow(at, now);
 				return event.getExpToDrop();
 			}
@@ -99,12 +98,16 @@ public final class Protection {
 		return -1;
 	}
 
+	private static BlockEvent.BreakEvent breaking(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state) {
+		return BlockEvent.BreakEvent.BUS.fire(new BlockEvent.BreakEvent(level, pos, state, player, Result.DEFAULT));
+	}
+
 	/** A bed, door, tall plant or extended piston goes as one, also when the other half is on somebody else's land. */
 	private static boolean mayTakeOtherHalf(ServerPlayer giant, ServerLevel level, BlockPos pos) {
 		BlockState state = level.getBlockState(pos);
 		BlockPos other;
-		if (state.getBlock() instanceof BedBlock) {
-			other = pos.relative(BedBlock.getConnectedDirection(state));
+		if (state.getBlock() instanceof AbstractBedBlock) {
+			other = pos.relative(AbstractBedBlock.getConnectedDirection(state));
 		} else if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
 			other = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER ? pos.above() : pos.below();
 		} else if (state.getBlock() instanceof PistonHeadBlock) {
@@ -117,9 +120,7 @@ public final class Protection {
 		if (!level.mayInteract(giant, other)) {
 			return false;
 		}
-		BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(level, other, level.getBlockState(other), giant);
-		MinecraftForge.EVENT_BUS.post(event);
-		return !event.isCanceled();
+		return !breaking(giant, level, other, level.getBlockState(other)).getResult().isDenied();
 	}
 
 	/** Whether someone tiny may dig or build in the block here. Their own game does not know, and finds out when it is put right. */
@@ -131,15 +132,13 @@ public final class Protection {
 			return true;
 		}
 		Answers answers = answers(tiny);
-		long now = tiny.serverLevel().getGameTime();
+		long now = tiny.level().getGameTime();
 		long at = pos.asLong();
 		if (answers.allowed.get(at) > now) {
 			return true;
 		}
 		// The block itself stays, so nothing that fells whole trees or mines whole veins may think it broke.
-		BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(tiny.serverLevel(), pos.immutable(), Blocks.AIR.defaultBlockState(), tiny);
-		MinecraftForge.EVENT_BUS.post(event);
-		if (event.isCanceled()) {
+		if (breaking(tiny, tiny.level(), pos.immutable(), Blocks.AIR.defaultBlockState()).getResult().isDenied()) {
 			return false;
 		}
 		answers.allow(at, now);
@@ -149,7 +148,7 @@ public final class Protection {
 	/** The same for what someone tiny does without meaning to, with every step. A no is remembered, so they are not told off each time. */
 	public static boolean letsHappen(ServerPlayer tiny, BlockPos pos) {
 		Answers answers = answers(tiny);
-		long now = tiny.serverLevel().getGameTime();
+		long now = tiny.level().getGameTime();
 		if (answers.refused.get(pos.asLong()) > now) {
 			return false;
 		}
@@ -198,10 +197,10 @@ public final class Protection {
 	 * @param way how far they have just moved
 	 */
 	static void watch(ServerPlayer giant, Vec3 way) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		AABB body = giant.getBoundingBox();
 		AABB reach = body.inflate(0.3, 0.0, 0.3)
-			.expandTowards(Mth.clamp(way.x * 3.0, -4.0, 4.0), Mth.clamp(way.y * 3.0, -4.0, 4.0), Mth.clamp(way.z * 3.0, -4.0, 4.0));
+			.expandTowards(Math.clamp(way.x * 3.0, -4.0, 4.0), Math.clamp(way.y * 3.0, -4.0, 4.0), Math.clamp(way.z * 3.0, -4.0, 4.0));
 		// The floor under them is only theirs to ask about while they are coming down on it.
 		int lowest = Mth.floor(way.y < -0.1 ? reach.minY : giant.getY() + 0.01);
 		for (BlockPos pos : BlockPos.betweenClosed(
@@ -222,7 +221,7 @@ public final class Protection {
 	}
 
 	private static boolean isInside(ServerPlayer giant, AABB body) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		VoxelShape space = Shapes.create(body);
 		for (BlockPos pos : BlockPos.betweenClosed(
 			Mth.floor(body.minX), Mth.floor(body.minY), Mth.floor(body.minZ), Mth.floor(body.maxX), Mth.floor(body.maxY), Mth.floor(body.maxZ))) {

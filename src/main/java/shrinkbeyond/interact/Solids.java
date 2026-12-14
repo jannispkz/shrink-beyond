@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.BigDripleafStemBlock;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.CeilingHangingSignBlock;
@@ -39,7 +39,6 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.car.ToyCar;
@@ -99,8 +98,8 @@ public final class Solids {
 
 		TinyShapes.gaps(Solids::isSoft, TinyShapes::normal);
 
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && TinySize.isTiny(player) && !player.isSpectator()) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && TinySize.isTiny(player) && !player.isSpectator()) {
 				scorch(player);
 			}
 		});
@@ -157,7 +156,7 @@ public final class Solids {
 	}
 
 	private static boolean isStalk(BlockState state) {
-		boolean plant = state.getBlock() instanceof BushBlock
+		boolean plant = state.getBlock() instanceof VegetationBlock
 			|| state.getBlock() instanceof SugarCaneBlock
 			|| state.getBlock() instanceof BambooSaplingBlock
 			|| state.getBlock() instanceof BigDripleafStemBlock;

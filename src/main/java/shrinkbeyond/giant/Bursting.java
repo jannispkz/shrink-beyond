@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.Tags;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.pixel.Pixels;
 
 /**
@@ -115,14 +116,14 @@ public final class Bursting {
 
 	/** The first heave, before anything shows. */
 	static void begin(ServerPlayer giant, double to) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		Vec3 at = giant.position();
 		if (to > GiantSize.BIG * 1.01) {
 			level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, (float) (Math.min(to, GiantSize.HUGE) / 4.0), 0.5F);
 		} else {
 			// The first size is heavy, but nothing blows up around it.
 			level.playSound(null, at.x, at.y, at.z, SoundEvents.RAVAGER_STEP, SoundSource.PLAYERS, 2.0F, 0.5F);
-			level.playSound(null, at.x, at.y, at.z, SoundEvents.GRAVEL_BREAK, SoundSource.BLOCKS, 2.0F, 0.5F);
+			level.playSound(null, at.x, at.y, at.z, Sounds.of(SoundEvents.GRAVEL.breakSound()), SoundSource.BLOCKS, 2.0F, 0.5F);
 		}
 		double grown = Math.min(to, GiantSize.HUGE);
 		Stomping.shake(level, giant, at, (float) (1.5 * grown / GiantSize.HUGE), grown * 4.0 + 8.0);
@@ -134,8 +135,8 @@ public final class Bursting {
 	 * @param done whether this is the full size, which takes whatever is still left over their head
 	 */
 	static void open(ServerPlayer giant, double scale, boolean done) {
-		ServerLevel level = giant.serverLevel();
-		RandomSource random = level.random;
+		ServerLevel level = giant.level();
+		RandomSource random = level.getRandom();
 		double grown = Math.min(scale, GiantSize.HUGE);
 		Vec3 middle = giant.position();
 		int floor = Mth.floor(middle.y + 0.01);
@@ -154,7 +155,7 @@ public final class Bursting {
 				for (int z = centerZ - reach; z <= centerZ + reach; z++) {
 					double aside = x + 0.5 - middle.x;
 					double along = z + 0.5 - middle.z;
-					double radius = Math.max(narrowest, narrowest + FLARE * up + 1.5 * BUMPS.getValue(x * 0.3, z * 0.3));
+					double radius = Math.max(narrowest, narrowest + FLARE * up + 1.5 * BUMPS.get(x * 0.3, z * 0.3));
 					if (aside * aside + along * along > radius * radius) {
 						continue;
 					}
@@ -187,11 +188,11 @@ public final class Bursting {
 
 	/** Up and out, higher than rubble from anything that falls down. */
 	private static void fling(ServerLevel level, BlockPos pos, BlockState state, Vec3 from) {
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		Vec3 away = Vec3.atCenterOf(pos).subtract(from).multiply(1.0, 0.0, 1.0).normalize();
 		double speed = 0.4 + random.nextDouble() * 0.5;
 		FallingBlockEntity rubble = FallingBlockEntity.fall(level, pos, state);
 		rubble.setDeltaMovement(away.x * speed, 0.6 + random.nextDouble() * 0.6, away.z * speed);
-		rubble.hurtMarked = true;
+		rubble.syncVelocity = true;
 	}
 }

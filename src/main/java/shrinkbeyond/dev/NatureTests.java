@@ -1,11 +1,13 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.level.block.SpeleothemBlock;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.server.level.ServerLevel;
@@ -14,6 +16,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -26,7 +29,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.CaveVinesBlock;
 import net.minecraft.world.level.block.KelpBlock;
-import net.minecraft.world.level.block.PinkPetalsBlock;
+import net.minecraft.world.level.block.FlowerBedBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
@@ -35,7 +38,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
@@ -49,7 +52,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.PixelActions;
 
 /** Little blocks that fall, grow and feel the weather. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class NatureTests {
 	private static final String EMPTY = Testing.EMPTY;
 	/** The air above the floor. Pixels of the floor are at height -1 from here. */
@@ -119,7 +122,7 @@ public class NatureTests {
 
 	// Falling
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void sandPutDownByHandFallsAndPilesUp(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		for (int y = 0; y < 9; y++) {
@@ -140,7 +143,7 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingUnderAPileBringsItDown(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), state(Blocks.STONE), p(4, 1), state(Blocks.GRAVEL), p(4, 2), state(Blocks.SAND), p(4, 3), state(Blocks.ANVIL),
@@ -162,7 +165,7 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSandGoesOnIntoTheBlockBelow(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
 			helper.setBlock(new BlockPos(x, 0, 2), Blocks.STONE);
@@ -175,7 +178,7 @@ public class NatureTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void halfABlockOfLittleSandStillFallsPixelByPixel(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		PixelLevel pixels = new PixelLevel(helper.getLevel());
@@ -190,7 +193,7 @@ public class NatureTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSandBreaksOnTorchesAndSlabs(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), state(Blocks.TORCH), p(7, 0), state(Blocks.OAK_SLAB));
@@ -205,7 +208,7 @@ public class NatureTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSandStaysOnTheSlabItIsPutOn(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), state(Blocks.TORCH), p(7, 0), state(Blocks.OAK_SLAB));
@@ -225,21 +228,21 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSandSinksAndConcretePowderSets(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), state(Blocks.WATER), p(4, 1), state(Blocks.WATER), p(9, 0), state(Blocks.WATER), p(9, 1), state(Blocks.WATER));
-		build(helper, p(4, 6), state(Blocks.SAND), p(9, 6), state(Blocks.WHITE_CONCRETE_POWDER));
+		build(helper, p(4, 6), state(Blocks.SAND), p(9, 6), state(Blocks.CONCRETE_POWDER.pick(DyeColor.WHITE)));
 		helper.succeedWhen(() -> {
 			expect(helper, 4, 0, Blocks.SAND);
 			expect(helper, 4, 1, Blocks.WATER);
-			expect(helper, 9, 1, Blocks.WHITE_CONCRETE);
+			expect(helper, 9, 1, Blocks.CONCRETE.pick(DyeColor.WHITE));
 			expect(helper, 9, 0, Blocks.WATER);
 			expect(helper, 9, 6, Blocks.AIR);
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleAnvilHurtsSomeoneTinyUnderIt(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 8.5), Items.AIR);
@@ -260,7 +263,7 @@ public class NatureTests {
 	}
 
 	/** Sand stays on a slab it was put on, and what falls on that sand has landed. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleAnvilLandsOnSandOnASlab(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 0), state(Blocks.STONE_SLAB), p(4, 1), state(Blocks.SAND));
@@ -281,7 +284,7 @@ public class NatureTests {
 	}
 
 	/** Four spruces or jungle trees together grow higher than the block above the one they are in. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, skyAccess = true)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, skyAccess = true)
 	public static void tallLittleTreesKeepTheirTops(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		GameTestSequence sequence = helper.startSequence();
@@ -319,7 +322,7 @@ public class NatureTests {
 		sequence.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleStalactiteFallsWhenItsCeilingGoes(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 9), state(Blocks.STONE));
@@ -349,13 +352,102 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
+	public static void littleIciclesAndSpikesHangStandAndFall(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		build(helper, p(4, 9), state(Blocks.PACKED_ICE), p(5, 9), state(Blocks.SULFUR));
+		ServerPlayer player = builder(helper, 5.5);
+		Testing.hold(player, Items.ICICLE, 3);
+		onSide(helper, player, Direction.DOWN, 4, 9);
+		onSide(helper, player, Direction.DOWN, 4, 8);
+		Testing.hold(player, Items.SULFUR_SPIKE, 2);
+		onSide(helper, player, Direction.DOWN, 5, 9);
+		onFloor(helper, player, 7);
+		expect(helper, 4, 8, Blocks.ICICLE);
+		expect(helper, 4, 7, Blocks.ICICLE);
+		expect(helper, 5, 8, Blocks.SULFUR_SPIKE);
+		expect(helper, 7, 0, Blocks.SULFUR_SPIKE);
+		helper.assertTrue(at(helper, BLOCK, 4, 8).getValue(BlockStateProperties.ATTACHED) && !at(helper, BLOCK, 4, 7).getValue(BlockStateProperties.ATTACHED), "which one holds on");
+		helper.assertValueEqual(at(helper, BLOCK, 4, 7).getValue(SpeleothemBlock.TIP_DIRECTION), Direction.DOWN, "tip of the icicle");
+		helper.assertValueEqual(at(helper, BLOCK, 7, 0).getValue(SpeleothemBlock.TIP_DIRECTION), Direction.UP, "tip of the spike on the floor");
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				expect(helper, 4, 7, Blocks.ICICLE);
+				Testing.move(helper, player, Testing.pixel(BLOCK, 5.5, 8, 6.5));
+				dig(helper, player, BLOCK, 4, 9);
+				expect(helper, 4, 9, Blocks.AIR);
+				// Digging one after another in a test looks too quick.
+				PixelActions.remove(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(5, 9, 8), 1));
+				expect(helper, 5, 9, Blocks.AIR);
+				Testing.move(helper, player, Testing.pixel(BLOCK, 5.5, 0, 6.5));
+			})
+			.thenWaitUntil(() -> {
+				expect(helper, 4, 8, Blocks.AIR);
+				expect(helper, 4, 7, Blocks.AIR);
+				expect(helper, 5, 8, Blocks.AIR);
+				expectLying(helper, player, Items.SULFUR_SPIKE, 1);
+			})
+			.thenExecute(() -> expect(helper, 7, 0, Blocks.SULFUR_SPIKE))
+			.thenSucceed();
+	}
+
+	/** Light melts an icicle but for the first bit of it. */
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
+	public static void littleIciclesMeltInTheLight(GameTestHelper helper) {
+		floor(helper, Blocks.STONE);
+		BlockState icicle = state(Blocks.ICICLE).setValue(SpeleothemBlock.TIP_DIRECTION, Direction.DOWN);
+		build(helper, p(4, 9), state(Blocks.PACKED_ICE), p(4, 8), icicle, p(4, 7), icicle);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				randomTick(helper, 4, 8);
+				randomTick(helper, 4, 7);
+			})
+			.thenIdle(5)
+			.thenExecute(() -> {
+				expect(helper, 4, 7, Blocks.ICICLE);
+				helper.setBlock(BLOCK.above(), Blocks.GLOWSTONE);
+			})
+			.thenIdle(10)
+			.thenExecute(() -> {
+				randomTick(helper, 4, 8);
+				randomTick(helper, 4, 7);
+			})
+			.thenWaitUntil(() -> expect(helper, 4, 7, Blocks.AIR))
+			.thenExecute(() -> expect(helper, 4, 8, Blocks.ICICLE))
+			.thenSucceed();
+	}
+
+	/** Big ones open at night and shut by day, and little ones go by the same sky. */
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
+	public static void littleEyeblossomsGoByTheRealSky(GameTestHelper helper) {
+		floor(helper, Blocks.GRASS_BLOCK);
+		build(helper, p(3, 0), state(Blocks.OPEN_EYEBLOSSOM), p(5, 0), state(Blocks.CLOSED_EYEBLOSSOM), p(7, 0), state(Blocks.POTTED_OPEN_EYEBLOSSOM), p(9, 0), state(Blocks.POTTED_CLOSED_EYEBLOSSOM));
+		boolean open = helper.getLevel().environmentAttributes().getValue(EnvironmentAttributes.EYEBLOSSOM_OPEN, helper.absolutePos(BLOCK)).toBoolean(false);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				for (int x = 3; x < 10; x += 2) {
+					randomTick(helper, x, 0);
+				}
+			})
+			.thenWaitUntil(() -> {
+				for (int x = 3; x < 10; x += 2) {
+					Block wanted = x < 6 ? open ? Blocks.OPEN_EYEBLOSSOM : Blocks.CLOSED_EYEBLOSSOM : open ? Blocks.POTTED_OPEN_EYEBLOSSOM : Blocks.POTTED_CLOSED_EYEBLOSSOM;
+					expect(helper, x, 0, wanted);
+				}
+			})
+			.thenSucceed();
+	}
+
 	// Growing
 
 	/** What the game does now and then to a pixel, done right away. Returns what is there. */
 	private static BlockState randomTick(GameTestHelper helper, int x, int y) {
 		ServerLevel hidden = helper.getLevel().getServer().getLevel(Hidden.WORLD);
 		BlockPos at = Hidden.of(helper.getLevel().dimension(), helper.absolutePos(BLOCK), PixelGrid.index(x, y, 8));
-		hidden.getBlockState(at).randomTick(hidden, at, hidden.random);
+		hidden.getBlockState(at).randomTick(hidden, at, hidden.getRandom());
 		return hidden.getBlockState(at);
 	}
 
@@ -369,7 +461,7 @@ public class NatureTests {
 		Testing.rightClick(player, Testing.hit(helper, FLOOR, Direction.UP, x + 0.5, 16, 8.5));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleMushroomGrowsHugeWithBoneMeal(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(8, 0), state(Blocks.MYCELIUM));
@@ -395,7 +487,7 @@ public class NatureTests {
 	}
 
 	/** A block only holds so many different things, and a second petal is one more. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void boneMealIsNotLostWhereNothingMoreFits(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(8, 0), state(Blocks.MOSS_BLOCK), p(8, 1), state(Blocks.PINK_PETALS));
@@ -410,29 +502,31 @@ public class NatureTests {
 		ServerPlayer player = builder(helper, 8.5);
 		Testing.hold(player, Items.BONE_MEAL, 2);
 		onSide(helper, player, Direction.UP, 8, 1);
-		helper.assertValueEqual(at(helper, BLOCK, 8, 1).getValue(PinkPetalsBlock.AMOUNT), 1, "petals");
+		helper.assertValueEqual(at(helper, BLOCK, 8, 1).getValue(FlowerBedBlock.AMOUNT), 1, "petals");
 		helper.assertValueEqual(player.getMainHandItem().getCount(), 2, "bone meal left");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleMushroomsSpreadInTheDarkOnly(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		ServerPlayer player = builder(helper, 8.5);
 		player.setShiftKeyDown(true);
 		Testing.hold(player, Items.RED_MUSHROOM, 1);
 		onFloor(helper, player, 8);
-		helper.assertTrue(helper.getBlockState(BLOCK).isAir(), "a mushroom stands in daylight");
-		for (Direction side : new Direction[] {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
-			helper.setBlock(BLOCK.relative(side), Blocks.STONE);
-		}
+		expect(helper, 8, 0, Blocks.RED_MUSHROOM);
 		helper.startSequence()
-			// The light takes a moment to go.
 			.thenIdle(10)
 			.thenExecute(() -> {
-				onFloor(helper, player, 8);
-				expect(helper, 8, 0, Blocks.RED_MUSHROOM);
+				for (int i = 0; i < 2000; i++) {
+					randomTick(helper, 8, 0);
+				}
+				helper.assertTrue(count(helper, Blocks.RED_MUSHROOM) == 1, "spread in daylight");
+				for (Direction side : new Direction[] {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+					helper.setBlock(BLOCK.relative(side), Blocks.STONE);
+				}
 			})
+			// The light takes a moment to go.
 			.thenIdle(10)
 			.thenWaitUntil(() -> {
 				for (int i = 0; i < 200; i++) {
@@ -444,7 +538,7 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleCaveVinesGrowDownAndGiveBerries(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		build(helper, p(4, 6), state(Blocks.STONE));
@@ -483,7 +577,7 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleVinesAndLichenSpread(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		for (int y = 0; y < 8; y++) {
@@ -528,7 +622,7 @@ public class NatureTests {
 		return builder(helper, x + 0.5);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleKelpGrowsInLittleWater(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		ServerPlayer player = shaft(helper, 4);
@@ -562,7 +656,7 @@ public class NatureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleSeagrassGrowsTall(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		ServerPlayer player = shaft(helper, 4);
@@ -586,7 +680,7 @@ public class NatureTests {
 	}
 
 	/** The two halves come up together and give as much as a big one, whichever of them is cut. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void shearingLittleTallPlantsGivesTwo(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		shaft(helper, 4);
@@ -609,7 +703,7 @@ public class NatureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleTallGrassGivesOneSeedAtMost(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer player = shaft(helper, 8);
@@ -630,7 +724,7 @@ public class NatureTests {
 	}
 
 	/** Between two ticks too, what was picked is no longer there to dig up. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void pickedLittleBerriesCannotBeDugUpAgain(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		build(helper, p(8, 0), state(Blocks.SWEET_BERRY_BUSH).setValue(SweetBerryBushBlock.AGE, 3));
@@ -654,7 +748,7 @@ public class NatureTests {
 		Testing.rightClick(player, Testing.hit(helper, y < 0 ? FLOOR : BLOCK, Direction.UP, x + 0.5, y < 0 ? 16 : y + 1, 8.5));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void boneMealOnGrassBringsUpLittlePlants(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		// Bone meal makes a little tuft tall.
@@ -674,7 +768,7 @@ public class NatureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void boneMealOnFlowers(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer player = builder(helper, 4.5);
@@ -684,14 +778,14 @@ public class NatureTests {
 		onFloor(helper, player, 9);
 		Testing.hold(player, Items.BONE_MEAL, 2);
 		bonemeal(helper, player, 4, 0);
-		helper.assertValueEqual(at(helper, BLOCK, 4, 0).getValue(PinkPetalsBlock.AMOUNT), 2, "petals");
+		helper.assertValueEqual(at(helper, BLOCK, 4, 0).getValue(FlowerBedBlock.AMOUNT), 2, "petals");
 		Testing.move(helper, player, Testing.pixel(BLOCK, 9.5, 0, 5.5));
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.WEST, 9, 0.5, 8.5));
 		helper.assertValueEqual(Testing.tinyCount(player, Items.ROSE_BUSH), 1, "tiny rose bush");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void boneMealOnMossSpreadsIt(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		helper.setBlock(FLOOR, Blocks.MOSS_BLOCK);
@@ -706,7 +800,7 @@ public class NatureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void boneMealOnALittleAzaleaGrowsATree(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer player = builder(helper, 8.5);
@@ -729,7 +823,7 @@ public class NatureTests {
 		BlockPos pos = helper.absolutePos(block);
 		for (int i = 0; i < times; i++) {
 			if (helper.getLevel().getBlockState(pos).getBlock() instanceof PixelBlock) {
-				helper.getLevel().getBlockState(pos).randomTick(helper.getLevel(), pos, helper.getLevel().random);
+				helper.getLevel().getBlockState(pos).randomTick(helper.getLevel(), pos, helper.getLevel().getRandom());
 			}
 		}
 	}
@@ -743,7 +837,7 @@ public class NatureTests {
 		helper.assertTrue(pixels.write(), "could not edit");
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void grassSpreadsOntoLittleDirtAndDiesUnderThings(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		// A bare spot in the lawn, and a little lump of dirt and one of mycelium to spread from.
@@ -771,7 +865,7 @@ public class NatureTests {
 
 	// Weather
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleIceAndSnowMeltInBrightLight(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		ServerPlayer player = builder(helper, 4.5);
@@ -798,8 +892,7 @@ public class NatureTests {
 		BlockPos from = helper.absolutePos(new BlockPos(0, 0, 0));
 		BlockPos to = helper.absolutePos(new BlockPos(4, 5, 4));
 		Holder<Biome> before = level.getBiome(helper.absolutePos(BLOCK));
-		Registry<Biome> biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
-		FillBiomeCommand.fill(level, from, to, biomes.getHolderOrThrow(biome));
+				FillBiomeCommand.fill(level, from, to, level.registryAccess().getOrThrow(biome));
 		return () -> FillBiomeCommand.fill(level, from, to, before);
 	}
 
@@ -813,7 +906,7 @@ public class NatureTests {
 	}
 
 	// Without the sky the test area has a lid of barriers, and no weather gets in.
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, skyAccess = true)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, skyAccess = true)
 	public static void littleWaterFreezesAndSnowSettlesWhereItIsCold(GameTestHelper helper) {
 		floor(helper, Blocks.STONE);
 		// A drop in a hole of its own, and a bump to snow on.

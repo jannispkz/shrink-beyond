@@ -5,7 +5,7 @@ import static shrinkbeyond.dev.Testing.EMPTY;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,7 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantHearing;
 import shrinkbeyond.giant.GiantLooks;
@@ -24,7 +24,7 @@ import shrinkbeyond.size.TinyNameTag;
 import shrinkbeyond.size.TinyVoices;
 
 /** How giants look and sound. What only the player's own game does with this is not seen here. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GiantSenseTests {
 	private static ServerPlayer giant(GameTestHelper helper, Vec3 at, double scale) {
 		ServerPlayer player = Testing.survivor(helper, at, Items.AIR);
@@ -38,7 +38,7 @@ public class GiantSenseTests {
 		EmbeddedChannel channel = (EmbeddedChannel) listener.connection.getConnection().channel();
 		List<ClientboundSoundPacket> heard = new ArrayList<>();
 		for (Object message : channel.outboundMessages()) {
-			if (message instanceof ClientboundSoundPacket packet && packet.getSound().value().getLocation().getPath().equals(sound)) {
+			if (message instanceof ClientboundSoundPacket packet && packet.getSound().value().location().getPath().equals(sound)) {
 				heard.add(packet);
 			}
 		}
@@ -51,7 +51,7 @@ public class GiantSenseTests {
 		return Math.abs(packet.getVolume() - volume) < 0.01F && Math.abs(packet.getPitch() - pitch) < 0.02F;
 	}
 
-	@GameTest(template = EMPTY, batch = "giantvoices")
+	@GameTest(structure = EMPTY, environment = "giantvoices")
 	public static void giantsSoundDeepAndLoudToTheSmaller(GameTestHelper helper) {
 		ServerPlayer maker = giant(helper, new Vec3(2.5, 2, 2.5), GiantSize.HUGE);
 		ServerPlayer normal = Testing.survivor(helper, new Vec3(1.5, 2, 2.5), Items.AIR);
@@ -72,13 +72,12 @@ public class GiantSenseTests {
 			helper.assertTrue(got.size() == 1 && is(got.get(0), 1.0F, 1.0F), "like anyone to a giant their size");
 			helper.assertTrue(heard(maker, "entity.player.hurt").isEmpty(), "their own game plays their own");
 
-			// The burp after a meal is for everyone, the one eating included.
+			// The burp after a meal.
 			maker.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD));
-			maker.eat(helper.getLevel(), maker.getMainHandItem());
+			maker.getMainHandItem().finishUsingItem(helper.getLevel(), maker);
 			List<ClientboundSoundPacket> burp = heard(normal, "entity.player.burp");
 			helper.assertTrue(burp.size() == 1 && burp.get(0).getPitch() < 0.7F, "a deep burp");
-			List<ClientboundSoundPacket> own = heard(maker, "entity.player.burp");
-			helper.assertTrue(own.size() == 1 && own.get(0).getPitch() > 0.85F, "and a normal one to themselves");
+			helper.assertTrue(heard(maker, "entity.player.burp").isEmpty(), "their own game plays that one too");
 
 			// Further off than a normal grunt carries.
 			Testing.move(helper, normal, new Vec3(2.5, 2, 32.5));
@@ -90,7 +89,7 @@ public class GiantSenseTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void giantNamesAndShadowsGoWithTheirSize(GameTestHelper helper) {
 		ServerPlayer normal = Testing.survivor(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
 		ServerPlayer huge = giant(helper, new Vec3(2.5, 2, 2.5), GiantSize.HUGE);
@@ -105,7 +104,7 @@ public class GiantSenseTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theBiggestListenByTheirFeet(GameTestHelper helper) {
 		ServerPlayer huge = giant(helper, new Vec3(2.5, 2, 2.5), GiantSize.HUGE);
 		Vec3 ears = GiantHearing.ears(huge.position());

@@ -20,8 +20,8 @@ abstract class CircuitChunkMixin {
 	Level level;
 
 	@Inject(method = "setBlockState", at = @At("RETURN"))
-	private void shrinkbeyond$noticed(BlockPos pos, BlockState state, boolean moved, CallbackInfoReturnable<BlockState> info) {
-		if (!this.level.isClientSide && info.getReturnValue() != null) {
+	private void shrinkbeyond$noticed(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> info) {
+		if (!this.level.isClientSide() && info.getReturnValue() != null) {
 			Circuits.onBlockSet(this.level, pos);
 		}
 	}

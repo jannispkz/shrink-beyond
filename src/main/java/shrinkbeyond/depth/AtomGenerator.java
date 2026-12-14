@@ -2,16 +2,13 @@ package shrinkbeyond.depth;
 
 import com.mojang.serialization.MapCodec;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Holder;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 
 /** A forest of floating spongy balls that goes on forever, even up and down. */
 public class AtomGenerator extends DepthGenerator {
@@ -29,10 +26,10 @@ public class AtomGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return CompletableFuture.supplyAsync(() -> {
 			for (int layer = 0; layer < HEIGHT / Ball.SPACING; layer++) {
-				Ball ball = Ball.at(chunk.getPos().x >> 1, layer, chunk.getPos().z >> 1);
+				Ball ball = Ball.at(chunk.getPos().x() >> 1, layer, chunk.getPos().z() >> 1);
 				if (ball != null) {
 					fill(chunk, layer, ball);
 				}

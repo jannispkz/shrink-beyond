@@ -1,16 +1,17 @@
 {
-  "carvers": {},
+  "attributes": {
+    "minecraft:audio/ambient_sounds": {
+      "loop": "minecraft:ambient.crimson_forest.loop"
+    },
+    "minecraft:visual/fog_color": "#1c0926",
+    "minecraft:visual/sky_color": "#1c0926"
+  },
+  "carvers": [],
   "downfall": 0.4,
   "effects": {
-    "fog_color": 1837350,
-    "sky_color": 1837350,
-    "water_color": 4159204,
-    "water_fog_color": 329011,
-    "ambient_sound": "minecraft:ambient.crimson_forest.loop"
+    "water_color": "#3f76e4"
   },
   "features": [],
   "has_precipitation": false,
-  "spawn_costs": {},
-  "spawners": {},
   "temperature": 0.8
 }

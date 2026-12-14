@@ -2,9 +2,9 @@ package shrinkbeyond.mixin.client;
 
 import com.google.common.collect.Iterables;
 import java.util.Map;
-import java.util.Queue;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.ParticleGroup;
 import net.minecraft.client.particle.ParticleRenderType;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,7 +19,7 @@ import shrinkbeyond.client.TravelView;
 abstract class ParticleEngineMixin implements TinyParticles.AllParticles {
 	@Shadow
 	@Final
-	private Map<ParticleRenderType, Queue<Particle>> particles;
+	private Map<ParticleRenderType, ParticleGroup<?>> particles;
 
 	@Inject(method = "add", at = @At("HEAD"))
 	private void shrinkbeyond$fitToPlayer(Particle particle, CallbackInfo info) {
@@ -27,10 +27,7 @@ abstract class ParticleEngineMixin implements TinyParticles.AllParticles {
 	}
 
 	/** Dust of the new world would float in front of the old one, and dust in a photo would never move. */
-	@Inject(
-		method = "render(Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;FLnet/minecraft/client/renderer/culling/Frustum;)V",
-		at = @At("HEAD"), cancellable = true
-	)
+	@Inject(method = "extract", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$hideDust(CallbackInfo info) {
 		if (TravelView.isDustHidden()) {
 			info.cancel();
@@ -39,6 +36,6 @@ abstract class ParticleEngineMixin implements TinyParticles.AllParticles {
 
 	@Override
 	public Iterable<Particle> shrinkbeyond$all() {
-		return Iterables.concat(this.particles.values());
+		return Iterables.concat(Iterables.transform(this.particles.values(), group -> ((ParticleGroupAccessor) group).shrinkbeyond$particles()));
 	}
 }

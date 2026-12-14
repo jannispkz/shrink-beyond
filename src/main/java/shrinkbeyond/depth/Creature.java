@@ -60,7 +60,7 @@ public record Creature(
 		return new Creature(
 			entity.getUUID(),
 			entity.getType(),
-			entity instanceof Player player ? player.getGameProfile().getName() : "",
+			entity instanceof Player player ? player.getGameProfile().name() : "",
 			entity.position(),
 			living == null ? entity.getYRot() : living.yBodyRot,
 			living == null ? entity.getYRot() : living.yHeadRot,
@@ -77,7 +77,7 @@ public record Creature(
 		buffer.writeUUID(creature.id);
 		ByteBufCodecs.registry(Registries.ENTITY_TYPE).encode(buffer, creature.type);
 		buffer.writeUtf(creature.playerName);
-		buffer.writeVec3(creature.position);
+		Vec3.STREAM_CODEC.encode(buffer, creature.position);
 		buffer.writeFloat(creature.bodyYaw);
 		buffer.writeFloat(creature.headYaw);
 		buffer.writeFloat(creature.pitch);
@@ -93,7 +93,7 @@ public record Creature(
 		UUID id = buffer.readUUID();
 		EntityType<?> type = ByteBufCodecs.registry(Registries.ENTITY_TYPE).decode(buffer);
 		String playerName = buffer.readUtf();
-		Vec3 position = buffer.readVec3();
+		Vec3 position = Vec3.STREAM_CODEC.decode(buffer);
 		float bodyYaw = buffer.readFloat();
 		float headYaw = buffer.readFloat();
 		float pitch = buffer.readFloat();

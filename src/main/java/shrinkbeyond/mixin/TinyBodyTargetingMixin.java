@@ -1,5 +1,6 @@
 package shrinkbeyond.mixin;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
@@ -30,9 +31,9 @@ abstract class TinyBodyTargetingMixin implements TinySize.FoodLook {
 		}
 	}
 
-	@Redirect(method = "test", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getVisibilityPercent(Lnet/minecraft/world/entity/Entity;)D"))
-	private double shrinkbeyond$seeFoodFromAfar(LivingEntity target, Entity looker) {
-		double seen = target.getVisibilityPercent(looker);
+	@Redirect(method = "test", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getVisibilityPercent(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;)D"))
+	private double shrinkbeyond$seeFoodFromAfar(LivingEntity target, ServerLevel level, Entity looker) {
+		double seen = target.getVisibilityPercent(level, looker);
 		return this.shrinkbeyond$forFood && TinySize.isTiny(target) ? seen / TinySize.NOTICED : seen;
 	}
 }

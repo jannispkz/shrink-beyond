@@ -26,8 +26,8 @@ abstract class CircuitTestServerMixin {
 		MappedRegistry<LevelStem> stems = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable());
 		for (String world : new String[] {"circuits", "gap", "microbes"}) {
 			ResourceKey<LevelStem> key = ResourceKey.create(Registries.LEVEL_STEM, ShrinkBeyond.id(world));
-			context.datapackDimensions().registryOrThrow(Registries.LEVEL_STEM).getOptional(key)
-				.ifPresent(stem -> stems.register(key, stem, RegistrationInfo.BUILT_IN));
+			context.datapackDimensions().lookupOrThrow(Registries.LEVEL_STEM).get(key)
+				.ifPresent(stem -> stems.register(key, stem.value(), RegistrationInfo.BUILT_IN));
 		}
 		return dimensions.bake(stems.freeze());
 	}

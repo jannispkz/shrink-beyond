@@ -17,7 +17,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -279,12 +279,12 @@ public final class Fixtures {
 		boolean lava = state.is(Blocks.LAVA_CAULDRON);
 		boolean snow = state.is(Blocks.POWDER_SNOW_CAULDRON);
 		if (ticks == 0) {
-			SoundEvent sound = lava ? SoundEvents.BUCKET_EMPTY_LAVA : snow ? SoundEvents.BUCKET_EMPTY_POWDER_SNOW : SoundEvents.BUCKET_EMPTY;
+			SoundEvent sound = lava ? SoundEvents.BUCKET_EMPTY_LAVA : snow ? SoundEvents.BUCKET_EMPTY_POWDER_SNOW.value() : SoundEvents.BUCKET_EMPTY;
 			level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 		}
 		ParticleOptions drop = lava ? ParticleTypes.FALLING_LAVA : snow ? ParticleTypes.SNOWFLAKE : ParticleTypes.FALLING_WATER;
 		for (int i = Math.min(4, ways.size()); i > 0; i--) {
-			Vec3i way = ways.get(level.random.nextInt(ways.size()));
+			Vec3i way = ways.get(level.getRandom().nextInt(ways.size()));
 			level.sendParticles(drop, pos.getX() + (way.getX() + 0.5) / 16, pos.getY() + (way.getY() + 0.5) / 16, pos.getZ() + (way.getZ() + 0.5) / 16, 1, 0.01, 0.01, 0.01, 0.0);
 		}
 		// The bigger the way out, the faster.
@@ -346,12 +346,12 @@ public final class Fixtures {
 		if (state.getBlock() instanceof BasePressurePlateBlock || state.getBlock() instanceof DetectorRailBlock) {
 			level.scheduleTick(pos, state.getBlock(), 1);
 		} else if (state.getBlock() instanceof PoweredRailBlock) {
-			level.neighborChanged(pos, state.getBlock(), pos);
+			level.neighborChanged(pos, state.getBlock(), null);
 		} else if (state.getBlock() instanceof CampfireBlock) {
 			BlockState after = putOut(level, pos, state);
 			if (after != state) {
 				level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, pos, 0);
-				CampfireBlock.dowse(null, level, pos, state);
+				CampfireBlock.douse(null, level, pos, state);
 				level.setBlockAndUpdate(pos, after);
 			}
 			BigCampfire.dropLoose(level, pos);
@@ -606,11 +606,11 @@ public final class Fixtures {
 			return Blocks.GOLD_BLOCK.defaultBlockState();
 		}
 		if (name.contains("copper")) {
-			return Blocks.COPPER_BLOCK.defaultBlockState();
+			return Blocks.COPPER_BLOCK.weathering().unaffected().defaultBlockState();
 		}
 		String kind = name.replaceAll("_(door|trapdoor|fence_gate|button|pressure_plate)$", "");
-		return BuiltInRegistries.BLOCK.getOptional(ResourceLocation.withDefaultNamespace(kind + "_planks"))
-			.or(() -> BuiltInRegistries.BLOCK.getOptional(ResourceLocation.withDefaultNamespace(kind)))
+		return BuiltInRegistries.BLOCK.getOptional(Identifier.withDefaultNamespace(kind + "_planks"))
+			.or(() -> BuiltInRegistries.BLOCK.getOptional(Identifier.withDefaultNamespace(kind)))
 			.orElse(Blocks.OAK_PLANKS)
 			.defaultBlockState();
 	}

@@ -1,6 +1,5 @@
 package shrinkbeyond.mixin;
 
-import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.SingleItemRecipe;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
@@ -14,11 +13,11 @@ import shrinkbeyond.play.TinyItem;
 abstract class SingleItemRecipeMixin {
 	/** What is cut from something tiny is tiny. */
 	@Inject(
-		method = "assemble(Lnet/minecraft/world/item/crafting/SingleRecipeInput;Lnet/minecraft/core/HolderLookup$Provider;)Lnet/minecraft/world/item/ItemStack;",
+		method = "assemble(Lnet/minecraft/world/item/crafting/SingleRecipeInput;)Lnet/minecraft/world/item/ItemStack;",
 		at = @At("RETURN"),
 		cancellable = true
 	)
-	private void shrinkbeyond$tinyFromTiny(SingleRecipeInput input, HolderLookup.Provider registries, CallbackInfoReturnable<ItemStack> info) {
+	private void shrinkbeyond$tinyFromTiny(SingleRecipeInput input, CallbackInfoReturnable<ItemStack> info) {
 		if (TinyItem.isTiny(input.item())) {
 			info.setReturnValue(TinyItem.shrink(info.getReturnValue()));
 		}

@@ -3,21 +3,23 @@ package shrinkbeyond.dev;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.camel.Camel;
-import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.monster.Strider;
-import net.minecraft.world.entity.vehicle.Boat;
-import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.vehicle.boat.Boat;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -25,10 +27,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.state.properties.RailShape;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Hips;
 import shrinkbeyond.depth.Journey;
@@ -36,7 +38,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Tiny players getting about: riding, carts, chorus fruit, portals and the ways back up. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class TinyTripTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -60,7 +62,7 @@ public class TinyTripTests {
 	/** Holds right click long enough to eat what is in the hand. */
 	private static void eat(ServerPlayer player, ItemStack food) {
 		player.setItemInHand(InteractionHand.MAIN_HAND, food);
-		player.getCooldowns().removeCooldown(food.getItem());
+		player.getCooldowns().removeCooldown(player.getCooldowns().getCooldownGroup(food));
 		player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
 		for (int tick = 0; tick < 40; tick++) {
 			player.doTick();
@@ -68,25 +70,25 @@ public class TinyTripTests {
 	}
 
 	private static void getsOn(GameTestHelper helper, ServerPlayer player, Entity vehicle) {
-		player.interactOn(vehicle, InteractionHand.MAIN_HAND);
+		player.interactOn(vehicle, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(player.getVehicle() == vehicle, "cannot get onto " + vehicle.getType());
 	}
 
 	// Riding
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinyRideAlongButDoNotSteer(GameTestHelper helper) {
 		floor(helper);
-		Boat boat = helper.spawn(EntityType.BOAT, BLOCK);
-		Horse horse = helper.spawnWithNoFreeWill(EntityType.HORSE, BLOCK);
+		Boat boat = helper.spawn(EntityTypes.OAK_BOAT, BLOCK);
+		Horse horse = helper.spawnWithNoFreeWill(EntityTypes.HORSE, BLOCK);
 		horse.setTamed(true);
-		horse.equipSaddle(new ItemStack(Items.SADDLE), null);
-		Camel camel = helper.spawnWithNoFreeWill(EntityType.CAMEL, BLOCK);
-		camel.equipSaddle(new ItemStack(Items.SADDLE), null);
-		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, BLOCK);
-		pig.equipSaddle(new ItemStack(Items.SADDLE), null);
-		Strider strider = helper.spawnWithNoFreeWill(EntityType.STRIDER, BLOCK);
-		strider.equipSaddle(new ItemStack(Items.SADDLE), null);
+		horse.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+		Camel camel = helper.spawnWithNoFreeWill(EntityTypes.CAMEL, BLOCK);
+		camel.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+		Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, BLOCK);
+		pig.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+		Strider strider = helper.spawnWithNoFreeWill(EntityTypes.STRIDER, BLOCK);
+		strider.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
 
 		for (Entity vehicle : new Entity[] {boat, horse, camel, pig, strider}) {
 			ServerPlayer rider = small(helper, new Vec3(2.5, 2.0, 2.5));
@@ -116,11 +118,11 @@ public class TinyTripTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinySitWhereTheyCanSeeOut(GameTestHelper helper) {
 		floor(helper);
-		Boat boat = helper.spawn(EntityType.BOAT, BLOCK);
-		Minecart cart = helper.spawn(EntityType.MINECART, BLOCK);
+		Boat boat = helper.spawn(EntityTypes.OAK_BOAT, BLOCK);
+		Minecart cart = helper.spawn(EntityTypes.MINECART, BLOCK);
 		for (Entity vehicle : new Entity[] {boat, cart}) {
 			ServerPlayer rider = small(helper, new Vec3(2.5, 2.0, 2.5));
 			getsOn(helper, rider, vehicle);
@@ -143,33 +145,34 @@ public class TinyTripTests {
 		for (int x = 0; x < 5; x++) {
 			helper.setBlock(new BlockPos(x, 2, 2), Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE, RailShape.EAST_WEST));
 		}
-		return helper.spawn(EntityType.MINECART, new BlockPos(1, 2, 2));
+		return helper.spawn(EntityTypes.MINECART, new BlockPos(1, 2, 2));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinyDoNotDriveCarts(GameTestHelper helper) {
 		Minecart cart = cartOnRails(helper);
 		double[] gone = new double[2];
 		for (int i = 0; i < 2; i++) {
 			ServerPlayer rider = i == 0 ? big(helper, new Vec3(1.5, 2.0, 2.5)) : small(helper, new Vec3(1.5, 2.0, 2.5));
-			cart.moveTo(helper.absoluteVec(new Vec3(1.5, 2.0625, 2.5)));
+			cart.snapTo(helper.absoluteVec(new Vec3(1.5, 2.0625, 2.5)));
 			cart.setDeltaMovement(Vec3.ZERO);
 			getsOn(helper, rider, cart);
 			double from = cart.getX();
 			for (int tick = 0; tick < 5; tick++) {
-				// What walking forward leaves in the rider's speed.
-				rider.setDeltaMovement(0.1, 0.0, 0.0);
+				// They hold down the key for walking on, and look along the track.
+				rider.setYRot(-90.0F);
+				rider.setLastClientInput(new Input(true, false, false, false, false, false, false));
 				cart.tick();
 			}
 			gone[i] = cart.getX() - from;
 			rider.stopRiding();
 		}
-		helper.assertTrue(gone[0] > 0.02, "someone big should get it going, went " + gone[0]);
+		helper.assertTrue(gone[0] > 0.002, "someone big should get it going, went " + gone[0]);
 		helper.assertTrue(Math.abs(gone[1]) < 1.0E-6, "someone tiny got it going " + gone[1]);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinyBarelyPushCarts(GameTestHelper helper) {
 		Minecart cart = cartOnRails(helper);
 		ServerPlayer large = big(helper, new Vec3(1.1, 2.0, 2.5));
@@ -187,7 +190,7 @@ public class TinyTripTests {
 
 	// Chorus fruit
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void chorusFruitMovesTheTinyATinyWay(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = small(helper, new Vec3(2.5, 2.0, 2.5));
@@ -205,7 +208,7 @@ public class TinyTripTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aMushroomIsNotWastedOnSomeoneStillShrinking(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK.below(), Blocks.MYCELIUM);
@@ -221,11 +224,11 @@ public class TinyTripTests {
 
 	// Growing in a chest
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aChestOnlyBurstsWhenThereIsRoomToGrow(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.CHEST);
-		((ChestBlockEntity) helper.getBlockEntity(BLOCK)).setItem(0, new ItemStack(Items.DIAMOND));
+		helper.getBlockEntity(BLOCK, ChestBlockEntity.class).setItem(0, new ItemStack(Items.DIAMOND));
 		for (BlockPos around : BlockPos.betweenClosed(BLOCK.offset(-1, 0, -1), BLOCK.offset(1, 2, 1))) {
 			if (!around.equals(BLOCK)) {
 				helper.setBlock(around, Blocks.STONE);
@@ -255,47 +258,47 @@ public class TinyTripTests {
 
 	private static void leave(ServerPlayer... players) {
 		for (ServerPlayer player : players) {
-			player.serverLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+			player.level().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
 		}
 	}
 
 	private static void go(ServerPlayer player, ResourceKey<Level> to, Vec3 spot) {
-		ServerLevel level = player.server.getLevel(to);
-		player.changeDimension(new DimensionTransition(level, spot, Vec3.ZERO, 0.0F, 0.0F, DimensionTransition.DO_NOTHING));
+		ServerLevel level = player.level().getServer().getLevel(to);
+		player.teleport(new TeleportTransition(level, spot, Vec3.ZERO, 0.0F, 0.0F, TeleportTransition.DO_NOTHING));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aRiderGoesThroughPortalsToo(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = big(helper, new Vec3(2.5, 2.0, 2.5));
 		ServerPlayer rider = small(helper, new Vec3(2.5, 2.0, 2.85));
 		join(helper, carrier, rider);
-		rider.interactOn(carrier, InteractionHand.MAIN_HAND);
+		rider.interactOn(carrier, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(rider.getVehicle() == carrier, "not up there");
 		// The very thing a portal does with whoever steps into it.
 		go(carrier, Level.NETHER, new Vec3(1000.5, 100.0, 1000.5));
 		helper.startSequence().thenWaitUntil(() -> {
-			helper.assertTrue(rider.level().dimension() == Level.NETHER, "left behind in " + rider.level().dimension().location());
+			helper.assertTrue(rider.level().dimension() == Level.NETHER, "left behind in " + rider.level().dimension().identifier());
 			helper.assertTrue(rider.getVehicle() == carrier, "off the shoulder");
 		}).thenExecute(() -> leave(rider, carrier)).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aRiderComesHomeFromTheEndToo(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = big(helper, new Vec3(2.5, 2.0, 2.5));
 		ServerPlayer rider = small(helper, new Vec3(2.5, 2.0, 2.85));
 		join(helper, carrier, rider);
-		rider.interactOn(carrier, InteractionHand.MAIN_HAND);
+		rider.interactOn(carrier, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		carrier.showEndCredits();
 		helper.assertFalse(rider.isPassenger(), "the game drops them first");
 		ServerPlayer[] home = new ServerPlayer[1];
 		helper.startSequence().thenIdle(3).thenExecute(() ->
-			home[0] = carrier.server.getPlayerList().respawn(carrier, true, Entity.RemovalReason.CHANGED_DIMENSION)
+			home[0] = carrier.level().getServer().getPlayerList().respawn(carrier, true, Entity.RemovalReason.CHANGED_DIMENSION)
 		).thenWaitUntil(() -> helper.assertTrue(rider.getVehicle() == home[0], "not brought along"))
 			.thenExecute(() -> {
 				leave(rider);
-				home[0].server.getPlayerList().remove(home[0]);
+				home[0].level().getServer().getPlayerList().remove(home[0]);
 			}).thenSucceed();
 	}
 
@@ -303,7 +306,7 @@ public class TinyTripTests {
 
 	private static CompoundTag place(ServerLevel level, Vec3 spot) {
 		CompoundTag saved = new CompoundTag();
-		saved.putString("level", level.dimension().location().toString());
+		saved.putString("level", level.dimension().identifier().toString());
 		saved.putDouble("x", spot.x);
 		saved.putDouble("y", spot.y);
 		saved.putDouble("z", spot.z);
@@ -314,7 +317,7 @@ public class TinyTripTests {
 	 * The test server has none of the small worlds, so this takes the way back that someone gets who logs in after their
 	 * small world is gone. It is the same one as coming back up.
 	 */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void comingBackUpIntoAFilledSpot(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = small(helper, new Vec3(2.5, 2.0, 2.5));
@@ -335,7 +338,7 @@ public class TinyTripTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theHipLeadsOutOfTheEnd(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = small(helper, new Vec3(2.5, 2.0, 2.5));

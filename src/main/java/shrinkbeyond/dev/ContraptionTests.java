@@ -1,10 +1,11 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.tags.BlockTags;
 import java.util.ArrayList;
@@ -18,7 +19,7 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,7 +47,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RailShape;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.circuit.Hidden;
@@ -64,7 +65,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** Little containers and rails, swimming in drops of water, and little pistons moving pieces of big blocks. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class ContraptionTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -133,7 +134,7 @@ public class ContraptionTests {
 
 	// Containers
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleHopperPicksUpAndPassesOn(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, hopper(Direction.EAST));
@@ -145,7 +146,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void redstoneStopsALittleHopper(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 3, Blocks.REDSTONE_BLOCK.defaultBlockState());
@@ -162,7 +163,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDispenserThrowsWhatIsInIt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser(Direction.EAST));
@@ -177,7 +178,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDispenserShootsLittleArrows(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser(Direction.EAST));
@@ -191,7 +192,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDispenserPoursAndScoopsWater(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser(Direction.EAST));
@@ -217,7 +218,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleComparatorReadsAHopper(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, hopper(Direction.DOWN));
@@ -233,7 +234,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersPlaceAndOpenLittleContainers(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 6.0), Items.AIR);
@@ -249,7 +250,7 @@ public class ContraptionTests {
 
 	// Anvils
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPlayersMendAtALittleAnvil(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 6.0), Items.AIR);
@@ -266,7 +267,7 @@ public class ContraptionTests {
 		anvil.getSlot(0).set(worn.copy());
 		anvil.getSlot(1).set(tiny(Items.DIAMOND, 1));
 		anvil.createResult();
-		anvil.clicked(2, 0, ClickType.PICKUP, player);
+		anvil.clicked(2, 0, ContainerInput.PICKUP, player);
 		helper.assertTrue(TinyItem.isTiny(anvil.getCarried()) && anvil.getCarried().getDamageValue() < 1000, "not mended: " + anvil.getCarried());
 
 		anvil.setCarried(ItemStack.EMPTY);
@@ -286,7 +287,7 @@ public class ContraptionTests {
 		return helper.getLevel().getEntitiesOfClass(LittleCart.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleRailsJoinIntoCorners(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, rail());
@@ -298,7 +299,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleCartRollsAndIsDetected(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 1, Blocks.STONE.defaultBlockState());
@@ -323,7 +324,7 @@ public class ContraptionTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersSetDownAndRideLittleCarts(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, rail());
@@ -332,7 +333,7 @@ public class ContraptionTests {
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 0.1, 8.5));
 		helper.assertValueEqual(carts(helper).size(), 1, "carts");
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "still holding it");
-		carts(helper).getFirst().interact(player, InteractionHand.MAIN_HAND);
+		carts(helper).getFirst().interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(player.getVehicle() instanceof LittleCart, "not riding");
 		player.stopRiding();
 		LittleCart cart = carts(helper).getFirst();
@@ -368,7 +369,7 @@ public class ContraptionTests {
 		helper.assertTrue(pixels.write(), "could not pour");
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersSwimInDropsOfWater(GameTestHelper helper) {
 		floor(helper);
 		pool(helper);
@@ -388,7 +389,7 @@ public class ContraptionTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyThingsFloatUp(GameTestHelper helper) {
 		floor(helper);
 		pool(helper);
@@ -406,7 +407,7 @@ public class ContraptionTests {
 		return Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, facing);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littlePistonPushesPiecesOfBigBlocks(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 5, piston(Direction.EAST));
@@ -442,7 +443,7 @@ public class ContraptionTests {
 			int row = i;
 			players[row] = Testing.tiny(helper, Testing.pixel(BLOCK, from + 0.5, 2, ROWS[row] + 0.5), Items.IRON_PICKAXE);
 			players[row].getAttribute(Attributes.BLOCK_BREAK_SPEED).setBaseValue(1000.0);
-			sequence.thenExecute(() -> server.tell(new TickTask(0, () -> {
+			sequence.thenExecute(() -> server.schedule(new TickTask(0, () -> {
 				if (pixel(helper, BLOCK, from, 0, ROWS[row]).state().is(moved[0])) {
 					PixelActions.dig(players[row], new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(from, 0, ROWS[row]), 1));
 					helper.assertFalse(pixel(helper, BLOCK, from, 0, ROWS[row]).state().is(moved[0]), "could not dig in row " + row);
@@ -500,7 +501,7 @@ public class ContraptionTests {
 	}
 
 	/** A dripleaf stem comes down by itself a moment after the leaf on it is gone. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingADripleafStemThatComesDownGivesItOnce(GameTestHelper helper) {
 		floor(helper);
 		for (int z : ROWS) {
@@ -516,17 +517,17 @@ public class ContraptionTests {
 		}, 6, Blocks.BIG_DRIPLEAF_STEM).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingWhatALittlePistonPullsGivesItOnce(GameTestHelper helper) {
 		digWhileItIsPulled(helper, Blocks.DIAMOND_BLOCK.defaultBlockState());
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingWetStairsALittlePistonPullsGivesThemOnce(GameTestHelper helper) {
 		digWhileItIsPulled(helper, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingWhatALittlePistonPushesGivesItOnce(GameTestHelper helper) {
 		floor(helper);
 		for (int z : ROWS) {
@@ -536,7 +537,7 @@ public class ContraptionTests {
 		digWhileItIsPushed(helper, 6, Blocks.DIAMOND_BLOCK);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void diggingInARowALittlePistonPushesLosesNothing(GameTestHelper helper) {
 		floor(helper);
 		for (int z : ROWS) {
@@ -548,7 +549,7 @@ public class ContraptionTests {
 		digWhileItIsPushed(helper, 7, Blocks.GOLD_BLOCK, Blocks.DIAMOND_BLOCK, Blocks.LAPIS_BLOCK);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void cuttingCaneALittlePistonCutsGivesItOnce(GameTestHelper helper) {
 		floor(helper);
 		for (int z : ROWS) {
@@ -561,7 +562,7 @@ public class ContraptionTests {
 	}
 
 	/** Sand that falls at the very moment a piston pushes it goes one way or the other, not both. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittlePistonDoesNotDoubleFallingSand(GameTestHelper helper) {
 		floor(helper);
 		for (int z : ROWS) {
@@ -593,7 +594,7 @@ public class ContraptionTests {
 	}
 
 	/** A block that somebody puts where a piston is about to push to holds it up, and neither is lost. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void buildingInFrontOfALittlePistonLosesNothing(GameTestHelper helper) {
 		floor(helper);
 		for (int z : ROWS) {
@@ -611,7 +612,7 @@ public class ContraptionTests {
 			ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 7.5, 3, z + 0.5), Items.AIR);
 			Testing.hold(player, Items.GOLD_BLOCK, 1);
 			players.add(player);
-			sequence.thenExecute(() -> server.tell(new TickTask(0, () ->
+			sequence.thenExecute(() -> server.schedule(new TickTask(0, () ->
 				Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 7.5, 16, z + 0.5))
 			))).thenIdle(1);
 		}
@@ -631,7 +632,7 @@ public class ContraptionTests {
 		}).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littlePistonPushesAPieceIntoTheNextBlock(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 14, piston(Direction.EAST));
@@ -647,15 +648,15 @@ public class ContraptionTests {
 	}
 
 	/** The chunk next door comes in later than the one the piston is in. */
-	@GameTest(template = EMPTY, timeoutTicks = 12000)
+	@GameTest(structure = EMPTY, maxTicks = 12000)
 	public static void littlePistonReachesIntoAChunkThatCameLate(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		// Two chunks around a forced one are there, and the third is not.
-		ChunkPos forced = new ChunkPos(new ChunkPos(helper.absolutePos(BLOCK)).x + 3000, 0);
-		BlockPos block = new BlockPos(new ChunkPos(forced.x + 2, 0).getMaxBlockX(), 100, 8);
+		ChunkPos forced = new ChunkPos(ChunkPos.containing(helper.absolutePos(BLOCK)).x() + 3000, 0);
+		BlockPos block = new BlockPos(new ChunkPos(forced.x() + 2, 0).getMaxBlockX(), 100, 8);
 		BlockPos origin = new BlockPos(block.getX() * 16, block.getY() * 16, block.getZ() * 16);
-		Runnable isThere = () -> helper.assertTrue(level.getChunkSource().getChunkNow(forced.x + 2, 0) != null, "not there yet");
-		level.setChunkForced(forced.x, forced.z, true);
+		Runnable isThere = () -> helper.assertTrue(level.getChunkSource().getChunkNow(forced.x() + 2, 0) != null, "not there yet");
+		level.setChunkForced(forced.x(), forced.z(), true);
 		helper.startSequence()
 			.thenWaitUntil(isThere)
 			.thenExecute(() -> {
@@ -670,10 +671,10 @@ public class ContraptionTests {
 				helper.assertTrue(pixels.write(), "could not build");
 			})
 			.thenIdle(20)
-			.thenExecute(() -> level.setChunkForced(forced.x, forced.z, false))
+			.thenExecute(() -> level.setChunkForced(forced.x(), forced.z(), false))
 			.thenWaitUntil(() -> helper.assertFalse(level.isLoaded(block) || level.isLoaded(block.east()), "still there"))
 			.thenIdle(20)
-			.thenExecute(() -> level.setChunkForced(forced.x, forced.z, true))
+			.thenExecute(() -> level.setChunkForced(forced.x(), forced.z(), true))
 			.thenWaitUntil(isThere)
 			.thenIdle(20)
 			.thenExecute(() -> {
@@ -683,19 +684,19 @@ public class ContraptionTests {
 				helper.assertTrue(pixels.write(), "could not put down the power");
 			})
 			.thenIdle(20)
-			.thenExecute(() -> level.setChunkForced(forced.x + 3, forced.z, true))
+			.thenExecute(() -> level.setChunkForced(forced.x() + 3, forced.z(), true))
 			.thenWaitUntil(() -> {
-				helper.assertTrue(level.getChunkSource().getChunkNow(forced.x + 3, 0) != null, "not next door yet");
+				helper.assertTrue(level.getChunkSource().getChunkNow(forced.x() + 3, 0) != null, "not next door yet");
 				helper.assertTrue(new PixelLevel(level).pixel(origin.offset(16, 1, 8)).state().is(Blocks.PISTON_HEAD), "still held back");
 			})
 			.thenIdle(20)
 			// The chunk with its head goes first and comes back later.
-			.thenExecute(() -> level.setChunkForced(forced.x + 3, forced.z, false))
+			.thenExecute(() -> level.setChunkForced(forced.x() + 3, forced.z(), false))
 			.thenWaitUntil(() -> helper.assertFalse(level.isLoaded(block.east()), "still next door"))
 			.thenIdle(20)
 			.thenExecute(() -> helper.assertTrue(level.isLoaded(block), "all of it went"))
-			.thenExecute(() -> level.setChunkForced(forced.x + 3, forced.z, true))
-			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().isPositionTicking(new ChunkPos(block).toLong()), "does not go on"))
+			.thenExecute(() -> level.setChunkForced(forced.x() + 3, forced.z(), true))
+			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().isPositionTicking(ChunkPos.containing(block).pack()), "does not go on"))
 			.thenIdle(20)
 			.thenExecute(() -> {
 				PixelLevel pixels = new PixelLevel(level);
@@ -706,27 +707,27 @@ public class ContraptionTests {
 				level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
 				level.setBlockAndUpdate(block.west(), Blocks.AIR.defaultBlockState());
 				level.setBlockAndUpdate(block.east(), Blocks.AIR.defaultBlockState());
-				level.setChunkForced(forced.x, forced.z, false);
-				level.setChunkForced(forced.x + 3, forced.z, false);
+				level.setChunkForced(forced.x(), forced.z(), false);
+				level.setChunkForced(forced.x() + 3, forced.z(), false);
 			})
 			.thenSucceed();
 	}
 
 	/** Who comes just close enough for their home to load and turns around leaves it in memory, and nothing says so when they are back. */
-	@GameTest(template = EMPTY, timeoutTicks = 12000)
+	@GameTest(structure = EMPTY, maxTicks = 12000)
 	public static void littleThingsGoOnForWhoTurnedAroundOnTheWayHome(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ChunkPos home = new ChunkPos(new ChunkPos(helper.absolutePos(BLOCK)).x + 3000, 1400);
+		ChunkPos home = new ChunkPos(ChunkPos.containing(helper.absolutePos(BLOCK)).x() + 3000, 1400);
 		BlockPos block = new BlockPos(home.getMiddleBlockX(), 100, home.getMiddleBlockZ());
 		BlockPos origin = new BlockPos(block.getX() * 16, block.getY() * 16, block.getZ() * 16);
 		PixelBlockEntity[] built = new PixelBlockEntity[2];
 		Set<Boolean> seen = new HashSet<>();
-		Runnable ticks = () -> helper.assertTrue(level.getChunkSource().isPositionTicking(home.toLong()), "not there yet");
+		Runnable ticks = () -> helper.assertTrue(level.getChunkSource().isPositionTicking(home.pack()), "not there yet");
 		Runnable blinks = () -> {
 			seen.add(new PixelLevel(level).pixel(origin.offset(9, 0, 8)).state().getValue(RedstoneLampBlock.LIT));
 			helper.assertTrue(seen.size() == 2, "stands still");
 		};
-		level.setChunkForced(home.x, home.z, true);
+		level.setChunkForced(home.x(), home.z(), true);
 		helper.startSequence()
 			.thenWaitUntil(ticks)
 			.thenExecute(() -> {
@@ -740,21 +741,21 @@ public class ContraptionTests {
 				built[0] = (PixelBlockEntity) level.getBlockEntity(block);
 			})
 			.thenWaitUntil(blinks)
-			.thenExecute(() -> level.setChunkForced(home.x, home.z, false))
+			.thenExecute(() -> level.setChunkForced(home.x(), home.z(), false))
 			.thenWaitUntil(() -> helper.assertTrue(built[0].isRemoved(), "still in memory"))
 			// Two chunks away from one that goes on, a chunk is only there.
-			.thenExecute(() -> level.setChunkForced(home.x + 2, home.z, true))
-			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(home.x, home.z) != null, "does not load"))
+			.thenExecute(() -> level.setChunkForced(home.x() + 2, home.z(), true))
+			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(home.x(), home.z()) != null, "does not load"))
 			.thenExecute(() -> built[1] = (PixelBlockEntity) level.getBlockEntity(block))
 			.thenIdle(10)
 			.thenExecute(() -> {
-				helper.assertFalse(level.getChunkSource().isPositionTicking(home.toLong()), "goes on already");
-				level.setChunkForced(home.x + 5, home.z, true);
-				level.setChunkForced(home.x + 2, home.z, false);
+				helper.assertFalse(level.getChunkSource().isPositionTicking(home.pack()), "goes on already");
+				level.setChunkForced(home.x() + 5, home.z(), true);
+				level.setChunkForced(home.x() + 2, home.z(), false);
 			})
 			.thenWaitUntil(() -> helper.assertFalse(level.isLoaded(block), "still loaded"))
 			.thenIdle(20)
-			.thenExecute(() -> level.setChunkForced(home.x, home.z, true))
+			.thenExecute(() -> level.setChunkForced(home.x(), home.z(), true))
 			.thenWaitUntil(ticks)
 			.thenExecute(() -> {
 				helper.assertTrue(level.getBlockEntity(block) == built[1] && !built[1].isRemoved(), "it did leave memory");
@@ -763,27 +764,27 @@ public class ContraptionTests {
 			.thenWaitUntil(blinks)
 			.thenExecute(() -> {
 				level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
-				level.setChunkForced(home.x, home.z, false);
-				level.setChunkForced(home.x + 5, home.z, false);
+				level.setChunkForced(home.x(), home.z(), false);
+				level.setChunkForced(home.x() + 5, home.z(), false);
 			})
 			.thenSucceed();
 	}
 
 	/** Who comes home from one side has the chunk with one half of it first. */
-	@GameTest(template = EMPTY, timeoutTicks = 12000)
+	@GameTest(structure = EMPTY, maxTicks = 12000)
 	public static void littleBedAcrossChunksStaysWhole(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ChunkPos forced = new ChunkPos(new ChunkPos(helper.absolutePos(BLOCK)).x + 3000, 700);
-		BlockPos near = new BlockPos(new ChunkPos(forced.x + 2, 0).getMaxBlockX(), 100, forced.getMinBlockZ() + 8);
+		ChunkPos forced = new ChunkPos(ChunkPos.containing(helper.absolutePos(BLOCK)).x() + 3000, 700);
+		BlockPos near = new BlockPos(new ChunkPos(forced.x() + 2, 0).getMaxBlockX(), 100, forced.getMinBlockZ() + 8);
 		BlockPos far = near.east();
 		BlockPos origin = new BlockPos(near.getX() * 16, near.getY() * 16, near.getZ() * 16);
-		BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST);
-		Function<BlockPos, Boolean> ticks = at -> level.getChunkSource().isPositionTicking(new ChunkPos(at).toLong());
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST);
+		Function<BlockPos, Boolean> ticks = at -> level.getChunkSource().isPositionTicking(ChunkPos.containing(at).pack());
 		Consumer<Boolean> home = there -> {
-			level.setChunkForced(forced.x + 2, forced.z, there);
-			level.setChunkForced(forced.x + 3, forced.z, there);
+			level.setChunkForced(forced.x() + 2, forced.z(), there);
+			level.setChunkForced(forced.x() + 3, forced.z(), there);
 		};
-		IntConsumer isBed = x -> helper.assertTrue(new PixelLevel(level).pixel(origin.offset(x, 1, 8)).state().is(Blocks.RED_BED), "half of it is gone at " + x);
+		IntConsumer isBed = x -> helper.assertTrue(new PixelLevel(level).pixel(origin.offset(x, 1, 8)).state().is(Blocks.BED.pick(DyeColor.RED)), "half of it is gone at " + x);
 		home.accept(true);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(ticks.apply(near) && ticks.apply(far), "not there yet"))
@@ -807,8 +808,8 @@ public class ContraptionTests {
 			})
 			.thenWaitUntil(() -> helper.assertFalse(level.isLoaded(near) || level.isLoaded(far), "still there"))
 			.thenIdle(40)
-			.thenExecute(() -> level.setChunkForced(forced.x, forced.z, true))
-			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(forced.x + 2, forced.z) != null, "not back yet"))
+			.thenExecute(() -> level.setChunkForced(forced.x(), forced.z(), true))
+			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(forced.x() + 2, forced.z()) != null, "not back yet"))
 			.thenIdle(60)
 			.thenExecute(() -> {
 				helper.assertFalse(level.isLoaded(far), "came too soon");
@@ -822,25 +823,25 @@ public class ContraptionTests {
 				isBed.accept(16);
 				level.setBlockAndUpdate(near, Blocks.AIR.defaultBlockState());
 				level.setBlockAndUpdate(far, Blocks.AIR.defaultBlockState());
-				level.setChunkForced(forced.x, forced.z, false);
+				level.setChunkForced(forced.x(), forced.z(), false);
 				home.accept(false);
 			})
 			.thenSucceed();
 	}
 
 	/** Its chunk is there, but nothing goes on in it yet. Who wants something from it does not have to wait for that. */
-	@GameTest(template = EMPTY, timeoutTicks = 12000)
+	@GameTest(structure = EMPTY, maxTicks = 12000)
 	public static void littleLeverWorksBeforeItsChunkGoesOn(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ChunkPos forced = new ChunkPos(new ChunkPos(helper.absolutePos(BLOCK)).x + 3000, 300);
-		BlockPos block = new ChunkPos(forced.x + 2, forced.z).getBlockAt(8, 100, 8);
+		ChunkPos forced = new ChunkPos(ChunkPos.containing(helper.absolutePos(BLOCK)).x() + 3000, 300);
+		BlockPos block = new ChunkPos(forced.x() + 2, forced.z()).getBlockAt(8, 100, 8);
 		BlockPos origin = new BlockPos(block.getX() * 16, block.getY() * 16, block.getZ() * 16);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 0, 8), Items.AIR);
-		level.setChunkForced(forced.x, forced.z, true);
+		level.setChunkForced(forced.x(), forced.z(), true);
 		helper.startSequence()
-			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(forced.x + 2, forced.z) != null, "not there yet"))
+			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(forced.x() + 2, forced.z()) != null, "not there yet"))
 			.thenExecute(() -> {
-				helper.assertFalse(level.getChunkSource().isPositionTicking(new ChunkPos(block).toLong()), "goes on already");
+				helper.assertFalse(level.getChunkSource().isPositionTicking(ChunkPos.containing(block).pack()), "goes on already");
 				PixelLevel pixels = new PixelLevel(level);
 				pixels.set(origin.offset(8, 0, 8), Pixel.built(Blocks.STONE.defaultBlockState()));
 				pixels.set(origin.offset(8, 1, 8), Pixel.built(Blocks.LEVER.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.FLOOR)));
@@ -852,24 +853,24 @@ public class ContraptionTests {
 			))
 			.thenExecute(() -> {
 				level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
-				level.setChunkForced(forced.x, forced.z, false);
+				level.setChunkForced(forced.x(), forced.z(), false);
 			})
 			.thenSucceed();
 	}
 
 	/** What goes on beside it, in a chunk where things still move, does not make it go on. */
-	@GameTest(template = EMPTY, timeoutTicks = 12000)
+	@GameTest(structure = EMPTY, maxTicks = 12000)
 	public static void littleButtonWaitsBesideAMachineThatGoesOn(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ChunkPos forced = new ChunkPos(new ChunkPos(helper.absolutePos(BLOCK)).x + 3000, 500);
-		BlockPos waits = new BlockPos(new ChunkPos(forced.x + 2, 0).getMinBlockX(), 100, forced.getMinBlockZ() + 8);
+		ChunkPos forced = new ChunkPos(ChunkPos.containing(helper.absolutePos(BLOCK)).x() + 3000, 500);
+		BlockPos waits = new BlockPos(new ChunkPos(forced.x() + 2, 0).getMinBlockX(), 100, forced.getMinBlockZ() + 8);
 		BlockPos goesOn = waits.west();
 		BlockPos origin = new BlockPos(waits.getX() * 16, waits.getY() * 16, waits.getZ() * 16);
-		Supplier<Boolean> ticks = () -> level.getChunkSource().isPositionTicking(new ChunkPos(waits).toLong());
+		Supplier<Boolean> ticks = () -> level.getChunkSource().isPositionTicking(ChunkPos.containing(waits).pack());
 		IntFunction<Boolean> pressed = x -> new PixelLevel(level).pixel(origin.offset(x, 1, 8)).state().getValue(BlockStateProperties.POWERED);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 0, 8), Items.AIR);
-		level.setChunkForced(forced.x, forced.z, true);
-		level.setChunkForced(forced.x + 2, forced.z, true);
+		level.setChunkForced(forced.x(), forced.z(), true);
+		level.setChunkForced(forced.x() + 2, forced.z(), true);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(ticks.get(), "not there yet"))
 			.thenExecute(() -> {
@@ -883,7 +884,7 @@ public class ContraptionTests {
 			.thenIdle(20)
 			.thenExecute(() -> {
 				helper.assertTrue(Circuits.use(level, waits, PixelGrid.index(8, 1, 8), player, Direction.UP), "nothing to press");
-				level.setChunkForced(forced.x + 2, forced.z, false);
+				level.setChunkForced(forced.x() + 2, forced.z(), false);
 			})
 			.thenWaitUntil(() -> helper.assertFalse(ticks.get(), "goes on"))
 			.thenExecute(() -> {
@@ -895,29 +896,29 @@ public class ContraptionTests {
 			.thenIdle(20)
 			.thenExecute(() -> {
 				helper.assertTrue(pressed.apply(8), "went on without anybody");
-				level.setChunkForced(forced.x + 2, forced.z, true);
+				level.setChunkForced(forced.x() + 2, forced.z(), true);
 			})
 			.thenWaitUntil(() -> helper.assertFalse(pressed.apply(8), "stays pressed"))
 			.thenExecute(() -> {
 				level.setBlockAndUpdate(waits, Blocks.AIR.defaultBlockState());
 				level.setBlockAndUpdate(goesOn, Blocks.AIR.defaultBlockState());
-				level.setChunkForced(forced.x, forced.z, false);
-				level.setChunkForced(forced.x + 2, forced.z, false);
+				level.setChunkForced(forced.x(), forced.z(), false);
+				level.setChunkForced(forced.x() + 2, forced.z(), false);
 			})
 			.thenSucceed();
 	}
 
 	/** Nobody is near any more, so it stands still and its chunk goes, and it goes on when somebody comes back. */
-	@GameTest(template = EMPTY, timeoutTicks = 12000)
+	@GameTest(structure = EMPTY, maxTicks = 12000)
 	public static void littleButtonWaitsForSomebodyToComeBack(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ChunkPos chunk = new ChunkPos(new ChunkPos(helper.absolutePos(BLOCK)).x + 3000, 100);
+		ChunkPos chunk = new ChunkPos(ChunkPos.containing(helper.absolutePos(BLOCK)).x() + 3000, 100);
 		BlockPos block = chunk.getBlockAt(8, 100, 8);
 		BlockPos origin = new BlockPos(block.getX() * 16, block.getY() * 16, block.getZ() * 16);
-		Runnable isThere = () -> helper.assertTrue(level.getChunkSource().isPositionTicking(chunk.toLong()), "not there yet");
+		Runnable isThere = () -> helper.assertTrue(level.getChunkSource().isPositionTicking(chunk.pack()), "not there yet");
 		Supplier<BlockState> button = () -> new PixelLevel(level).pixel(origin.offset(8, 1, 8)).state();
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 0, 8), Items.AIR);
-		level.setChunkForced(chunk.x, chunk.z, true);
+		level.setChunkForced(chunk.x(), chunk.z(), true);
 		helper.startSequence()
 			.thenWaitUntil(isThere)
 			.thenExecute(() -> {
@@ -929,23 +930,23 @@ public class ContraptionTests {
 			.thenIdle(20)
 			.thenExecute(() -> {
 				helper.assertTrue(Circuits.use(level, block, PixelGrid.index(8, 1, 8), player, Direction.UP), "nothing to press");
-				level.setChunkForced(chunk.x, chunk.z, false);
+				level.setChunkForced(chunk.x(), chunk.z(), false);
 			})
 			.thenIdle(3)
 			.thenExecute(() -> helper.assertFalse(level.isLoaded(block), "its chunk stays"))
 			.thenIdle(60)
-			.thenExecute(() -> level.setChunkForced(chunk.x, chunk.z, true))
-			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(chunk.x, chunk.z) != null, "not back yet"))
+			.thenExecute(() -> level.setChunkForced(chunk.x(), chunk.z(), true))
+			.thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null, "not back yet"))
 			.thenExecute(() -> helper.assertTrue(button.get().getValue(BlockStateProperties.POWERED), "went on without anybody"))
 			.thenWaitUntil(() -> helper.assertFalse(button.get().getValue(BlockStateProperties.POWERED), "stays pressed"))
 			.thenExecute(() -> {
 				level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
-				level.setChunkForced(chunk.x, chunk.z, false);
+				level.setChunkForced(chunk.x(), chunk.z(), false);
 			})
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littlePistonCannotPushObsidian(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 5, piston(Direction.EAST));
@@ -960,7 +961,7 @@ public class ContraptionTests {
 
 	// Other worlds
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void everyWorldHasItsOwnPlaceInTheHiddenOne(GameTestHelper helper) {
 		BlockPos block = new BlockPos(12, 70, -30);
 		BlockPos overworld = Hidden.of(Level.OVERWORLD, block);

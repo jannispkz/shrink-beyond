@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -19,18 +19,21 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.util.LazyOptional;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Saving;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.play.BigNeighbours;
 import shrinkbeyond.play.LittleContainer;
@@ -185,6 +188,10 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 			// A little comparator may be reading how full it is.
 			Circuits.contentsChanged(this, index);
 			LittleStores.changed(this, index);
+			if (block instanceof ShelfBlock) {
+				// Everyone sees what is on it.
+				this.redraw();
+			}
 		});
 	}
 
@@ -269,7 +276,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		this.furnaces.forEach((index, furnace) -> {
 			BlockState state = this.grid.get(index);
 			if (TinyFurnace.isOne(state)) {
-				furnace.tick(level, state.getBlock());
+				furnace.tick(level, new PixelRegion(this.worldPosition, index, 1), state);
 				if (state.getValue(AbstractFurnaceBlock.LIT) != furnace.isLit()) {
 					relight.add(index);
 				}
@@ -297,7 +304,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		this.stations.spill(all, this.level, this.worldPosition, this.grid);
 		this.keepsakes.spill(all, this.level, this.worldPosition, this.grid);
 		this.containers.entrySet().removeIf(entry -> {
-			if (!all && this.grid.get(entry.getKey()).is(entry.getValue().block())) {
+			if (!all && entry.getValue().stays(this.grid.get(entry.getKey()))) {
 				return false;
 			}
 			entry.getValue().spill(this.level, new PixelRegion(this.worldPosition, entry.getKey(), 1));
@@ -313,7 +320,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	}
 
 	void setGrid(PixelGrid grid) {
-		if (this.level != null && !this.level.isClientSide) {
+		if (this.level != null && !this.level.isClientSide()) {
 			// What goes away now has to have its insides to spill.
 			this.furnish();
 		}
@@ -325,7 +332,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		this.furnished = false;
 		// What was on a sign goes with the sign.
 		this.signs.entrySet().removeIf(sign -> !grid.get(sign.getKey()).is(sign.getValue().block()));
-		if (this.level != null && !this.level.isClientSide) {
+		if (this.level != null && !this.level.isClientSide()) {
 			this.spill(false);
 			Circuits.changed(this.level, this.worldPosition);
 			if (grid.falls() || grid.isDugLeaves() || grid.hasLoose()) {
@@ -390,7 +397,7 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	}
 
 	/** Everything in here, for a block that starts to fall. Nothing spills out when the block is removed after this. */
-	CompoundTag takeAll(HolderLookup.Provider registries) {
+	CompoundTag takeAll(HolderGetter.Provider registries) {
 		this.furnish();
 		CompoundTag all = this.saveWithoutMetadata(registries);
 		all.remove(SIGNALS);
@@ -402,6 +409,12 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		return all;
 	}
 
+	/** The block is about to be gone, and this with it. */
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+		this.spill(true);
+	}
+
 	/** A command that moves or replaces the block asks for this first, so that nothing spills out here as well. */
 	@Override
 	public void clearContent() {
@@ -409,8 +422,8 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	}
 
 	/** Puts back what {@link #takeAll} took, where the block came down. */
-	void putAll(CompoundTag all, HolderLookup.Provider registries) {
-		this.loadWithComponents(all, registries);
+	void putAll(CompoundTag all, HolderGetter.Provider registries) {
+		this.loadWithComponents(Saving.reader(registries, all));
 		this.setGrid(this.grid);
 		this.disturb(ALL_SIDES);
 	}
@@ -419,13 +432,13 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	static void spill(ServerLevel level, BlockPos pos, CompoundTag all) {
 		PixelBlockEntity pixels = new PixelBlockEntity(pos, Pixels.BLOCK.get().defaultBlockState());
 		pixels.setLevel(level);
-		pixels.loadWithComponents(all, level.registryAccess());
+		pixels.loadWithComponents(Saving.reader(level.registryAccess(), all));
 		pixels.spill(true);
 	}
 
 	/** Has a look at a block of pixels that was just put somewhere as a whole, from an item. */
 	public static void settle(Level level, BlockPos pos) {
-		if (!level.isClientSide && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			pixels.disturb(ALL_SIDES);
 		}
 	}
@@ -438,8 +451,14 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	}
 
 	@Override
-	protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-		super.saveAdditional(tag, registries);
+	protected void saveAdditional(ValueOutput output) {
+		super.saveAdditional(output);
+		CompoundTag tag = new CompoundTag();
+		this.save(tag, Saving.registries(this));
+		Saving.add(output, tag);
+	}
+
+	private void save(CompoundTag tag, HolderGetter.Provider registries) {
 		tag.merge(this.grid.save());
 		ListTag list = new ListTag();
 		this.furnaces.forEach((index, furnace) -> {
@@ -479,8 +498,10 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	}
 
 	@Override
-	protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-		super.loadAdditional(tag, registries);
+	protected void loadAdditional(ValueInput input) {
+		super.loadAdditional(input);
+		CompoundTag tag = Saving.all(input);
+		HolderGetter.Provider registries = input.lookup();
 		// Emptied and filled anew without leaving, as world edits do with a block that only changes inside.
 		this.taken = false;
 		PixelGrid before = this.grid;
@@ -488,30 +509,30 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 		// Whoever dug here saw it at once, and the server only confirms it. Starting to draw it again would hold that up.
 		boolean known = before.isCopyOf(loaded);
 		this.grid = known ? before : loaded;
-		byte[] signals = tag.getByteArray(SIGNALS);
+		byte[] signals = tag.getByteArray(SIGNALS).orElseGet(() -> new byte[0]);
 		this.signals = signals.length == 24 ? signals : new byte[24];
-		this.logDistance = tag.getInt(LOG_DISTANCE);
-		this.lids = tag.getIntArray(LIDS);
+		this.logDistance = tag.getIntOr(LOG_DISTANCE, 0);
+		this.lids = tag.getIntArray(LIDS).orElseGet(() -> new int[0]);
 		this.signs.clear();
-		for (Tag saved : tag.getList(SIGNS, Tag.TAG_COMPOUND)) {
-			this.signs.put(((CompoundTag) saved).getInt("at"), LittleSigns.Writing.load((CompoundTag) saved, registries));
+		for (Tag saved : tag.getListOrEmpty(SIGNS)) {
+			this.signs.put(((CompoundTag) saved).getIntOr("at", 0), LittleSigns.Writing.load((CompoundTag) saved, registries));
 		}
 		this.furnaces.clear();
-		for (Tag saved : tag.getList(FURNACES, Tag.TAG_COMPOUND)) {
-			this.furnace(((CompoundTag) saved).getInt("at")).load((CompoundTag) saved, registries);
+		for (Tag saved : tag.getListOrEmpty(FURNACES)) {
+			this.furnace(((CompoundTag) saved).getIntOr("at", 0)).load((CompoundTag) saved, registries);
 		}
 		this.containers.clear();
 		this.furnished = false;
-		for (Tag saved : tag.getList(CONTAINERS, Tag.TAG_COMPOUND)) {
+		for (Tag saved : tag.getListOrEmpty(CONTAINERS)) {
 			CompoundTag inside = (CompoundTag) saved;
-			int index = inside.getInt("at");
+			int index = inside.getIntOr("at", 0);
 			LittleContainer container = this.newContainer(index, LittleContainer.blockIn(inside));
 			container.load(inside, registries);
 			this.containers.put(index, container);
 		}
 		this.stations.load(tag, registries);
 		this.keepsakes.load(tag, registries);
-		if (this.level != null && this.level.isClientSide && !known) {
+		if (this.level != null && this.level.isClientSide() && !known) {
 			this.redraw();
 		}
 	}
@@ -523,11 +544,12 @@ public class PixelBlockEntity extends BlockEntity implements Clearable {
 	}
 
 	@Override
-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+	public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
 		CompoundTag tag = this.saveWithoutMetadata(registries);
 		this.grid.squeeze(tag);
 		tag.remove(FURNACES);
-		tag.remove(CONTAINERS);
+		// What is in the little things comes with their screens, but shelves show it.
+		tag.getListOrEmpty(CONTAINERS).removeIf(saved -> !(LittleContainer.blockIn((CompoundTag) saved) instanceof ShelfBlock));
 		tag.remove(SIGNALS);
 		this.stations.forClient(tag);
 		this.keepsakes.forClient(tag);

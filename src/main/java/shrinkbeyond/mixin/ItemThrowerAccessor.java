@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
-import java.util.UUID;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.item.ItemEntity;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,5 +12,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface ItemThrowerAccessor {
 	@Nullable
 	@Accessor("thrower")
-	UUID shrinkbeyond$thrower();
+	EntityReference<Entity> shrinkbeyond$thrower();
 }

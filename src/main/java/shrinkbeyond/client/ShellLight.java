@@ -4,10 +4,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.LightLayer;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.pixel.PixelGrid;
@@ -42,7 +42,7 @@ public final class ShellLight {
 		this.walls = walls;
 	}
 
-	public static ShellLight of(BlockAndTintGetter level, BlockPos pos, PixelGrid pixels) {
+	public static ShellLight of(BlockAndLightGetter level, BlockPos pos, PixelGrid pixels) {
 		long outside = outside(level, pos);
 		Known known = KNOWN.get(pixels);
 		if (known == null || known.outside() != outside) {
@@ -68,8 +68,8 @@ public final class ShellLight {
 
 	private static ShellLight even(int packed, int[] walls, boolean only) {
 		ShellLight light = new ShellLight(only, walls);
-		Arrays.fill(light.block, (byte) LightTexture.block(packed));
-		Arrays.fill(light.sky, (byte) LightTexture.sky(packed));
+		Arrays.fill(light.block, (byte) LightCoordsUtil.block(packed));
+		Arrays.fill(light.sky, (byte) LightCoordsUtil.sky(packed));
 		Arrays.fill(light.sides, packed);
 		return light;
 	}
@@ -80,13 +80,13 @@ public final class ShellLight {
 
 	/** At one pixel, packed like all light of the game. */
 	public int at(int index) {
-		return LightTexture.pack(this.block[index], this.sky[index]);
+		return LightCoordsUtil.pack(this.block[index], this.sky[index]);
 	}
 
 	/** On a wall that faces one way and has this pixel in front of it. */
 	int on(Direction side, int index) {
 		int far = this.walls[side.ordinal()];
-		return LightTexture.pack(Math.max(this.block[index], LightTexture.block(far)), Math.max(this.sky[index], LightTexture.sky(far)));
+		return LightCoordsUtil.pack(Math.max(this.block[index], LightCoordsUtil.block(far)), Math.max(this.sky[index], LightCoordsUtil.sky(far)));
 	}
 
 	/** What lights up whatever is seen through the openings on this side. -1 when there are none. */
@@ -95,7 +95,7 @@ public final class ShellLight {
 	}
 
 	/** Eight bits of light for each of the six blocks around. */
-	private static long outside(BlockAndTintGetter level, BlockPos pos) {
+	private static long outside(BlockAndLightGetter level, BlockPos pos) {
 		long outside = 0;
 		for (Direction side : Direction.values()) {
 			BlockPos next = pos.relative(side);
@@ -134,8 +134,8 @@ public final class ShellLight {
 			for (Direction side : Direction.values()) {
 				if (next(i, side) < 0) {
 					int before = light.sides[side.ordinal()];
-					light.sides[side.ordinal()] = before < 0 ? light.at(i) : LightTexture.pack(
-						Math.max(LightTexture.block(before), light.block[i]), Math.max(LightTexture.sky(before), light.sky[i])
+					light.sides[side.ordinal()] = before < 0 ? light.at(i) : LightCoordsUtil.pack(
+						Math.max(LightCoordsUtil.block(before), light.block[i]), Math.max(LightCoordsUtil.sky(before), light.sky[i])
 					);
 				}
 			}

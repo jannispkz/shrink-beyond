@@ -3,12 +3,9 @@ package shrinkbeyond.depth;
 import com.mojang.serialization.MapCodec;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.Holder;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 
 /** Nothing at all. */
 public class EmptyGenerator extends DepthGenerator {
@@ -24,7 +21,7 @@ public class EmptyGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return CompletableFuture.completedFuture(chunk);
 	}
 }

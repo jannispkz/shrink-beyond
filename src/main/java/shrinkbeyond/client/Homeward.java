@@ -1,14 +1,12 @@
 package shrinkbeyond.client;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import shrinkbeyond.giant.SkyBodies;
 
@@ -54,17 +52,11 @@ public final class Homeward {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> {
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> {
 			SUN.tick(Minecraft.getInstance());
 			MOON.tick(Minecraft.getInstance());
 		});
-		MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
-			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-				draw(SUN, event.getCamera(), event.getPartialTick());
-				draw(MOON, event.getCamera(), event.getPartialTick());
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+		ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> {
 			SUN.level = null;
 			MOON.level = null;
 		});
@@ -77,6 +69,11 @@ public final class Homeward {
 		flight.age = 0;
 	}
 
+	static void draw(Camera camera, float partialTick) {
+		draw(SUN, camera, partialTick);
+		draw(MOON, camera, partialTick);
+	}
+
 	/** How much the sun lights up everything on its way, from 0 to 1. */
 	public static float glare(float partialTick) {
 		if (SUN.level == null) {
@@ -84,12 +81,12 @@ public final class Homeward {
 		}
 		double done = SUN.done(partialTick);
 		// Brightest as it takes off, and gone once the real sun is back.
-		return (float) (Mth.smoothstep(Math.min(1.0, done / 0.15)) * (1.0 - Mth.smoothstep(Mth.clamp((done - SWELLING) / 0.5, 0.0, 1.0))));
+		return (float) (Mth.smoothstep((float) Math.min(1.0, done / 0.15)) * (1.0 - Mth.smoothstep((float) Math.clamp((done - SWELLING) / 0.5, 0.0, 1.0))));
 	}
 
 	/** Where it belongs right now. The moon is always across from the sun. */
 	private static Vec3 home(ClientLevel world, boolean sun) {
-		double day = Mth.frac(world.getDayTime() / 24000.0 - 0.25);
+		double day = Mth.frac(world.getDefaultClockTime() / 24000.0 - 0.25);
 		double angle = (day * 2.0 + 0.5 - Math.cos(day * Math.PI) / 2.0) / 3.0 * Math.PI * 2.0;
 		Vec3 spot = new Vec3(-Math.sin(angle), Math.cos(angle), 0.0).scale(sun ? 1.0 : -1.0);
 		// Below the horizon it is on the other side of the world. It still leaves upwards.
@@ -101,10 +98,10 @@ public final class Homeward {
 			return;
 		}
 		double done = flight.done(partialTick);
-		double climbed = Mth.smoothstep(Math.min(1.0, done / SWELLING));
+		double climbed = Mth.smoothstep((float) Math.min(1.0, done / SWELLING));
 		double gone = Math.max(0.0, (done - SWELLING) / (1.0 - SWELLING));
 		Vec3 at = flight.from.add(0.0, 2.0 + 22.0 * climbed, 0.0).add(home(flight.level, flight.sun).scale(1500.0 * gone * gone * gone));
-		Vec3 offset = at.subtract(camera.getPosition());
+		Vec3 offset = at.subtract(camera.position());
 		double distance = Math.max(0.01, offset.length());
 		double drawn = Math.min(distance, DRAWN_AT);
 		Vec3 centre = offset.scale(drawn / distance);

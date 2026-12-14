@@ -1,18 +1,20 @@
 package shrinkbeyond.dev;
 
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,11 +27,11 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.giant.Bend;
@@ -45,7 +47,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.size.TinySize;
 
 /** Where giants go, what they see on the way, and what is left behind them. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GiantWorldTests {
 	private static final String YARD = "shrinkbeyond:yard";
 	private static final int GROUND = 3;
@@ -77,7 +79,7 @@ public class GiantWorldTests {
 
 	private static void leave(ServerPlayer... players) {
 		for (ServerPlayer player : players) {
-			player.serverLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+			player.level().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
 		}
 	}
 
@@ -89,7 +91,7 @@ public class GiantWorldTests {
 
 	/** A survival player who is on the server, and can be sent to other worlds. */
 	private static ServerPlayer traveller(GameTestHelper helper, GameType mode, double scale) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = Testing.ready(helper.makeMockServerPlayerInLevel());
 		player.setGameMode(mode);
 		Testing.move(helper, player, Vec3.atBottomCenterOf(new BlockPos(2, GROUND, 2)));
 		GiantSize.setScale(player, scale);
@@ -101,7 +103,7 @@ public class GiantWorldTests {
 		return player.level().noBlockCollision(player, player.getBoundingBox().deflate(0.02));
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantOnTheRimGoesThroughTheEndFountain(GameTestHelper helper) {
 		floor(helper);
 		BlockPos middle = new BlockPos(MIDDLE, GROUND, MIDDLE);
@@ -133,7 +135,7 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void onlyAWorldWithASkyIsRound(GameTestHelper helper) {
 		helper.assertTrue(Bend.curveFor(helper.getLevel(), 16.0) > 0.0, "the overworld curves");
 		helper.assertValueEqual(Bend.curveFor(helper.getLevel().getServer().getLevel(Level.NETHER), 16.0), 0.0, "the Nether");
@@ -141,7 +143,7 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void giantsCanBeHitAnywhere(GameTestHelper helper) {
 		floor(helper);
 		for (double scale : new double[] {4.0, 16.0, 64.0}) {
@@ -162,11 +164,11 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aimingAtCreaturesFollowsTheBend(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer viewer = player(helper, new Vec3(2.5, GROUND, MIDDLE + 0.5), 1.0);
-		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(20, GROUND, MIDDLE));
+		Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, new BlockPos(20, GROUND, MIDDLE));
 		// Far more bent than any giant sees it, so that a few steps make a difference.
 		double curve = 1.0 / 60.0;
 		Vec3 eye = viewer.getEyePosition();
@@ -182,7 +184,7 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, batch = "netherPlow", timeoutTicks = 200)
+	@GameTest(structure = YARD, environment = "nether_plow", maxTicks = 200)
 	public static void underARoofAGiantPlowsATunnel(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos at = below(helper, 6000);
@@ -192,7 +194,7 @@ public class GiantWorldTests {
 		BlockPos high = at.offset(7, 44, 0);
 		fill(nether, high, high, Blocks.NETHERRACK);
 		ServerPlayer giant = traveller(helper, GameType.SURVIVAL, 1.0);
-		giant.teleportTo(nether, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, -90.0F, 0.0F);
+		giant.teleportTo(nether, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, Set.of(), -90.0F, 0.0F, true);
 		GiantSize.setScale(giant, GiantSize.HUGE);
 		giant.refreshDimensions();
 		Plowing.shove(giant, 1.0, 0.0);
@@ -206,15 +208,16 @@ public class GiantWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = YARD, batch = "netherRoof")
+	@GameTest(structure = YARD, environment = "nether_roof")
 	public static void arrivingGiantsStayUnderTheNetherRoof(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos at = below(helper, 9000);
 		fill(nether, new BlockPos(at.getX() - 18, 86, at.getZ() - 18), new BlockPos(at.getX() + 18, 126, at.getZ() + 18), Blocks.NETHERRACK);
+		fill(nether, new BlockPos(at.getX() - 18, 127, at.getZ() - 18), new BlockPos(at.getX() + 18, 127, at.getZ() + 18), Blocks.BEDROCK);
 		// In adventure mode there is no bursting out.
 		ServerPlayer giant = traveller(helper, GameType.ADVENTURE, 4.0);
 		helper.getLevel().getServer().getCommands().performPrefixedCommand(
-			giant.createCommandSourceStack().withPermission(2),
+			giant.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
 			"execute in minecraft:the_nether run tp @s " + at.getX() + " 112 " + at.getZ()
 		);
 		helper.assertTrue(giant.level() == nether, "the command takes them to the Nether");
@@ -235,7 +238,7 @@ public class GiantWorldTests {
 		Pixels.write(level, pos, edit.build());
 	}
 
-	@GameTest(template = YARD, batch = "quiet", timeoutTicks = 100)
+	@GameTest(structure = YARD, environment = "quiet", maxTicks = 100)
 	public static void cratersTakeTroddenGroundToo(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos top = helper.absolutePos(new BlockPos(MIDDLE, 44, MIDDLE));
@@ -253,7 +256,7 @@ public class GiantWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void giantsBurstOutFromUnderDugGround(GameTestHelper helper) {
 		floor(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 3, GROUND + 2, MIDDLE - 3), new BlockPos(MIDDLE + 3, GROUND + 2, MIDDLE + 3))) {
@@ -265,18 +268,18 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, batch = "giantRider", timeoutTicks = 100)
+	@GameTest(structure = YARD, environment = "giant_rider", maxTicks = 100)
 	public static void aRiderGoesThroughWithAGiant(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = player(helper, new Vec3(4.5, GROUND, 4.5), 4.0);
 		ServerPlayer rider = Testing.tiny(helper, new Vec3(4.5, GROUND, 4.5), Items.AIR);
 		helper.getLevel().addNewPlayer(carrier);
 		helper.getLevel().addNewPlayer(rider);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		BlockPos at = below(helper, 12000);
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		// The very thing a portal does with whoever steps into it.
-		carrier.changeDimension(new DimensionTransition(nether, new Vec3(at.getX(), 100.0, at.getZ()), Vec3.ZERO, 0.0F, 0.0F, DimensionTransition.DO_NOTHING));
+		carrier.teleport(new TeleportTransition(nether, new Vec3(at.getX(), 100.0, at.getZ()), Vec3.ZERO, 0.0F, 0.0F, TeleportTransition.DO_NOTHING));
 		helper.startSequence()
 			.thenWaitUntil(() -> {
 				helper.assertTrue(rider.level() == nether, "left behind");
@@ -286,12 +289,12 @@ public class GiantWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void growingOnAShoulderStartsOnTheGround(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 16.0);
 		ServerPlayer rider = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 1.0);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		double ground = carrier.getY();
 		helper.assertTrue(rider.getY() > ground + 20.0, "high up");
@@ -300,12 +303,12 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void somebodyTinyOnAShoulderGrowsOnTheGroundToo(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 16.0);
 		ServerPlayer rider = Testing.tiny(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		double ground = carrier.getY();
 		helper.assertTrue(rider.getY() > ground + 20.0, "high up");
@@ -315,13 +318,13 @@ public class GiantWorldTests {
 	}
 
 	/** Or the mushroom would feed them for nothing: it is given back when there is no room. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nobodyTinyStartsToGrowOnAShoulderUnderALowCeiling(GameTestHelper helper) {
 		floor(helper);
 		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
 		ServerPlayer carrier = player(helper, spot, 1.0);
 		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		helper.assertTrue(Journey.hasRoomToGrow(rider), "room in the open");
 		BlockState ceiling = Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
@@ -335,7 +338,7 @@ public class GiantWorldTests {
 	}
 
 	/** A friend would fall down there, also the next time they come back when it was the server that stopped. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantAcrossARavineSetsTheirFriendDownBesideIt(GameTestHelper helper) {
 		floor(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 3, GROUND - 1, 0), new BlockPos(MIDDLE + 3, GROUND - 1, 23))) {
@@ -345,7 +348,7 @@ public class GiantWorldTests {
 			ServerPlayer giant = player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), size);
 			for (boolean tiny : new boolean[] {false, true}) {
 				ServerPlayer friend = tiny ? Testing.tiny(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), Items.AIR) : player(helper, new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5), 1.0);
-				helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+				helper.assertTrue(friend.startRiding(giant, true, true), "up on the shoulder");
 				giant.positionRider(friend);
 				giant.ejectPassengers();
 				helper.assertTrue(friend.getY() == giant.getY(), "set down on the ground, not " + (friend.getY() - giant.getY()) + " from it, by size " + size);
@@ -357,7 +360,7 @@ public class GiantWorldTests {
 	}
 
 	/** The floor of a pool is a floor too, but lava is no place to be put, and nobody likes to get wet either. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nobodyIsSetDownInThePoolInFrontOfTheirFriend(GameTestHelper helper) {
 		for (Block pool : new Block[] {Blocks.WATER, Blocks.LAVA}) {
 			floor(helper);
@@ -373,7 +376,7 @@ public class GiantWorldTests {
 				ServerPlayer carrier = player(helper, spot, size);
 				carrier.setYRot(0.0F);
 				ServerPlayer rider = size > 1.0 ? player(helper, spot, 1.0) : Testing.tiny(helper, spot, Items.AIR);
-				helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+				helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 				carrier.positionRider(rider);
 				carrier.ejectPassengers();
 				helper.assertTrue(rider.getY() == carrier.getY(), "in the " + pool + " beside size " + size + ", " + (rider.getY() - carrier.getY()) + " up");
@@ -384,7 +387,7 @@ public class GiantWorldTests {
 	}
 
 	/** Magma burns whoever stands on it, also when it is little or was dug into. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nobodyTinyIsSetDownOnMagma(GameTestHelper helper) {
 		floor(helper);
 		BlockPos front = new BlockPos(MIDDLE, GROUND - 1, MIDDLE + 1);
@@ -399,7 +402,7 @@ public class GiantWorldTests {
 		ServerPlayer carrier = player(helper, spot, 1.0);
 		carrier.setYRot(0.0F);
 		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		carrier.setShiftKeyDown(true);
 		Testing.rightClick(carrier, Testing.hit(helper, front, Direction.UP, 8, 16, 8));
@@ -410,14 +413,14 @@ public class GiantWorldTests {
 	}
 
 	/** They would stand right in the flame. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nobodyTinyIsSetDownOnAFlame(GameTestHelper helper) {
 		floor(helper);
 		BlockPos front = new BlockPos(MIDDLE, GROUND, MIDDLE + 1);
 		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.65);
 		ServerPlayer carrier = player(helper, spot, 1.0);
 		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		carrier.setShiftKeyDown(true);
 		for (boolean burns : new boolean[] {true, false}) {
@@ -429,7 +432,7 @@ public class GiantWorldTests {
 	}
 
 	/** The inside of a barrel is dry, but its lid is shut. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nobodyClimbsDownThroughTheLidOfABarrel(GameTestHelper helper) {
 		floor(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND - 1, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND - 1, MIDDLE + 2))) {
@@ -439,7 +442,7 @@ public class GiantWorldTests {
 		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
 		ServerPlayer carrier = player(helper, spot, 1.0);
 		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		carrier.ejectPassengers();
 		helper.assertTrue(rider.getY() > carrier.getY() - 0.01, "inside the barrel, " + (rider.getY() - carrier.getY()) + " up");
@@ -447,14 +450,14 @@ public class GiantWorldTests {
 	}
 
 	/** A giant can carry somebody who carries somebody. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void theUppermostOfThreeGrowsOnTheGroundToo(GameTestHelper helper) {
 		floor(helper);
 		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
 		ServerPlayer giant = player(helper, spot, GiantSize.HUGE);
 		ServerPlayer carrier = player(helper, spot, 1.0);
 		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true) && carrier.startRiding(giant, true), "up on the shoulders");
+		helper.assertTrue(rider.startRiding(carrier, true, true) && carrier.startRiding(giant, true, true), "up on the shoulders");
 		giant.positionRider(carrier);
 		carrier.positionRider(rider);
 		helper.assertTrue(rider.getY() > giant.getY() + 20.0, "high up");
@@ -463,7 +466,7 @@ public class GiantWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aFriendIsNotLetGoOfHighUpAWall(GameTestHelper helper) {
 		floor(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 1, GROUND, MIDDLE + 7), new BlockPos(MIDDLE + 1, GROUND + 15, MIDDLE + 7))) {
@@ -473,7 +476,7 @@ public class GiantWorldTests {
 		ServerPlayer giant = player(helper, spot, GiantSize.HUGE);
 		giant.setShiftKeyDown(true);
 		ServerPlayer friend = player(helper, spot, 1.0);
-		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+		helper.assertTrue(friend.startRiding(giant, true, true), "up on the shoulder");
 		giant.positionRider(friend);
 		BlockPos wall = new BlockPos(MIDDLE, GROUND + 14, MIDDLE + 7);
 		// Nothing below that wall: they stay where they are.
@@ -486,7 +489,7 @@ public class GiantWorldTests {
 		helper.assertTrue(friend.getVehicle() == giant, "let go of over nothing");
 		floor(helper);
 		friend.stopRiding();
-		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder again");
+		helper.assertTrue(friend.startRiding(giant, true, true), "up on the shoulder again");
 		giant.positionRider(friend);
 		Testing.rightClick(giant, Testing.hit(helper, wall, Direction.NORTH, 8, 8, 0));
 		helper.assertTrue(friend.getVehicle() == null, "still up there");
@@ -496,7 +499,7 @@ public class GiantWorldTests {
 	}
 
 	/** The very biggest walk right through walls, and can stop in the middle of one. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aFriendGetsOutOfTheWallThatTheBiggestStandIn(GameTestHelper helper) {
 		floor(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND + 4, MIDDLE + 2))) {
@@ -505,7 +508,7 @@ public class GiantWorldTests {
 		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
 		ServerPlayer giant = player(helper, spot, GiantSize.COLOSSAL);
 		ServerPlayer friend = player(helper, spot, 1.0);
-		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+		helper.assertTrue(friend.startRiding(giant, true, true), "up on the shoulder");
 		giant.positionRider(friend);
 		giant.ejectPassengers();
 		helper.assertTrue(helper.getLevel().noCollision(friend), "stuck in the wall");
@@ -514,7 +517,7 @@ public class GiantWorldTests {
 	}
 
 	/** A server that stops saves everybody before they leave, and lets only every other one go the usual way. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void whoeverIsChangingWhenTheServerStopsIsSavedAtTheirNewSize(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, new Vec3(4.5, GROUND, 4.5), 1.0);
@@ -531,13 +534,13 @@ public class GiantWorldTests {
 	}
 
 	/** Or the mushroom would feed them for nothing, as it is given back when there is no room to grow. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nobodyStartsToGrowOnAShoulderWithoutRoomBelow(GameTestHelper helper) {
 		floor(helper);
 		Vec3 spot = new Vec3(MIDDLE + 0.5, GROUND, MIDDLE + 0.5);
 		ServerPlayer giant = player(helper, spot, GiantSize.HUGE);
 		ServerPlayer friend = player(helper, spot, 1.0);
-		helper.assertTrue(friend.startRiding(giant, true), "up on the shoulder");
+		helper.assertTrue(friend.startRiding(giant, true, true), "up on the shoulder");
 		giant.positionRider(friend);
 		Vec3 seat = friend.position();
 		helper.assertTrue(GiantSize.roomToGrow(friend).isPresent(), "no room in the open");
@@ -556,7 +559,7 @@ public class GiantWorldTests {
 	}
 
 	/** Snow in front of a friend leaves too little room on top of it, but they can still grow at the friend's feet. */
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aStepInFrontOfAFriendKeepsNobodyFromGrowing(GameTestHelper helper) {
 		floor(helper);
 		for (int x = MIDDLE - 2; x <= MIDDLE + 2; x++) {
@@ -571,7 +574,7 @@ public class GiantWorldTests {
 		ServerPlayer carrier = player(helper, spot, 1.0);
 		carrier.setYRot(0.0F);
 		ServerPlayer rider = Testing.tiny(helper, spot, Items.AIR);
-		helper.assertTrue(rider.startRiding(carrier, true), "up on the shoulder");
+		helper.assertTrue(rider.startRiding(carrier, true, true), "up on the shoulder");
 		carrier.positionRider(rider);
 		helper.assertTrue(Journey.hasRoomToGrow(rider), "no room at the feet of their friend");
 		helper.assertTrue(TinySize.grow(rider), "did not grow");
@@ -580,7 +583,7 @@ public class GiantWorldTests {
 	}
 
 	// Open sky: the box around a test area is closed at the top, right where a giant this big has their chest.
-	@GameTest(template = YARD, batch = "quiet", skyAccess = true)
+	@GameTest(structure = YARD, environment = "quiet", skyAccess = true)
 	public static void shrinkingOverAHouseStepsClearOfIt(GameTestHelper helper) {
 		floor(helper);
 		BlockPos corner = new BlockPos(MIDDLE - 2, GROUND, MIDDLE - 2);
@@ -609,7 +612,7 @@ public class GiantWorldTests {
 	}
 
 	// Open sky: the box around a test area is closed at the top, right where a giant this big has their chest.
-	@GameTest(template = YARD, batch = "quiet", skyAccess = true)
+	@GameTest(structure = YARD, environment = "quiet", skyAccess = true)
 	public static void shrinkingBesideACliffStaysPut(GameTestHelper helper) {
 		floor(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(17, GROUND, 6), new BlockPos(19, GROUND + 11, 18))) {
@@ -630,7 +633,7 @@ public class GiantWorldTests {
 		return !level.getEntitiesOfClass(ItemEntity.class, new AABB(near).inflate(24.0), found -> found.getItem().is(item)).isEmpty();
 	}
 
-	@GameTest(template = YARD, batch = "calledOff", timeoutTicks = 100)
+	@GameTest(structure = YARD, environment = "called_off", maxTicks = 100)
 	public static void aPunchCalledOffStillLeavesWhatItGot(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		// High up, where a punch as wide as this reaches nobody else.
@@ -647,7 +650,7 @@ public class GiantWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = YARD, batch = "stopping")
+	@GameTest(structure = YARD, environment = "stopping")
 	public static void whatIsStillFallingIsLeftBeforeSaving(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos stand = helper.absolutePos(new BlockPos(4, 100, MIDDLE));

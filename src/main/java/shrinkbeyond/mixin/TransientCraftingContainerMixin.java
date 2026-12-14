@@ -1,6 +1,6 @@
 package shrinkbeyond.mixin;
 
-import net.minecraft.world.entity.player.StackedContents;
+import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,8 +10,8 @@ import shrinkbeyond.play.TinyItem;
 
 @Mixin(TransientCraftingContainer.class)
 abstract class TransientCraftingContainerMixin {
-	@Redirect(method = "fillStackedContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/StackedContents;accountSimpleStack(Lnet/minecraft/world/item/ItemStack;)V"))
-	private void shrinkbeyond$countTinyItems(StackedContents contents, ItemStack stack) {
+	@Redirect(method = "fillStackedContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/StackedItemContents;accountSimpleStack(Lnet/minecraft/world/item/ItemStack;)V"))
+	private void shrinkbeyond$countTinyItems(StackedItemContents contents, ItemStack stack) {
 		contents.accountSimpleStack(TinyItem.grow(stack));
 	}
 }

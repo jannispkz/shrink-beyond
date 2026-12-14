@@ -30,7 +30,7 @@ final class Loops {
 	private static void scatter(Vec3 camera, double time, double rise, Drawer drawer) {
 		double risen = time * rise;
 		BlockPos middle = BlockPos.containing(camera.subtract(0.0, risen, 0.0).scale(1.0 / CUBE));
-		for (BlockPos cube : BlockPos.withinManhattan(middle, RANGE, RANGE, RANGE)) {
+		for (BlockPos cube : BlockPos.withinBoxByManhattanDistance(middle, RANGE, RANGE, RANGE)) {
 			RandomSource random = RandomSource.create(Mth.getSeed(cube.getX(), cube.getY(), cube.getZ()));
 			Vec3 inside = new Vec3(random.nextDouble(), random.nextDouble(), random.nextDouble());
 			Vec3 centre = Vec3.atLowerCornerOf(cube).add(inside).scale(CUBE).add(0.0, risen, 0.0).subtract(camera);

@@ -3,14 +3,14 @@ package shrinkbeyond.play;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CampfireCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipePropertySet;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Saving;
 import shrinkbeyond.little.Littles;
 import shrinkbeyond.pixel.PixelRegion;
 
@@ -47,13 +48,13 @@ final class LittleCampfire implements LittleStation {
 	}
 
 	@Nullable
-	private static RecipeHolder<CampfireCookingRecipe> recipeFor(Level level, ItemStack tiny) {
+	private static RecipeHolder<CampfireCookingRecipe> recipeFor(ServerLevel level, ItemStack tiny) {
 		SingleRecipeInput normal = new SingleRecipeInput(TinyItem.grow(tiny));
-		return level.getRecipeManager().getRecipeFor(RecipeType.CAMPFIRE_COOKING, normal, level).orElse(null);
+		return level.recipeAccess().getRecipeFor(RecipeType.CAMPFIRE_COOKING, normal, level).orElse(null);
 	}
 
 	static boolean cooks(Level level, ItemStack tiny) {
-		return recipeFor(level, tiny) != null;
+		return level.recipeAccess().propertySet(RecipePropertySet.CAMPFIRE_INPUT).test(TinyItem.grow(tiny));
 	}
 
 	/** Lays one of these on a free spot, and says whether there was one. */
@@ -63,7 +64,7 @@ final class LittleCampfire implements LittleStation {
 			if (this.food.get(i).isEmpty()) {
 				this.food.set(i, tiny.copyWithCount(1));
 				this.progress[i] = 0;
-				this.needed[i] = recipe.value().getCookingTime();
+				this.needed[i] = recipe.value().cookingTime();
 				this.show(level, pixel);
 				return true;
 			}
@@ -90,7 +91,7 @@ final class LittleCampfire implements LittleStation {
 			if (raw.isEmpty()) {
 				continue;
 			}
-			if (level.random.nextInt(8) == 0) {
+			if (level.getRandom().nextInt(8) == 0) {
 				Vec3 at = pixel.box().getCenter();
 				double side = pixel.box().getXsize() * 0.3;
 				level.sendParticles(Littles.SMOKE.get(), at.x + ((i & 1) == 0 ? -side : side), at.y, at.z + ((i & 2) == 0 ? -side : side), 1, 0.0, 0.0, 0.0, 0.0);
@@ -98,7 +99,7 @@ final class LittleCampfire implements LittleStation {
 			if (++this.progress[i] >= this.needed[i]) {
 				RecipeHolder<CampfireCookingRecipe> recipe = recipeFor(level, raw);
 				ItemStack cooked = recipe == null ? raw
-					: TinyItem.shrink(recipe.value().assemble(new SingleRecipeInput(TinyItem.grow(raw)), level.registryAccess()));
+					: TinyItem.shrink(recipe.value().assemble(new SingleRecipeInput(TinyItem.grow(raw))));
 				this.food.set(i, ItemStack.EMPTY);
 				TinyDrops.scatter(level, pixel, List.of(cooked));
 				this.show(level, pixel);
@@ -116,17 +117,17 @@ final class LittleCampfire implements LittleStation {
 	}
 
 	@Override
-	public CompoundTag save(HolderLookup.Provider registries) {
-		CompoundTag tag = ContainerHelper.saveAllItems(new CompoundTag(), this.food, registries);
+	public CompoundTag save(HolderGetter.Provider registries) {
+		CompoundTag tag = Saving.items(registries, this.food);
 		tag.putIntArray("progress", this.progress);
 		tag.putIntArray("needed", this.needed);
 		return tag;
 	}
 
 	@Override
-	public void load(CompoundTag tag, HolderLookup.Provider registries) {
-		ContainerHelper.loadAllItems(tag, this.food, registries);
-		System.arraycopy(Arrays.copyOf(tag.getIntArray("progress"), PLACES), 0, this.progress, 0, PLACES);
-		System.arraycopy(Arrays.copyOf(tag.getIntArray("needed"), PLACES), 0, this.needed, 0, PLACES);
+	public void load(CompoundTag tag, HolderGetter.Provider registries) {
+		Saving.items(registries, tag, this.food);
+		System.arraycopy(Arrays.copyOf(tag.getIntArray("progress").orElseGet(() -> new int[0]), PLACES), 0, this.progress, 0, PLACES);
+		System.arraycopy(Arrays.copyOf(tag.getIntArray("needed").orElseGet(() -> new int[0]), PLACES), 0, this.needed, 0, PLACES);
 	}
 }

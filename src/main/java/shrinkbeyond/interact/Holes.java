@@ -7,12 +7,10 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
@@ -24,8 +22,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import shrinkbeyond.WorldData;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.ChunkWatchEvent;
@@ -39,7 +37,7 @@ import shrinkbeyond.pixel.PixelGrid;
  * Both the server and every game keep them with their world. See {@link Fixtures} for what the holes mean.
  */
 public final class Holes {
-	private static final String NAME = "shrinkbeyond_holes";
+	private static final String NAME = "holes";
 
 	/**
 	 * The holes of one block. Never changed in place, since chunks are drawn on other threads.
@@ -66,27 +64,27 @@ public final class Holes {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((LevelEvent.Load event) -> {
+		LevelEvent.Load.BUS.addListener(event -> {
 			if (event.getLevel() instanceof ServerLevel level) {
 				load(level);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((ChunkWatchEvent.Watch event) -> {
+		ChunkWatchEvent.Watch.BUS.addListener(event -> {
 			ChunkPos chunk = event.getPos();
 			all(event.getLevel()).forEach((pos, dug) -> {
-				if (chunk.equals(new ChunkPos(BlockPos.of(pos)))) {
+				if (chunk.equals(ChunkPos.containing(BlockPos.of(pos)))) {
 					Network.sendTo(event.getPlayer(), message(pos, dug));
 				}
 			});
 		});
 		// A game forgets them with the chunk, and hears about them again when it comes back.
-		MinecraftForge.EVENT_BUS.addListener((ChunkEvent.Unload event) -> {
-			if (event.getLevel() instanceof Level level && level.isClientSide) {
+		ChunkEvent.Unload.BUS.addListener(event -> {
+			if (event.getLevel() instanceof Level level && level.isClientSide()) {
 				ChunkPos chunk = event.getChunk().getPos();
-				all(level).keySet().removeIf(pos -> chunk.equals(new ChunkPos(BlockPos.of(pos))));
+				all(level).keySet().removeIf(pos -> chunk.equals(ChunkPos.containing(BlockPos.of(pos))));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> {
 			GONE.clear();
 			pour();
 		});
@@ -192,15 +190,15 @@ public final class Holes {
 
 	private static void tell(ServerLevel level, BlockPos pos, Dug dug) {
 		Network.HoleChange message = message(pos.asLong(), dug);
-		level.getChunkSource().chunkMap.getPlayers(new ChunkPos(pos), false).forEach(player -> Network.sendTo(player, message));
+		level.getChunkSource().chunkMap.getPlayers(ChunkPos.containing(pos), false).forEach(player -> Network.sendTo(player, message));
 	}
 
 	private static Network.HoleChange message(long pos, Dug dug) {
 		return new Network.HoleChange(BlockPos.of(pos), BuiltInRegistries.BLOCK.getId(dug.block()), dug.pixels().toLongArray());
 	}
 
-	private static SavedData saved(ServerLevel level) {
-		return level.getDataStorage().computeIfAbsent(factory(level), NAME);
+	private static Saved saved(ServerLevel level) {
+		return level.getDataStorage().computeIfAbsent(Saved.type(all(level)));
 	}
 
 	private static void load(ServerLevel level) {
@@ -213,31 +211,30 @@ public final class Holes {
 		});
 	}
 
-	private static SavedData.Factory<Saved> factory(ServerLevel level) {
-		Map<Long, Dug> holes = all(level);
-		return new SavedData.Factory<>(() -> new Saved(holes), (tag, registries) -> Saved.read(holes, tag), null);
-	}
-
 	/** Writes the holes of a world to its save. */
-	private static final class Saved extends SavedData {
+	private static final class Saved extends WorldData {
 		private final Map<Long, Dug> holes;
 
 		Saved(Map<Long, Dug> holes) {
 			this.holes = holes;
 		}
 
+		static SavedDataType<Saved> type(Map<Long, Dug> holes) {
+			return type(NAME, () -> new Saved(holes), tag -> read(holes, tag));
+		}
+
 		static Saved read(Map<Long, Dug> holes, CompoundTag tag) {
-			ListTag list = tag.getList("blocks", Tag.TAG_COMPOUND);
+			ListTag list = tag.getListOrEmpty("blocks");
 			for (int i = 0; i < list.size(); i++) {
-				CompoundTag one = list.getCompound(i);
-				BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(one.getString("block")))
-					.ifPresent(block -> holes.put(one.getLong("pos"), new Dug(kind(block), Shells.unpack(one.getIntArray("pixels")))));
+				CompoundTag one = list.getCompoundOrEmpty(i);
+				BuiltInRegistries.BLOCK.getOptional(Identifier.parse(one.getStringOr("block", "")))
+					.ifPresent(block -> holes.put(one.getLongOr("pos", 0L), new Dug(kind(block), Shells.unpack(one.getIntArray("pixels").orElseGet(() -> new int[0])))));
 			}
 			return new Saved(holes);
 		}
 
 		@Override
-		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		protected CompoundTag save(CompoundTag tag) {
 			ListTag list = new ListTag();
 			this.holes.forEach((pos, dug) -> {
 				CompoundTag one = new CompoundTag();

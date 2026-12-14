@@ -1,5 +1,6 @@
 package shrinkbeyond.pixel;
 
+import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import it.unimi.dsi.fastutil.doubles.DoubleList;
 import it.unimi.dsi.fastutil.doubles.DoubleRBTreeSet;
 import it.unimi.dsi.fastutil.doubles.DoubleSortedSet;
@@ -11,7 +12,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.ArrayVoxelShape;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.CubePointRange;
 import net.minecraft.world.phys.shapes.DiscreteVoxelShape;
@@ -79,9 +79,25 @@ final class PixelShape extends VoxelShape {
 		return Math.clamp(pixels / SIZE, 0.0, 1.0);
 	}
 
-	private static final class ExactShape extends ArrayVoxelShape {
+	private static final class ExactShape extends VoxelShape {
+		private final DoubleList xs;
+		private final DoubleList ys;
+		private final DoubleList zs;
+
 		ExactShape(DiscreteVoxelShape filled, double[] xs, double[] ys, double[] zs) {
-			super(filled, xs, ys, zs);
+			super(filled);
+			this.xs = DoubleArrayList.wrap(xs);
+			this.ys = DoubleArrayList.wrap(ys);
+			this.zs = DoubleArrayList.wrap(zs);
+		}
+
+		@Override
+		public DoubleList getCoords(Direction.Axis axis) {
+			return switch (axis) {
+				case X -> this.xs;
+				case Y -> this.ys;
+				case Z -> this.zs;
+			};
 		}
 	}
 
@@ -92,7 +108,7 @@ final class PixelShape extends VoxelShape {
 
 	@Override
 	protected int findIndex(Direction.Axis axis, double position) {
-		return Mth.floor(Mth.clamp(position * SIZE, -1.0, SIZE));
+		return Mth.floor(Math.clamp(position * SIZE, -1.0, SIZE));
 	}
 
 	@Nullable
@@ -132,7 +148,7 @@ final class PixelShape extends VoxelShape {
 		int[] cell = new int[3];
 		double[] next = new double[3];
 		for (int axis = 0; axis < 3; axis++) {
-			cell[axis] = Mth.clamp(Mth.floor(start[axis] + step[axis] * enter), 0, SIZE - 1);
+			cell[axis] = Math.clamp(Mth.floor(start[axis] + step[axis] * enter), 0, SIZE - 1);
 			double edge = step[axis] > 0.0 ? cell[axis] + 1 : cell[axis];
 			next[axis] = Math.abs(step[axis]) < 1.0E-12 ? Double.MAX_VALUE : (edge - start[axis]) / step[axis];
 		}
@@ -147,7 +163,7 @@ final class PixelShape extends VoxelShape {
 				}
 			} else if (!pixel.isAir()) {
 				if (side < 0) {
-					return new BlockHitResult(from.add(ray.scale(0.001)), Direction.getNearest(ray.x, ray.y, ray.z).getOpposite(), pos, true);
+					return new BlockHitResult(from.add(ray.scale(0.001)), Direction.getApproximateNearest(ray.x, ray.y, ray.z).getOpposite(), pos, true);
 				}
 				Direction.AxisDirection facing = step[side] > 0.0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE;
 				Direction face = Direction.fromAxisAndDirection(Direction.Axis.VALUES[side], facing);

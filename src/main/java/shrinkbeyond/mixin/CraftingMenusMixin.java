@@ -1,15 +1,13 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.world.inventory.CraftingContainer;
-import net.minecraft.world.inventory.CraftingMenu;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.crafting.CraftingInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import shrinkbeyond.play.TinyCrafting;
 
-@Mixin({CraftingMenu.class, InventoryMenu.class})
+@Mixin(targets = "net.minecraft.world.inventory.AbstractCraftingMenu$1")
 abstract class CraftingMenusMixin {
 	/** Lets the recipe book add more of the same tiny items. */
 	@Redirect(

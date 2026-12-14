@@ -4,18 +4,15 @@ import com.mojang.serialization.MapCodec;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 
 /** Hills made of nothing but balls lying on top of each other. */
@@ -56,7 +53,7 @@ public class PileGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return CompletableFuture.supplyAsync(() -> {
 			int near = this.kind.spacing;
 			int firstX = Math.floorDiv(chunk.getPos().getMinBlockX(), near) - 2;
@@ -78,7 +75,7 @@ public class PileGenerator extends DepthGenerator {
 		// Every other layer lies in the dips of the one below.
 		double x = (cellX + 0.5 * (layer & 1) + random.nextDouble() * 0.25) * this.kind.spacing;
 		double z = (cellZ + 0.5 * (layer & 1) + random.nextDouble() * 0.25) * this.kind.spacing;
-		double y = BOTTOM + layer * this.kind.spacing * 0.65 + random.nextDouble() * 4.0 + HILLS.getValue(x / 110.0, z / 110.0) * 14.0;
+		double y = BOTTOM + layer * this.kind.spacing * 0.65 + random.nextDouble() * 4.0 + HILLS.get(x / 110.0, z / 110.0) * 14.0;
 		List<Block> blocks = this.kind.blocks.get();
 		BlockState state = blocks.get(random.nextInt(blocks.size())).defaultBlockState();
 

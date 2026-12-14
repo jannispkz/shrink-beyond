@@ -6,7 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -42,7 +43,7 @@ public final class LittleWeather {
 		if (grid.counts().keySet().stream().noneMatch(state -> state.is(Blocks.ICE) || state.is(Blocks.SNOW))) {
 			return;
 		}
-		Pixel melted = level.dimensionType().ultraWarm() ? Pixel.AIR : Pixel.built(Blocks.WATER.defaultBlockState());
+		Pixel melted = level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, pos) ? Pixel.AIR : Pixel.built(Blocks.WATER.defaultBlockState());
 		PixelLevel pixels = new PixelLevel(level);
 		BlockPos first = new PixelRegion(pos, 0, 1).first();
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
@@ -66,12 +67,12 @@ public final class LittleWeather {
 			return;
 		}
 		Biome biome = level.getBiome(top).value();
-		boolean cold = biome.coldEnoughToSnow(top);
-		Biome.Precipitation falling = level.isRaining() ? biome.getPrecipitationAt(top) : Biome.Precipitation.NONE;
+		boolean cold = biome.coldEnoughToSnow(top, level.getSeaLevel());
+		Biome.Precipitation falling = level.isRaining() ? biome.getPrecipitationAt(top, level.getSeaLevel()) : Biome.Precipitation.NONE;
 		if (!cold && falling == Biome.Precipitation.NONE) {
 			return;
 		}
-		int deepest = cold && level.isRaining() ? Math.min(level.getGameRules().getInt(GameRules.RULE_SNOW_ACCUMULATION_HEIGHT), 8) : 0;
+		int deepest = cold && level.isRaining() ? Math.min(level.getGameRules().get(GameRules.MAX_SNOW_ACCUMULATION_HEIGHT), 8) : 0;
 		PixelLevel pixels = new PixelLevel(level);
 		BlockPos first = new PixelRegion(top, 0, 1).first();
 		// Decided for all of them before anything changes, so that water freezes from the edges in.
@@ -115,7 +116,7 @@ public final class LittleWeather {
 		PixelLevel pixels = new PixelLevel(level);
 		for (BlockPos over = at.above(); PixelLevel.blockOf(over).getY() < block.getY() + 2; over = over.above()) {
 			BlockState state = pixels.getBlockState(over);
-			if (state.blocksMotion() || !state.getFluidState().isEmpty()) {
+			if (Heightmap.Types.MOTION_BLOCKING.isOpaque().test(state)) {
 				return false;
 			}
 		}
@@ -174,7 +175,7 @@ public final class LittleWeather {
 	@Nullable
 	private static BlockState filled(ServerLevel level, BlockState cauldron, Biome.Precipitation falling) {
 		boolean snow = falling == Biome.Precipitation.SNOW;
-		if (falling == Biome.Precipitation.NONE || level.random.nextFloat() >= (snow ? 0.1F : 0.05F)) {
+		if (falling == Biome.Precipitation.NONE || level.getRandom().nextFloat() >= (snow ? 0.1F : 0.05F)) {
 			return null;
 		}
 		if (cauldron.is(Blocks.CAULDRON)) {

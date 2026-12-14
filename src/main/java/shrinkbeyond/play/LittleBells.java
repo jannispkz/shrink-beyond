@@ -57,7 +57,7 @@ public final class LittleBells {
 
 	/** The block event of {@link #rang}, on the server to send it on and on clients to start the swing. */
 	public static boolean heard(Level level, BlockPos pos, int low, int high) {
-		if (level.isClientSide && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+		if (level.isClientSide() && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			int index = (low | (high & 15) << 8) % PixelGrid.VOLUME;
 			SWINGS.computeIfAbsent(pixels, key -> new HashMap<>()).put(index, new Swing(level.getGameTime(), Direction.from2DDataValue(high >> 4)));
 		}

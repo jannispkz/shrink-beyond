@@ -4,8 +4,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.phys.Vec3;
@@ -61,13 +62,13 @@ public final class OldPlace {
 	}
 
 	/** What the server still knows about the place, for a game that was started or joined anew. */
-	public static void recall(ResourceLocation id, float brightness) {
+	public static void recall(Identifier id, float brightness) {
 		Minecraft client = Minecraft.getInstance();
 		if (pictures != null || client.level == null) {
 			return;
 		}
 		light = new Vec3(brightness, brightness, brightness);
-		biome = client.level.registryAccess().registryOrThrow(Registries.BIOME).get(id);
+		biome = client.level.registryAccess().lookupOrThrow(Registries.BIOME).getValue(id);
 	}
 
 	/** On leaving the world, whose places the next one knows nothing about. */
@@ -96,7 +97,7 @@ public final class OldPlace {
 		biome = level.getBiome(eyes).value();
 		Vec3 daylight = PixelShades.colourBelow(client);
 		if (daylight == null) {
-			double sky = level.getBrightness(LightLayer.SKY, eyes) * level.getSkyDarken(1.0F);
+			double sky = level.getBrightness(LightLayer.SKY, eyes) * level.environmentAttributes().getValue(EnvironmentAttributes.SKY_LIGHT_FACTOR, eyes);
 			double brightness = Math.max(DARKEST, Math.max(sky, level.getBrightness(LightLayer.BLOCK, eyes)) / 15.0);
 			light = new Vec3(brightness, brightness, brightness);
 		} else {
@@ -109,12 +110,11 @@ public final class OldPlace {
 
 	/** The game makes all light a bit brighter before it uses it. This finds out what it was before that. */
 	private static double light(double brightness, double gamma) {
-		double goal = (brightness - 0.03) / 0.96;
 		double low = DARKEST;
 		double high = 1.0;
 		for (int i = 0; i < 12; i++) {
 			double middle = (low + high) / 2.0;
-			if (Mth.lerp(gamma, middle, 1.0 - Math.pow(1.0 - middle, 4.0)) < goal) {
+			if (Mth.lerp(gamma, middle, 1.0 - Math.pow(1.0 - middle, 4.0)) < brightness) {
 				low = middle;
 			} else {
 				high = middle;

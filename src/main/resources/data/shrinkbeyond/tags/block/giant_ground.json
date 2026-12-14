@@ -1,6 +1,6 @@
 {
   "values": [
-    "#minecraft:dirt",
+    "#minecraft:substrate_overworld",
     "#minecraft:base_stone_overworld",
     "#minecraft:base_stone_nether",
     "#minecraft:sand",
@@ -29,11 +29,13 @@
     "minecraft:blackstone",
     "minecraft:magma_block",
     "minecraft:calcite",
+    "minecraft:sulfur",
+    "minecraft:potent_sulfur",
+    "minecraft:cinnabar",
     "minecraft:dripstone_block",
     "minecraft:amethyst_block",
     "minecraft:budding_amethyst",
     "minecraft:end_stone",
-    "minecraft:moss_block",
     "minecraft:sculk",
     "minecraft:packed_ice",
     "minecraft:blue_ice"

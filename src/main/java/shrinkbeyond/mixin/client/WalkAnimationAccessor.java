@@ -10,5 +10,14 @@ public interface WalkAnimationAccessor {
 	void shrinkbeyond$setOldSpeed(float speed);
 
 	@Accessor("position")
+	float shrinkbeyond$position();
+
+	@Accessor("positionScale")
+	float shrinkbeyond$positionScale();
+
+	@Accessor("positionScale")
+	void shrinkbeyond$setPositionScale(float scale);
+
+	@Accessor("position")
 	void shrinkbeyond$setPosition(float position);
 }

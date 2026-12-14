@@ -23,7 +23,7 @@ public final class LittleRain {
 		int pixelX = Mth.floor((x - blockX) * PixelGrid.SIZE) & 15;
 		int pixelZ = Mth.floor((z - blockZ) * PixelGrid.SIZE) & 15;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		for (int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ) - 1; y >= level.getMinBuildHeight(); y--) {
+		for (int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ) - 1; y >= level.getMinY(); y--) {
 			pos.set(blockX, y, blockZ);
 			if (level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 				for (int pixelY = PixelGrid.SIZE - 1; pixelY >= 0; pixelY--) {
@@ -35,12 +35,12 @@ public final class LittleRain {
 				return y + 1;
 			}
 		}
-		return level.getMinBuildHeight();
+		return level.getMinY();
 	}
 
 	/** What the game's own height of the rain counts. */
 	private static boolean stops(BlockState state) {
-		return state.blocksMotion() || !state.getFluidState().isEmpty();
+		return Heightmap.Types.MOTION_BLOCKING.isOpaque().test(state);
 	}
 
 	/** Whether rain comes down on this one, who is small enough to be inside the block it stops at. */
@@ -48,7 +48,7 @@ public final class LittleRain {
 		Level level = entity.level();
 		BlockPos pos = entity.blockPosition();
 		if (!level.isRaining() || !level.dimensionType().hasSkyLight()
-			|| level.getBiome(pos).value().getPrecipitationAt(pos) != Biome.Precipitation.RAIN) {
+			|| level.getBiome(pos).value().getPrecipitationAt(pos, level.getSeaLevel()) != Biome.Precipitation.RAIN) {
 			return false;
 		}
 		return floor(level, entity.getX(), entity.getZ()) < entity.getBoundingBox().maxY - 1.0E-6;

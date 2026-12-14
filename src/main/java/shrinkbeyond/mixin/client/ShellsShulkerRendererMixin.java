@@ -1,12 +1,14 @@
 package shrinkbeyond.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.model.ShulkerModel;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.MultiBufferSource;
+import java.util.Set;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.ShulkerBoxRenderer;
-import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.client.renderer.blockentity.state.ShulkerBoxRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.resources.model.sprite.SpriteGetter;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,31 +18,34 @@ import shrinkbeyond.client.ShellCut;
 
 @Mixin(ShulkerBoxRenderer.class)
 abstract class ShellsShulkerRendererMixin {
-	private static final String DRAW = "render(Lnet/minecraft/world/level/block/entity/ShulkerBoxBlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V";
+	private static final String DRAW = "submit(Lnet/minecraft/client/renderer/blockentity/state/ShulkerBoxRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
 
 	@Inject(method = DRAW, at = @At("HEAD"))
-	private void shrinkbeyond$begin(ShulkerBoxBlockEntity entity, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay, CallbackInfo info) {
-		ShellCut.begin(entity, pose);
+	private void shrinkbeyond$begin(ShulkerBoxRenderState state, PoseStack pose, SubmitNodeCollector drawing, CameraRenderState camera, CallbackInfo info) {
+		ShellCut.begin(state, pose);
 	}
 
 	@Inject(method = DRAW, at = @At("RETURN"))
-	private void shrinkbeyond$end(ShulkerBoxBlockEntity entity, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay, CallbackInfo info) {
+	private void shrinkbeyond$end(ShulkerBoxRenderState state, PoseStack pose, SubmitNodeCollector drawing, CameraRenderState camera, CallbackInfo info) {
 		ShellCut.end();
 	}
 
 	/** A raised lid is not where its holes are, so it stays whole. */
 	@Redirect(
-		method = DRAW,
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/ShulkerModel;renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;II)V")
+		method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IIFLnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;Lnet/minecraft/client/resources/model/sprite/SpriteId;I)V",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;IIILnet/minecraft/client/resources/model/sprite/SpriteId;Lnet/minecraft/client/resources/model/sprite/SpriteGetter;I)V"
+		)
 	)
-	private void shrinkbeyond$holes(ShulkerModel<?> model, PoseStack pose, VertexConsumer out, int light, int overlay) {
+	private <S> void shrinkbeyond$holes(
+		SubmitNodeCollector drawing, Model<S> model, S open, PoseStack pose, int light, int overlay, int tint, SpriteId texture, SpriteGetter sprites, int outline
+	) {
 		if (!ShellCut.isActive()) {
-			model.renderToBuffer(pose, out, light, overlay);
+			drawing.submitModel(model, open, pose, light, overlay, tint, texture, sprites, outline);
 			return;
 		}
-		boolean raised = model.getLid().yRot != 0.0F;
-		for (ModelPart part : model.parts()) {
-			part.render(pose, raised && part == model.getLid() ? out : ShellCut.cut(out), light, overlay);
-		}
+		float lid = (Float) open;
+		ShellCut.drawWithLid(drawing, (Model<Float>) model, lid, pose, light, overlay, texture, sprites, lid == 0.0F ? Set.of() : Set.of("lid"));
 	}
 }

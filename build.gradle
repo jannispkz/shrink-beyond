@@ -1,17 +1,15 @@
 plugins {
 	id 'java'
-	id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+	id 'net.minecraftforge.gradle' version '[7.0.17,8)'
 }
 
 version = '2.2.0'
 group = 'shrinkbeyond'
-base.archivesName = 'shrinkbeyond-1.21.1'
+base.archivesName = 'shrinkbeyond-26.4'
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 minecraft {
-	mappings channel: 'official', version: '1.21.1'
-
 	runs {
 		configureEach {
 			workingDir = layout.projectDirectory.dir('run')
@@ -23,7 +21,7 @@ minecraft {
 		register('gameTestServer')
 
 		// Looks for faces that flicker in every model, without a window: ./gradlew checkModels
-		register('data') {
+		register('clientData') {
 			workingDir = layout.buildDirectory.dir('models')
 			systemProperty 'shrinkbeyond.checkModels', 'true'
 			args '--mod', 'shrinkbeyond', '--client', '--output', layout.buildDirectory.dir('models/out').get().asFile.path,
@@ -52,7 +50,8 @@ repositories {
 }
 
 dependencies {
-	implementation minecraft.dependency('net.minecraftforge:forge:1.21.1-52.1.20')
+	implementation minecraft.dependency('net.minecraftforge:forge:26.4-67.0.4')
+	annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
 }
 
 processResources {
@@ -76,7 +75,7 @@ tasks.withType(JavaCompile).configureEach {
 tasks.register('checkModels') {
 	group = 'verification'
 	description = 'Looks for faces that flicker in every model'
-	dependsOn 'runData'
+	dependsOn 'runClientData'
 }
 
 tasks.named('check') {

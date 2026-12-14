@@ -1,7 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,9 +13,9 @@ import shrinkbeyond.play.LittleBeds;
 abstract class LittleBedRespawnMixin {
 	@Inject(method = "findRespawnPositionAndUseSpawnBlock", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$wakeByALittleBed(
-		boolean keepInventory, DimensionTransition.PostDimensionTransition then, CallbackInfoReturnable<DimensionTransition> info
+		boolean keepInventory, TeleportTransition.PostTeleportTransition then, CallbackInfoReturnable<TeleportTransition> info
 	) {
-		DimensionTransition byBed = LittleBeds.respawn((ServerPlayer) (Object) this, keepInventory, then);
+		TeleportTransition byBed = LittleBeds.respawn((ServerPlayer) (Object) this, keepInventory, then);
 		if (byBed != null) {
 			info.setReturnValue(byBed);
 		}

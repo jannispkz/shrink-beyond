@@ -11,7 +11,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import shrinkbeyond.play.TinyItem;
@@ -31,13 +30,14 @@ final class Homecoming {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
+		LivingFallEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player && player.getPersistentData().contains(FALLING)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && player.getPersistentData().contains(FALLING) && !Journey.isBusy(player)
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && player.getPersistentData().contains(FALLING) && !Journey.isBusy(player)
 				&& (player.onGround() && player.fallDistance == 0.0F || player.isInWater() || player.getAbilities().flying)) {
 				player.getPersistentData().remove(FALLING);
 			}
@@ -49,7 +49,7 @@ final class Homecoming {
 		if (player.tickCount % LOADING_INTERVAL == 0) {
 			ServerLevel level = sky(player);
 			BlockPos spot = BlockPos.containing(spot(player, level));
-			level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(spot), LOADED_CHUNKS, spot);
+			level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(spot), LOADED_CHUNKS);
 		}
 	}
 
@@ -67,20 +67,20 @@ final class Homecoming {
 		TinyItem.takeOffArmour(player);
 		player.getPersistentData().putBoolean(FALLING, true);
 		player.setXRot(LOOK_DOWN);
-		Journey.travel(player, level, ground.above(height).getBottomCenter(), Trip.HOME);
+		Journey.travel(player, level, Vec3.atBottomCenterOf(ground.above(height)), Trip.HOME);
 	}
 
 	/** Where the player got too small for the real world. There is no sky to fall from in the nether. */
 	private static ServerLevel sky(ServerPlayer player) {
 		ServerLevel left = Journey.level(player, Journey.realSpot(player));
-		return left == null || left.dimensionType().hasCeiling() ? player.server.overworld() : left;
+		return left == null || left.dimensionType().hasCeiling() ? player.level().getServer().overworld() : left;
 	}
 
 	private static Vec3 spot(ServerPlayer player, ServerLevel sky) {
 		CompoundTag saved = Journey.realSpot(player);
 		ServerLevel left = Journey.level(player, saved);
 		return left == null
-			? sky.getSharedSpawnPos().getCenter()
+			? Vec3.atCenterOf(sky.getRespawnData().pos())
 			: Journey.spot(saved).scale(DimensionType.getTeleportationScale(left.dimensionType(), sky.dimensionType()));
 	}
 
@@ -91,7 +91,7 @@ final class Homecoming {
 			level.getChunk(column);
 			BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
 			first = first == null ? ground : first;
-			if (ground.getY() > level.getMinBuildHeight() && !level.getFluidState(ground.below()).is(FluidTags.LAVA)) {
+			if (ground.getY() > level.getMinY() && !level.getFluidState(ground.below()).is(FluidTags.LAVA)) {
 				return ground;
 			}
 		}

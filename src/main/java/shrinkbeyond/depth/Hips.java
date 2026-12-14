@@ -26,13 +26,13 @@ public final class Hips {
 		} else if (!deep && GiantSize.isGiant(player)) {
 			GiantSize.press(player, smaller);
 		} else if (!deep && !TinySize.isTiny(player)) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond." + (smaller ? "hip_needs_red" : "hip_needs_brown_first")), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond." + (smaller ? "hip_needs_red" : "hip_needs_brown_first")));
 		} else if (smaller) {
 			Journey.smaller(player);
 		} else if (!deep && !TinySize.isSpeck(player) && player.level().dimension() != Level.END) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.hip_needs_brown"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.hip_needs_brown"));
 		} else if (!Journey.bigger(player)) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.no_room"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.no_room"));
 		}
 	}
 }

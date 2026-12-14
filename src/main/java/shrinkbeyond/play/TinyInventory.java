@@ -1,11 +1,12 @@
 package shrinkbeyond.play;
 
+import net.minecraft.util.Prediction;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -16,7 +17,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SolidBucketItem;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import shrinkbeyond.pixel.PixelGrid;
@@ -31,10 +31,10 @@ final class TinyInventory {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> emptyPouch((ServerPlayer) event.getEntity()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> TinyCrafting.forget(event.getEntity()));
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> emptyPouch((ServerPlayer) event.getEntity()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> TinyCrafting.forget(event.getEntity()));
 		// Items are thrown from a bit below the eyes, which is under the floor for a tiny player.
-		MinecraftForge.EVENT_BUS.addListener((ItemTossEvent event) -> {
+		ItemTossEvent.BUS.addListener(event -> {
 			if (TinySize.isTiny(event.getPlayer())) {
 				event.getEntity().setPos(event.getPlayer().getEyePosition());
 			}
@@ -68,7 +68,7 @@ final class TinyInventory {
 	 * of one, and a bucket or a cake out of many buckets or cakes.
 	 */
 	private static boolean isUsedWhole(ItemStack stack) {
-		return stack.has(DataComponents.FOOD) || stack.getMaxStackSize() == 1 || stack.hasCraftingRemainingItem();
+		return stack.has(DataComponents.FOOD) || stack.getMaxStackSize() == 1 || stack.getCraftingRemainder() != null;
 	}
 
 	/** Whether this player has enough to place this many tiny blocks of what they hold. */
@@ -119,7 +119,7 @@ final class TinyInventory {
 	private static void putAway(Player player, ItemStack stack) {
 		ItemStack left = stack.copy();
 		while (!left.isEmpty()) {
-			player.getInventory().placeItemBackInInventory(left.split(left.getMaxStackSize()));
+			player.getInventory().placeItemBackInInventory(left.split(left.getMaxStackSize()), Prediction.SERVER_ONLY);
 		}
 	}
 
@@ -157,14 +157,14 @@ final class TinyInventory {
 
 	/** Pixels used to be kept in a pouch instead of the inventory. Any good amount of them comes back as a whole block. */
 	private static void emptyPouch(ServerPlayer player) {
-		CompoundTag data = player.getPersistentData().getCompound(ServerPlayer.PERSISTED_NBT_TAG);
-		CompoundTag pixels = data.getCompound("shrinkbeyond:pouch").getCompound("pixels");
-		for (String id : pixels.getAllKeys()) {
-			Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
-			long count = pixels.getLong(id);
+		CompoundTag data = player.getPersistentData().getCompoundOrEmpty(ServerPlayer.PERSISTED_NBT_TAG);
+		CompoundTag pixels = data.getCompoundOrEmpty("shrinkbeyond:pouch").getCompoundOrEmpty("pixels");
+		for (String id : pixels.keySet()) {
+			Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+			long count = pixels.getLongOr(id, 0L);
 			int whole = (int) ((count + PixelGrid.VOLUME - PER_BLOCK) / PixelGrid.VOLUME);
 			ItemStack normal = new ItemStack(item, whole > 0 ? whole : (int) count);
-			player.getInventory().placeItemBackInInventory(whole > 0 ? normal : TinyItem.shrink(normal));
+			player.getInventory().placeItemBackInInventory(whole > 0 ? normal : TinyItem.shrink(normal), Prediction.SERVER_ONLY);
 		}
 		data.remove("shrinkbeyond:pouch");
 	}

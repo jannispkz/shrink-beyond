@@ -1,7 +1,8 @@
 package shrinkbeyond.home;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
@@ -29,7 +30,7 @@ final class HomeCamps {
 		Wood wood = style.wood();
 		for (int z = 1; z <= 7; z++) {
 			for (int up = 0; up < 4; up++) {
-				Block cloth = up == 1 && z > 1 && z < 7 ? Blocks.WHITE_WOOL : style.cloth();
+				Block cloth = up == 1 && z > 1 && z < 7 ? Blocks.WOOL.pick(DyeColor.WHITE) : style.cloth();
 				plan.put(1 + up, up, z, cloth);
 				plan.put(7 - up, up, z, cloth);
 			}
@@ -74,7 +75,7 @@ final class HomeCamps {
 					double wide = 7.4 * Math.sqrt(1.0 - up * up);
 					double room = y > 10 ? 0.0 : 6.0 * Math.sqrt(1.0 - (y - 6) / 4.9 * (y - 6) / 4.9);
 					if (far < wide && (y == 6 ? far > 4.2 : far >= room)) {
-						plan.put(x, y, z, random.nextInt(9) == 0 ? Blocks.WHITE_WOOL : Blocks.RED_MUSHROOM_BLOCK);
+						plan.put(x, y, z, random.nextInt(9) == 0 ? Blocks.WOOL.pick(DyeColor.WHITE) : Blocks.RED_MUSHROOM_BLOCK);
 					} else if (y == 6 && far <= 4.2) {
 						plan.put(x, y, z, wood.planks());
 					}
@@ -132,7 +133,7 @@ final class HomeCamps {
 	private static void hut(HomePlan plan, HomeStyle style) {
 		RandomSource random = style.random();
 		Wood wood = style.wood();
-		Block wall = Util.getRandom(List.of(Blocks.WHITE_TERRACOTTA, Blocks.CALCITE, wood.planks(), Blocks.COBBLESTONE, Blocks.BRICKS), random);
+		Block wall = Util.getRandom(List.of(Blocks.DYED_TERRACOTTA.pick(DyeColor.WHITE), Blocks.CALCITE, wood.planks(), Blocks.COBBLESTONE, Blocks.BRICKS), random);
 		Wood roof = Util.getRandom(HomeStyle.WOODS, random);
 		plan.fill(1, 0, 2, 10, 0, 9, wood.planks());
 		plan.fill(1, 1, 2, 10, 4, 9, wall);

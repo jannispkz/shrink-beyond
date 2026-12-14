@@ -40,7 +40,7 @@ public final class LittleChoking {
 			return null;
 		}
 		BlockState state = pixels.grid().get(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15);
-		return state.getRenderShape() != RenderShape.INVISIBLE && state.isViewBlocking(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) ? state : null;
+		return state.getRenderShape() != RenderShape.INVISIBLE && state.isViewBlocking(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, new AABB(BlockPos.ZERO)) ? state : null;
 	}
 
 	private static int first(double edge) {

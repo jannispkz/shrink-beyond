@@ -6,13 +6,14 @@ import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -38,7 +39,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleCart;
@@ -52,7 +53,7 @@ import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
 /** Big machines working on little things next to them, and little ones on big blocks. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class AcrossTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos WEST = BLOCK.west();
@@ -122,7 +123,7 @@ public class AcrossTests {
 	/** Puts a big dropper or dispenser somewhere with one thing in it. */
 	private static DispenserBlockEntity loaded(GameTestHelper helper, BlockPos at, Block block, Direction way, ItemStack stack) {
 		helper.setBlock(at, facing(block, way));
-		DispenserBlockEntity entity = (DispenserBlockEntity) helper.getBlockEntity(at);
+		DispenserBlockEntity entity = helper.getBlockEntity(at, DispenserBlockEntity.class);
 		entity.setItem(0, stack);
 		return entity;
 	}
@@ -134,12 +135,12 @@ public class AcrossTests {
 
 	// Big hoppers and droppers
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigHopperFeedsLittleContainersFromAbove(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 7, 15, 7, facing(Blocks.DROPPER, Direction.UP));
 		helper.setBlock(BLOCK.above(), hopper(Direction.DOWN));
-		HopperBlockEntity big = (HopperBlockEntity) helper.getBlockEntity(BLOCK.above());
+		HopperBlockEntity big = helper.getBlockEntity(BLOCK.above(), HopperBlockEntity.class);
 		big.setItem(0, tiny(Items.STICK, 2));
 		big.setItem(1, new ItemStack(Items.STICK));
 		helper.startSequence()
@@ -149,18 +150,18 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigHopperFeedsLittleContainersFromTheSide(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 0, 8, facing(Blocks.DROPPER, Direction.UP));
 		helper.setBlock(WEST, hopper(Direction.EAST));
-		((HopperBlockEntity) helper.getBlockEntity(WEST)).setItem(0, tiny(Items.STICK, 1));
+		helper.getBlockEntity(WEST, HopperBlockEntity.class).setItem(0, tiny(Items.STICK, 1));
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(isTiny(inside(helper, 0, 0, 8).getItem(0), Items.STICK, 1), "no stick in the little dropper"))
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDropperFeedsLittleContainers(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 0, 8, facing(Blocks.DROPPER, Direction.UP));
@@ -183,7 +184,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleContainersAwayFromTheSideAreNotFed(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, facing(Blocks.DROPPER, Direction.UP));
@@ -195,7 +196,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDroppersFeedALittleFurnace(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 15, 8, Blocks.FURNACE.defaultBlockState());
@@ -213,11 +214,11 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigHopperTakesFromLittleContainersAboveAndStillPicksUp(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK.below(), hopper(Direction.DOWN));
-		HopperBlockEntity big = (HopperBlockEntity) helper.getBlockEntity(BLOCK.below());
+		HopperBlockEntity big = helper.getBlockEntity(BLOCK.below(), HopperBlockEntity.class);
 		build(helper, 7, 0, 7, facing(Blocks.DROPPER, Direction.UP));
 		inside(helper, 7, 0, 7).setItem(0, tiny(Items.STICK, 2));
 		helper.startSequence()
@@ -231,13 +232,13 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigHopperFeedsALittleChestCart(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 0, 8, Blocks.RAIL.defaultBlockState());
 		helper.assertTrue(LittleCart.place(helper.getLevel(), first(helper, BLOCK).offset(0, 0, 8), LittleCart.Kind.CHEST), "no cart");
 		helper.setBlock(WEST, hopper(Direction.EAST));
-		HopperBlockEntity big = (HopperBlockEntity) helper.getBlockEntity(WEST);
+		HopperBlockEntity big = helper.getBlockEntity(WEST, HopperBlockEntity.class);
 		helper.startSequence()
 			.thenIdle(2)
 			.thenExecute(() -> big.setItem(0, tiny(Items.STICK, 1)))
@@ -251,7 +252,7 @@ public class AcrossTests {
 	// Comparators
 
 	private static int output(GameTestHelper helper, BlockPos comparator) {
-		return ((ComparatorBlockEntity) helper.getBlockEntity(comparator)).getOutputSignal();
+		return helper.getBlockEntity(comparator, ComparatorBlockEntity.class).getOutputSignal();
 	}
 
 	/** A big comparator east of the block, reading it, with a lamp behind. */
@@ -260,7 +261,7 @@ public class AcrossTests {
 		helper.setBlock(EAST.east(), Blocks.REDSTONE_LAMP);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigComparatorReadsALittleContainer(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 15, 0, 8, facing(Blocks.DROPPER, Direction.UP));
@@ -282,7 +283,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigComparatorReadsALittleFurnace(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 15, 0, 8, Blocks.FURNACE.defaultBlockState());
@@ -300,11 +301,11 @@ public class AcrossTests {
 		build(helper, x - 1, 0, 8, Blocks.REDSTONE_LAMP.defaultBlockState());
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleComparatorReadsABigChest(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(EAST, Blocks.CHEST);
-		ChestBlockEntity chest = (ChestBlockEntity) helper.getBlockEntity(EAST);
+		ChestBlockEntity chest = helper.getBlockEntity(EAST, ChestBlockEntity.class);
 		littleReader(helper, 15);
 		helper.startSequence()
 			.thenIdle(20)
@@ -318,11 +319,11 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleComparatorReadsAFullBigChestThroughALittleBlock(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(EAST, Blocks.CHEST);
-		ChestBlockEntity chest = (ChestBlockEntity) helper.getBlockEntity(EAST);
+		ChestBlockEntity chest = helper.getBlockEntity(EAST, ChestBlockEntity.class);
 		chest.setItem(0, new ItemStack(Items.STICK, 64));
 		build(helper, 15, 0, 8, Blocks.STONE.defaultBlockState());
 		littleReader(helper, 14);
@@ -333,7 +334,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleComparatorReadsALittleFurnace(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 10, 0, 8, Blocks.FURNACE.defaultBlockState());
@@ -353,7 +354,7 @@ public class AcrossTests {
 
 	// Big dispensers
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserPoursAndScoopsADrop(GameTestHelper helper) {
 		floor(helper);
 		DispenserBlockEntity dispenser = loaded(helper, WEST, Blocks.DISPENSER, Direction.EAST, tiny(Items.WATER_BUCKET, 1));
@@ -372,7 +373,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserBoneMealsALittleCrop(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.FARMLAND.defaultBlockState());
@@ -386,7 +387,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserBoneMealsWhatIsLeftOfGrass(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
@@ -400,7 +401,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserBoneMealsNetherrackUnderATorch(GameTestHelper helper) {
 		floor(helper);
 		PixelLevel pixels = new PixelLevel(helper.getLevel());
@@ -425,7 +426,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserBoneMealsLittleRootedDirt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 4, 8, Blocks.ROOTED_DIRT.defaultBlockState());
@@ -438,7 +439,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserLightsLittleTnt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.TNT.defaultBlockState());
@@ -454,7 +455,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserSetsOutALittleCart(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 0, 3, Blocks.RAIL.defaultBlockState());
@@ -469,7 +470,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserPrimesTinyTnt(GameTestHelper helper) {
 		floor(helper);
 		DispenserBlockEntity dispenser = loaded(helper, WEST, Blocks.DISPENSER, Direction.EAST, tiny(Items.TNT, 1));
@@ -486,11 +487,11 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigCrafterMakesTinyThings(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.CRAFTER);
-		CrafterBlockEntity crafter = (CrafterBlockEntity) helper.getBlockEntity(BLOCK);
+		CrafterBlockEntity crafter = helper.getBlockEntity(BLOCK, CrafterBlockEntity.class);
 		Item[] cake = {
 			Items.MILK_BUCKET, Items.MILK_BUCKET, Items.MILK_BUCKET,
 			Items.SUGAR, Items.EGG, Items.SUGAR,
@@ -515,7 +516,7 @@ public class AcrossTests {
 	}
 
 	/** As with a normal chest: the things go along, and nothing is left behind. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void movingABuildByCommandDoublesNothing(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 7, 0, 7, Blocks.CHEST.defaultBlockState());
@@ -539,15 +540,15 @@ public class AcrossTests {
 	}
 
 	/** World edits empty a block and fill it anew, and it is still the same one. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aBlockThatIsFilledAnewStillSpills(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 7, 0, 7, Blocks.CHEST.defaultBlockState());
 		inside(helper, 7, 0, 7).setItem(0, tiny(Items.STICK, 2));
-		PixelBlockEntity pixels = (PixelBlockEntity) helper.getBlockEntity(BLOCK);
+		PixelBlockEntity pixels = helper.getBlockEntity(BLOCK, PixelBlockEntity.class);
 		CompoundTag saved = pixels.saveWithoutMetadata(helper.getLevel().registryAccess());
-		Clearable.tryClear(pixels);
-		pixels.loadWithComponents(saved, helper.getLevel().registryAccess());
+		pixels.clearContent();
+		pixels.loadWithComponents(Testing.read(helper, saved));
 		helper.getLevel().destroyBlock(helper.absolutePos(BLOCK), true);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(items(helper).stream().anyMatch(item -> isTiny(item.getItem(), Items.STICK, 2)), "the sticks are gone: " + items(helper)))
@@ -555,23 +556,23 @@ public class AcrossTests {
 	}
 
 	/** The game does not draw what is outside of this, and a sign in the corner of a thin floor is nothing to bump into. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theWholeBlockIsDrawn(GameTestHelper helper) {
 		build(helper, 7, 0, 7, Blocks.STONE.defaultBlockState());
-		AABB drawn = helper.getBlockEntity(BLOCK).getRenderBoundingBox();
+		AABB drawn = helper.getBlockEntity(BLOCK, BlockEntity.class).getRenderBoundingBox();
 		helper.assertTrue(drawn.contains(helper.absoluteVec(Vec3.atLowerCornerOf(BLOCK).add(0.01, 0.99, 0.01))), "only " + drawn);
 		helper.succeed();
 	}
 
 	// Observers and buttons
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleObserverSeesBigBlocksChange(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(EAST, Blocks.REDSTONE_LAMP);
 		build(helper, 15, 0, 8, Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING, Direction.EAST));
 		// Every pulse turns a copper bulb over, so none of them is missed.
-		build(helper, 14, 0, 8, Blocks.COPPER_BULB.defaultBlockState());
+		build(helper, 14, 0, 8, Blocks.COPPER_BULB.weathering().unaffected().defaultBlockState());
 		boolean[] lit = new boolean[1];
 		Runnable remember = () -> lit[0] = at(helper, 14, 0, 8).getValue(CopperBulbBlock.LIT);
 		Runnable turned = () -> helper.assertTrue(at(helper, 14, 0, 8).getValue(CopperBulbBlock.LIT) != lit[0], "the observer saw nothing");
@@ -602,12 +603,12 @@ public class AcrossTests {
 	}
 
 	/** In the hidden world a little furnace looks the same whether it burns or not. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleObserverSeesALittleFurnaceBurn(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 9, 0, 8, Blocks.FURNACE.defaultBlockState());
 		build(helper, 10, 0, 8, Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING, Direction.WEST));
-		build(helper, 11, 0, 8, Blocks.COPPER_BULB.defaultBlockState());
+		build(helper, 11, 0, 8, Blocks.COPPER_BULB.weathering().unaffected().defaultBlockState());
 		boolean[] lit = new boolean[1];
 		Runnable remember = () -> lit[0] = at(helper, 11, 0, 8).getValue(CopperBulbBlock.LIT);
 		Runnable turned = () -> helper.assertTrue(at(helper, 11, 0, 8).getValue(CopperBulbBlock.LIT) != lit[0], "the observer saw nothing");
@@ -626,12 +627,12 @@ public class AcrossTests {
 	}
 
 	/** The furnace alone in its block, which nothing little runs in, and the observer in the next one. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleObserverSeesALittleFurnaceInTheNextBlock(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 16, 0, 8, Blocks.FURNACE.defaultBlockState());
 		build(helper, 15, 0, 8, Blocks.OBSERVER.defaultBlockState().setValue(ObserverBlock.FACING, Direction.EAST));
-		build(helper, 14, 0, 8, Blocks.COPPER_BULB.defaultBlockState());
+		build(helper, 14, 0, 8, Blocks.COPPER_BULB.weathering().unaffected().defaultBlockState());
 		boolean[] lit = new boolean[1];
 		helper.startSequence()
 			.thenIdle(30)
@@ -642,7 +643,7 @@ public class AcrossTests {
 	}
 
 	/** It reads the barrel, however empty that is, and not what is behind it. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleComparatorDoesNotReadThroughABarrel(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 10, 0, 8, Blocks.FURNACE.defaultBlockState());
@@ -671,7 +672,7 @@ public class AcrossTests {
 		return arrow;
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void arrowsPressLittleWoodenButtons(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 3, 0, 8, button(Blocks.OAK_BUTTON, AttachFace.FLOOR, Direction.NORTH));
@@ -695,7 +696,7 @@ public class AcrossTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleArrowsPressALittleButtonOnAWall(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 5, 0, 8, facing(Blocks.DISPENSER, Direction.EAST));

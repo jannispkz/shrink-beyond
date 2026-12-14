@@ -198,6 +198,100 @@ def car():
     save("item/toy_car", np.array([[colours[pixel] for pixel in row] for row in picture]))
 
 
+EGGS = {
+    "rod_bacterium": (
+        {"k": (28, 78, 32), "W": (216, 250, 190), "L": (150, 226, 120), "M": (104, 196, 84), "D": (66, 148, 58), "N": (34, 108, 62), "h": (134, 216, 108)},
+        [
+            "................",
+            "......kkkk......",
+            "..h..kLLMMk..h..",
+            "...hkLLMMMMkh...",
+            "....kLWLMMMk....",
+            "..hkLLLMMNMMkh..",
+            "...kLLMMMNMDk...",
+            ".h.kLMMNMMMDk.h.",
+            "..hkMMMNMMMDkh..",
+            "...kMMMMMNMDk...",
+            ".h.kMNMMMNDDk.h.",
+            "..hkMNMMMMDDkh..",
+            "....kDMMDDDk....",
+            ".....kkkkkk.hh..",
+            ".........h.h..h.",
+            "..........h.....",
+        ],
+    ),
+    "ball_bacteria": (
+        {"k": (122, 78, 16), "W": (255, 246, 196), "L": (255, 222, 122), "M": (236, 184, 60), "D": (200, 144, 36)},
+        [
+            "................",
+            "......kkkk......",
+            ".....kLLMMk.....",
+            "....kLWLMMMk....",
+            "....kLLMMMMk....",
+            "...kkMMMMMDkk...",
+            "..kLLkDMMDkLMk..",
+            ".kLWLMkDDkLLMMk.",
+            ".kLLMMMkkLWLMMk.",
+            ".kLMMMMkkLLMMDk.",
+            ".kMMMMDkkMMMMDk.",
+            ".kMMMDDkkMMMDDk.",
+            "..kDDDk..kDDDk..",
+            "...kkk....kkk...",
+            "................",
+            "................",
+        ],
+    ),
+    "spiral_bacterium": (
+        {"k": (50, 18, 78), "P": (240, 160, 232), "p": (206, 106, 210), "M": (126, 60, 170), "D": (90, 38, 132)},
+        [
+            "................",
+            "......kkkk......",
+            ".....kPPpMk.....",
+            "....kPpMMMMk....",
+            "....kMMMMPPk....",
+            "...kMMMPPPpMk...",
+            "...kMPPPpMMDk...",
+            "...kPPpMMMMPk...",
+            "..kPpMMMMPPPDk..",
+            "..kMMMMPPPpMDk..",
+            "..kMMPPPpMMDDk..",
+            "..kPPPpMMMDPDk..",
+            "...kpMMMDPPDk...",
+            "....kkDPPDkk....",
+            "......kkkk......",
+            "................",
+        ],
+    ),
+    "phage": (
+        {"k": (28, 66, 84), "W": (236, 252, 252), "L": (170, 226, 232), "M": (100, 182, 200), "D": (62, 138, 160), "s": (44, 62, 80), "g": (150, 170, 184)},
+        [
+            "................",
+            ".......kk.......",
+            "......kLMk......",
+            ".....kLLMMk.....",
+            "....kLLLMMMk....",
+            "...kLLLWMMMMk...",
+            "...kkLLLMMMkk...",
+            "...kMkkkkkkDk...",
+            "...kMMMMDDDDk...",
+            "....kMMMDDDk....",
+            ".....kMMDDk.....",
+            "..s...kkkk...s..",
+            ".s.s..sggs..s.s.",
+            "s...s.sggs.s...s",
+            "s....ssggss....s",
+            "s......gg......s",
+        ],
+    ),
+}
+
+
+def eggs():
+    for name, (colours, picture) in EGGS.items():
+        save(f"item/{name}_spawn_egg", np.array([[(*colours[pixel], 255) if pixel in colours else (0, 0, 0, 0) for pixel in row] for row in picture]))
+
+
 blocks()
 microbes()
+eggs()
 car()

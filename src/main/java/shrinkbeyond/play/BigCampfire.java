@@ -38,8 +38,8 @@ public final class BigCampfire {
 	public static void serve(ServerLevel level, BlockPos pos, BlockState campfire, CampfireBlockEntity fire, int slot) {
 		ItemStack raw = fire.getItems().get(slot);
 		SingleRecipeInput input = new SingleRecipeInput(TinyItem.grow(raw));
-		ItemStack done = level.getRecipeManager().getRecipeFor(RecipeType.CAMPFIRE_COOKING, input, level)
-			.map(recipe -> TinyItem.shrink(recipe.value().assemble(input, level.registryAccess()))).orElse(raw);
+		ItemStack done = level.recipeAccess().getRecipeFor(RecipeType.CAMPFIRE_COOKING, input, level)
+			.map(recipe -> TinyItem.shrink(recipe.value().assemble(input))).orElse(raw);
 		take(level, pos, campfire, fire, slot, done);
 	}
 

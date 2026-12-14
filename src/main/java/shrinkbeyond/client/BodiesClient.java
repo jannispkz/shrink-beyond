@@ -3,8 +3,9 @@ package shrinkbeyond.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraft.world.phys.Vec2;
 import net.minecraftforge.event.TickEvent;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.interact.Webs;
 
 /** Wriggling out of a cobweb. Only your own game knows which keys you are pressing. */
@@ -18,7 +19,7 @@ public final class BodiesClient {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> tick(Minecraft.getInstance()));
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> tick(Minecraft.getInstance()));
 	}
 
 	/** A friend, or the server, says you are loose. */
@@ -38,9 +39,9 @@ public final class BodiesClient {
 			effort = 0;
 			return;
 		}
-		boolean struggling = player.input.jumping || player.input.forwardImpulse != 0.0F || player.input.leftImpulse != 0.0F;
+		boolean struggling = player.input.keyPresses.jump() || !player.input.getMoveVector().equals(Vec2.ZERO);
 		if (struggling && ++effort % 20 == 0) {
-			player.playSound(SoundEvents.COBWEB_HIT, 0.6F, 1.5F);
+			player.playSound(Sounds.of(SoundEvents.COBWEB.hitSound()), 0.6F, 1.5F);
 		}
 		if (effort >= WRIGGLE_TICKS) {
 			effort = 0;

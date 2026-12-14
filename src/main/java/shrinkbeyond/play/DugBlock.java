@@ -1,15 +1,14 @@
 package shrinkbeyond.play;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -24,17 +24,16 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Block;
@@ -42,7 +41,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -53,13 +52,12 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
-import shrinkbeyond.client.DugIcons;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Holes;
@@ -105,21 +103,21 @@ public final class DugBlock extends Item {
 			.networkSynchronized(ByteBufCodecs.fromCodecWithRegistries(Contents.CODEC))
 			.build()
 	);
-	private static final RegistryObject<SimpleCraftingRecipeSerializer<Uncrafting>> UNCRAFTING = RECIPES.register(
-		"dug", () -> new SimpleCraftingRecipeSerializer<>(Uncrafting::new)
+	private static final RegistryObject<RecipeSerializer<Uncrafting>> UNCRAFTING = RECIPES.register(
+		"dug", () -> new RecipeSerializer<>(MapCodec.unit(Uncrafting::new), StreamCodec.unit(new Uncrafting()))
 	);
 
 	/** Whether the game is being asked what one without holes drops. */
 	private static boolean asking;
 
 	private DugBlock() {
-		super(new Properties());
+		super(new Properties().setId(ITEMS.key("dug")));
 	}
 
-	public static void register(IEventBus bus) {
-		ITEMS.register(bus);
-		COMPONENTS.register(bus);
-		RECIPES.register(bus);
+	public static void register(BusGroup group) {
+		ITEMS.register(group);
+		COMPONENTS.register(group);
+		RECIPES.register(group);
 	}
 
 	@Nullable
@@ -153,8 +151,8 @@ public final class DugBlock extends Item {
 			return ItemStack.EMPTY;
 		}
 		CraftingInput input = CraftingInput.of(1, 1, List.of(new ItemStack(block.getBlock())));
-		return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level)
-			.map(recipe -> recipe.value().assemble(input, level.registryAccess()))
+		return level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level)
+			.map(recipe -> recipe.value().assemble(input))
 			.orElse(ItemStack.EMPTY);
 	}
 
@@ -199,6 +197,7 @@ public final class DugBlock extends Item {
 		}
 		ServerLevel level = params.getLevel();
 		BlockPos pos = BlockPos.containing(params.getParameter(LootContextParams.ORIGIN));
+		ItemInstance tool = params.getOptionalParameter(LootContextParams.TOOL);
 		List<ItemStack> usual = usual(state, params);
 		if (isItself(usual, state)) {
 			CompoundTag holes = new CompoundTag();
@@ -213,13 +212,13 @@ public final class DugBlock extends Item {
 		}
 		PixelGrid walls = walls(state);
 		long left = walls.count() - dug.stream().filter(walls::isFilled).count();
-		return level.random.nextInt(walls.count()) < left ? usual : List.of();
+		return level.getRandom().nextInt(walls.count()) < left ? usual : List.of();
 	}
 
 	/** What the game gives for it. */
 	private static List<ItemStack> usual(BlockState state, LootParams.Builder params) {
 		BlockPos pos = BlockPos.containing(params.getParameter(LootContextParams.ORIGIN));
-		ItemStack tool = params.getOptionalParameter(LootContextParams.TOOL);
+		ItemInstance tool = params.getOptionalParameter(LootContextParams.TOOL);
 		asking = true;
 		try {
 			return Block.getDrops(
@@ -289,10 +288,10 @@ public final class DugBlock extends Item {
 	/** The pixels there are to see in this. Barrels and crafters are drawn as themselves, other hollow blocks only count. */
 	public static PixelGrid pixels(Contents contents) {
 		if (!Shells.isCarvable(contents.block())) {
-			return PixelGrid.load(contents.pixels(), BuiltInRegistries.BLOCK.asLookup());
+			return PixelGrid.load(contents.pixels(), BuiltInRegistries.BLOCK);
 		}
 		PixelGrid.Editor editor = PixelGrid.of(contents.block(), TinyShapes.of(contents.block())).edit();
-		Shells.unpack(contents.pixels().getIntArray(HOLES)).stream().forEach(index -> editor.set(index, Pixel.AIR));
+		Shells.unpack(contents.pixels().getIntArray(HOLES).orElseGet(() -> new int[0])).stream().forEach(index -> editor.set(index, Pixel.AIR));
 		return editor.build();
 	}
 
@@ -308,11 +307,6 @@ public final class DugBlock extends Item {
 	}
 
 	@Override
-	public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-		consumer.accept(new DugIcons());
-	}
-
-	@Override
 	public InteractionResult useOn(UseOnContext context) {
 		Contents contents = contents(context.getItemInHand());
 		if (contents == null) {
@@ -321,7 +315,7 @@ public final class DugBlock extends Item {
 		Player player = context.getPlayer();
 		if (player != null && TinySize.isTiny(player)) {
 			if (player instanceof ServerPlayer) {
-				player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_big_to_place"), true);
+				player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.too_big_to_place"));
 			}
 			return InteractionResult.FAIL;
 		}
@@ -335,10 +329,10 @@ public final class DugBlock extends Item {
 		if (level.isOutsideBuildHeight(pos) || !placing.canPlace() || !(Shells.isCarvable(contents.block()) ? putBackHollow(level, pos, contents, context.getItemInHand()) : putBack(level, pos, contents))) {
 			return InteractionResult.FAIL;
 		}
-		SoundType sound = pixels(contents).mainMaterial().getSoundType();
-		level.playSound(player, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		BlockSoundSet sound = pixels(contents).mainMaterial().getSounds(level);
+		level.playSound(player, pos, Sounds.of(sound.placeSound()), SoundSource.BLOCKS, (sound.volume() + 1.0F) / 2.0F, sound.pitch() * 0.8F);
 		context.getItemInHand().consume(1, player);
-		return InteractionResult.sidedSuccess(level.isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	/** Goes up the way a new one would, and its holes turn with it. */
@@ -358,9 +352,9 @@ public final class DugBlock extends Item {
 			return InteractionResult.FAIL;
 		}
 		if (context.getLevel() instanceof ServerLevel level) {
-			Holes.set(level, pos, block, Shells.unpack(contents.pixels().getIntArray(HOLES)));
+			Holes.set(level, pos, block, Shells.unpack(contents.pixels().getIntArray(HOLES).orElseGet(() -> new int[0])));
 			if (block instanceof DoorBlock) {
-				Holes.set(level, pos.above(), block, Shells.unpack(contents.pixels().getIntArray(UPPER)));
+				Holes.set(level, pos.above(), block, Shells.unpack(contents.pixels().getIntArray(UPPER).orElseGet(() -> new int[0])));
 			}
 			Fixtures.update(level, pos, level.getBlockState(pos));
 		}
@@ -374,7 +368,7 @@ public final class DugBlock extends Item {
 			return false;
 		}
 		Pixels.write(level, pos, grid);
-		if (!level.isClientSide && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			LittleDetails.load(contents.pixels(), pixels, level.registryAccess());
 		}
 		PixelBlockEntity.settle(level, pos);
@@ -396,24 +390,21 @@ public final class DugBlock extends Item {
 			ItemStack whole = new ItemStack(state.getBlock());
 			whole.applyComponents(stack.getComponentsPatch().forget(type -> type == CONTENTS.get()));
 			entity.applyComponentsFromItemStack(whole);
-			Hideouts.restore(level, entity, Shells.unpack(contents.pixels().getIntArray(HOLES)));
+			Hideouts.restore(level, entity, Shells.unpack(contents.pixels().getIntArray(HOLES).orElseGet(() -> new int[0])));
 		}
 		return true;
 	}
 
 	/** Crafts a holed block of iron, a log or the like into what is still in it. */
 	private static final class Uncrafting extends CustomRecipe {
-		Uncrafting(CraftingBookCategory category) {
-			super(category);
-		}
 
 		@Override
 		public boolean matches(CraftingInput input, Level level) {
-			return !this.assemble(input, level.registryAccess()).isEmpty();
+			return !this.assemble(input).isEmpty();
 		}
 
 		@Override
-		public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
+		public ItemStack assemble(CraftingInput input) {
 			if (input.ingredientCount() != 1) {
 				return ItemStack.EMPTY;
 			}
@@ -427,13 +418,9 @@ public final class DugBlock extends Item {
 			return ItemStack.EMPTY;
 		}
 
-		@Override
-		public boolean canCraftInDimensions(int width, int height) {
-			return true;
-		}
 
 		@Override
-		public RecipeSerializer<?> getSerializer() {
+		public RecipeSerializer<Uncrafting> getSerializer() {
 			return UNCRAFTING.get();
 		}
 	}

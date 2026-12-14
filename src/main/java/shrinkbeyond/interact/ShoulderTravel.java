@@ -4,13 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.listener.Priority;
 import shrinkbeyond.giant.Orbit;
 
 /**
@@ -29,29 +28,29 @@ public final class ShoulderTravel {
 
 	static void register() {
 		// After everything that may stop the trip.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (EntityTravelToDimensionEvent event) -> {
+		EntityTravelToDimensionEvent.BUS.addListener(Priority.LOWEST, event -> {
 			// Nobody is taken along to space.
-			if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer carrier && event.getDimension() != carrier.level().dimension()
+			if (event.getEntity() instanceof ServerPlayer carrier && event.getDimension() != carrier.level().dimension()
 				&& event.getDimension() != Orbit.LEVEL) {
 				setOff(carrier);
 			}
 		});
 		// Both the game's new body after the End and someone leaving.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
+		PlayerEvent.Clone.BUS.addListener(event -> {
 			if (event.getOriginal() instanceof ServerPlayer old && event.getEntity() instanceof ServerPlayer now) {
 				TRIPS.replaceAll(trip -> new Trip(trip.rider == old ? now : trip.rider, trip.carrier == old ? now : trip.carrier, trip.before, trip.from));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) ->
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event ->
 			TRIPS.removeIf(trip -> trip.rider == event.getEntity() || trip.carrier == event.getEntity()));
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> arrive());
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> arrive());
 	}
 
 	/** Called before the carrier leaves, while the rider is still up there. */
 	public static void setOff(ServerPlayer carrier) {
 		if (carrier.getFirstPassenger() instanceof ServerPlayer rider) {
 			TRIPS.removeIf(trip -> trip.rider == rider);
-			TRIPS.add(new Trip(rider, carrier, carrier, carrier.serverLevel()));
+			TRIPS.add(new Trip(rider, carrier, carrier, carrier.level()));
 		}
 	}
 
@@ -66,10 +65,10 @@ public final class ShoulderTravel {
 			TRIPS.remove(trip);
 			if ((carrier != trip.before || carrier.level() != trip.from) && Carrying.canCarry(carrier, rider) && !carrier.isVehicle()) {
 				rider.stopRiding();
-				rider.changeDimension(new DimensionTransition(carrier.serverLevel(), carrier.position(), Vec3.ZERO, rider.getYRot(), rider.getXRot(), DimensionTransition.DO_NOTHING));
+				rider.teleport(new TeleportTransition(carrier.level(), carrier.position(), Vec3.ZERO, rider.getYRot(), rider.getXRot(), TeleportTransition.DO_NOTHING));
 				// Otherwise hopping off inside the portal would send them straight back.
 				rider.setPortalCooldown();
-				rider.startRiding(carrier, true);
+				rider.startRiding(carrier, true, true);
 			}
 		}
 	}

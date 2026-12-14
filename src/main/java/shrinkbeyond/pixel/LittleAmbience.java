@@ -149,7 +149,7 @@ public final class LittleAmbience {
 		if (!grid.hasBuilt(LittleAmbience::isBurningCampfire)) {
 			return;
 		}
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		BlockPos first = new PixelRegion(pos, 0, 1).first();
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			BlockState state = grid.get(i);

@@ -9,7 +9,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import shrinkbeyond.pixel.Pixel;
@@ -66,15 +65,17 @@ public final class Burning {
 		}
 	}
 
-	/** It does not rain in the hidden world, so rain is looked for where the flames really are. */
+	/**
+	 * It does not rain in the hidden world, so rain is looked for where the flames really are. Like with the game's own
+	 * fire, none of this happens where fire keeps still.
+	 */
 	static void rain(ServerLevel level, Set<BlockPos> burning) {
-		// Like the game's own fire, none of this happens while fire is told to keep still.
-		if (!level.isRaining() || level.getGameTime() % RAIN_EVERY != 0 || !level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) {
+		if (!level.isRaining() || level.getGameTime() % RAIN_EVERY != 0) {
 			return;
 		}
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		for (BlockPos pos : List.copyOf(burning)) {
-			if (level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos)) && level.isRainingAt(pos.above()) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
+			if (level.getChunkSource().isPositionTicking(ChunkPos.pack(pos)) && level.canSpreadFireAround(pos) && level.isRainingAt(pos.above()) && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 				PixelGrid grid = pixels.grid();
 				douse(level, pos, grid, i -> isInTheOpen(level, pos, grid, i) && random.nextFloat() < 0.35F);
 			}

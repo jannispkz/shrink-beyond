@@ -2,13 +2,16 @@ package shrinkbeyond.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.FastColor;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,7 +27,7 @@ final class PixelShades {
 	private static final int SAME = 0xFF7F7F7F;
 
 	@Nullable
-	private static DynamicTexture texture;
+	private static TextureResources picture;
 	private static double shiftX;
 	private static double shiftZ;
 
@@ -40,13 +43,14 @@ final class PixelShades {
 		NativeImage shades = new NativeImage(WIDTH, WIDTH, false);
 		for (int x = middleX - WIDTH / 2; x < middleX + WIDTH / 2; x++) {
 			for (int z = middleZ - WIDTH / 2; z < middleZ + WIDTH / 2; z++) {
-				shades.setPixelRGBA(Math.floorMod(x, WIDTH), Math.floorMod(z, WIDTH), shade(client, (x + 0.5) / PixelGrid.SIZE, y, (z + 0.5) / PixelGrid.SIZE));
+				shades.setPixel(Math.floorMod(x, WIDTH), Math.floorMod(z, WIDTH), shade(client, (x + 0.5) / PixelGrid.SIZE, y, (z + 0.5) / PixelGrid.SIZE));
 			}
 		}
-		if (texture != null) {
-			texture.close();
+		if (picture != null) {
+			picture.close();
 		}
-		texture = new DynamicTexture(shades);
+		picture = TextureResources.from2dImage(() -> "Shrink Beyond shades", shades);
+		shades.close();
 		shiftX = middleX;
 		shiftZ = middleZ;
 	}
@@ -60,9 +64,9 @@ final class PixelShades {
 			return null;
 		}
 		return new Vec3(
-			FastColor.ABGR32.red(top.pixel) * FastColor.ARGB32.red(top.tint),
-			FastColor.ABGR32.green(top.pixel) * FastColor.ARGB32.green(top.tint),
-			FastColor.ABGR32.blue(top.pixel) * FastColor.ARGB32.blue(top.tint)
+			ARGB.red(top.pixel) * ARGB.red(top.tint),
+			ARGB.green(top.pixel) * ARGB.green(top.tint),
+			ARGB.blue(top.pixel) * ARGB.blue(top.tint)
 		).scale(1.0 / (255.0 * 255.0));
 	}
 
@@ -72,8 +76,9 @@ final class PixelShades {
 		shiftZ -= Math.floor(position.z / GapGenerator.PIXEL);
 	}
 
-	static int texture() {
-		return texture == null ? 0 : texture.getId();
+	@Nullable
+	static TextureHandle picture() {
+		return picture;
 	}
 
 	/** Which shade is right below the camera. */
@@ -101,33 +106,39 @@ final class PixelShades {
 		BlockPos pos = BlockPos.containing(x, y, z);
 		BlockState state = level.getBlockState(pos);
 		RandomSource random = RandomSource.create(state.getSeed(pos));
-		for (BakedQuad quad : client.getBlockRenderer().getBlockModel(state).getQuads(state, Direction.UP, random)) {
-			float[] spot = spot(quad.getVertices(), (float) (x - pos.getX()), (float) (z - pos.getZ()));
+		for (BakedQuad quad : Models.quads(Models.parts(Models.of(state), level, pos, state, random), Direction.UP)) {
+			float[] spot = spot(quad, (float) (x - pos.getX()), (float) (z - pos.getZ()));
 			if (spot != null) {
-				TextureAtlasSprite sprite = quad.getSprite();
+				TextureAtlasSprite sprite = Quads.sprite(quad);
 				int width = sprite.contents().width();
 				int height = sprite.contents().height();
-				int pixel = sprite.getPixelRGBA(0, Mth.clamp((int) (sprite.getUOffset(spot[0]) * width), 0, width - 1), Mth.clamp((int) (sprite.getVOffset(spot[1]) * height), 0, height - 1));
+				double across = (spot[0] - sprite.getU0()) / (sprite.getU1() - sprite.getU0());
+				double down = (spot[1] - sprite.getV0()) / (sprite.getV1() - sprite.getV0());
+				int pixel = sprite.getPixelRGBA(0, Math.clamp((int) (across * width), 0, width - 1), Math.clamp((int) (down * height), 0, height - 1));
 				// Leaves have holes.
-				return isHole(pixel) ? null : new Top(sprite, pixel, quad.isTinted() ? client.getBlockColors().getColor(state, level, pos, quad.getTintIndex()) : -1);
+				return isHole(pixel) ? null : new Top(sprite, pixel, tint(client, level, pos, state, quad.materialInfo().tintIndex()));
 			}
 		}
 		return null;
 	}
 
+	private static int tint(Minecraft client, ClientLevel level, BlockPos pos, BlockState state, int index) {
+		BlockTintSource source = index < 0 ? null : client.getBlockColors().getTintSource(state, index);
+		return source == null ? -1 : source.colorInWorld(state, level, pos);
+	}
+
 	/** Where on the texture a point on top of a block is, or null when this part of the block is somewhere else. */
 	@Nullable
-	private static float[] spot(int[] vertices, float x, float z) {
-		int size = vertices.length / 4;
+	private static float[] spot(BakedQuad quad, float x, float z) {
 		float[] u = new float[4];
 		float[] v = new float[4];
 		float[] cornerX = new float[4];
 		float[] cornerZ = new float[4];
 		for (int i = 0; i < 4; i++) {
-			cornerX[i] = Float.intBitsToFloat(vertices[i * size]);
-			cornerZ[i] = Float.intBitsToFloat(vertices[i * size + 2]);
-			u[i] = Float.intBitsToFloat(vertices[i * size + 4]);
-			v[i] = Float.intBitsToFloat(vertices[i * size + 5]);
+			cornerX[i] = quad.position(i).x();
+			cornerZ[i] = quad.position(i).z();
+			u[i] = UVPair.unpackU(quad.packedUV(i));
+			v[i] = UVPair.unpackV(quad.packedUV(i));
 		}
 		float along = part(cornerX, cornerZ, 1, x, z);
 		float across = part(cornerX, cornerZ, 3, x, z);
@@ -148,7 +159,7 @@ final class PixelShades {
 	}
 
 	private static boolean isHole(int pixel) {
-		return FastColor.ABGR32.alpha(pixel) < 128;
+		return ARGB.alpha(pixel) < 128;
 	}
 
 	private static int compare(TextureAtlasSprite sprite, int pixel) {
@@ -161,16 +172,16 @@ final class PixelShades {
 		for (int i = 0; i < width * height; i++) {
 			int other = sprite.getPixelRGBA(0, i % width, i / width);
 			if (!isHole(other)) {
-				red += FastColor.ABGR32.red(other);
-				green += FastColor.ABGR32.green(other);
-				blue += FastColor.ABGR32.blue(other);
+				red += ARGB.red(other);
+				green += ARGB.green(other);
+				blue += ARGB.blue(other);
 				count++;
 			}
 		}
-		return FastColor.ABGR32.color(255, half(FastColor.ABGR32.blue(pixel), blue / count), half(FastColor.ABGR32.green(pixel), green / count), half(FastColor.ABGR32.red(pixel), red / count));
+		return ARGB.color(255, half(ARGB.red(pixel), red / count), half(ARGB.green(pixel), green / count), half(ARGB.blue(pixel), blue / count));
 	}
 
 	private static int half(int part, double average) {
-		return (int) Mth.clamp(127.0 * part / Math.max(average, 1.0), 0.0, 255.0);
+		return (int) Math.clamp(127.0 * part / Math.max(average, 1.0), 0.0, 255.0);
 	}
 }

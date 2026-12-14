@@ -14,7 +14,7 @@ abstract class RoomBunkBookMixin {
 	@Inject(method = "setItem", at = @At("TAIL"))
 	private void shrinkbeyond$pushOut(int slot, ItemStack stack, CallbackInfo info) {
 		ChiseledBookShelfBlockEntity shelf = (ChiseledBookShelfBlockEntity) (Object) this;
-		if (shelf.getLevel() != null && !shelf.getLevel().isClientSide && !shelf.getItem(slot).isEmpty()) {
+		if (shelf.getLevel() != null && !shelf.getLevel().isClientSide() && !shelf.getItem(slot).isEmpty()) {
 			Bunks.putOut(shelf.getLevel(), shelf.getBlockPos(), slot);
 		}
 	}

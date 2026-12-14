@@ -3,7 +3,7 @@ package shrinkbeyond;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -62,7 +62,7 @@ public class ShrinkBeyond {
 			.title(Component.translatable("itemGroup.shrinkbeyond"))
 			.icon(() -> new ItemStack(ToyCars.ITEM.get()))
 			.displayItems((parameters, output) -> BuiltInRegistries.ITEM.entrySet().stream()
-				.filter(entry -> entry.getKey().location().getNamespace().equals(ID) && !(entry.getValue() instanceof TinyItem) && !(entry.getValue() instanceof DugBlock))
+				.filter(entry -> entry.getKey().identifier().getNamespace().equals(ID) && !(entry.getValue() instanceof TinyItem) && !(entry.getValue() instanceof DugBlock))
 				.forEach(entry -> output.accept(entry.getValue())))
 			.build());
 		TABS.register("tiny", () -> CreativeModeTab.builder()
@@ -74,30 +74,32 @@ public class ShrinkBeyond {
 	}
 
 	public ShrinkBeyond(FMLJavaModLoadingContext context) {
-		TABS.register(context.getModEventBus());
-		Pixels.register(context.getModEventBus());
-		Circuits.register(context.getModEventBus());
-		Depths.register(context.getModEventBus());
-		ToyCars.register(context.getModEventBus());
+		TABS.register(context.getModBusGroup());
+		Rules.register(context.getModBusGroup());
+		Saving.register(context.getModBusGroup());
+		Pixels.register(context.getModBusGroup());
+		Circuits.register(context.getModBusGroup());
+		Depths.register(context.getModBusGroup());
+		ToyCars.register(context.getModBusGroup());
 		Network.register();
-		TinyItem.register(context.getModEventBus());
-		DugBlock.register(context.getModEventBus());
-		TinyFurnace.register(context.getModEventBus());
-		LittleStations.register(context.getModEventBus());
-		LittleContainer.register(context.getModEventBus());
-		Littles.register(context.getModEventBus());
-		Hangings.register(context.getModEventBus());
+		TinyItem.register(context.getModBusGroup());
+		DugBlock.register(context.getModBusGroup());
+		TinyFurnace.register(context.getModBusGroup());
+		LittleStations.register(context.getModBusGroup());
+		LittleContainer.register(context.getModBusGroup());
+		Littles.register(context.getModBusGroup());
+		Hangings.register(context.getModBusGroup());
 		TinySize.register();
 		Mushrooms.register();
 		PixelActions.register();
 		TinyShapes.register();
 		Rooms.register();
-		Machines.register(context.getModEventBus());
-		Openings.register(context.getModEventBus());
+		Machines.register(context.getModBusGroup());
+		Openings.register(context.getModBusGroup());
 		Holes.register();
-		Hideouts.register(context.getModEventBus());
-		Bodies.register(context.getModEventBus());
-		GiantContent.register(context.getModEventBus());
+		Hideouts.register(context.getModBusGroup());
+		Bodies.register(context.getModBusGroup());
+		GiantContent.register(context.getModBusGroup());
 		GiantSize.register();
 		GiantHand.register();
 		Stomping.register();
@@ -112,11 +114,11 @@ public class ShrinkBeyond {
 		Rides.register();
 		LittleHomes.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) {
-			ShrinkBeyondClient.register(context.getModEventBus());
+			ShrinkBeyondClient.register(context.getModBusGroup());
 		}
 	}
 
-	public static ResourceLocation id(String path) {
-		return ResourceLocation.fromNamespaceAndPath(ID, path);
+	public static Identifier id(String path) {
+		return Identifier.fromNamespaceAndPath(ID, path);
 	}
 }

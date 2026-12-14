@@ -11,14 +11,13 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
-import net.minecraftforge.common.MinecraftForge;
 import shrinkbeyond.giant.GiantHearing;
 import shrinkbeyond.giant.GiantSize;
 
@@ -35,7 +34,7 @@ final class GiantEars {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlaySoundEvent event) -> {
+		PlaySoundEvent.BUS.addListener(event -> {
 			SoundInstance sound = event.getSound();
 			Minecraft client = Minecraft.getInstance();
 			Entity giant = client.getCameraEntity();
@@ -64,7 +63,7 @@ final class GiantEars {
 				// Water is heard from where its surface is. A giant wading through a pond is far too high up for that.
 				event.setSound(new Heard(sound, isOfWater(sound)
 					? surface(giant, sound)
-					: client.gameRenderer.getMainCamera().getPosition()));
+					: client.gameRenderer.mainCamera().position()));
 			}
 		});
 	}
@@ -74,11 +73,11 @@ final class GiantEars {
 	 * the exception.
 	 */
 	private static boolean isOfPlayers(SoundInstance sound) {
-		return sound.getSource() == SoundSource.PLAYERS || sound.getLocation().equals(SoundEvents.GENERIC_EAT.getLocation());
+		return sound.getSource() == SoundSource.PLAYERS || sound.getIdentifier().equals(SoundEvents.GENERIC_EAT.value().location());
 	}
 
 	private static boolean isOfWater(SoundInstance sound) {
-		String name = sound.getLocation().getPath();
+		String name = sound.getIdentifier().getPath();
 		return name.contains("splash") || name.contains(".swim");
 	}
 
@@ -93,13 +92,18 @@ final class GiantEars {
 	/** The same sound, at another spot. */
 	private record Heard(SoundInstance sound, Vec3 at) implements SoundInstance {
 		@Override
-		public ResourceLocation getLocation() {
-			return this.sound.getLocation();
+		public Identifier getIdentifier() {
+			return this.sound.getIdentifier();
 		}
 
 		@Override
-		public WeighedSoundEvents resolve(SoundManager manager) {
-			return this.sound.resolve(manager);
+		public boolean resolveAndSelectSound(SoundManager manager) {
+			return this.sound.resolveAndSelectSound(manager);
+		}
+
+		@Override
+		public WeighedSoundEvents getSoundEvent() {
+			return this.sound.getSoundEvent();
 		}
 
 		@Override

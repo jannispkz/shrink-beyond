@@ -1,6 +1,5 @@
 package shrinkbeyond.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -10,7 +9,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.net.Network;
@@ -74,8 +72,8 @@ public final class HoopView {
 		}
 		lastY = player.getY();
 
-		boolean closing = client.options.keyShift.isDown() && client.screen == null;
-		closed = Mth.clamp(closed + (closing ? 1 : -2), 0, EYELID_TICKS);
+		boolean closing = client.options.keyShift.isDown() && client.gui.screen() == null;
+		closed = Math.clamp(closed + (closing ? 1 : -2), 0, EYELID_TICKS);
 		rest = Math.max(0, rest - 1);
 		if (closed == EYELID_TICKS && hoop == null && rest == 0) {
 			appear(player);
@@ -117,23 +115,22 @@ public final class HoopView {
 		if (offset.subtract(hoop.facing.scale(after)).length() < INNER_RADIUS) {
 			Network.sendToServer(new Network.ThroughHoop());
 		} else {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.missed_hoop", Component.keybind("key.forward")), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.missed_hoop", Component.keybind("key.forward")));
 			player.playSound(SoundEvents.BEACON_DEACTIVATE, 0.5F, 0.8F);
 		}
 	}
 
-	static void draw(RenderLevelStageEvent event) {
-		float shut = Mth.lerp(event.getPartialTick(), lastClosed, closed) / EYELID_TICKS;
+	static void draw(Camera camera, float partialTick) {
+		float shut = Mth.lerp(partialTick, lastClosed, closed) / EYELID_TICKS;
 		if (shut <= 0.0F) {
 			return;
 		}
-		Camera camera = event.getCamera();
-		Vec3 look = new Vec3(camera.getLookVector());
-		Vec3 up = new Vec3(camera.getUpVector());
-		Vec3 left = new Vec3(camera.getLeftVector());
+		Vec3 look = new Vec3(camera.forwardVector());
+		Vec3 up = new Vec3(camera.upVector());
+		Vec3 left = new Vec3(camera.leftVector());
 		// How far up and to the side the edges of the screen are, one block in front of the camera.
-		double height = 1.05 / RenderSystem.getProjectionMatrix().m11();
-		double width = 1.05 / RenderSystem.getProjectionMatrix().m00();
+		double height = 1.05 / Skies.state().projectionMatrix.m11();
+		double width = 1.05 / Skies.state().projectionMatrix.m00();
 		Glow.draw(false, true, buffer -> {
 			for (int side = -1; side <= 1; side += 2) {
 				eyelid(buffer, look, up.scale(side * height), left.scale(width), Mth.smoothstep(shut));
@@ -141,9 +138,9 @@ public final class HoopView {
 		});
 		Hoop hoop = HoopView.hoop;
 		if (hoop != null) {
-			double now = age + event.getPartialTick();
-			Vec3 centre = hoop.at(now).subtract(camera.getPosition());
-			double brightness = Mth.clamp(now / 60.0, 0.0, 1.0) * Mth.clampedLerp(1.0, 0.25, centre.length() / START) * Math.max(0.0, shut * 2.0 - 1.0);
+			double now = age + partialTick;
+			Vec3 centre = hoop.at(now).subtract(camera.position());
+			double brightness = Math.clamp(now / 60.0, 0.0, 1.0) * Mth.clampedLerp(1.0, 0.25, centre.length() / START) * Math.max(0.0, shut * 2.0 - 1.0);
 			Glow.draw(true, true, buffer -> ring(buffer, centre, hoop.facing, brightness));
 		}
 	}

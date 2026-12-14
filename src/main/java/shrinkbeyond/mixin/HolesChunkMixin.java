@@ -22,12 +22,12 @@ abstract class HolesChunkMixin {
 	Level level;
 
 	@ModifyVariable(method = "setBlockState", at = @At("HEAD"), argsOnly = true)
-	private BlockState shrinkbeyond$keepItOut(BlockState state, BlockPos pos, BlockState same, boolean moved) {
+	private BlockState shrinkbeyond$keepItOut(BlockState state, BlockPos pos, BlockState same, int flags) {
 		return Fixtures.putOut(this.level, pos, state);
 	}
 
 	@Inject(method = "setBlockState", at = @At("HEAD"))
-	private void shrinkbeyond$forgetHoles(BlockPos pos, BlockState state, boolean moved, CallbackInfoReturnable<BlockState> info) {
+	private void shrinkbeyond$forgetHoles(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> info) {
 		if (this.level instanceof ServerLevel server) {
 			Holes.changing(server, pos, state);
 		}

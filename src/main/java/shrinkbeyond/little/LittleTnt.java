@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.level.Level;
@@ -33,7 +34,7 @@ public class LittleTnt extends PrimedTnt {
 			if (tnt != null) {
 				tnt.discard();
 			}
-			tnt = Littles.TNT.get().create(level);
+			tnt = Littles.TNT.get().create(level, EntitySpawnReason.TRIGGERED);
 			tnt.setBlockState(burning.getBlockState());
 			SHOWN.put(burning, tnt);
 		}

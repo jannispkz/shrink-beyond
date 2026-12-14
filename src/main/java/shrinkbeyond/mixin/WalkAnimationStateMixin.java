@@ -19,6 +19,9 @@ abstract class WalkAnimationStateMixin implements Pace {
 	@Shadow
 	private float position;
 
+	@Shadow
+	private float positionScale;
+
 	@Unique
 	private float shrinkbeyond$pace = 1.0F;
 
@@ -28,12 +31,12 @@ abstract class WalkAnimationStateMixin implements Pace {
 	}
 
 	@Inject(method = "update", at = @At("TAIL"))
-	private void shrinkbeyond$swingAtPace(float target, float factor, CallbackInfo info) {
+	private void shrinkbeyond$swingAtPace(float target, float factor, float scale, CallbackInfo info) {
 		this.position -= this.speed * (1.0F - this.shrinkbeyond$pace);
 	}
 
 	@Inject(method = "position(F)F", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$betweenTicks(float partialTick, CallbackInfoReturnable<Float> info) {
-		info.setReturnValue(this.position - this.speed * this.shrinkbeyond$pace * (1.0F - partialTick));
+		info.setReturnValue((this.position - this.speed * this.shrinkbeyond$pace * (1.0F - partialTick)) * this.positionScale);
 	}
 }

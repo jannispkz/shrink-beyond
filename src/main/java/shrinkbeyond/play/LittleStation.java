@@ -1,6 +1,6 @@
 package shrinkbeyond.play;
 
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -20,7 +20,7 @@ interface LittleStation {
 	default void spill(Level level, PixelRegion pixel) {
 	}
 
-	CompoundTag save(HolderLookup.Provider registries);
+	CompoundTag save(HolderGetter.Provider registries);
 
-	void load(CompoundTag tag, HolderLookup.Provider registries);
+	void load(CompoundTag tag, HolderGetter.Provider registries);
 }

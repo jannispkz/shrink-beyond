@@ -53,10 +53,10 @@ abstract class TinyBodyEntityMixin {
 		method = "checkFallDamage",
 		at = @At(
 			value = "INVOKE",
-			target = "Lnet/minecraft/world/level/block/Block;fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;F)V"
+			target = "Lnet/minecraft/world/level/block/Block;fallOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;D)V"
 		)
 	)
-	private void shrinkbeyond$landOnIt(double y, boolean onGround, BlockState state, BlockPos pos, CallbackInfo info) {
+	private void shrinkbeyond$landOnIt(boolean onGround, BlockState state, BlockPos pos, CallbackInfo info) {
 		Touching.landed((Entity) (Object) this, state, pos);
 	}
 }

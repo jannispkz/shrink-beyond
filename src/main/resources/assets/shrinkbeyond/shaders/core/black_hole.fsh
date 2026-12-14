@@ -1,21 +1,25 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
 // A black hole, drawn the way it would really look: the light of every spot of the screen is followed backwards past it,
 // and bent the way gravity bends it. Distances are counted in radii of the event horizon.
 
 uniform sampler2D Sampler0;   // what is behind the hole, which is the stars
-uniform mat4 ToWorld;         // from a spot of the screen to a direction from the camera
-uniform mat4 ToScreen;        // and back
-uniform vec3 Eye;             // where the camera is, seen from the middle of the hole
-uniform vec3 DiskUp;          // the way the disk of matter around it faces
-uniform vec3 DiskSide;        // and a direction within that disk
-uniform float Age;            // seconds since it showed up
-uniform float Shine;          // 0 to 1 while it appears
-uniform float Pull;           // 0 to 1 while it pulls the camera in
 
-in vec2 screen;
+layout(std140) uniform Lens {
+    mat4 ToWorld;             // from a spot of the screen to a direction from the camera
+    mat4 ToScreen;            // and back
+    vec3 Eye;                 // where the camera is, seen from the middle of the hole
+    float Age;                // seconds since it showed up
+    vec3 DiskUp;              // the way the disk of matter around it faces
+    float Shine;              // 0 to 1 while it appears
+    vec3 DiskSide;            // and a direction within that disk
+    float Pull;               // 0 to 1 while it pulls the camera in
+};
 
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord;
+
+layout(location = 0) out vec4 fragColor;
 
 const float INNER = 2.6;
 const float OUTER = 12.0;
@@ -104,7 +108,7 @@ vec4 matter(vec3 hit, vec3 flight) {
 
 void main() {
     // While it pulls, the whole view twists around it.
-    vec2 spot = screen;
+    vec2 spot = texCoord * 2.0 - 1.0;
     float twist = Pull * Pull * 1.8 * exp(-dot(spot, spot) * 1.6);
     spot = mat2(cos(twist), sin(twist), -sin(twist), cos(twist)) * spot;
 

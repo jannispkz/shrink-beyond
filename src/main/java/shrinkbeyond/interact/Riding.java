@@ -5,12 +5,15 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.boat.ChestRaft;
+import net.minecraft.world.entity.vehicle.boat.Raft;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.little.LittleBoat;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.RollingCart;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
@@ -38,14 +41,14 @@ public final class Riding {
 		}
 		Vec3 edge;
 		// A raft is flat, with nothing to see over.
-		if (vehicle instanceof Boat boat && !(vehicle instanceof LittleBoat) && boat.getVariant() != Boat.Type.BAMBOO) {
+		if (vehicle instanceof AbstractBoat && !(vehicle instanceof LittleBoat || vehicle instanceof Raft || vehicle instanceof ChestRaft)) {
 			// On the bow, and side by side when there are two of them.
 			long before = vehicle.getPassengers().stream().takeWhile(passenger -> passenger != rider).filter(TinySize::isTiny).count();
 			edge = new Vec3(before * 0.25, BOAT_EDGE, 0.9).yRot(-vehicle.getYRot() * Mth.DEG_TO_RAD);
 		} else if (vehicle instanceof AbstractMinecart && !(vehicle instanceof LittleCart)) {
 			// Half a block from the middle is on the edge whichever way the cart is turned.
 			Vec3 way = vehicle.getDeltaMovement();
-			Direction front = way.horizontalDistanceSqr() > 1.0E-4 ? Direction.getNearest(way.x, 0.0, way.z) : Direction.fromYRot(vehicle.getYRot());
+			Direction front = way.horizontalDistanceSqr() > 1.0E-4 ? Direction.getApproximateNearest(way.x, 0.0, way.z) : Direction.fromYRot(vehicle.getYRot());
 			edge = new Vec3(front.getStepX() * 0.5, CART_EDGE, front.getStepZ() * 0.5);
 		} else {
 			return usual;
@@ -71,7 +74,7 @@ public final class Riding {
 	@Nullable
 	public static Entity pusher(AbstractMinecart cart) {
 		Entity rider = cart.getFirstPassenger();
-		return rider != null && TinySize.isTiny(rider) && !(cart instanceof LittleCart) ? null : rider;
+		return rider != null && TinySize.isTiny(rider) && !(cart instanceof LittleCart || cart instanceof RollingCart) ? null : rider;
 	}
 
 	/** How much of the usual push this body gives a normal cart, as little as two bodies of such sizes shove each other. */

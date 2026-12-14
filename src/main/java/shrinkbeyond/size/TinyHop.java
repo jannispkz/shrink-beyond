@@ -2,6 +2,7 @@ package shrinkbeyond.size;
 
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -22,7 +23,7 @@ public final class TinyHop {
 		double scale = TinySize.scaleOf(eater);
 		if (scale >= 1.0) {
 			// A giant hops no further than anyone else: a normal fruit is weak on them, like all food.
-			boolean moved = eater.randomTeleport(x, y, z, particles);
+			boolean moved = eater.randomTeleport(x, y, z, particles, BlockTags.CONSUMABLE_DOES_NOT_TELEPORT_TO);
 			if (moved && eater instanceof ServerPlayer player) {
 				GiantTravel.hopped(player);
 			}

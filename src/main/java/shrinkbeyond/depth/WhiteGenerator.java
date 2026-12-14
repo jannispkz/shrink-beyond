@@ -2,17 +2,14 @@ package shrinkbeyond.depth;
 
 import com.mojang.serialization.MapCodec;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 
 /** A white floor, and now and then a glowing hole in it. */
 public class WhiteGenerator extends DepthGenerator {
@@ -41,7 +38,7 @@ public class WhiteGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return CompletableFuture.supplyAsync(() -> {
 			BlockPos hole = hole(Math.floorDiv(chunk.getPos().getMinBlockX(), CELL), Math.floorDiv(chunk.getPos().getMinBlockZ(), CELL));
 			for (int z = 0; z < 16; z++) {

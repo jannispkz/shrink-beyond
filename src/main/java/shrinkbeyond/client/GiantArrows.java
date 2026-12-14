@@ -4,14 +4,12 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.common.MinecraftForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import shrinkbeyond.giant.StuckArrows;
@@ -29,7 +27,7 @@ public final class GiantArrows {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> STUCK.clear());
+		ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> STUCK.clear());
 	}
 
 	public static void update(int entity, List<StuckArrows.Spot> spots) {
@@ -51,7 +49,7 @@ public final class GiantArrows {
 	 * Moves from the middle of the model to the part that was hit, so that the arrow moves along with an arm or a leg.
 	 * Returns which way the arrow points from there.
 	 */
-	public static Vector3f place(PlayerModel<?> model, PoseStack pose, StuckArrows.Spot spot) {
+	public static Vector3f place(PlayerModel model, PoseStack pose, StuckArrows.Spot spot) {
 		// In the model's own sixteenths of a block, where left and right and up and down are the other way around.
 		float x = (float) -spot.at().x / MODEL * 16.0F;
 		float y = (NECK - (float) spot.at().y / MODEL) * 16.0F;
@@ -65,9 +63,9 @@ public final class GiantArrows {
 			ModelPart.Cube box = part.getRandomCube(RandomSource.create(0));
 			PartPose rest = part.getInitialPose();
 			Vector3f touched = new Vector3f(
-				Mth.clamp(x - rest.x, box.minX, box.maxX), Mth.clamp(y - rest.y, box.minY, box.maxY), Mth.clamp(z - rest.z, box.minZ, box.maxZ)
+				Math.clamp(x - rest.x(), box.minX, box.maxX), Math.clamp(y - rest.y(), box.minY, box.maxY), Math.clamp(z - rest.z(), box.minZ, box.maxZ)
 			);
-			float distance = touched.distanceSquared(x - rest.x, y - rest.y, z - rest.z);
+			float distance = touched.distanceSquared(x - rest.x(), y - rest.y(), z - rest.z());
 			if (distance < closest) {
 				closest = distance;
 				nearest = part;

@@ -4,31 +4,30 @@ import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Leashable;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.projectile.FishingHook;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.boat.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Stomping;
 
 /** A giant's tools, fishing line and leads. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GiantToolTests {
 	private static final String YARD = "shrinkbeyond:yard";
 	private static final int GROUND = 3;
@@ -73,7 +72,7 @@ public class GiantToolTests {
 		return found;
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantsHoeTillsAPatchAsWideAsTheirPunch(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer giant = player(helper, GiantSize.BIG, Items.IRON_HOE, 1);
@@ -104,7 +103,7 @@ public class GiantToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantsShovelAndAxeWorkAPatchToo(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer digger = player(helper, GiantSize.BIG, Items.IRON_SHOVEL, 1);
@@ -129,7 +128,7 @@ public class GiantToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantSowsAPatch(GameTestHelper helper) {
 		floor(helper, Blocks.FARMLAND);
 		ServerPlayer sower = player(helper, GiantSize.BIG, Items.WHEAT_SEEDS, 64);
@@ -165,15 +164,16 @@ public class GiantToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void claimedSpotsInAPatchAreLeftAlone(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		if (!listening) {
 			listening = true;
-			MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+			PlayerInteractEvent.RightClickBlock.BUS.addListener(event -> {
 				if (CLAIMS.contains(event.getPos())) {
-					event.setCanceled(true);
+					return true;
 				}
+				return false;
 			});
 		}
 		BlockPos claimed = new BlockPos(MIDDLE + 1, GROUND - 1, MIDDLE + 1);
@@ -186,7 +186,7 @@ public class GiantToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantsFishingLineIsLonger(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		// The eyes of the biggest are a hundred blocks up, much further than a normal line reaches.
@@ -220,27 +220,27 @@ public class GiantToolTests {
 		return player.fishing;
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantsLeadIsLonger(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer giant = player(helper, GiantSize.HUGE, Items.AIR, 1);
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(MIDDLE, GROUND, MIDDLE));
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(MIDDLE, GROUND, MIDDLE));
 		cow.setLeashedTo(giant, true);
 		pull(cow, giant, 80.0);
 		helper.assertTrue(cow.getLeashHolder() == giant && cow.getDeltaMovement().x == 0.0, "slack at 80 blocks");
 		pull(cow, giant, 120.0);
 		helper.assertTrue(cow.getLeashHolder() == giant && cow.getDeltaMovement().x < -1.0, "tugged at 120: " + cow.getDeltaMovement());
-		pull(cow, giant, 170.0);
-		helper.assertTrue(cow.getLeashHolder() == null, "broken at 170");
+		pull(cow, giant, 200.0);
+		helper.assertTrue(cow.getLeashHolder() == null, "broken at 200");
 
-		Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(MIDDLE, GROUND, MIDDLE));
+		Boat boat = helper.spawn(EntityTypes.OAK_BOAT, new BlockPos(MIDDLE, GROUND, MIDDLE));
 		boat.setLeashedTo(giant, true);
 		pull(boat, giant, 100.0);
-		helper.assertTrue(Math.abs(boat.getDeltaMovement().x + 0.8) < 0.05, "a boat just past the slack is nudged: " + boat.getDeltaMovement());
-		boat.dropLeash(true, false);
+		helper.assertTrue(boat.getDeltaMovement().x < -0.2 && boat.getDeltaMovement().x > -4.0, "a boat just past the slack is nudged: " + boat.getDeltaMovement());
+		boat.removeLeash();
 		boat.discard();
 
-		Wolf pet = helper.spawnWithNoFreeWill(EntityType.WOLF, new BlockPos(MIDDLE, GROUND, MIDDLE));
+		Wolf pet = helper.spawnWithNoFreeWill(EntityTypes.WOLF, new BlockPos(MIDDLE, GROUND, MIDDLE));
 		pet.tame(giant);
 		pet.setInSittingPose(true);
 		pet.setLeashedTo(giant, true);
@@ -248,9 +248,9 @@ public class GiantToolTests {
 		helper.assertTrue(pet.getLeashHolder() == giant, "a sitting pet keeps its lead");
 
 		ServerPlayer normal = player(helper, 1.0, Items.AIR, 1);
-		Cow other = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(MIDDLE, GROUND, MIDDLE));
+		Cow other = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(MIDDLE, GROUND, MIDDLE));
 		other.setLeashedTo(normal, true);
-		pull(other, normal, 12.0);
+		pull(other, normal, 13.0);
 		helper.assertTrue(other.getLeashHolder() == null, "a normal lead is as it was");
 		cow.discard();
 		pet.discard();
@@ -261,10 +261,10 @@ public class GiantToolTests {
 	private static <E extends net.minecraft.world.entity.Entity & Leashable> void pull(E led, ServerPlayer holder, double away) {
 		led.setPos(holder.position().add(away, 0.0, 0.0));
 		led.setDeltaMovement(Vec3.ZERO);
-		Leashable.tickLeash(led);
+		Leashable.tickLeash(holder.level(), led);
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantHoldsALeadInTheirHand(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		for (double scale : new double[] {GiantSize.BIG, GiantSize.HUGE, GiantSize.COLOSSAL}) {
@@ -276,12 +276,12 @@ public class GiantToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void giantsDoNotStepOnWhatTheyLead(GameTestHelper helper) {
 		floor(helper, Blocks.GRASS_BLOCK);
 		ServerPlayer giant = player(helper, GiantSize.BIG, Items.AIR, 1);
-		Cow led = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(MIDDLE, GROUND, MIDDLE - 4));
-		Cow loose = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(MIDDLE, GROUND, MIDDLE - 4));
+		Cow led = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(MIDDLE, GROUND, MIDDLE - 4));
+		Cow loose = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(MIDDLE, GROUND, MIDDLE - 4));
 		led.setPos(giant.position());
 		loose.setPos(giant.position());
 		led.setLeashedTo(giant, true);

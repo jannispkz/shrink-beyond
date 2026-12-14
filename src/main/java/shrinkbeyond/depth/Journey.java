@@ -12,7 +12,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +21,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -29,10 +30,10 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.Result;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingBreatheEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -54,7 +55,7 @@ public final class Journey {
 	private static final String WAY_BACK = "shrinkbeyond:way_back";
 	private static final String REAL_WORLD = "real";
 	private static final String OLD_WORLD = "CRUMBS";
-	private static final ResourceLocation MODIFIER = ShrinkBeyond.id("depth");
+	private static final Identifier MODIFIER = ShrinkBeyond.id("depth");
 	private static final int LONGEST_LOADING = 200;
 	/** Whoever gets smaller this close to where a friend did, ends up next to them. */
 	private static final double TOGETHER = 96.0;
@@ -80,9 +81,9 @@ public final class Journey {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
-			giveUpWaiting(event.getServer());
-			for (ServerPlayer player : List.copyOf(event.getServer().getPlayerList().getPlayers())) {
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> {
+			giveUpWaiting(event.server());
+			for (ServerPlayer player : List.copyOf(event.server().getPlayerList().getPlayers())) {
 				Depth depth = Depth.of(player.level());
 				if (depth != null && !isBusy(player)) {
 					tick(player, depth);
@@ -91,37 +92,39 @@ public final class Journey {
 				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> ARRIVING.remove(event.getEntity().getUUID()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> ARRIVING.remove(event.getEntity().getUUID()));
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {
 			applyWeight(event.getEntity());
 			leaveCrumbs((ServerPlayer) event.getEntity());
 			Trophies.kept((ServerPlayer) event.getEntity());
 			recallPlaceAbove((ServerPlayer) event.getEntity());
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+		PlayerEvent.PlayerChangedDimensionEvent.BUS.addListener(event -> {
 			applyWeight(event.getEntity());
 			recallPlaceAbove((ServerPlayer) event.getEntity());
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> applyWeight(event.getEntity()));
-		MinecraftForge.EVENT_BUS.addListener(Journey::onDeath);
+		PlayerEvent.PlayerRespawnEvent.BUS.addListener(event -> applyWeight(event.getEntity()));
+		LivingDeathEvent.BUS.addListener(Journey::onDeath);
 
-		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
+		BlockEvent.BreakEvent.BUS.addListener(event -> {
 			if (!mayBuild(event.getPlayer())) {
-				event.setCanceled(true);
+				event.setResult(Result.DENY);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(event -> {
 			if (!mayBuild(event.getEntity())) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// Waking up down there after dying would be confusing.
-		MinecraftForge.EVENT_BUS.addListener((PlayerSetSpawnEvent event) -> {
-			if (Depth.of(event.getSpawnLevel()) != null) {
-				event.setCanceled(true);
+		PlayerSetSpawnEvent.BUS.addListener(event -> {
+			if (event.getConfig() != null && Depth.of(event.getConfig().respawnData().dimension()) != null) {
+				return true;
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((LivingBreatheEvent event) -> {
+		LivingBreatheEvent.BUS.addListener(event -> {
 			if (Depth.of(event.getEntity().level()) == Depth.MICROBES) {
 				event.setCanBreathe(true);
 				event.setCanRefillAir(true);
@@ -150,7 +153,7 @@ public final class Journey {
 			}
 			case MICROBES -> {
 				// Somebody dug through the floor.
-				if (player.getY() < player.level().getMinBuildHeight() - 5) {
+				if (player.getY() < player.level().getMinY() - 5) {
 					enter(player, Depth.ATOMS);
 				}
 			}
@@ -158,7 +161,7 @@ public final class Journey {
 			case INSIDE -> keepFalling(player, 48.0, 208.0);
 			case STRINGS -> keepFalling(player, 96.0, 288.0);
 			case MARBLES, FOAM, NUMBERS -> {
-				if (player.getY() < player.level().getMinBuildHeight() - 5) {
+				if (player.getY() < player.level().getMinY() - 5) {
 					enter(player, depth.smaller());
 				}
 			}
@@ -176,7 +179,7 @@ public final class Journey {
 		double step = Ball.SPACING * Ball.LAYERS;
 		if (player.getY() < lowest || player.getY() > highest) {
 			double y = player.getY() + (player.getY() < lowest ? step : -step);
-			player.connection.teleport(player.getX(), y, player.getZ(), player.getYRot(), player.getXRot(), RelativeMovement.ALL);
+			player.connection.teleport(new PositionMoveRotation(new Vec3(0.0, y - player.getY(), 0.0), Vec3.ZERO, 0.0F, 0.0F), Relative.ALL);
 		}
 	}
 
@@ -200,7 +203,7 @@ public final class Journey {
 		Depth depth = Depth.of(player.level());
 		if (depth == null && !TinySize.isSpeck(player)) {
 			if (TinySize.isTiny(player)) {
-				player.displayClientMessage(hint(Depth.GAP), true);
+				player.sendOverlayMessage(hint(Depth.GAP));
 			}
 			TinySize.shrink(player);
 		} else if (depth == null) {
@@ -209,7 +212,7 @@ public final class Journey {
 		} else if (depth.smaller() != null) {
 			enter(player, depth.smaller());
 		} else {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.smallest"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.smallest"));
 		}
 	}
 
@@ -251,16 +254,16 @@ public final class Journey {
 		if (isBusy(player) || depth == null && !(smaller && TinySize.isSpeck(player)) || smaller && next == null) {
 			return;
 		}
-		CompoundTag saved = player.getPersistentData().getCompound(WAY_BACK).getCompound(name(next));
-		ServerLevel level = smaller ? next.get(player.server) : level(player, saved);
+		CompoundTag saved = player.getPersistentData().getCompoundOrEmpty(WAY_BACK).getCompoundOrEmpty(name(next));
+		ServerLevel level = smaller ? next.get(player.level().getServer()) : level(player, saved);
 		if (level != null) {
 			BlockPos spot = BlockPos.containing(!smaller ? spot(saved) : next == Depth.GAP ? Arrivals.abovePixel(level, player) : player.position());
-			level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(spot), LOADED_CHUNKS, spot);
+			level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, ChunkPos.containing(spot), LOADED_CHUNKS);
 		}
 	}
 
 	public static void enter(ServerPlayer player, Depth depth) {
-		ServerLevel level = depth.get(player.server);
+		ServerLevel level = depth.get(player.level().getServer());
 		Vec3 friend = spotOfFriend(player, depth);
 		Vec3 spot = friend == null ? Arrivals.find(level, depth, player) : friend;
 		TinySize.setScale(player, 1.0);
@@ -272,22 +275,22 @@ public final class Journey {
 	@Nullable
 	private static Vec3 spotOfFriend(ServerPlayer player, Depth depth) {
 		double together = depth == Depth.GAP ? TOGETHER_AS_SPECKS : TOGETHER;
-		for (ServerPlayer friend : player.server.getPlayerList().getPlayers()) {
+		for (ServerPlayer friend : player.level().getServer().getPlayerList().getPlayers()) {
 			Depth now = Depth.of(friend.level());
 			if (friend == player || now == null || now.compareTo(depth) < 0) {
 				continue;
 			}
-			CompoundTag spots = friend.getPersistentData().getCompound(WAY_BACK);
-			CompoundTag before = spots.getCompound(name(depth.bigger()));
-			boolean sameLevel = before.getString("level").equals(player.level().dimension().location().toString());
+			CompoundTag spots = friend.getPersistentData().getCompoundOrEmpty(WAY_BACK);
+			CompoundTag before = spots.getCompoundOrEmpty(name(depth.bigger()));
+			boolean sameLevel = before.getStringOr("level", "").equals(player.level().dimension().identifier().toString());
 			double distance = spot(before).subtract(player.position()).horizontalDistance();
 			if (!sameLevel || !spots.contains(depth.name()) || distance >= together) {
 				continue;
 			}
-			Vec3 there = spot(spots.getCompound(depth.name()));
+			Vec3 there = spot(spots.getCompoundOrEmpty(depth.name()));
 			// Right next to each other they usually land that way by themselves. Not on two different materials.
 			if (depth != Depth.GAP || distance > IN_SIGHT
-				|| Arrivals.abovePixel(depth.get(player.server), player).subtract(there).horizontalDistance() > APART) {
+				|| Arrivals.abovePixel(depth.get(player.level().getServer()), player).subtract(there).horizontalDistance() > APART) {
 				return beside(player, depth, there);
 			}
 		}
@@ -295,7 +298,7 @@ public final class Journey {
 	}
 
 	private static Vec3 beside(ServerPlayer player, Depth depth, Vec3 friend) {
-		ServerLevel level = depth.get(player.server);
+		ServerLevel level = depth.get(player.level().getServer());
 		for (Direction direction : Direction.Plane.HORIZONTAL) {
 			Vec3 spot = friend.relative(direction, 1.5);
 			AABB space = player.getDefaultDimensions(Pose.STANDING).makeBoundingBox(spot).deflate(0.05);
@@ -308,23 +311,23 @@ public final class Journey {
 	}
 
 	static Vec3 spot(CompoundTag saved) {
-		return new Vec3(saved.getDouble("x"), saved.getDouble("y"), saved.getDouble("z"));
+		return new Vec3(saved.getDoubleOr("x", 0.0), saved.getDoubleOr("y", 0.0), saved.getDoubleOr("z", 0.0));
 	}
 
 	/** Where this player left the real world, with the name of the world. Empty when they never did. */
 	static CompoundTag realSpot(ServerPlayer player) {
-		return player.getPersistentData().getCompound(WAY_BACK).getCompound(REAL_WORLD);
+		return player.getPersistentData().getCompoundOrEmpty(WAY_BACK).getCompoundOrEmpty(REAL_WORLD);
 	}
 
 	@Nullable
 	static ServerLevel level(ServerPlayer player, CompoundTag saved) {
-		return saved.contains("level") ? player.server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(saved.getString("level")))) : null;
+		return saved.contains("level") ? player.level().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(saved.getStringOr("level", "")))) : null;
 	}
 
 	/** There used to be another small world. Whoever logged out there is now at the same spot of the real world, probably inside a wall. */
 	private static void leaveCrumbs(ServerPlayer player) {
-		CompoundTag all = player.getPersistentData().getCompound(WAY_BACK);
-		boolean lost = all.contains(OLD_WORLD) && spot(all.getCompound(OLD_WORLD)).distanceToSqr(player.position()) < 4.0;
+		CompoundTag all = player.getPersistentData().getCompoundOrEmpty(WAY_BACK);
+		boolean lost = all.contains(OLD_WORLD) && spot(all.getCompoundOrEmpty(OLD_WORLD)).distanceToSqr(player.position()) < 4.0;
 		all.remove(OLD_WORLD);
 		if (lost) {
 			goBackTo(player, null);
@@ -333,13 +336,13 @@ public final class Journey {
 
 	/** Back to where the player was before they got smaller. Null is the real world. */
 	private static void goBackTo(ServerPlayer player, @Nullable Depth depth) {
-		CompoundTag saved = player.getPersistentData().getCompound(WAY_BACK).getCompound(name(depth));
+		CompoundTag saved = player.getPersistentData().getCompoundOrEmpty(WAY_BACK).getCompoundOrEmpty(name(depth));
 		ServerLevel level = level(player, saved);
 		TinySize.setScale(player, depth == null ? TinySize.SPECK_SCALE : 1.0);
 		if (level == null) {
-			ServerLevel overworld = player.server.overworld();
-			BlockPos spawn = overworld.getSharedSpawnPos();
-			travel(player, overworld, player.adjustSpawnLocation(overworld, spawn).getBottomCenter(), Trip.BIGGER);
+			ServerLevel overworld = player.level().getServer().overworld();
+			BlockPos spawn = overworld.getRespawnData().pos();
+			travel(player, overworld, Vec3.atBottomCenterOf(player.adjustSpawnLocation(overworld, spawn)), Trip.BIGGER);
 			return;
 		}
 		Vec3 spot = Depth.of(player.level()) == Depth.GAP ? Arrivals.aboveGap(player, level, spot(saved)) : spot(saved);
@@ -353,25 +356,25 @@ public final class Journey {
 
 	private static void remember(ServerPlayer player, String name) {
 		CompoundTag saved = new CompoundTag();
-		saved.putString("level", player.level().dimension().location().toString());
+		saved.putString("level", player.level().dimension().identifier().toString());
 		saved.putDouble("x", player.getX());
 		saved.putDouble("y", player.getY());
 		saved.putDouble("z", player.getZ());
 		if (name.equals(REAL_WORLD)) {
 			describe(player, saved);
 		}
-		CompoundTag all = player.getPersistentData().getCompound(WAY_BACK);
+		CompoundTag all = player.getPersistentData().getCompoundOrEmpty(WAY_BACK);
 		all.put(name, saved);
 		player.getPersistentData().put(WAY_BACK, all);
 	}
 
 	/** How bright it was where the player got too small, and what grew there. */
 	private static void describe(ServerPlayer player, CompoundTag saved) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		BlockPos eyes = BlockPos.containing(player.getEyePosition());
 		int sky = level.getBrightness(LightLayer.SKY, eyes) - level.getSkyDarken();
 		saved.putFloat("light", Math.max(DARKEST, Math.max(sky, level.getBrightness(LightLayer.BLOCK, eyes)) / 15.0F));
-		level.getBiome(eyes).unwrapKey().ifPresent(biome -> saved.putString("biome", biome.location().toString()));
+		level.getBiome(eyes).unwrapKey().ifPresent(biome -> saved.putString("biome", biome.identifier().toString()));
 	}
 
 	/**
@@ -381,7 +384,7 @@ public final class Journey {
 	private static void recallPlaceAbove(ServerPlayer player) {
 		CompoundTag saved = realSpot(player);
 		if (Depth.of(player.level()) == Depth.GAP && saved.contains("biome")) {
-			Network.sendTo(player, new Network.PlaceAbove(ResourceLocation.parse(saved.getString("biome")), saved.getFloat("light")));
+			Network.sendTo(player, new Network.PlaceAbove(Identifier.parse(saved.getStringOr("biome", "")), saved.getFloatOr("light", 0.0F)));
 		}
 	}
 
@@ -395,8 +398,8 @@ public final class Journey {
 		Component hint = player.getVehicle() instanceof ToyCar ? Component.translatable("message.shrinkbeyond.too_far") : hint(Depth.of(level));
 		player.stopRiding();
 		Network.sendTo(player, new Network.Travel(trip));
-		ARRIVING.put(player.getUUID(), new Arrival(hint, player.server.getTickCount() + LONGEST_LOADING));
-		player.changeDimension(new DimensionTransition(level, spot, Vec3.ZERO, player.getYRot(), player.getXRot(), DimensionTransition.DO_NOTHING));
+		ARRIVING.put(player.getUUID(), new Arrival(hint, player.level().getServer().getTickCount() + LONGEST_LOADING));
+		player.teleport(new TeleportTransition(level, spot, Vec3.ZERO, player.getYRot(), player.getXRot(), TeleportTransition.DO_NOTHING));
 		// The game would only tell the player how big they are now a bit later.
 		player.connection.send(new ClientboundUpdateAttributesPacket(player.getId(), player.getAttributes().getSyncableAttributes()));
 	}
@@ -405,7 +408,7 @@ public final class Journey {
 	public static void onArrived(ServerPlayer player) {
 		Arrival arrival = ARRIVING.remove(player.getUUID());
 		if (arrival != null && arrival.hint != null) {
-			player.displayClientMessage(arrival.hint, true);
+			player.sendOverlayMessage(arrival.hint);
 		}
 	}
 
@@ -426,20 +429,20 @@ public final class Journey {
 	}
 
 	/** Nobody loses their things down here. Whoever gets beaten pops back up one size instead. */
-	private static void onDeath(LivingDeathEvent event) {
+	private static boolean onDeath(LivingDeathEvent event) {
 		if (!(event.getEntity() instanceof ServerPlayer player) || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-			return;
+			return false;
 		}
 		Depth depth = Depth.of(player.level());
 		if (depth == null) {
-			return;
+			return false;
 		}
-		event.setCanceled(true);
 		player.setHealth(6.0F);
 		player.clearFire();
 		player.level().playSound(null, player.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.5F, 1.5F);
-		player.displayClientMessage(Component.translatable("message.shrinkbeyond.popped_up"), true);
+		player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.popped_up"));
 		goBackTo(player, depth.bigger());
+		return true;
 	}
 
 	/** The smaller you are, the less you weigh. */

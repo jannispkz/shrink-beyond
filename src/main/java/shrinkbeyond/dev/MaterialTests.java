@@ -1,19 +1,20 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -23,7 +24,7 @@ import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlock;
@@ -34,7 +35,7 @@ import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.TinyItem;
 
 /** A block with pixels dug out of it goes on behaving like what it is made of. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class MaterialTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -72,7 +73,7 @@ public class MaterialTests {
 			.map(ItemEntity::getItem).filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugBlocksResistAndBurnLikeTheirMaterial(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		dig(helper, BLOCK.west(2), Blocks.OBSIDIAN.defaultBlockState(), 1);
@@ -96,21 +97,20 @@ public class MaterialTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void fireTakesDugWoolButLeavesLittleStone(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		dig(helper, BLOCK, Blocks.WHITE_WOOL.defaultBlockState(), 1);
+		dig(helper, BLOCK, Blocks.WOOL.pick(DyeColor.WHITE).defaultBlockState(), 1);
 		edit(helper, BLOCK, editor -> editor.set(0, Pixel.built(Blocks.COBBLESTONE.defaultBlockState())));
 		BlockPos above = helper.absolutePos(BLOCK.above());
 		// The test world keeps fire from spreading. Nothing else runs while this does.
-		GameRules.BooleanValue spreads = level.getGameRules().getRule(GameRules.RULE_DOFIRETICK);
-		boolean before = spreads.get();
-		spreads.set(true, level.getServer());
+		int before = level.getGameRules().get(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER);
+		level.getGameRules().set(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER, -1, level.getServer());
 		for (int i = 0; i < 1000 && state(helper, BLOCK).getBlock() instanceof PixelBlock; i++) {
 			level.setBlock(above, Blocks.FIRE.defaultBlockState(), Block.UPDATE_CLIENTS);
-			level.getBlockState(above).tick(level, above, level.random);
+			level.getBlockState(above).tick(level, above, level.getRandom());
 		}
-		spreads.set(before, level.getServer());
+		level.getGameRules().set(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER, before, level.getServer());
 		helper.assertTrue(!(state(helper, BLOCK).getBlock() instanceof PixelBlock), "the wool should have burnt");
 		helper.assertValueEqual(lying(helper, Items.COBBLESTONE), 1, "little stone left behind");
 		helper.setBlock(BLOCK, Blocks.AIR);
@@ -118,7 +118,7 @@ public class MaterialTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugStoneStillCarriesPower(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		edit(helper, BLOCK, editor -> editor.set(PixelGrid.index(8, 15, 8), Pixel.AIR));
@@ -138,15 +138,15 @@ public class MaterialTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void mobsStillAppearOnDugGround(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
 		edit(helper, BLOCK, editor -> editor.set(PixelGrid.index(8, 15, 8), Pixel.AIR));
 		helper.runAfterDelay(5, () -> {
 			ServerLevel level = helper.getLevel();
 			BlockPos pos = helper.absolutePos(BLOCK);
-			helper.assertTrue(level.getBlockState(pos).isValidSpawn(level, pos, EntityType.ZOMBIE), "monsters");
-			helper.assertTrue(Animal.checkAnimalSpawnRules(EntityType.COW, level, MobSpawnType.NATURAL, pos.above(), level.random), "animals");
+			helper.assertTrue(level.getBlockState(pos).isValidSpawn(level, pos, EntityTypes.ZOMBIE), "monsters");
+			helper.assertTrue(Animal.checkAnimalSpawnRules(EntityTypes.COW, level, EntitySpawnReason.NATURAL, pos.above(), level.getRandom()), "animals");
 
 			// Most of the top gone, and then most of the rest.
 			edit(helper, BLOCK, editor -> {
@@ -154,20 +154,20 @@ public class MaterialTests {
 					editor.set(i, Pixel.AIR);
 				}
 			});
-			helper.assertTrue(!level.getBlockState(pos).isValidSpawn(level, pos, EntityType.ZOMBIE), "nothing to stand on");
-			helper.assertTrue(!Animal.checkAnimalSpawnRules(EntityType.COW, level, MobSpawnType.NATURAL, pos.above(), level.random), "nor for animals");
+			helper.assertTrue(!level.getBlockState(pos).isValidSpawn(level, pos, EntityTypes.ZOMBIE), "nothing to stand on");
+			helper.assertTrue(!Animal.checkAnimalSpawnRules(EntityTypes.COW, level, EntitySpawnReason.NATURAL, pos.above(), level.getRandom()), "nor for animals");
 			helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
 			edit(helper, BLOCK, editor -> {
 				for (int i = 0; i < PixelGrid.index(0, 10, 0); i++) {
 					editor.set(i, Pixel.AIR);
 				}
 			});
-			helper.assertTrue(!level.getBlockState(pos).isValidSpawn(level, pos, EntityType.ZOMBIE), "most of it is gone");
+			helper.assertTrue(!level.getBlockState(pos).isValidSpawn(level, pos, EntityTypes.ZOMBIE), "most of it is gone");
 			helper.succeed();
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void dugSandStillFalls(GameTestHelper helper) {
 		BlockPos high = BLOCK.above(2);
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
@@ -193,7 +193,7 @@ public class MaterialTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void dugSandBreaksOnATorch(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.TORCH);
@@ -208,7 +208,7 @@ public class MaterialTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void dugLeavesKeepTheTreeTogether(GameTestHelper helper) {
 		BlockPos end = BLOCK.east();
 		helper.setBlock(end, Blocks.OAK_LEAVES);
@@ -216,7 +216,7 @@ public class MaterialTests {
 		dig(helper, BLOCK, Blocks.OAK_LEAVES.defaultBlockState(), 5);
 		helper.runAfterDelay(20, () -> {
 			helper.assertValueEqual(state(helper, end).getValue(LeavesBlock.DISTANCE), 2, "distance past the dug leaves");
-			state(helper, BLOCK).randomTick(helper.getLevel(), helper.absolutePos(BLOCK), helper.getLevel().random);
+			state(helper, BLOCK).randomTick(helper.getLevel(), helper.absolutePos(BLOCK), helper.getLevel().getRandom());
 			helper.assertTrue(state(helper, BLOCK).getBlock() instanceof PixelBlock, "leaves on a tree stay");
 			helper.setBlock(BLOCK.west(), Blocks.AIR);
 		});
@@ -224,24 +224,24 @@ public class MaterialTests {
 			BlockState far = state(helper, end);
 			helper.assertTrue(far.isAir() || far.getValue(LeavesBlock.DISTANCE) == 7, "without a log the leaves know");
 			if (state(helper, BLOCK).getBlock() instanceof PixelBlock) {
-				state(helper, BLOCK).randomTick(helper.getLevel(), helper.absolutePos(BLOCK), helper.getLevel().random);
+				state(helper, BLOCK).randomTick(helper.getLevel(), helper.absolutePos(BLOCK), helper.getLevel().getRandom());
 			}
 			helper.assertTrue(state(helper, BLOCK).isAir(), "the dug leaves should wither too");
 			helper.succeed();
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugPlacedLeavesNeverWither(GameTestHelper helper) {
 		dig(helper, BLOCK, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true), 5);
 		helper.runAfterDelay(10, () -> {
-			state(helper, BLOCK).randomTick(helper.getLevel(), helper.absolutePos(BLOCK), helper.getLevel().random);
+			state(helper, BLOCK).randomTick(helper.getLevel(), helper.absolutePos(BLOCK), helper.getLevel().getRandom());
 			helper.assertTrue(state(helper, BLOCK).getBlock() instanceof PixelBlock, "placed leaves stay");
 			helper.succeed();
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void littleThingsComeOffWithWhatHeldThem(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK.west(), Blocks.STONE);

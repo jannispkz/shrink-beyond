@@ -1,6 +1,8 @@
 # Push a tag such as v1.1.0 and this builds the mod and makes the GitHub release, with the jar and
 # the pack.json that Jlauncher reads. A tag with a dash, such as v1.1.0-test, becomes a pre-release,
 # which Jlauncher skips. "Run workflow" on a branch only builds, as a check.
+# A tag with a plus, such as v2.2.0+26.4, is the mod for another Minecraft version than the one on main. It never
+# becomes the latest release, because Jlauncher installs that one.
 # A new release that is not a pre-release also goes to CurseForge (curseforge.yml) and Modrinth (modrinth.yml).
 name: Release
 
@@ -22,13 +24,14 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            sed -i "s/^version = .*/version = '${GITHUB_REF_NAME#v}'/" build.gradle
+            version="${GITHUB_REF_NAME#v}"
+            sed -i "s/^version = .*/version = '${version%+*}'/" build.gradle
           fi
           ./gradlew build
           python3 tools/pack.py build/libs/shrinkbeyond-*.jar "$GITHUB_REF_NAME"
@@ -54,11 +57,14 @@ jobs:
             exit
           fi
           section() { awk -v head="## $1" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md; }
-          notes="$(section "${tag#v}")"
+          name="${tag#v}"
+          name="${name/+/ for Minecraft }"
+          notes="$(section "$name")"
           [ -n "$notes" ] || notes="$(section Unreleased)"
           pre=""
-          case "$tag" in *-*) pre=--prerelease ;; esac
-          gh release create "$tag" build/libs/*.jar pack.json --verify-tag --title "${tag#v}" --notes "$notes" $pre
+          latest=""
+          case "$tag" in *-*) pre=--prerelease ;; *+*) latest=--latest=false ;; esac
+          gh release create "$tag" build/libs/*.jar pack.json --verify-tag --title "$name" --notes "$notes" $pre $latest
           echo "new=$([ -n "$pre" ] || echo yes)" >> "$GITHUB_OUTPUT"
 
   curseforge:

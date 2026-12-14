@@ -23,11 +23,11 @@ public final class Cakes {
 		if (cake == 0 || player.hasInfiniteMaterials() || !player.canEat(false)) {
 			return false;
 		}
-		int eaten = player.getPersistentData().getInt(EATEN) + cake;
+		int eaten = player.getPersistentData().getIntOr(EATEN, 0) + cake;
 		player.getPersistentData().putInt(EATEN, eaten % PIXELS_PER_FOOD);
 		if (eaten >= PIXELS_PER_FOOD) {
 			player.getFoodData().eat(eaten / PIXELS_PER_FOOD, 0.1F);
-			TinyVoices.play(player.serverLevel(), player, null, SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, 0.5F, 0.9F + player.getRandom().nextFloat() * 0.2F);
+			TinyVoices.play(player.level(), player, null, SoundEvents.GENERIC_EAT.value(), SoundSource.PLAYERS, 0.5F, 0.9F + player.getRandom().nextFloat() * 0.2F);
 		}
 		return true;
 	}

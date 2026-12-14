@@ -13,7 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -44,18 +44,18 @@ public final class Ores {
 
 	/** Read the first time it is needed, which is when all blocks exist. */
 	private static final class Data {
-		static final Map<ResourceLocation, boolean[]> TEXTURES = new HashMap<>();
+		static final Map<Identifier, boolean[]> TEXTURES = new HashMap<>();
 		static final Map<Block, Ore> BLOCKS = new HashMap<>();
 
 		static {
 			try (InputStream in = Ores.class.getResourceAsStream(FILE)) {
 				JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-				json.getAsJsonObject("textures").entrySet().forEach(entry -> TEXTURES.put(ResourceLocation.parse(entry.getKey()), Pebbles.mask(entry.getValue())));
+				json.getAsJsonObject("textures").entrySet().forEach(entry -> TEXTURES.put(Identifier.parse(entry.getKey()), Pebbles.mask(entry.getValue())));
 				json.getAsJsonObject("blocks").entrySet().forEach(entry -> {
 					JsonObject ore = entry.getValue().getAsJsonObject();
-					Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(entry.getKey()));
-					Block rock = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(ore.get("host").getAsString()));
-					boolean[] flecks = TEXTURES.get(ResourceLocation.parse(ore.get("texture").getAsString()));
+					Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(entry.getKey()));
+					Block rock = BuiltInRegistries.BLOCK.getValue(Identifier.parse(ore.get("host").getAsString()));
+					boolean[] flecks = TEXTURES.get(Identifier.parse(ore.get("texture").getAsString()));
 					if (block != Blocks.AIR && rock != Blocks.AIR && flecks != null) {
 						BLOCKS.put(block, new Ore(rock, flecks));
 					}
@@ -106,13 +106,13 @@ public final class Ores {
 	}
 
 	/** Whether this texel of a texture of ore is the rock around it. Texels are numbered row by row from the top left. */
-	public static boolean isRock(ResourceLocation texture, int texel) {
+	public static boolean isRock(Identifier texture, int texel) {
 		boolean[] flecks = Data.TEXTURES.get(texture);
 		return flecks != null && !flecks[texel];
 	}
 
 	/** The texel of ore closest to this one. */
-	public static int nearestFleck(ResourceLocation texture, int texel) {
+	public static int nearestFleck(Identifier texture, int texel) {
 		boolean[] flecks = Data.TEXTURES.get(texture);
 		int nearest = texel;
 		int distance = Integer.MAX_VALUE;

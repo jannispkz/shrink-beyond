@@ -1,1 +1,1 @@
-{ "pack": { "description": "Shrink Beyond", "pack_format": 34 } }
+{ "pack": { "description": "Shrink Beyond", "min_format": 129, "max_format": 129 } }

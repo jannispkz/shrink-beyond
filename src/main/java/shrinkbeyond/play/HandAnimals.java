@@ -1,26 +1,28 @@
 package shrinkbeyond.play;
 
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.ConversionParams;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.entity.animal.Cat;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.feline.Cat;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
-import net.minecraft.world.item.DyeItem;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.MushroomCow;
-import net.minecraft.world.entity.animal.Sheep;
-import net.minecraft.world.entity.animal.SnowGolem;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.cow.MushroomCow;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -30,9 +32,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SuspiciousStewEffects;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.ToolActions;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import shrinkbeyond.giant.Company;
 import shrinkbeyond.mixin.MushroomCowAccessor;
 import shrinkbeyond.mixin.TinyCatAccessor;
 import shrinkbeyond.mixin.TinyWolfAccessor;
@@ -52,11 +54,12 @@ final class HandAnimals {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+		PlayerInteractEvent.EntityInteractSpecific.BUS.addListener(event -> {
 			if (use(event.getEntity(), event.getHand(), event.getTarget())) {
-				event.setCanceled(true);
-				event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+				event.setCancellationResult(InteractionResult.SUCCESS);
+				return true;
 			}
+			return false;
 		});
 	}
 
@@ -67,22 +70,23 @@ final class HandAnimals {
 		}
 		Item item = TinyItem.grow(held).getItem();
 		// A tiny dye is only enough for an animal its own size.
-		if (item instanceof DyeItem dye) {
-			return TinyAnimals.is(target) && dye(player, hand, dye, (LivingEntity) target);
+		DyeColor colour = TinyItem.grow(held).get(DataComponents.DYE);
+		if (colour != null) {
+			return TinyAnimals.is(target) && dye(player, hand, colour, (LivingEntity) target);
 		}
 		if (item == Items.BRUSH && target instanceof Armadillo armadillo && !armadillo.isBaby()) {
 			brush(player, hand, armadillo);
 			return true;
 		}
-		if (target instanceof Sheep sheep && sheep.readyForShearing() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+		if (target instanceof Sheep sheep && sheep.readyForShearing() && TinyItem.grow(held).canPerformAction(ToolActions.SHEARS_HARVEST)) {
 			snip(player, hand, sheep);
 			return true;
 		}
-		if (target instanceof MushroomCow cow && cow.readyForShearing() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+		if (target instanceof MushroomCow cow && cow.readyForShearing() && TinyItem.grow(held).canPerformAction(ToolActions.SHEARS_HARVEST)) {
 			snip(player, hand, cow);
 			return true;
 		}
-		if (target instanceof SnowGolem golem && golem.hasPumpkin() && held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+		if (target instanceof SnowGolem golem && golem.hasPumpkin() && TinyItem.grow(held).canPerformAction(ToolActions.SHEARS_HARVEST)) {
 			snip(player, hand, golem);
 			return true;
 		}
@@ -102,20 +106,29 @@ final class HandAnimals {
 	}
 
 	/** A sheep, or the collar of one's own wolf or cat. */
-	private static boolean dye(Player player, InteractionHand hand, DyeItem dye, LivingEntity animal) {
+	private static boolean dye(Player player, InteractionHand hand, DyeColor colour, LivingEntity animal) {
 		ItemStack held = player.getItemInHand(hand);
-		if (animal instanceof Sheep) {
-			return dye.interactLivingEntity(held, player, animal, hand).consumesAction();
+		if (animal instanceof Sheep sheep) {
+			if (sheep.isSheared() || sheep.getColor() == colour) {
+				return false;
+			}
+			TinyVoices.little(player.level(), player, sheep.position(), SoundEvents.DYE_USE, SoundSource.PLAYERS, 1.0F, 1.0F);
+			if (!player.level().isClientSide()) {
+				sheep.setColor(colour);
+				held.consume(1, player);
+			}
+			return true;
 		}
-		if (!(animal instanceof TamableAnimal pet) || !pet.isTame() || !player.getUUID().equals(pet.getOwnerUUID())
-			|| !(pet instanceof Wolf wolf && wolf.getCollarColor() != dye.getDyeColor() || pet instanceof Cat cat && cat.getCollarColor() != dye.getDyeColor())) {
+		if (!(animal instanceof TamableAnimal pet) || !pet.isTame() || !Company.isPetOf(pet, player)
+			|| !(pet instanceof Wolf wolf && wolf.getCollarColor() != colour || pet instanceof Cat cat && cat.getCollarColor() != colour)) {
 			return false;
 		}
-		if (!player.level().isClientSide) {
+		TinyVoices.little(player.level(), player, pet.position(), SoundEvents.DYE_USE, SoundSource.PLAYERS, 1.0F, 1.0F);
+		if (!player.level().isClientSide()) {
 			if (pet instanceof Wolf) {
-				((TinyWolfAccessor) pet).shrinkbeyond$setCollarColor(dye.getDyeColor());
+				((TinyWolfAccessor) pet).shrinkbeyond$setCollarColor(colour);
 			} else {
-				((TinyCatAccessor) pet).shrinkbeyond$setCollarColor(dye.getDyeColor());
+				((TinyCatAccessor) pet).shrinkbeyond$setCollarColor(colour);
 				pet.setPersistenceRequired();
 			}
 			held.consume(1, player);
@@ -130,14 +143,14 @@ final class HandAnimals {
 			return;
 		}
 		PixelActions.dropTiny(level, near(player, armadillo), new ItemStack(Items.ARMADILLO_SCUTE));
-		player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+		player.getItemInHand(hand).hurtAndBreak(1, player, hand.asEquipmentSlot());
 	}
 
 	/** Where on a big animal someone tiny is working. */
 	private static Vec3 near(Player player, Entity animal) {
 		AABB body = animal.getBoundingBox();
 		Vec3 eye = player.getEyePosition();
-		return new Vec3(Mth.clamp(eye.x, body.minX, body.maxX), Mth.clamp(eye.y, body.minY, body.maxY), Mth.clamp(eye.z, body.minZ, body.maxZ));
+		return new Vec3(Math.clamp(eye.x, body.minX, body.maxX), Math.clamp(eye.y, body.minY, body.maxY), Math.clamp(eye.z, body.minZ, body.maxZ));
 	}
 
 	/** Takes a little off. The fleece is only gone once as much came off as a normal pair of shears would take. */
@@ -146,8 +159,8 @@ final class HandAnimals {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
-		Item wool = BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(sheep.getColor().getName() + "_wool"));
-		if (take(player, hand, sheep, new ItemStack(wool, 1 + level.random.nextInt(3)), SNIPS_PER_FLEECE)) {
+		Item wool = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(sheep.getColor().getName() + "_wool"));
+		if (take(player, hand, sheep, new ItemStack(wool, 1 + level.getRandom().nextInt(3)), SNIPS_PER_FLEECE)) {
 			sheep.setSheared(true);
 		}
 	}
@@ -158,11 +171,11 @@ final class HandAnimals {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
-		Item mushroom = cow.getVariant() == MushroomCow.MushroomType.RED ? Items.RED_MUSHROOM : Items.BROWN_MUSHROOM;
-		ItemStack shears = player.getItemInHand(hand).copy();
+		Item mushroom = cow.getVariant() == MushroomCow.Variant.RED ? Items.RED_MUSHROOM : Items.BROWN_MUSHROOM;
 		if (take(player, hand, cow, new ItemStack(mushroom, MUSHROOMS_PER_SNIP), SNIPS_PER_FLEECE)) {
-			// What falls off it now all came off already.
-			cow.onSheared(player, shears, level, cow.blockPosition(), 0);
+			// Nothing falls off it any more, that all came off already.
+			cow.convertTo(EntityTypes.COW, ConversionParams.single(cow, false, false), bare ->
+				level.sendParticles(ParticleTypes.EXPLOSION, cow.getX(), cow.getY(0.5), cow.getZ(), 1, 0.0, 0.0, 0.0, 0.0));
 		}
 	}
 
@@ -182,10 +195,10 @@ final class HandAnimals {
 	private static boolean take(Player player, InteractionHand hand, LivingEntity animal, ItemStack piece, int snipsInAll) {
 		// It falls from where the shears are, not from the top of the animal.
 		PixelActions.dropTiny((ServerLevel) player.level(), near(player, animal), piece);
-		int snips = animal.getPersistentData().getInt(SNIPS) + 1;
+		int snips = animal.getPersistentData().getIntOr(SNIPS, 0) + 1;
 		boolean done = snips >= snipsInAll;
 		animal.getPersistentData().putInt(SNIPS, done ? 0 : snips);
-		player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+		player.getItemInHand(hand).hurtAndBreak(1, player, hand.asEquipmentSlot());
 		return done;
 	}
 

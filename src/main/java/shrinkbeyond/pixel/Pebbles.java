@@ -15,7 +15,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -53,15 +53,15 @@ public final class Pebbles {
 
 	/** Read the first time it is needed, which is when all blocks exist. */
 	private static final class Data {
-		static final Map<ResourceLocation, boolean[]> TEXTURES = new HashMap<>();
+		static final Map<Identifier, boolean[]> TEXTURES = new HashMap<>();
 		static final Map<Block, Sides> BLOCKS = new HashMap<>();
 
 		static {
 			try (InputStream in = Pebbles.class.getResourceAsStream(FILE)) {
 				JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-				json.getAsJsonObject("textures").entrySet().forEach(entry -> TEXTURES.put(ResourceLocation.parse(entry.getKey()), mask(entry.getValue())));
+				json.getAsJsonObject("textures").entrySet().forEach(entry -> TEXTURES.put(Identifier.parse(entry.getKey()), mask(entry.getValue())));
 				json.getAsJsonObject("blocks").entrySet().forEach(entry -> {
-					Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(entry.getKey()));
+					Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(entry.getKey()));
 					if (block != Blocks.AIR) {
 						JsonObject faces = entry.getValue().getAsJsonObject();
 						boolean[] up = faces.has("up") ? mask(faces.get("up")) : null;
@@ -102,13 +102,13 @@ public final class Pebbles {
 	}
 
 	/** Whether this texel of a texture is a stone in earth. The coordinates count in sixteenths of the texture. */
-	public static boolean isPebble(ResourceLocation texture, int u, int v) {
+	public static boolean isPebble(Identifier texture, int u, int v) {
 		boolean[] mask = Data.TEXTURES.get(texture);
 		return mask != null && mask[v * SIZE + u];
 	}
 
 	/** Whether any texture has pebbles in it. */
-	public static boolean isPebbly(ResourceLocation texture) {
+	public static boolean isPebbly(Identifier texture) {
 		return Data.TEXTURES.containsKey(texture);
 	}
 

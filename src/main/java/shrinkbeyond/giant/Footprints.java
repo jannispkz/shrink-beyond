@@ -3,10 +3,8 @@ package shrinkbeyond.giant;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderGetter;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
@@ -20,7 +18,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import shrinkbeyond.WorldData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -30,12 +29,12 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
 
 /** Boot shaped dents in soft ground, made of pixels, where a giant lands from a jump. They fill up again after a few minutes. */
-public final class Footprints extends SavedData {
+public final class Footprints extends WorldData {
 	private static final long HEALS_AFTER = 20 * 60 * 3;
-	private static final String NAME = "shrinkbeyond_footprints";
+	private static final String NAME = "footprints";
 	/** Anything harder than this keeps its shape. */
 	private static final float SOFT = 0.8F;
-	private static final SavedData.Factory<Footprints> FACTORY = new SavedData.Factory<>(Footprints::new, Footprints::load, null);
+	private static final SavedDataType<Footprints> TYPE = type(NAME, Footprints::new, Footprints::load);
 
 	/** What was there before, and how many pixels were left, to notice when someone else changed it. */
 	private record Print(BlockState before, int pixels, long healsAt) {
@@ -51,7 +50,7 @@ public final class Footprints extends SavedData {
 	 * @param depth in pixels
 	 */
 	static void stamp(ServerPlayer giant, Vec3 foot, float yaw, double scale, int depth) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		double width = 0.25 * scale;
 		double length = 0.36 * scale;
 		double sin = Mth.sin(yaw * Mth.DEG_TO_RAD);
@@ -73,7 +72,7 @@ public final class Footprints extends SavedData {
 
 	/** The soft block that holds up this spot, or null. Snow lying on top of it is trodden flat. */
 	private static BlockPos surface(ServerPlayer giant, BlockPos middle) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		for (int up = 1; up >= -1; up--) {
 			BlockPos pos = middle.above(up);
 			BlockState state = level.getBlockState(pos);
@@ -128,7 +127,7 @@ public final class Footprints extends SavedData {
 	}
 
 	private static void press(ServerPlayer giant, BlockPos pos, Vec3 foot, double sin, double cos, double width, double length, int depth) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		BlockState state = level.getBlockState(pos);
 		PixelGrid grid = Pixels.read(level, pos);
 		if (grid == null) {
@@ -179,13 +178,13 @@ public final class Footprints extends SavedData {
 	/** What this block was before a giant trod it flat, or null when it is something else by now. */
 	@Nullable
 	public static BlockState before(ServerLevel level, BlockPos pos, PixelGrid grid) {
-		Footprints footprints = level.getDataStorage().get(FACTORY, NAME);
+		Footprints footprints = level.getDataStorage().get(TYPE);
 		Print print = footprints == null ? null : footprints.prints.get(pos);
 		return print != null && print.pixels == grid.count() && !grid.hasBuildings() ? print.before : null;
 	}
 
 	static void heal(ServerLevel level) {
-		Footprints footprints = level.getDataStorage().get(FACTORY, NAME);
+		Footprints footprints = level.getDataStorage().get(TYPE);
 		if (footprints != null) {
 			footprints.heal(level, level.getGameTime());
 		}
@@ -211,24 +210,23 @@ public final class Footprints extends SavedData {
 	}
 
 	public static Footprints of(ServerLevel level) {
-		return level.getDataStorage().computeIfAbsent(FACTORY, NAME);
+		return level.getDataStorage().computeIfAbsent(TYPE);
 	}
 
-	private static Footprints load(CompoundTag tag, HolderLookup.Provider registries) {
+	private static Footprints load(CompoundTag tag) {
 		Footprints footprints = new Footprints();
-		HolderGetter<Block> blocks = registries.lookupOrThrow(Registries.BLOCK);
-		for (Tag entry : tag.getList("prints", Tag.TAG_COMPOUND)) {
+		for (Tag entry : tag.getListOrEmpty("prints")) {
 			CompoundTag print = (CompoundTag) entry;
 			footprints.prints.put(
-				BlockPos.of(print.getLong("pos")),
-				new Print(NbtUtils.readBlockState(blocks, print.getCompound("before")), print.getInt("pixels"), print.getLong("heals_at"))
+				BlockPos.of(print.getLongOr("pos", 0L)),
+				new Print(NbtUtils.readBlockState(BuiltInRegistries.BLOCK, print.getCompoundOrEmpty("before")), print.getIntOr("pixels", 0), print.getLongOr("heals_at", 0L))
 			);
 		}
 		return footprints;
 	}
 
 	@Override
-	public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+	protected CompoundTag save(CompoundTag tag) {
 		ListTag list = new ListTag();
 		this.prints.forEach((pos, print) -> {
 			CompoundTag saved = new CompoundTag();

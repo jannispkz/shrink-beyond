@@ -4,7 +4,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
@@ -32,7 +32,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** What a normal sized player gets for breaking something with holes in it. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class DugTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -99,7 +99,7 @@ public class DugTests {
 		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 8, 16, 8));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDugBlockOfIronComesBackWithItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.IRON_BLOCK);
@@ -115,8 +115,8 @@ public class DugTests {
 		helper.assertValueEqual(block.getHoverName(), named(Blocks.IRON_BLOCK), "name");
 
 		CraftingInput input = CraftingInput.of(1, 1, List.of(block));
-		ItemStack made = helper.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel())
-			.map(recipe -> recipe.value().assemble(input, helper.getLevel().registryAccess())).orElse(ItemStack.EMPTY);
+		ItemStack made = helper.getLevel().recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel())
+			.map(recipe -> recipe.value().assemble(input)).orElse(ItemStack.EMPTY);
 		helper.assertTrue(made.is(Items.IRON_INGOT) && made.getCount() == 8, "eight ingots, not " + made);
 
 		clear(helper);
@@ -131,7 +131,7 @@ public class DugTests {
 	}
 
 	/** Or what is built in there would be gone. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDugBlockWithSomethingBuiltInItIsNotCraftedAway(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.IRON_BLOCK);
@@ -141,11 +141,11 @@ public class DugTests {
 		breakIt(helper, big(helper, Items.IRON_PICKAXE));
 		helper.assertValueEqual(picked(helper).size(), 1, "dug blocks lying there");
 		CraftingInput input = CraftingInput.of(1, 1, List.of(picked(helper).getFirst().copy()));
-		helper.assertTrue(helper.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel()).isEmpty(), "crafted the diamonds away");
+		helper.assertTrue(helper.getLevel().recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel()).isEmpty(), "crafted the diamonds away");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void stoneNeedsSilkTouchToKeepItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		scratch(helper, Blocks.STONE, false);
@@ -161,7 +161,7 @@ public class DugTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void oreGivesNothingOnceTheOreIsGone(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
 		scratch(helper, Blocks.STONE, false);
@@ -176,7 +176,7 @@ public class DugTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void whatBreaksWithoutAPlayerLeavesTheSameThings(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();
@@ -217,7 +217,7 @@ public class DugTests {
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(x, 15, 4), 1));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void stoneNextToOreHasFlecksOfItInside(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.DEEPSLATE_IRON_ORE);
 		helper.setBlock(BLOCK, Blocks.STONE);
@@ -254,7 +254,7 @@ public class DugTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleBuildsNeedSilkTouchToBeCarried(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();

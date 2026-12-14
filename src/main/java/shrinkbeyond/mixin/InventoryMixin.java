@@ -2,7 +2,7 @@ package shrinkbeyond.mixin;
 
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.player.StackedContents;
+import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,8 +19,8 @@ abstract class InventoryMixin {
 	public Player player;
 
 	/** The recipe book shows tiny players what they can make out of tiny things. */
-	@Redirect(method = "fillStackedContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/StackedContents;accountSimpleStack(Lnet/minecraft/world/item/ItemStack;)V"))
-	private void shrinkbeyond$countTinyItems(StackedContents contents, ItemStack stack) {
+	@Redirect(method = "fillStackedContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/StackedItemContents;accountSimpleStack(Lnet/minecraft/world/item/ItemStack;)V"))
+	private void shrinkbeyond$countTinyItems(StackedItemContents contents, ItemStack stack) {
 		contents.accountSimpleStack(TinySize.usesTinyThings(this.player) ? TinyItem.grow(stack) : stack);
 	}
 }

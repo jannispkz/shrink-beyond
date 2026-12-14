@@ -1,25 +1,13 @@
-// How big the player is compared to normal.
-uniform float shrinkbeyond_scale;
+// Pictures of the real world around someone who got too small for it, and of the world the player was in a moment ago.
+uniform sampler2D shrinkbeyond_place;
+uniform sampler2D shrinkbeyond_before;
+
+// On the land on top of a single pixel: the shade each pixel had in the real world.
+uniform sampler2D shrinkbeyond_shades;
 
 // Where this is, as seen from the camera, and counted in pixels from the corner of its part of the world.
-in vec3 shrinkbeyond_position;
-in vec3 shrinkbeyond_pixel;
-
-// Half as wide as the gap between two pixels, in pixels.
-uniform float shrinkbeyond_gap_size;
-
-// Pictures of the real world around someone who got too small for it, and how much of the fog looks like them.
-uniform sampler2D shrinkbeyond_place;
-uniform float shrinkbeyond_haze;
-
-// On the land on top of a single pixel: the shade each pixel had in the real world, and which one is below the camera.
-uniform float shrinkbeyond_big_pixels;
-uniform sampler2D shrinkbeyond_shades;
-uniform vec2 shrinkbeyond_below;
-
-// Pictures of the world the player was in a moment ago. They hide everything further away than this.
-uniform sampler2D shrinkbeyond_before;
-uniform float shrinkbeyond_reach;
+layout(location = 5) in vec3 shrinkbeyond_position;
+layout(location = 6) in vec3 shrinkbeyond_pixel;
 
 float shrinkbeyond_random(vec2 cell, uint size) {
     uvec2 spot = uvec2(ivec2(cell)) * uvec2(1597334673u, 3812015801u);
@@ -36,12 +24,12 @@ vec3 shrinkbeyond_gap(vec3 color, float gap) {
         return color;
     }
     vec3 sight = normalize(shrinkbeyond_position);
-    vec3 step = fwidth(shrinkbeyond_position) * 16.0;
+    vec3 wide = fwidth(shrinkbeyond_position) * 16.0;
     bool x = facing.x > 0.9;
     bool y = facing.y > 0.9;
     vec2 face = x ? shrinkbeyond_pixel.zy : y ? shrinkbeyond_pixel.xz : shrinkbeyond_pixel.xy;
     vec2 along = x ? sight.zy : y ? sight.xz : sight.xy;
-    vec2 footprint = (x ? step.zy : y ? step.xz : step.xy) + 1.0e-6;
+    vec2 footprint = (x ? wide.zy : y ? wide.xz : wide.xy) + 1.0e-6;
     float into = x ? abs(sight.x) : y ? abs(sight.y) : abs(sight.z);
 
     vec2 across = face - round(face);
@@ -104,7 +92,12 @@ vec4 shrinkbeyond_pixels(vec4 color, sampler2D atlas, vec2 position) {
     }
 
     float gap = shrinkbeyond_gap_size * clamp(finest - 7.0, 0.0, 1.0);
-    return HAS_GAPS && gap > 0.0 ? vec4(shrinkbeyond_gap(color.rgb, gap), color.a) : color;
+#ifdef SHRINKBEYOND_GAPS
+    if (gap > 0.0) {
+        color.rgb = shrinkbeyond_gap(color.rgb, gap);
+    }
+#endif
+    return color;
 }
 
 // The colour in this direction. South, west and north are below east, up and down.
@@ -127,8 +120,8 @@ vec3 shrinkbeyond_picture(sampler2D pictures, vec3 direction) {
     return textureLod(pictures, (picture + clamp(spot / ahead * 0.5 + 0.5, edge, 1.0 - edge)) / vec2(3.0, 2.0), 0.0).rgb;
 }
 
-vec4 shrinkbeyond_fog(vec4 fog) {
-    return shrinkbeyond_haze > 0.0 ? vec4(mix(fog.rgb, shrinkbeyond_picture(shrinkbeyond_place, shrinkbeyond_position), shrinkbeyond_haze), fog.a) : fog;
+vec3 shrinkbeyond_fog(vec3 fog) {
+    return shrinkbeyond_haze > 0.0 ? mix(fog, shrinkbeyond_picture(shrinkbeyond_place, shrinkbeyond_position), shrinkbeyond_haze) : fog;
 }
 
 vec4 shrinkbeyond_arrive(vec4 color) {

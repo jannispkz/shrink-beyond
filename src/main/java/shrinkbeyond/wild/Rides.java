@@ -1,13 +1,13 @@
 package shrinkbeyond.wild;
 
 import javax.annotation.Nullable;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
@@ -17,18 +17,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.Bee;
-import net.minecraft.world.entity.animal.Chicken;
-import net.minecraft.world.entity.animal.Rabbit;
+import net.minecraft.world.entity.animal.bee.Bee;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import shrinkbeyond.mixin.JumpingAccessor;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
@@ -53,23 +51,29 @@ public final class Rides {
 	private static final double STEP_UP = 0.45;
 	private static final double BEE_SPEED = 0.028;
 	private static final double BEE_LIFT = 0.02;
+	/** A rabbit's nose points up this much unless it looks down, which would make for a poor seat. */
+	private static final float LEVEL = 22.5F;
+	/** How far a rabbit's body tips forward at these times of a hop, in seconds and degrees, like the game draws it. */
+	private static final float[][] TIPPING = {{0.125F, 0.0F}, {0.2083F, 4.0F}, {0.2917F, 32.5F}, {0.4167F, 33.0F}, {0.5833F, 18.0F}, {0.75F, 0.0F}};
 
 	private Rides() {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+		PlayerInteractEvent.EntityInteractSpecific.BUS.addListener(event -> {
 			InteractionResult result = use(event.getEntity(), event.getHand(), event.getTarget());
 			if (result != null) {
-				event.setCanceled(true);
 				event.setCancellationResult(result);
+				return true;
 			}
+			return false;
 		});
 		// Whoever carries someone lands on their feet. A rabbit leaps further than it could fall otherwise.
-		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
+		LivingFallEvent.BUS.addListener(event -> {
 			if (rider(event.getEntity()) != null) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 	}
 
@@ -99,7 +103,7 @@ public final class Rides {
 		ItemStack held = player.getItemInHand(hand);
 		// Tiny food is nothing to them, as for all big animals.
 		boolean food = !TinyItem.isTiny(held) && animal.isFood(held);
-		if (player.level().isClientSide) {
+		if (player.level().isClientSide()) {
 			// Only the server knows who its friends are, so this is just the hand going out.
 			return food ? InteractionResult.SUCCESS : null;
 		}
@@ -122,8 +126,8 @@ public final class Rides {
 	private static void feed(Player player, ItemStack held, Animal animal) {
 		ServerLevel level = (ServerLevel) player.level();
 		held.consume(1, player);
-		animal.playSound(SoundEvents.GENERIC_EAT, 0.5F, 0.9F + level.random.nextFloat() * 0.2F);
-		if (level.random.nextInt(BITES) == 0) {
+		animal.playSound(SoundEvents.GENERIC_EAT, 0.5F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+		if (level.getRandom().nextInt(BITES) == 0) {
 			befriend(animal, player);
 			level.broadcastEntityEvent(animal, HEARTS);
 		} else {
@@ -133,8 +137,8 @@ public final class Rides {
 
 	public static void befriend(Animal animal, Player player) {
 		if (!isFriend(animal, player)) {
-			ListTag friends = animal.getPersistentData().getList(FRIENDS, Tag.TAG_INT_ARRAY);
-			friends.add(NbtUtils.createUUID(player.getUUID()));
+			ListTag friends = animal.getPersistentData().getListOrEmpty(FRIENDS);
+			friends.add(new IntArrayTag(UUIDUtil.uuidToIntArray(player.getUUID())));
 			animal.getPersistentData().put(FRIENDS, friends);
 		}
 	}
@@ -142,23 +146,40 @@ public final class Rides {
 	/** Whether this animal was won over by this player. Only the server knows. */
 	public static boolean isFriend(Entity animal, Player player) {
 		CompoundTag data = animal.getPersistentData();
-		if (!data.contains(FRIENDS, Tag.TAG_LIST)) {
+		if (!data.contains(FRIENDS)) {
 			return false;
 		}
-		IntArrayTag wanted = NbtUtils.createUUID(player.getUUID());
-		return data.getList(FRIENDS, Tag.TAG_INT_ARRAY).contains(wanted);
+		IntArrayTag wanted = new IntArrayTag(UUIDUtil.uuidToIntArray(player.getUUID()));
+		return data.getListOrEmpty(FRIENDS).contains(wanted);
 	}
 
-	/** Where someone sits, from the feet of the animal, or null to leave that to the game. On a rabbit that is its head, between the ears. */
+	/** Where someone sits, from the feet of the animal, or null to leave that to the game. */
 	@Nullable
 	public static Vec3 seat(Entity animal, Entity rider) {
 		if (!(rider instanceof Player player) || !isRide(animal) || !isRider(player)) {
 			return null;
 		}
-		Vec3 seat = animal instanceof Rabbit ? new Vec3(0.0, 0.454, 0.1)
+		Vec3 seat = animal instanceof Rabbit rabbit ? headOf(rabbit)
 			: animal instanceof Chicken ? new Vec3(0.0, 0.69, -0.1)
 			: new Vec3(0.0, 0.565, 0.0);
 		return seat.yRot(-((LivingEntity) animal).yBodyRot * Mth.DEG_TO_RAD);
+	}
+
+	/** Riders of a rabbit sit on its head, in front of the ears, and that goes up and down as it hops. Only clients see it hop. */
+	private static Vec3 headOf(Rabbit rabbit) {
+		float tipped = 0.0F;
+		if (rabbit.hopAnimationState.isStarted()) {
+			// Riders are drawn on their way to where they are now, and the hop is already past it.
+			float time = rabbit.hopAnimationState.getTimeInMillis(rabbit.tickCount + 1) / 1000.0F % TIPPING[TIPPING.length - 1][0];
+			for (int i = 1; i < TIPPING.length; i++) {
+				if (time >= TIPPING[i - 1][0] && time < TIPPING[i][0]) {
+					tipped = Mth.lerp((time - TIPPING[i - 1][0]) / (TIPPING[i][0] - TIPPING[i - 1][0]), TIPPING[i - 1][1], TIPPING[i][1]);
+				}
+			}
+		}
+		// The head always stays level, and its neck goes around the rump.
+		Vec3 neck = new Vec3(0.0, 5.2929, 8.1213).xRot((LEVEL - tipped) * Mth.DEG_TO_RAD);
+		return new Vec3(0.0, 1.016 + neck.y + 3.0, -4.0 + neck.z + 1.48).scale(1.0 / 16.0);
 	}
 
 	/** What of the rider's keys moves the animal along the ground. */
@@ -179,19 +200,23 @@ public final class Rides {
 	/** Turns it to where the rider looks, and on the side that moves it also makes it hop and fly. */
 	public static void steer(Mob animal, Player rider) {
 		animal.setYRot(rider.getYRot());
-		animal.setXRot(animal instanceof Rabbit ? 0.0F : rider.getXRot() * 0.5F);
+		animal.setXRot(animal instanceof Rabbit ? LEVEL : rider.getXRot() * 0.5F);
 		animal.yRotO = animal.yBodyRot = animal.yHeadRot = animal.getYRot();
-		boolean jumps = ((JumpingAccessor) rider).shrinkbeyond$isJumping();
+		boolean jumps = rider instanceof ServerPlayer player ? player.getLastClientInput().jump() : rider.isJumping();
 		if (animal instanceof Bee) {
 			animal.setNoGravity(true);
 		}
-		if (animal instanceof Rabbit rabbit && !rabbit.level().isClientSide && rabbit.getJumpCompletion(0.0F) == 0.0F && (jumps || isPushed(rider))) {
+		if (animal instanceof Rabbit rabbit) {
+			// It does not tilt its head with someone on it.
+			rabbit.idleHeadTiltAnimationState.stop();
+		}
+		if (animal instanceof Rabbit rabbit && !rabbit.level().isClientSide() && rabbit.getJumpCompletion(0.0F) == 0.0F && (jumps || isPushed(rider))) {
 			// The look and the sound of it. It would otherwise jump once more by itself.
 			rabbit.startJumping();
 			rabbit.setJumping(false);
 			rabbit.level().broadcastEntityEvent(rabbit, HOP);
 		}
-		if (!animal.isControlledByLocalInstance()) {
+		if (!animal.isLocalInstanceAuthoritative()) {
 			return;
 		}
 
@@ -211,12 +236,16 @@ public final class Rides {
 			}
 			if (up > 0.0) {
 				animal.setDeltaMovement(movement.x, up, movement.z);
-				animal.hasImpulse = true;
+				animal.needsSync = true;
 			}
 		}
 	}
 
 	private static boolean isPushed(Player rider) {
+		// The server is only told which keys are down.
+		if (rider instanceof ServerPlayer player) {
+			return player.getLastClientMoveIntent().lengthSqr() > 0.0;
+		}
 		return Math.abs(rider.zza) > 0.01F || Math.abs(rider.xxa) > 0.01F;
 	}
 }

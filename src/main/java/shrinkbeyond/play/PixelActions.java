@@ -24,7 +24,6 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.piglin.PiglinAi;
@@ -32,7 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.PlaceOnWaterBlockItem;
+import net.minecraft.world.item.PlaceOnFluidBlockItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
@@ -50,12 +49,11 @@ import net.minecraft.world.level.block.CraftingTableBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.level.block.FallingBlock;
-import net.minecraft.world.level.block.FletchingTableBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LoomBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.StonecutterBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -67,12 +65,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.common.util.Result;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.interact.Cakes;
 import shrinkbeyond.interact.Fixtures;
@@ -112,22 +110,23 @@ public final class PixelActions {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(event -> {
 			boolean station = TinySize.isTiny(event.getEntity()) && !event.getEntity().isSpectator()
 				&& isStation(event.getLevel().getBlockState(event.getPos()));
 			InteractionResult result = onUseBlock(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
 			if (result != InteractionResult.PASS) {
-				event.setCanceled(true);
 				event.setCancellationResult(result);
+				return true;
 			} else if (station) {
 				// What is in your hands still does what it does.
-				event.setUseBlock(Event.Result.DENY);
+				event.setUseBlock(Result.DENY);
 				refuseStation(event.getEntity(), event.getHand());
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
+		BlockEvent.BreakEvent.BUS.addListener(event -> {
 			if (TinySize.isTiny(event.getPlayer()) && !canKnockOver(event.getPlayer(), event.getPos(), event.getState())) {
-				event.setCanceled(true);
+				event.setResult(Result.DENY);
 			}
 		});
 		TinyInventory.register();
@@ -136,7 +135,7 @@ public final class PixelActions {
 		LittleStores.register();
 		LittleBeds.register();
 		Materials.register();
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> {
 			Brush.forget(event.getEntity());
 			HISTORY.remove(event.getEntity().getUUID());
 			DIGGING_UNTIL.remove(event.getEntity().getUUID());
@@ -146,7 +145,7 @@ public final class PixelActions {
 	/** Where you craft, smelt and the like. Someone tiny cannot work these, they have little ones of their own. */
 	private static boolean isStation(BlockState state) {
 		Block block = state.getBlock();
-		return block instanceof CraftingTableBlock && !(block instanceof FletchingTableBlock) || block instanceof AbstractFurnaceBlock
+		return block instanceof CraftingTableBlock || block instanceof AbstractFurnaceBlock
 			|| block instanceof StonecutterBlock || block instanceof GrindstoneBlock || block instanceof AnvilBlock || block instanceof LoomBlock
 			|| block instanceof EnchantingTableBlock || block instanceof BrewingStandBlock || block instanceof CartographyTableBlock;
 	}
@@ -154,7 +153,7 @@ public final class PixelActions {
 	private static void refuseStation(Player player, InteractionHand hand) {
 		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
 		if (player instanceof ServerPlayer && hand == InteractionHand.MAIN_HAND && !(player.isSecondaryUseActive() && holding)) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_big_to_use"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.too_big_to_use"));
 		}
 	}
 
@@ -188,7 +187,7 @@ public final class PixelActions {
 
 	/** Called by the client when it finished digging a piece. */
 	public static void dig(ServerPlayer player, PixelRegion region) {
-		if (!region.isValid() || !player.serverLevel().isLoaded(region.pos())) {
+		if (!region.isValid() || !player.level().isLoaded(region.pos())) {
 			return;
 		}
 		PixelGrid grid = canWorkOn(player, region) && region.size() <= Brush.digLimit(player) ? Shells.diggable(player.level(), region.pos()) : null;
@@ -197,7 +196,7 @@ public final class PixelActions {
 		if (grid == null || !isFastEnough(player, digTicks(player, grid, region)) || !takeOut(player, grid, region)) {
 			resend(player, region.pos());
 		} else if (guarded) {
-			PiglinAi.angerNearbyPiglins(player, false);
+			PiglinAi.angerNearbyPiglins(player.level(), player, false);
 		}
 	}
 
@@ -234,9 +233,9 @@ public final class PixelActions {
 		if (gone.isEmpty()) {
 			return false;
 		}
-		SoundType sound = gone.getFirst().getSoundType();
+		BlockSoundSet sound = gone.getFirst().getSounds(level);
 		Vec3 at = region.box().getCenter();
-		TinyVoices.little(level, null, at, sound.getBreakSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		TinyVoices.little(level, null, at, Sounds.of(sound.breakSound()), SoundSource.BLOCKS, (sound.volume() + 1.0F) / 2.0F, sound.pitch() * 0.8F);
 		// A shulker box is not made of any block you could take home.
 		if (!player.hasInfiniteMaterials() && !(state.getBlock() instanceof ShulkerBoxBlock)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
@@ -256,7 +255,7 @@ public final class PixelActions {
 
 	/** Levers, doors, rails and the like keep working with holes in them, as long as the working part is there. */
 	private static boolean takeApart(ServerPlayer player, BlockState state, PixelRegion region) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		// A door falls as one, also when its other half is on somebody else's land.
 		if (state.getBlock() instanceof DoorBlock
 			&& !Protection.letsChange(player, state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER ? region.pos().above() : region.pos().below())) {
@@ -266,9 +265,9 @@ public final class PixelActions {
 		if (gone.isEmpty()) {
 			return false;
 		}
-		SoundType sound = gone.getFirst().getSoundType();
+		BlockSoundSet sound = gone.getFirst().getSounds(level);
 		Vec3 at = region.box().getCenter();
-		TinyVoices.little(level, null, at, sound.getBreakSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		TinyVoices.little(level, null, at, Sounds.of(sound.breakSound()), SoundSource.BLOCKS, (sound.volume() + 1.0F) / 2.0F, sound.pitch() * 0.8F);
 		if (!player.hasInfiniteMaterials() && canCollect(player, player.getMainHandItem(), state)) {
 			Map<Item, Long> parts = new LinkedHashMap<>();
 			gone.forEach(material -> {
@@ -333,8 +332,8 @@ public final class PixelActions {
 			refuse(player, region, "message.shrinkbeyond.not_enough");
 			return true;
 		}
-		SoundType sound = Fixtures.whole(state).get(fitting.getFirst()).getSoundType();
-		playSound(player, region, sound, sound.getPlaceSound());
+		BlockSoundSet sound = Fixtures.whole(state).get(fitting.getFirst()).getSounds(player.level());
+		playSound(player, region, sound, Sounds.of(sound.placeSound()));
 		// The client waits for the server to say where the holes are now.
 		if (level instanceof ServerLevel server) {
 			Fixtures.mend(server, region.pos(), fitting);
@@ -377,7 +376,8 @@ public final class PixelActions {
 		if (!apply(player, region, pixels, List.of(), List.of())) {
 			return false;
 		}
-		playSound(player, region, first.getSoundType(), first.getSoundType().getBreakSound());
+		BlockSoundSet sound = first.getSounds(player.level());
+		playSound(player, region, sound, Sounds.of(sound.breakSound()));
 		if (player instanceof ServerPlayer serverPlayer) {
 			wearDown(serverPlayer, dug.size());
 			serverPlayer.causeFoodExhaustion(EXHAUSTION);
@@ -476,7 +476,7 @@ public final class PixelActions {
 			return InteractionResult.PASS;
 		}
 		if (HandTools.harvest(player, hand, hit)) {
-			return InteractionResult.sidedSuccess(level.isClientSide);
+			return InteractionResult.SUCCESS;
 		}
 		Runnable work = HandTools.work(player, hand, hit);
 		if (work != null) {
@@ -486,7 +486,7 @@ public final class PixelActions {
 				return used;
 			}
 			work.run();
-			return InteractionResult.sidedSuccess(level.isClientSide);
+			return InteractionResult.SUCCESS;
 		}
 		if (isCart(player, player.getItemInHand(hand)) && setDownCart(player, hand, hit)) {
 			return InteractionResult.SUCCESS;
@@ -535,8 +535,8 @@ public final class PixelActions {
 		if (!player.hasInfiniteMaterials()) {
 			player.getItemInHand(hand).shrink(1);
 		}
-		SoundType sound = Blocks.RAIL.defaultBlockState().getSoundType();
-		playSound(player, region, sound, sound.getPlaceSound());
+		BlockSoundSet sound = Blocks.RAIL.defaultBlockState().getSounds(player.level());
+		playSound(player, region, sound, Sounds.of(sound.placeSound()));
 		return true;
 	}
 
@@ -558,11 +558,11 @@ public final class PixelActions {
 			return InteractionResult.PASS;
 		}
 		BlockState state = level.getBlockState(hit.getBlockPos());
-		ItemInteractionResult withItem = state.useItemOn(player.getItemInHand(hand), level, player, hand, hit);
+		InteractionResult withItem = state.useItemOn(player.getItemInHand(hand), level, player, hand, hit);
 		if (withItem.consumesAction()) {
-			return withItem.result();
+			return withItem;
 		}
-		return withItem == ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION && hand == InteractionHand.MAIN_HAND
+		return withItem == InteractionResult.TRY_WITH_EMPTY_HAND && hand == InteractionHand.MAIN_HAND
 			? state.useWithoutItem(level, player, hit)
 			: InteractionResult.PASS;
 	}
@@ -571,7 +571,7 @@ public final class PixelActions {
 	static boolean setAfloat(Player player, InteractionHand hand) {
 		Vec3 to = player.getEyePosition().add(player.getViewVector(1.0F).scale(player.blockInteractionRange()));
 		Block block = materialInHand(player, hand);
-		return block != null && block.asItem() instanceof PlaceOnWaterBlockItem && onWater(player, to) != null
+		return block != null && block.asItem() instanceof PlaceOnFluidBlockItem && onWater(player, to) != null
 			&& place(player, hand, new BlockHitResult(to, Direction.UP, BlockPos.containing(to), false), block);
 	}
 
@@ -612,7 +612,7 @@ public final class PixelActions {
 				more = LittleBlocks.onOneMoreSide(pixels, region.first(), block, hit.getDirection().getOpposite(), player);
 			}
 		}
-		PixelRegion afloat = block.asItem() instanceof PlaceOnWaterBlockItem ? onWater(player, hit.getLocation()) : null;
+		PixelRegion afloat = block.asItem() instanceof PlaceOnFluidBlockItem ? onWater(player, hit.getLocation()) : null;
 		if (afloat != null) {
 			region = afloat;
 		}
@@ -667,8 +667,8 @@ public final class PixelActions {
 			TinyInventory.pay(player, held, needed);
 			TinyInventory.handBack(player, hand, emptied);
 		}
-		SoundType sound = block.defaultBlockState().getSoundType();
-		playSound(player, region, sound, sound.getPlaceSound());
+		BlockSoundSet sound = block.defaultBlockState().getSounds(player.level());
+		playSound(player, region, sound, Sounds.of(sound.placeSound()));
 		return true;
 	}
 
@@ -703,10 +703,10 @@ public final class PixelActions {
 		if (!free && !TinyInventory.canPay(player, held, 1)) {
 			return refuse(player, region, "message.shrinkbeyond.not_enough");
 		}
-		SoundType sound = Blocks.LADDER.defaultBlockState().getSoundType();
-		playSound(player, region, sound, sound.getPlaceSound());
+		BlockSoundSet sound = Blocks.LADDER.defaultBlockState().getSounds(player.level());
+		playSound(player, region, sound, Sounds.of(sound.placeSound()));
 		// There is nothing to guess ahead for the client, the server makes the ladder.
-		if (!player.level().isClientSide) {
+		if (!player.level().isClientSide()) {
 			InnerLadder.hang(player.level(), spot);
 			if (!free) {
 				TinyInventory.pay(player, held, 1);
@@ -770,7 +770,7 @@ public final class PixelActions {
 	private static boolean refuse(Player player, PixelRegion region, @Nullable String message) {
 		if (player instanceof ServerPlayer serverPlayer) {
 			if (message != null) {
-				player.displayClientMessage(Component.translatable(message), true);
+				player.sendOverlayMessage(Component.translatable(message));
 			}
 			resend(serverPlayer, region.pos());
 		}
@@ -802,7 +802,7 @@ public final class PixelActions {
 		if (!mayTakeAway(player, pixels)) {
 			return false;
 		}
-		Map<BlockPos, LittleDetails> details = player.level().isClientSide ? Map.of() : LittleDetails.of(player.level(), pixels.before().keySet());
+		Map<BlockPos, LittleDetails> details = player.level().isClientSide() ? Map.of() : LittleDetails.of(player.level(), pixels.before().keySet());
 		if (!pixels.write()) {
 			return false;
 		}
@@ -872,7 +872,7 @@ public final class PixelActions {
 			Materials.gather(player, tool, pos, pixel.state(), parts);
 			return;
 		}
-		Materials.ofBuilt(player.serverLevel(), pos, pixel.state(), loose ? null : player, loose ? ItemStack.EMPTY : TinyItem.grow(tool))
+		Materials.ofBuilt(player.level(), pos, pixel.state(), loose ? null : player, loose ? ItemStack.EMPTY : TinyItem.grow(tool))
 			.forEach(stack -> add(items, details == null ? stack : details.named(stack)));
 	}
 
@@ -900,10 +900,10 @@ public final class PixelActions {
 		}
 	}
 
-	private static void playSound(Player player, PixelRegion region, SoundType type, SoundEvent sound) {
+	private static void playSound(Player player, PixelRegion region, BlockSoundSet type, SoundEvent sound) {
 		Vec3 at = region.box().getCenter();
 		float pitch = region.size() >= 4 ? 0.6F : 0.8F;
-		TinyVoices.little(player.level(), player, at, sound, SoundSource.BLOCKS, (type.getVolume() + 1.0F) / 2.0F, type.getPitch() * pitch);
+		TinyVoices.little(player.level(), player, at, sound, SoundSource.BLOCKS, (type.volume() + 1.0F) / 2.0F, type.pitch() * pitch);
 	}
 
 	/** Puts the real block back on a client that guessed wrong. */
@@ -923,20 +923,20 @@ public final class PixelActions {
 		Deque<PixelEdit> history = HISTORY.get(player.getUUID());
 		PixelEdit edit = history == null ? null : history.peek();
 		if (edit == null || edit.dimension() != level.dimension() || !edit.after().keySet().stream().map(PixelLevel::blockOf).allMatch(level::isLoaded)) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"));
 			return;
 		}
-		if (!edit.before().keySet().iterator().next().getCenter().scale(1.0 / PixelGrid.SIZE).closerThan(player.position(), UNDO_REACH)) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_far_to_undo"), true);
+		if (!Vec3.atCenterOf(edit.before().keySet().iterator().next()).scale(1.0 / PixelGrid.SIZE).closerThan(player.position(), UNDO_REACH)) {
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.too_far_to_undo"));
 			return;
 		}
 		if (!isFree(level, edit.before())) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.in_the_way"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.in_the_way"));
 			return;
 		}
 
 		history.pop();
-		Circuits.beforeTaking(player.serverLevel());
+		Circuits.beforeTaking(player.level());
 		PixelLevel pixels = new PixelLevel(level);
 		// Somebody else may have changed the same pixels since then.
 		boolean same = edit.after().entrySet().stream().allMatch(pixel -> pixels.canChange(pixel.getKey()) && pixels.pixel(pixel.getKey()) == pixel.getValue());
@@ -948,14 +948,14 @@ public final class PixelActions {
 		if (!same || !pixels.blocks().stream().allMatch(block -> Protection.letsChange(player, block)) || !mayTakeAway(player, without)
 			|| edit.before().entrySet().stream().anyMatch(old -> isGone(old.getValue(), without.pixel(old.getKey()))
 				|| old.getValue().isBuilt() && !old.getValue().state().canSurvive(without, old.getKey()))) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.nothing_to_undo"));
 			return;
 		}
 		// What the dig dropped may be picked up by now, or still lie there.
 		AABB around = new AABB(PixelLevel.blockOf(edit.before().keySet().iterator().next())).inflate(4.0);
 		if (!player.hasInfiniteMaterials()
 			&& edit.gained().stream().anyMatch(stack -> TinyDrops.count(player, around, stack) + TinyInventory.count(player, stack) < stack.getCount())) {
-			player.displayClientMessage(Component.translatable("message.shrinkbeyond.not_enough"), true);
+			player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.not_enough"));
 			return;
 		}
 		// A sign that only turned or got wet keeps what is written on it now.
@@ -978,7 +978,7 @@ public final class PixelActions {
 	 * less often the more is missing. What is only little things gives those back, or with silk touch all of it at once.
 	 */
 	public static void breakAll(ServerPlayer player, BlockPos pos, PixelGrid grid, Map<Integer, LittleDetails> details, ItemStack tool) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		PixelGrid natural = grid.natural();
 		// A giant's footprint is only pressed down, nothing is missing from it.
 		BlockState trodden = Footprints.before(level, pos, grid);
@@ -996,7 +996,7 @@ public final class PixelActions {
 		} else if (block.isAir() ? hasSilkTouch(level, tool) : together) {
 			Block.popResource(level, pos, DugBlock.of(level, pos, block, grid, details));
 		} else {
-			if (collects && level.random.nextFloat() < DugBlock.left(block, natural, pos)) {
+			if (collects && level.getRandom().nextFloat() < DugBlock.left(block, natural, pos)) {
 				Block.dropResources(block, level, pos, null, player, tool);
 			}
 			// Pieces of something else that somebody put in there are not part of the block.
@@ -1014,13 +1014,13 @@ public final class PixelActions {
 		BlockState trodden = Footprints.before(level, pos, grid);
 		BlockState whole = trodden != null ? trodden : grid.untouched(pos);
 		BlockState block = whole != null ? whole : natural.mainMaterial();
-		List<ItemStack> usual = block.isAir() ? List.of() : Block.getDrops(block, level, pos, null);
+		List<ItemStack> usual = block.isAir() ? List.of() : Block.getDrops(block, level, pos, null, null, ItemStack.EMPTY);
 		if (whole == null && DugBlock.isItself(usual, block)) {
 			return List.of(DugBlock.of(level, pos, block, grid, details));
 		}
 
 		List<ItemStack> items = new ArrayList<>();
-		if (!usual.isEmpty() && (whole != null || level.random.nextFloat() < DugBlock.left(block, natural, pos))) {
+		if (!usual.isEmpty() && (whole != null || level.getRandom().nextFloat() < DugBlock.left(block, natural, pos))) {
 			usual.forEach(stack -> add(items, stack));
 		}
 		Set<BlockState> own = block.isAir() ? Set.of() : DugBlock.whole(block, pos).counts().keySet();

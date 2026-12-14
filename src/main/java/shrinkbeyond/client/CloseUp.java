@@ -3,21 +3,16 @@ package shrinkbeyond.client;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.data.ModelProperty;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.size.TinySize;
@@ -37,7 +32,7 @@ public final class CloseUp {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> follow(Minecraft.getInstance()));
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> follow(Minecraft.getInstance()));
 	}
 
 	private static void follow(Minecraft client) {
@@ -66,7 +61,7 @@ public final class CloseUp {
 				for (int z = -REACH; z <= REACH; z++) {
 					SectionPos section = around.offset(x, y, z);
 					if (unless == null || !isNear(unless, section.x(), section.y(), section.z())) {
-						client.levelRenderer.setSectionDirty(section.x(), section.y(), section.z());
+						client.levelExtractor.setSectionDirty(section.x(), section.y(), section.z());
 					}
 				}
 			}
@@ -84,35 +79,22 @@ public final class CloseUp {
 	}
 
 	/** A model that is swapped for a detailed one close up. */
-	public static final class Model extends BakedModelWrapper<BakedModel> {
-		private static final ModelProperty<Boolean> CLOSE = new ModelProperty<>();
+	public static final class Model extends ChangedModel {
+		private final BlockStateModel detailed;
 
-		private final BakedModel detailed;
-
-		Model(BakedModel original, BakedModel detailed) {
+		Model(BlockStateModel original, BlockStateModel detailed) {
 			super(original);
 			this.detailed = detailed;
 		}
 
-		@Override
-		public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-			ModelData own = super.getModelData(level, pos, state, data);
-			return isNear(pos) ? own.derive().with(CLOSE, true).build() : own;
-		}
-
-		/** Whether this block is drawn with the many little walls that leaves have close up. */
-		public boolean isDetailed(ModelData data) {
-			return data.has(CLOSE) && this.detailed instanceof ThickModel thick && thick.isShell();
-		}
-
 		/** The many little walls that leaves have close up, or none for anything else. */
-		List<BakedQuad> walls(BlockState state, RandomSource random, RenderType type) {
-			return this.detailed instanceof ThickModel thick && thick.isShell() ? thick.getQuads(state, null, random, ModelData.EMPTY, type) : List.of();
+		List<BakedQuad> walls(RandomSource random) {
+			return this.detailed instanceof ThickModel thick && thick.isShell() ? Models.quads(Models.parts(thick, random), null) : List.of();
 		}
 
 		@Override
-		public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-			return (data.has(CLOSE) ? this.detailed : this.originalModel).getQuads(state, side, random, data, type);
+		public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
+			(isNear(pos) ? this.detailed : this.original).collectParts(level, pos, state, random, parts);
 		}
 	}
 }

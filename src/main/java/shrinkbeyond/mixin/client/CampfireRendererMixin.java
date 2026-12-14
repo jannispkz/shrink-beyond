@@ -1,34 +1,27 @@
 package shrinkbeyond.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.CampfireRenderer;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import shrinkbeyond.play.TinyItem;
+import shrinkbeyond.client.TinyItemLook;
 
 @Mixin(CampfireRenderer.class)
 abstract class CampfireRendererMixin {
-	/** Tiny food is drawn small already. This makes it as small as a tiny one lying around, and puts it down on the log. */
 	@Redirect(
-		method = "render(Lnet/minecraft/world/level/block/entity/CampfireBlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V",
+		method = "submit(Lnet/minecraft/client/renderer/blockentity/state/CampfireRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
 		at = @At(
 			value = "INVOKE",
-			target = "Lnet/minecraft/client/renderer/entity/ItemRenderer;renderStatic(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;IILcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/level/Level;I)V"
+			target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"
 		)
 	)
-	private void shrinkbeyond$layTinyFood(
-		ItemRenderer renderer, ItemStack food, ItemDisplayContext context, int light, int overlay, PoseStack pose, MultiBufferSource buffers, Level level, int seed
-	) {
-		if (TinyItem.isTiny(food)) {
-			pose.translate(0.0F, 0.0F, 0.0286F);
-			pose.scale(1.0F / 3, 1.0F / 3, 1.0F / 3);
+	private void shrinkbeyond$layTinyFood(ItemStackRenderState food, PoseStack pose, SubmitNodeCollector drawing, int light, int overlay, int outline) {
+		if (((TinyItemLook.Sized) food).shrinkbeyond$isTiny()) {
+			TinyItemLook.layOnFire(pose);
 		}
-		renderer.renderStatic(food, context, light, overlay, pose, buffers, level, seed);
+		food.submit(pose, drawing, light, overlay, outline);
 	}
 }

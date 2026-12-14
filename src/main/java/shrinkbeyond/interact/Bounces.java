@@ -29,20 +29,18 @@ public final class Bounces {
 	private Bounces() {
 	}
 
-	/** Bounces a tiny player who landed on slime. False when slime should do what it always does. */
-	public static boolean bounce(Entity entity) {
-		if (!(entity instanceof Player player) || !TinySize.isTiny(player) || player.isSuppressingBounce()) {
-			return false;
+	/** How much of their fall a tiny player on slime gets back. Nothing when slime should do what it always does. */
+	static double bounciness(Entity entity) {
+		if (!(entity instanceof Player player) || !TinySize.isTiny(player)) {
+			return 0.0;
 		}
-		Vec3 movement = player.getDeltaMovement();
-		double impact = -movement.y;
+		double impact = -player.getDeltaMovement().y;
 		// Standing still is a tiny fall every tick.
 		if (impact <= player.getGravity() * 3.0) {
-			return false;
+			return 0.0;
 		}
 		double most = BOUNCE_MOST * TinySize.scaleOf(player);
-		player.setDeltaMovement(movement.x, Math.max(impact, Math.min(impact * BOUNCE_GAIN, most)), movement.z);
-		return true;
+		return Math.max(impact, Math.min(impact * BOUNCE_GAIN, most)) / impact;
 	}
 
 	/** Whether someone is up against the side of a honey block. */

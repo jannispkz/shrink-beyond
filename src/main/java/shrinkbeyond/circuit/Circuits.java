@@ -22,9 +22,9 @@ import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -36,10 +36,12 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.GameEventTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.Container;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
@@ -47,12 +49,13 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.ExplosionDamageCalculator;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.BonemealSource;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
@@ -60,6 +63,7 @@ import net.minecraft.world.level.SimpleExplosionDamageCalculator;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
@@ -70,14 +74,13 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FireBlock;
-import net.minecraft.world.level.block.FungusBlock;
+import net.minecraft.world.level.block.NetherFungusBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.SaplingBlock;
-import net.minecraft.world.level.block.SculkSensorBlock;
 import net.minecraft.world.level.block.SpongeBlock;
 import net.minecraft.world.level.block.TargetBlock;
 import net.minecraft.world.level.block.TntBlock;
@@ -96,12 +99,12 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.PushReaction;
-import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import shrinkbeyond.WorldData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.VanillaGameEvent;
@@ -109,13 +112,14 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.interact.PixelContact;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.little.LittleCart;
 import shrinkbeyond.little.LittleTnt;
@@ -146,36 +150,39 @@ import shrinkbeyond.size.TinyVoices;
  */
 public final class Circuits {
 	/** Keeps a column of the hidden world running, along with the ones around it, where something may be thrown. */
-	private static final TicketType<ChunkPos> TICKET = TicketType.create("shrinkbeyond_circuit", Comparator.comparingLong(ChunkPos::toLong));
+	private static final DeferredRegister<TicketType> TICKETS = DeferredRegister.create(Registries.TICKET_TYPE, ShrinkBeyond.ID);
+	private static final RegistryObject<TicketType> TICKET = TICKETS.register("circuit", () ->
+		new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE));
 	/** Only loads a part of the hidden world. Nothing goes on there yet. */
-	private static final TicketType<ChunkPos> SOON = TicketType.create("shrinkbeyond_circuit_soon", Comparator.comparingLong(ChunkPos::toLong), 100);
+	private static final RegistryObject<TicketType> SOON = TICKETS.register("circuit_soon", () ->
+		new TicketType(100, TicketType.FLAG_LOADING));
 
 	private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ShrinkBeyond.ID);
 	private static final RegistryObject<SignalBlock> SIGNAL = BLOCKS.register("signal", () -> new SignalBlock(
-		BlockBehaviour.Properties.of()
+		BlockBehaviour.Properties.of().setId(BLOCKS.key("signal"))
 			.strength(-1.0F, 3600000.0F)
 			.noLootTable()
 			.noOcclusion()
-			.pushReaction(PushReaction.BLOCK)
+			.pushReaction(PushReaction.IMMOVEABLE)
 			.isRedstoneConductor((state, level, pos) -> false)
 	));
 
 	private static final RegistryObject<BigLavaBlock> BIG_LAVA = BLOCKS.register("big_lava", () -> new BigLavaBlock(
-		BlockBehaviour.Properties.of()
+		BlockBehaviour.Properties.of().setId(BLOCKS.key("big_lava"))
 			.strength(-1.0F, 3600000.0F)
 			.noLootTable()
 			.noOcclusion()
-			.noCollission()
-			.pushReaction(PushReaction.BLOCK)
+			.noCollision()
+			.pushReaction(PushReaction.IMMOVEABLE)
 	));
 
 	private static final RegistryObject<SurfaceBlock> SURFACE = BLOCKS.register("surface", () -> new SurfaceBlock(
-		BlockBehaviour.Properties.of()
+		BlockBehaviour.Properties.of().setId(BLOCKS.key("surface"))
 			.strength(-1.0F, 3600000.0F)
 			.noLootTable()
 			.noOcclusion()
-			.noCollission()
-			.pushReaction(PushReaction.BLOCK)
+			.noCollision()
+			.pushReaction(PushReaction.IMMOVEABLE)
 	));
 
 	/** How long water has to stand still before it is left alone, which is many times what it takes to move. */
@@ -260,11 +267,12 @@ public final class Circuits {
 	private Circuits() {
 	}
 
-	public static void register(IEventBus bus) {
-		BLOCKS.register(bus);
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Pre event) -> catchUp(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+	public static void register(BusGroup group) {
+		TICKETS.register(group);
+		BLOCKS.register(group);
+		TickEvent.ServerTickEvent.Pre.BUS.addListener(event -> catchUp(event.server()));
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> tick(event.server()));
+		ServerStoppedEvent.BUS.addListener(event -> {
 			WORLDS.clear();
 			CHANGED.clear();
 			FIRED.clear();
@@ -277,28 +285,30 @@ public final class Circuits {
 			Hidden.clear();
 			LittleTnt.forget();
 		});
-		MinecraftForge.EVENT_BUS.addListener((LevelEvent.Load event) -> {
+		LevelEvent.Load.BUS.addListener(event -> {
 			// Little TNT that was burning when the world was left goes on when somebody is there again.
 			if (event.getLevel() instanceof ServerLevel level && !isHidden(level)) {
 				Fuses.of(level).blocks.forEach(block -> light(level, block));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, Circuits::onJoin);
+		EntityJoinLevelEvent.BUS.addListener(Priority.HIGHEST, Circuits::onJoin);
 		// Little sensors hear what goes on out here, also what is too quiet for big ones to be told about.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, true, VanillaGameEvent.class, event ->
-			hear(event.getLevel(), event.getEventPosition(), BuiltInRegistries.GAME_EVENT.wrapAsHolder(event.getVanillaEvent()), event.getContext()));
-		MinecraftForge.EVENT_BUS.addListener((PlayLevelSoundEvent.AtPosition event) -> {
-			if (isHidden(event.getLevel()) && event.getSound() != null) {
-				Hidden.Place place = Hidden.real(event.getPosition());
+		VanillaGameEvent.BUS.addListener(Priority.HIGHEST, event -> {
+			hear(event.getLevel(), event.getEventPosition(), BuiltInRegistries.GAME_EVENT.wrapAsHolder(event.getVanillaEvent()), event.getContext());
+		});
+		PlayLevelSoundEvent.BUS.addListener(event -> {
+			if (event instanceof PlayLevelSoundEvent.AtPosition sound && isHidden(event.getLevel()) && event.getSound() != null) {
+				Hidden.Place place = Hidden.real(sound.getPosition());
 				if (place != null) {
 					Vec3 at = place.at();
 					TinyVoices.little(place.level(), null, at, event.getSound().value(), event.getSource(), event.getNewVolume(), event.getNewPitch());
 				}
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// A little explosion only breaks little things, but it hurts whoever is close to it.
-		MinecraftForge.EVENT_BUS.addListener((ExplosionEvent.Detonate event) -> {
+		ExplosionEvent.Detonate.BUS.addListener(event -> {
 			// A gust of wind breaks and hurts nothing.
 			Hidden.Place place = isHidden(event.getLevel()) && event.getExplosion().getBlockInteraction() != Explosion.BlockInteraction.TRIGGER_BLOCK
 				? Hidden.real(event.getExplosion().center())
@@ -311,7 +321,7 @@ public final class Circuits {
 				);
 				place.level().explode(
 					null, null, weak, at.x, at.y, at.z, 0.25F, false, Level.ExplosionInteraction.NONE,
-					ParticleTypes.POOF, ParticleTypes.POOF, SoundEvents.GENERIC_EXPLODE
+					ParticleTypes.POOF, ParticleTypes.POOF, WeightedList.of(), SoundEvents.GENERIC_EXPLODE
 				);
 				// The game's own flash is two blocks wide. These are as small as what blew up.
 				place.level().sendParticles(ParticleTypes.POOF, at.x, at.y, at.z, 12, 0.03, 0.03, 0.03, 0.01);
@@ -324,7 +334,7 @@ public final class Circuits {
 
 	/** A block of a world changed, or what is in it. */
 	public static void changed(Level level, BlockPos pos) {
-		if (level.isClientSide || !Hidden.has(level, pos)) {
+		if (level.isClientSide() || !Hidden.has(level, pos)) {
 			return;
 		}
 		Circuitry circuits = WORLDS.computeIfAbsent(level.dimension(), key -> new Circuitry());
@@ -338,7 +348,7 @@ public final class Circuits {
 	/** A block of pixels is no longer there, or its chunk is no longer in memory. */
 	public static void removed(Level level, BlockPos pos) {
 		changed(level, pos);
-		Circuitry circuits = level.isClientSide ? null : WORLDS.get(level.dimension());
+		Circuitry circuits = level.isClientSide() ? null : WORLDS.get(level.dimension());
 		if (circuits != null && circuits.touched.contains(pos)) {
 			circuits.gone.add(pos.immutable());
 		}
@@ -399,7 +409,7 @@ public final class Circuits {
 
 	/** Something next to a block of pixels may give it other power now. */
 	public static void listen(Level level, BlockPos pos) {
-		Circuitry circuits = level.isClientSide ? null : WORLDS.get(level.dimension());
+		Circuitry circuits = level.isClientSide() ? null : WORLDS.get(level.dimension());
 		if (circuits != null && circuits.live.contains(pos)) {
 			circuits.listening.add(pos.immutable());
 		}
@@ -455,7 +465,7 @@ public final class Circuits {
 		if (isHidden(level)) {
 			Hidden.Owner owner = Hidden.owner(pos);
 			ServerLevel real = owner == null ? null : ((ServerLevel) level).getServer().getLevel(owner.world());
-			hot = real != null && real.dimensionType().ultraWarm();
+			hot = real != null && real.environmentAttributes().getValue(EnvironmentAttributes.FAST_LAVA, owner.block());
 		}
 	}
 
@@ -471,7 +481,7 @@ public final class Circuits {
 	 * hidden world themselves.
 	 */
 	public static void hear(Level level, Vec3 at, Holder<GameEvent> event, GameEvent.Context context) {
-		Circuitry circuits = level.isClientSide ? null : WORLDS.get(level.dimension());
+		Circuitry circuits = level.isClientSide() ? null : WORLDS.get(level.dimension());
 		if (circuits == null || circuits.sensing.isEmpty() || !event.is(GameEventTags.VIBRATIONS)) {
 			return;
 		}
@@ -592,11 +602,13 @@ public final class Circuits {
 	}
 
 	/** Where little TNT burns, saved with the world it belongs to. Nothing else says that there is something to look after. */
-	private static final class Fuses extends SavedData {
+	private static final class Fuses extends WorldData {
+		private static final SavedDataType<Fuses> TYPE = type("fuses", Fuses::new, Fuses::read);
+
 		private Set<BlockPos> blocks = Set.of();
 
 		static Fuses of(ServerLevel level) {
-			return level.getDataStorage().computeIfAbsent(new Factory<>(Fuses::new, Fuses::read, null), "shrinkbeyond_fuses");
+			return level.getDataStorage().computeIfAbsent(TYPE);
 		}
 
 		void keep(Set<BlockPos> burning) {
@@ -606,14 +618,14 @@ public final class Circuits {
 			}
 		}
 
-		private static Fuses read(CompoundTag tag, HolderLookup.Provider registries) {
+		private static Fuses read(CompoundTag tag) {
 			Fuses fuses = new Fuses();
-			fuses.blocks = Arrays.stream(tag.getLongArray("blocks")).mapToObj(BlockPos::of).collect(Collectors.toUnmodifiableSet());
+			fuses.blocks = Arrays.stream(tag.getLongArray("blocks").orElseGet(() -> new long[0])).mapToObj(BlockPos::of).collect(Collectors.toUnmodifiableSet());
 			return fuses;
 		}
 
 		@Override
-		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		protected CompoundTag save(CompoundTag tag) {
 			tag.putLongArray("blocks", this.blocks.stream().mapToLong(BlockPos::asLong).toArray());
 			return tag;
 		}
@@ -655,7 +667,7 @@ public final class Circuits {
 			BlockState state = hidden.getBlockState(at);
 			if (Hidden.owner(at) != null && state.getBlock() instanceof ObserverBlock) {
 				Direction watched = state.getValue(ObserverBlock.FACING);
-				state.updateShape(watched, hidden.getBlockState(at.relative(watched)), hidden, at, at.relative(watched));
+				state.updateShape(hidden, hidden, at, watched, at.relative(watched), hidden.getBlockState(at.relative(watched)), hidden.getRandom());
 			}
 		}
 		GLIMPSED.clear();
@@ -713,14 +725,14 @@ public final class Circuits {
 		}
 		BlockPos at = Hidden.of(level.dimension(), block, index);
 		BlockState state = hidden.getBlockState(at);
-		if (!(state.getBlock() instanceof BonemealableBlock plant) || !plant.isValidBonemealTarget(hidden, at, state)) {
+		if (!(state.getBlock() instanceof BonemealableBlock plant) || !plant.isValidBonemealTarget(hidden, at, state, BonemealSource.INTERACTION)) {
 			return false;
 		}
-		if (plant.isBonemealSuccess(hidden, hidden.random, at, state)) {
+		if (plant.isBonemealSuccess(hidden, hidden.getRandom(), at, state, BonemealSource.INTERACTION)) {
 			if (isTree(state)) {
-				growTree(level, hidden, block, () -> plant.performBonemeal(hidden, hidden.random, at, state));
+				growTree(level, hidden, block, () -> plant.performBonemeal(hidden, hidden.getRandom(), at, state, BonemealSource.INTERACTION));
 			} else {
-				plant.performBonemeal(hidden, hidden.random, at, state);
+				plant.performBonemeal(hidden, hidden.getRandom(), at, state, BonemealSource.INTERACTION);
 			}
 		}
 		return true;
@@ -728,7 +740,7 @@ public final class Circuits {
 
 	/** Whether this becomes something tall the next time it grows. */
 	private static boolean isTree(BlockState state) {
-		return state.getBlock() instanceof SaplingBlock && state.getValue(SaplingBlock.STAGE) == 1 || state.getBlock() instanceof FungusBlock;
+		return state.getBlock() instanceof SaplingBlock && state.getValue(SaplingBlock.STAGE) == 1 || state.getBlock() instanceof NetherFungusBlock;
 	}
 
 	/** Some trees reach further up than what is looked after around a block, so for this moment there is more of it. */
@@ -792,9 +804,7 @@ public final class Circuits {
 		if (!(state.getBlock() instanceof TntBlock)) {
 			return false;
 		}
-		state.onCaughtFire(hidden, at, null, null);
-		hidden.removeBlock(at, false);
-		return true;
+		return state.onCaughtFire(hidden, at, null, null) && hidden.removeBlock(at, false);
 	}
 
 	/** The same between two ticks. */
@@ -895,7 +905,7 @@ public final class Circuits {
 						if (state.getBlock() instanceof BigDripleafBlock) {
 							tilt(hidden, at, state, entity, block.getY() + (y + 0.6875) / PixelGrid.SIZE);
 						} else if (feels(state)) {
-							state.entityInside(hidden, at, entity);
+							PixelContact.touch(state, hidden, at, entity);
 						}
 					}
 				}
@@ -992,7 +1002,7 @@ public final class Circuits {
 		// What a machine lit is gone before anybody can take it.
 		bringBack(server, hidden);
 		WORLDS.forEach((key, circuits) -> speak(server.getLevel(key), hidden, circuits));
-		for (PrimedTnt lit : hidden.getEntities(EntityType.TNT, tnt -> true)) {
+		for (PrimedTnt lit : hidden.getEntities(EntityTypes.TNT, tnt -> true)) {
 			Hidden.Place place = Hidden.real(lit.position().add(0.0, 0.5, 0.0));
 			if (place != null) {
 				place.level().sendParticles(Littles.SMOKE.get(), place.at().x, place.at().y, place.at().z, 1, 0.01, 0.01, 0.01, 0.0);
@@ -1012,7 +1022,7 @@ public final class Circuits {
 	 * when somebody comes back.
 	 */
 	private static void follow(ServerLevel level, ServerLevel hidden, Circuitry circuits, BlockPos pos) {
-		boolean runs = level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos));
+		boolean runs = level.getChunkSource().isPositionTicking(ChunkPos.pack(pos));
 		if (runs ? circuits.running.add(pos) : circuits.running.remove(pos)) {
 			hold(level, hidden, pos, runs ? 1 : -1);
 		}
@@ -1027,7 +1037,7 @@ public final class Circuits {
 	}
 
 	private static long column(ServerLevel level, BlockPos pos) {
-		return ChunkPos.asLong(Hidden.of(level.dimension(), pos));
+		return ChunkPos.pack(Hidden.of(level.dimension(), pos));
 	}
 
 	/**
@@ -1035,7 +1045,7 @@ public final class Circuits {
 	 * all around it is loaded too. Its part of the hidden world loads by itself while somebody is on their way there.
 	 */
 	private static boolean canWait(ServerLevel level, ServerLevel hidden, BlockPos pos) {
-		if (level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos))) {
+		if (level.getChunkSource().isPositionTicking(ChunkPos.pack(pos))) {
 			return false;
 		}
 		// What is missing would be a wall in there for a moment, and things would react to that.
@@ -1046,13 +1056,13 @@ public final class Circuits {
 				}
 			}
 		}
-		ChunkPos column = new ChunkPos(Hidden.of(level.dimension(), pos));
+		ChunkPos column = ChunkPos.containing(Hidden.of(level.dimension(), pos));
 		boolean there = true;
 		for (int x = -1; x <= 1; x++) {
 			for (int z = -1; z <= 1; z++) {
-				ChunkPos near = new ChunkPos(column.x + x, column.z + z);
-				there &= hidden.getChunkSource().getChunkNow(near.x, near.z) != null;
-				hidden.getChunkSource().addRegionTicket(SOON, near, 0, near);
+				ChunkPos near = new ChunkPos(column.x() + x, column.z() + z);
+				there &= hidden.getChunkSource().getChunkNow(near.x(), near.z()) != null;
+				hidden.getChunkSource().addTicketWithRadius(SOON.get(), near, 0);
 			}
 		}
 		return !there;
@@ -1069,7 +1079,7 @@ public final class Circuits {
 			circuits.coming.remove(pos);
 			boolean gone = circuits.gone.remove(pos);
 			if (gone || circuits.fused.containsKey(pos) || level.isLoaded(pos)) {
-				consider(level, hidden, circuits, pos, level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos)));
+				consider(level, hidden, circuits, pos, level.getChunkSource().isPositionTicking(ChunkPos.pack(pos)));
 				continue;
 			}
 			// Its chunk is out of reach, but still in memory. Nobody says so when it is back.
@@ -1169,7 +1179,7 @@ public final class Circuits {
 					meet(hidden, at.immutable());
 				}
 			} else if (state.getBlock() instanceof FireBlock) {
-				hidden.scheduleTick(at.immutable(), state.getBlock(), 30 + hidden.random.nextInt(10));
+				hidden.scheduleTick(at.immutable(), state.getBlock(), 30 + hidden.getRandom().nextInt(10));
 			} else if (state.isAir()) {
 				for (Direction direction : Direction.values()) {
 					if (direction != Direction.DOWN && !hidden.getFluidState(next.setWithOffset(at, direction)).isEmpty()) {
@@ -1194,12 +1204,12 @@ public final class Circuits {
 
 	/** Water and lava that were copied in side by side have not noticed each other yet. */
 	private static void meet(ServerLevel hidden, BlockPos at) {
-		hidden.neighborChanged(at, hidden.getBlockState(at).getBlock(), at);
+		hidden.neighborChanged(at, hidden.getBlockState(at).getBlock(), null);
 		for (Direction direction : Direction.values()) {
 			BlockPos next = at.relative(direction);
 			BlockState other = hidden.getBlockState(next);
 			if (other.is(BIG_LAVA.get()) || other.is(SURFACE.get())) {
-				hidden.neighborChanged(next, other.getBlock(), at);
+				hidden.neighborChanged(next, other.getBlock(), null);
 			}
 		}
 	}
@@ -1379,20 +1389,20 @@ public final class Circuits {
 				section.setBlockState(i & 15, i >> 8, i >> 4 & 15, Blocks.AIR.defaultBlockState(), false);
 			}
 		}
-		chunk.setUnsaved(true);
+		chunk.markUnsaved();
 	}
 
 	private static void hold(ServerLevel level, ServerLevel hidden, BlockPos block, int more) {
-		ChunkPos column = new ChunkPos(Hidden.of(level.dimension(), block));
-		int before = COLUMNS.get(column.toLong());
+		ChunkPos column = ChunkPos.containing(Hidden.of(level.dimension(), block));
+		int before = COLUMNS.get(column.pack());
 		if (before == 0) {
-			hidden.getChunkSource().addRegionTicket(TICKET, column, 3, column);
+			hidden.getChunkSource().addTicketWithRadius(TICKET.get(), column, 3);
 		}
 		if (before + more == 0) {
-			COLUMNS.remove(column.toLong());
-			hidden.getChunkSource().removeRegionTicket(TICKET, column, 3, column);
+			COLUMNS.remove(column.pack());
+			hidden.getChunkSource().removeTicketWithRadius(TICKET.get(), column, 3);
 		} else {
-			COLUMNS.put(column.toLong(), before + more);
+			COLUMNS.put(column.pack(), before + more);
 		}
 	}
 
@@ -1584,9 +1594,13 @@ public final class Circuits {
 				LevelChunk chunk = hidden.getChunkAt(change.at());
 				chunk.getSection(chunk.getSectionIndex(change.at().getY()))
 					.setBlockState(change.at().getX() & 15, change.at().getY() & 15, change.at().getZ() & 15, change.state(), false);
-				chunk.setUnsaved(true);
+				chunk.markUnsaved();
 			} else {
 				hidden.setBlock(change.at(), change.state(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+				if (!old.is(change.state().getBlock()) || old.getBlock() instanceof BaseRailBlock) {
+					// The game only does this along with telling the blocks around, which comes later here.
+					old.affectNeighborsAfterRemoval(hidden, change.at(), false);
+				}
 				noticed.add(change);
 			}
 		}
@@ -1596,7 +1610,7 @@ public final class Circuits {
 			Block cause = now.is(Blocks.FROSTED_ICE) ? Blocks.WATER : now.getBlock();
 			hidden.updateNeighborsAt(change.at(), cause);
 			now.updateNeighbourShapes(hidden, change.at(), Block.UPDATE_ALL);
-			hidden.neighborChanged(change.at(), cause, change.at());
+			hidden.neighborChanged(change.at(), cause, null);
 			// A hook that is put up by hand looks for its other end. This one is told to do that.
 			if (now.getBlock() instanceof TripWireHookBlock) {
 				hidden.scheduleTick(change.at(), now.getBlock(), 1);
@@ -1612,8 +1626,8 @@ public final class Circuits {
 
 	/** Random ticks for little gardens, as often as big ones get them. */
 	private static void grow(ServerLevel level, ServerLevel hidden, Circuitry circuits) {
-		int speed = level.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
-		RandomSource random = level.random;
+		int speed = level.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
+		RandomSource random = level.getRandom();
 		Map<BlockPos, BlockPos> trees = new LinkedHashMap<>();
 		// Only these. Asking for what is in a chunk that nobody is near keeps it loaded for ever.
 		for (BlockPos pos : circuits.running) {
@@ -1630,8 +1644,8 @@ public final class Circuits {
 					continue;
 				}
 				// It does not rain in the hidden world, so rain is looked for where the soil really is.
-				if (state.getBlock() instanceof FarmBlock && LittleWeather.rainsOn(level, new PixelRegion(pos, Hidden.index(at), 1).first())) {
-					hidden.setBlock(at, state.setValue(FarmBlock.MOISTURE, FarmBlock.MAX_MOISTURE), Block.UPDATE_CLIENTS);
+				if (state.getBlock() instanceof FarmlandBlock && LittleWeather.rainsOn(level, new PixelRegion(pos, Hidden.index(at), 1).first())) {
+					hidden.setBlock(at, state.setValue(FarmlandBlock.MOISTURE, FarmlandBlock.MAX_MOISTURE), Block.UPDATE_CLIENTS);
 					continue;
 				}
 				if (light < 0) {
@@ -1764,7 +1778,7 @@ public final class Circuits {
 				&& (now.is(Blocks.STONE) || now.is(Blocks.COBBLESTONE) || now.is(Blocks.OBSIDIAN));
 			// Ground that dried out, or that a tree or moss grew on, is plain ground still and not a little block somebody put
 			// there. The same goes for stone made of lava, which gives cobblestone like any stone.
-			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && (now.is(BlockTags.DIRT) || now.is(BlockTags.NYLIUM))
+			boolean soil = expected.is(Blocks.FARMLAND) && now.is(Blocks.DIRT) || piece && (now.is(BlockTags.SUBSTRATE_OVERWORLD) || now.is(BlockTags.NYLIUM))
 				|| piece && expected.is(Blocks.MUD) && now.is(Blocks.CLAY) || quenched && now.is(Blocks.STONE);
 			// A piece of a big block that a piston moved is still that piece.
 			boolean moved = arriving != null && !arriving.isBuilt() && !arriving.isAir();
@@ -1788,7 +1802,7 @@ public final class Circuits {
 				hiss(level, new PixelRegion(block, index, 1));
 			}
 			// Not for what only went elsewhere. What a piston crushed or water washed away left nothing in there, see isPiece.
-			boolean washed = now.getBlock() instanceof LiquidBlock && expected.getPistonPushReaction() == PushReaction.DESTROY;
+			boolean washed = now.getBlock() instanceof LiquidBlock && expected.getPistonPushReaction() == PushReaction.POPPED;
 			if (!old.isAir() && !old.isBuilt() && (next.isAir() || moving != null || washed) && !carried.from().contains(at) && !Burning.wasBurnt(at)) {
 				PixelActions.dropPiece(level, new PixelRegion(block, index, 1), old.state());
 			}
@@ -1804,7 +1818,7 @@ public final class Circuits {
 
 	private static void hiss(ServerLevel level, PixelRegion region) {
 		Vec3 at = region.box().getCenter();
-		TinyVoices.little(level, null, at, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.random.nextFloat() - level.random.nextFloat()) * 0.8F);
+		TinyVoices.little(level, null, at, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.8F);
 		level.sendParticles(Littles.SMOKE.get(), at.x, at.y + 0.05, at.z, 4, 0.02, 0.01, 0.02, 0.0);
 	}
 
@@ -1862,9 +1876,9 @@ public final class Circuits {
 	}
 
 	/** What comes off in the hidden world lands where it belongs, tiny. */
-	private static void onJoin(EntityJoinLevelEvent event) {
+	private static boolean onJoin(EntityJoinLevelEvent event) {
 		if (!isHidden(event.getLevel())) {
-			return;
+			return false;
 		}
 		Entity entity = event.getEntity();
 		if (entity instanceof ItemEntity item) {
@@ -1873,7 +1887,7 @@ public final class Circuits {
 			if (place != null && !event.loadedFromDisk()) {
 				PixelActions.dropTiny(place.level(), place.at(), item.getItem());
 			}
-			event.setCanceled(true);
+			return true;
 		} else if (entity instanceof PrimedTnt tnt) {
 			// With that gone there may be nothing little left to look after, but this has to go off.
 			Hidden.Place place = Hidden.real(entity.position().add(0.0, 0.5, 0.0));
@@ -1887,7 +1901,8 @@ public final class Circuits {
 			}
 		// Nothing lives in there.
 		} else if (entity instanceof ExperienceOrb || entity instanceof FallingBlockEntity || entity instanceof Mob) {
-			event.setCanceled(true);
+			return true;
 		}
+		return false;
 	}
 }

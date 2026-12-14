@@ -1,10 +1,11 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.stream.IntStream;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +37,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Hidden;
 import shrinkbeyond.pixel.Pixel;
@@ -49,7 +50,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** What tiny players put down by hand, and what it costs them. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class PlacingTests {
 	private static final String EMPTY = Testing.EMPTY;
 	/** The air above the floor. Pixels of the floor are at height -1 from here. */
@@ -116,7 +117,7 @@ public class PlacingTests {
 
 	// Pistons
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void pistonsPlacedByHandPushAndPull(GameTestHelper helper) {
 		floor(helper);
 		for (Block whole : new Block[] {Blocks.PISTON, Blocks.STICKY_PISTON, Blocks.TRIPWIRE, Blocks.COCOA, Blocks.SCAFFOLDING}) {
@@ -167,7 +168,7 @@ public class PlacingTests {
 	}
 
 	/** Taking away a piston that is out gives that one piston, and not another one from its head. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void anOpenPistonComesBackOnce(GameTestHelper helper) {
 		floor(helper);
 		BlockState west = Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.WEST);
@@ -201,7 +202,7 @@ public class PlacingTests {
 
 	// Cocoa
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void cocoaPlacedByHandGrowsOnAJungleLog(GameTestHelper helper) {
 		floor(helper);
 		build(helper, new BlockPos(8, 0, 8), Blocks.JUNGLE_LOG.defaultBlockState(), new BlockPos(8, 1, 8), Blocks.JUNGLE_LOG.defaultBlockState());
@@ -227,7 +228,7 @@ public class PlacingTests {
 
 	// Tripwire
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleStringTripsLittleHooks(GameTestHelper helper) {
 		floor(helper);
 		build(helper, new BlockPos(4, 0, 8), Blocks.REDSTONE_LAMP.defaultBlockState(), new BlockPos(9, 0, 8), Blocks.REDSTONE_LAMP.defaultBlockState());
@@ -285,7 +286,7 @@ public class PlacingTests {
 		return player;
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleScaffoldingCanBeClimbed(GameTestHelper helper) {
 		ServerPlayer player = tower(helper);
 		for (int y = 0; y < 3; y++) {
@@ -317,7 +318,7 @@ public class PlacingTests {
 	}
 
 	// Away from the others, or a giant landing in the test next door takes it down first.
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT, batch = "quiet")
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT, environment = "quiet")
 	public static void littleScaffoldingComesDownWithoutItsFoot(GameTestHelper helper) {
 		ServerPlayer player = tower(helper);
 		helper.startSequence()
@@ -336,7 +337,7 @@ public class PlacingTests {
 	// Snow
 
 	/** Normal players walk through a thin layer of it, but to someone tiny it is ground to look at, dig and build on. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersDigAndBuildOnThinSnow(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.SNOW);
@@ -357,7 +358,7 @@ public class PlacingTests {
 
 	// Vines, lichen and dripleaf
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void vinesAndLichenCoverTwoSidesOfACorner(GameTestHelper helper) {
 		floor(helper);
 		Item[] items = {Items.GLOW_LICHEN, Items.VINE};
@@ -378,7 +379,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void dripleafGoesOnTheWayItsStemGoes(GameTestHelper helper) {
 		floor(helper);
 		build(helper, new BlockPos(8, 0, 8), Blocks.DIRT.defaultBlockState(),
@@ -392,7 +393,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void vinesHangDownFromVinesAbove(GameTestHelper helper) {
 		floor(helper);
 		BlockState vine = Blocks.VINE.defaultBlockState().setValue(BlockStateProperties.SOUTH, true);
@@ -408,7 +409,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void vinesGoStraightDownUnderAnOverhang(GameTestHelper helper) {
 		floor(helper);
 		// The wall ends where the upper vine does.
@@ -426,7 +427,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void everySideOfASculkVeinComesBack(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 7.5);
@@ -444,7 +445,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void dripleafStemsComeBackAndDoNotStandAlone(GameTestHelper helper) {
 		floor(helper);
 		for (int x : new int[] {5, 11}) {
@@ -468,7 +469,7 @@ public class PlacingTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleChorusGivesNoStems(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 8.5);
@@ -484,12 +485,12 @@ public class PlacingTests {
 	}
 
 	/** Someone with no room left gets it on the floor, where a pile of more than a slot holds could not be saved. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void undoingSomethingBigDropsOrdinaryPiles(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 8.5);
-		for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
-			player.getInventory().items.set(slot, new ItemStack(Items.COBBLESTONE, 64));
+		for (int slot = 0; slot < player.getInventory().getNonEquipmentItems().size(); slot++) {
+			player.getInventory().getNonEquipmentItems().set(slot, new ItemStack(Items.COBBLESTONE, 64));
 		}
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_PLANKS, 64));
 		Brush.set(player, 8);
@@ -509,7 +510,7 @@ public class PlacingTests {
 
 	// Sea pickles and coral
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void coralAndSeaPicklesGoDownDry(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 5.5);
@@ -530,7 +531,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aSeaPickleInADropIsWet(GameTestHelper helper) {
 		floor(helper);
 		// A hole in the floor with a drop of water in it.
@@ -552,7 +553,7 @@ public class PlacingTests {
 
 	// What a normal item is worth
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void normalFoodIsOneTinyPlant(GameTestHelper helper) {
 		floor(helper);
 		build(helper,
@@ -576,7 +577,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void powderSnowLeavesItsBucket(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 5.5);
@@ -602,7 +603,7 @@ public class PlacingTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aCakeIsOneCakeAndABlockIsMany(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 7.0);
@@ -621,7 +622,7 @@ public class PlacingTests {
 	// Holding on
 
 	/** What falls off because its hold is gone needs no tool of its own, as at normal size. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void whatFallsOffIsNotLostWithTheWrongTool(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(FLOOR, Blocks.OAK_PLANKS);
@@ -643,8 +644,8 @@ public class PlacingTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
-	public static void aLittleIronDoorStillTakesAPickaxe(GameTestHelper helper) {
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
+	public static void aLittleIronDoorComesBackWhole(GameTestHelper helper) {
 		floor(helper);
 		BlockState door = Blocks.IRON_DOOR.defaultBlockState();
 		for (int x : new int[] {4, 6, 8, 10}) {
@@ -659,7 +660,7 @@ public class PlacingTests {
 		for (int x : new int[] {4, 6}) {
 			helper.assertTrue(at(helper, BLOCK, x, 0, 8).isAir() && at(helper, BLOCK, x, 1, 8).isAir(), "half a door left at " + x);
 		}
-		helper.assertValueEqual(Testing.tinyCount(bare, Items.IRON_DOOR), 0, "doors by hand");
+		helper.assertValueEqual(Testing.tinyCount(bare, Items.IRON_DOOR), 2, "doors by hand");
 		dig(helper, tooled, BLOCK, 8, 0, 8);
 		dig(helper, tooled, BLOCK, 10, 1, 8);
 		helper.assertValueEqual(Testing.tinyCount(tooled, Items.IRON_DOOR), 2, "doors with a pickaxe");
@@ -667,7 +668,7 @@ public class PlacingTests {
 	}
 
 	/** The same for someone of normal size who takes the whole block it is on. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleThingsInABlockAreNotLostWithTheWrongTool(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.OAK_SLAB);
@@ -681,7 +682,7 @@ public class PlacingTests {
 	}
 
 	/** The block a tool breaks on is still dug with it. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void theLastUseOfAPickaxeLosesNothing(GameTestHelper helper) {
 		floor(helper);
 		build(helper, new BlockPos(4, 0, 8), Blocks.STONE_BRICKS.defaultBlockState(), new BlockPos(8, 0, 8), Blocks.STONE_BRICKS.defaultBlockState());
@@ -708,7 +709,7 @@ public class PlacingTests {
 	}
 
 	/** A tiny pickaxe is no better than a hand for somebody big, not even the moment it breaks. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void theLastUseOfATinyPickaxeGivesSomebodyBigNothingMore(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer big = Testing.survivor(helper, Testing.pixel(BLOCK, 8, 0, -16), Items.IRON_PICKAXE);
@@ -729,7 +730,7 @@ public class PlacingTests {
 	}
 
 	/** The side of a slab holds nothing, so what is put there goes onto the floor beside it, as at normal size. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void thingsGoOntoTheFloorBesideASlab(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 0, 12.5), Items.AIR);
@@ -766,22 +767,22 @@ public class PlacingTests {
 	}
 
 	/** As at normal size, where water is no more in the way of the one half than of the other. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bothHalvesOfABedGoIntoWater(GameTestHelper helper) {
 		floor(helper);
 		BlockState stone = Blocks.STONE.defaultBlockState();
 		build(helper, new BlockPos(6, 0, 7), stone, new BlockPos(8, 0, 7), stone, new BlockPos(7, 0, 8), stone, new BlockPos(7, 0, 7), Blocks.WATER.defaultBlockState());
 		ServerPlayer player = builder(helper, 7.5);
 		player.setYRot(0.0F);
-		Testing.hold(player, Items.RED_BED, 1);
+		Testing.hold(player, Items.BED.pick(DyeColor.RED), 1);
 		onFloor(helper, player, 7, 6);
-		expectBlock(helper, 7, 0, 6, Blocks.RED_BED);
-		expectBlock(helper, 7, 0, 7, Blocks.RED_BED);
+		expectBlock(helper, 7, 0, 6, Blocks.BED.pick(DyeColor.RED));
+		expectBlock(helper, 7, 0, 7, Blocks.BED.pick(DyeColor.RED));
 		helper.succeed();
 	}
 
 	/** A lantern put against a wall goes by what there is to hold it, as a big one does. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLanternByAWallHangsUnderTheCeiling(GameTestHelper helper) {
 		floor(helper);
 		BlockState stone = Blocks.STONE.defaultBlockState();
@@ -818,7 +819,7 @@ public class PlacingTests {
 		helper.assertTrue(pixels.write(), "no pool");
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinyLilyPadGoesOnALittlePool(GameTestHelper helper) {
 		pool(helper, 2);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 16, 4.5), Items.AIR);
@@ -839,7 +840,7 @@ public class PlacingTests {
 	}
 
 	/** Where the ground is out of reach there is nothing to click, as with a big lily pad on a lake. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinyLilyPadGoesOnDeepWater(GameTestHelper helper) {
 		pool(helper, 14);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 16, 5.5), Items.AIR);

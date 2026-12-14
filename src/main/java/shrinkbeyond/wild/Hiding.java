@@ -4,7 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.HangingRootsBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
@@ -45,7 +45,7 @@ public final class Hiding {
 	}
 
 	private static boolean isPlant(BlockState state) {
-		return state.getBlock() instanceof BushBlock
+		return state.getBlock() instanceof VegetationBlock
 			|| state.getBlock() instanceof GrowingPlantBlock
 			|| state.getBlock() instanceof VineBlock
 			|| state.getBlock() instanceof SugarCaneBlock

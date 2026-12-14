@@ -8,9 +8,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.Relative;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -145,7 +146,7 @@ final class LittlePush {
 		Vec3 to = entity.position().relative(Direction.get(Direction.AxisDirection.POSITIVE, direction.getAxis()), step);
 		if (entity instanceof ServerPlayer player) {
 			// Said as a step from wherever their own game has them, which lets them keep the speed they have.
-			player.connection.teleport(to.x, to.y, to.z, player.getYRot(), player.getXRot(), RelativeMovement.ALL);
+			player.connection.teleport(new PositionMoveRotation(to.subtract(player.position()), Vec3.ZERO, 0.0F, 0.0F), Relative.ALL);
 		} else {
 			entity.setPos(to);
 		}
@@ -164,7 +165,7 @@ final class LittlePush {
 		// The ground would otherwise slow them down before they leave it.
 		entity.setOnGround(false);
 		// Their own game moves them, so it has to hear about it.
-		entity.hurtMarked = true;
-		entity.hasImpulse = true;
+		entity.syncVelocity = true;
+		entity.needsSync = true;
 	}
 }

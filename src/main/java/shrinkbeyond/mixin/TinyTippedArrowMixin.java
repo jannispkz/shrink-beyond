@@ -1,8 +1,8 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,7 +19,7 @@ abstract class TinyTippedArrowMixin extends AbstractArrow {
 
 	@ModifyArg(
 		method = "tick",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/Arrow;setPickupItemStack(Lnet/minecraft/world/item/ItemStack;)V")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/arrow/Arrow;setPickupItemStack(Lnet/minecraft/world/item/ItemStack;)V")
 	)
 	private ItemStack shrinkbeyond$stayTiny(ItemStack plain) {
 		return TinyItem.isTiny(this.getPickupItemStackOrigin()) ? TinyItem.shrink(plain) : plain;

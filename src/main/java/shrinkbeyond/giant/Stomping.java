@@ -12,7 +12,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -24,17 +23,15 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.Tags;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
@@ -100,20 +97,20 @@ public final class Stomping {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
-			event.getServer().getPlayerList().getPlayers().forEach(Stomping::tick);
-			event.getServer().getPlayerList().getPlayers().forEach(Protection::tick);
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> {
+			event.server().getPlayerList().getPlayers().forEach(Stomping::tick);
+			event.server().getPlayerList().getPlayers().forEach(Protection::tick);
 			Collapse.tick();
 			Earthworks.tick();
-			if (event.getServer().getTickCount() % 20 == 0) {
-				event.getServer().getAllLevels().forEach(Footprints::heal);
+			if (event.server().getTickCount() % 20 == 0) {
+				event.server().getAllLevels().forEach(Footprints::heal);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> {
 			WALKS.remove(event.getEntity().getUUID());
 			Protection.forget(event.getEntity());
 		});
-		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingJumpEvent event) -> {
+		LivingEvent.LivingJumpEvent.BUS.addListener(event -> {
 			Walk walk = WALKS.get(event.getEntity().getUUID());
 			if (walk != null && event.getEntity() instanceof ServerPlayer player && GiantSize.isGiant(player)) {
 				// Whoever keeps hopping can land and take off again between two looks at them. That landing counts too.
@@ -125,8 +122,8 @@ public final class Stomping {
 			}
 		});
 		// Before the world is saved, or what is on its way down would be lost with what it held.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> finishWork());
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+		ServerStoppingEvent.BUS.addListener(event -> finishWork());
+		ServerStoppedEvent.BUS.addListener(event -> {
 			WALKS.clear();
 			Collapse.forgetAll();
 			Earthworks.forgetAll();
@@ -232,7 +229,7 @@ public final class Stomping {
 	}
 
 	public static void step(ServerPlayer giant, boolean left) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		double scale = GiantSize.scaleOf(giant);
 		Vec3 foot = foot(giant, left, scale);
 		boolean huge = scale > GiantSize.BIG;
@@ -277,7 +274,7 @@ public final class Stomping {
 	 * @return how deep the crater is that opened
 	 */
 	public static int land(ServerPlayer giant, double fall, boolean stomp) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		// Otherwise what comes down is the part of the giant that bumps into the world.
 		double scale = stomp ? COLOSSAL_STOMP : GiantSize.bodyScale(giant);
 		if (!stomp) {
@@ -316,7 +313,7 @@ public final class Stomping {
 			hurt(giant, victim, strength, scale);
 			Vec3 push = away.normalize().scale(1.2 * strength);
 			victim.push(push.x, 0.3 + 0.5 * strength, push.z);
-			victim.hurtMarked = true;
+			victim.syncVelocity = true;
 		}
 
 		int depth = 0;
@@ -336,7 +333,7 @@ public final class Stomping {
 
 	/** A jump onto a field turns it back into dirt, as wide as the giant's feet. */
 	private static void trample(ServerPlayer giant, float fall, double scale) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		int reach = Math.max(1, (int) (scale * 0.3));
 		BlockPos middle = BlockPos.containing(giant.getX(), giant.getY() - 0.2, giant.getZ());
 		for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-reach, -1, -reach), middle.offset(reach, 0, reach))) {
@@ -345,7 +342,7 @@ public final class Stomping {
 				&& Crushing.mayBreak(giant, pos)
 				// The game only tramples small drops some of the time, which would leave a patchwork.
 				&& ForgeHooks.onFarmlandTrample(level, pos, Blocks.DIRT.defaultBlockState(), Math.max(fall, 1.5F), giant)) {
-				FarmBlock.turnToDirt(giant, state, level, pos);
+				((FarmlandBlock) state.getBlock()).turnToBaseBlock(giant, state, level, pos);
 			}
 		}
 	}
@@ -358,8 +355,8 @@ public final class Stomping {
 		if (deepest < 1) {
 			return 0;
 		}
-		ServerLevel level = giant.serverLevel();
-		RandomSource random = level.random;
+		ServerLevel level = giant.level();
+		RandomSource random = level.getRandom();
 		Vec3 from = giant.position();
 		BlockPos middle = BlockPos.containing(from.x, from.y - 0.5, from.z);
 		int reach = Mth.ceil(radius);
@@ -393,11 +390,11 @@ public final class Stomping {
 	 * @return how much work that was
 	 */
 	private static int digColumn(ServerPlayer giant, BlockPos at, int depth, int reach, Vec3 from, int[] thrown) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		if (!level.isLoaded(at)) {
 			return 1;
 		}
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		int work = 6;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(at.getX(), at.getY() + 3, at.getZ());
 		if (isOpen(level, pos)) {
@@ -466,10 +463,10 @@ public final class Stomping {
 			return false;
 		}
 		// Friends nobody can hurt are not thrown around either.
-		if (victim instanceof Player friend && (!giant.canHarmPlayer(friend) || !giant.server.isPvpAllowed())) {
+		if (victim instanceof Player friend && (!giant.canHarmPlayer(friend) || !giant.level().isPvpAllowed())) {
 			return false;
 		}
-		if (victim instanceof OwnableEntity pet && giant.getUUID().equals(pet.getOwnerUUID())) {
+		if (Company.isPetOf(victim, giant)) {
 			return false;
 		}
 		// Following on its lead, an animal walks right between their feet.
@@ -482,8 +479,8 @@ public final class Stomping {
 	private static void hurt(ServerPlayer giant, LivingEntity victim, float strength, double scale) {
 		// Nobody who is tiny gets up from that.
 		double damage = TinySize.isTiny(victim) ? 1000.0 : scale * (victim instanceof Player ? 0.75 : 1.2);
-		Holder<DamageType> stomp = giant.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(GiantContent.STOMP);
-		victim.hurt(new DamageSource(stomp, giant), (float) damage * strength);
+		Holder<DamageType> stomp = giant.level().registryAccess().getOrThrow(GiantContent.STOMP);
+		victim.hurtServer(giant.level(), new DamageSource(stomp, giant), (float) damage * strength);
 	}
 
 	/** Shakes the view of everyone nearby, and a little of the giant's own. */
@@ -509,7 +506,7 @@ public final class Stomping {
 	/** Seen from further away than usual, because giants stand a long way from their own feet. */
 	static void particles(ServerLevel level, ParticleOptions particle, Vec3 at, int count, double spread, double speed) {
 		for (ServerPlayer player : level.players()) {
-			level.sendParticles(player, particle, true, at.x, at.y, at.z, count, spread, spread * 0.3, spread, speed);
+			level.sendParticles(player, particle, true, true, at.x, at.y, at.z, count, spread, spread * 0.3, spread, speed);
 		}
 	}
 }

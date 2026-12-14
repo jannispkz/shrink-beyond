@@ -1,8 +1,7 @@
 package shrinkbeyond.play;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
@@ -44,14 +43,14 @@ final class TinyEnchanting extends EnchantmentMenu {
 		super(id, inventory, access);
 		this.pixel = pixel;
 		Slot old = this.slots.get(LAPIS);
-		Slot lapis = new Slot(old.container, LAPIS, old.x, old.y) {
+		Slot lapis = new Slot(old.container, LAPIS, old.x, old.y, old.getSection()) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
 				return isLapis(stack);
 			}
 
 			@Override
-			public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
+			public Identifier getNoItemIcon() {
 				return old.getNoItemIcon();
 			}
 		};

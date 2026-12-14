@@ -4,17 +4,17 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.monster.Phantom;
-import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerSpawnPhantomsEvent;
 import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.common.util.Result;
 
 /** How giants get on with everyone else: the night, creatures, and what normal potions do to someone that big. */
 public final class Company {
@@ -26,25 +26,26 @@ public final class Company {
 
 	public static void register() {
 		// The game's own rule for coming down on a field, which a careful step down a ledge would set off.
-		MinecraftForge.EVENT_BUS.addListener((BlockEvent.FarmlandTrampleEvent event) -> {
+		BlockEvent.FarmlandTrampleEvent.BUS.addListener(event -> {
 			if (isCareful(event.getEntity())) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// A giant can never sleep, so nothing comes to punish them for it.
-		MinecraftForge.EVENT_BUS.addListener((PlayerSpawnPhantomsEvent event) -> {
+		PlayerSpawnPhantomsEvent.BUS.addListener(event -> {
 			if (GiantSize.isGiant(event.getEntity())) {
-				event.setResult(Event.Result.DENY);
+				event.setResult(Result.DENY);
 			}
 		});
 		// And the ones already out for someone else do not pick them either.
-		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingVisibilityEvent event) -> {
+		LivingEvent.LivingVisibilityEvent.BUS.addListener(event -> {
 			if (event.getLookingEntity() instanceof Phantom && GiantSize.isGiant(event.getEntity())) {
 				event.modifyVisibility(0.0);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-			if (!event.getLevel().isClientSide && (event.getEntity() instanceof Animal || event.getEntity() instanceof AbstractVillager)) {
+		EntityJoinLevelEvent.BUS.addListener(event -> {
+			if (!event.getLevel().isClientSide() && (event.getEntity() instanceof Animal || event.getEntity() instanceof AbstractVillager)) {
 				PathfinderMob mob = (PathfinderMob) event.getEntity();
 				mob.goalSelector.addGoal(1, new FleeGiantGoal(mob));
 			}
@@ -58,9 +59,14 @@ public final class Company {
 
 	/** Around giving someone what a totem or something they wear gives, which is not a sip of anything. */
 	public static void giveInFull(LivingEntity target, boolean now) {
-		if (!target.level().isClientSide) {
+		if (!target.level().isClientSide()) {
 			inFull = now ? target : null;
 		}
+	}
+
+	/** Whether this animal or the like belongs to them. */
+	public static boolean isPetOf(Entity entity, Player player) {
+		return entity instanceof OwnableEntity pet && pet.getOwnerReference() != null && pet.getOwnerReference().matches(player);
 	}
 
 	/**
@@ -71,14 +77,14 @@ public final class Company {
 		// Beacons and conduits mark theirs as ambient. The others have no potion of their own.
 		return effect.isAmbient()
 			|| effect.is(MobEffects.DARKNESS)
-			|| effect.is(MobEffects.DIG_SLOWDOWN)
+			|| effect.is(MobEffects.MINING_FATIGUE)
 			|| effect.is(MobEffects.DOLPHINS_GRACE);
 	}
 
 	/** What a normal sip, bite or splash does to a giant: shorter and weaker, the bigger they are. */
 	public static MobEffectInstance dose(LivingEntity target, MobEffectInstance effect) {
 		double scale = GiantSize.scaleOf(target);
-		if (target.level().isClientSide || scale <= 1.0 || target == inFull || isKeptUp(effect)) {
+		if (target.level().isClientSide() || scale <= 1.0 || target == inFull || isKeptUp(effect)) {
 			return effect;
 		}
 		// One level less for every size.

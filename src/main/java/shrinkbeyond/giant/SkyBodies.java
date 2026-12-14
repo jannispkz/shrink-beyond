@@ -1,10 +1,10 @@
 package shrinkbeyond.giant;
 
+import net.minecraft.util.Prediction;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -24,16 +24,18 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DecoratedPotBlock;
-import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import shrinkbeyond.Rules;
+import shrinkbeyond.Sounds;
+import shrinkbeyond.WorldData;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.common.util.Result;
 import shrinkbeyond.net.Network;
 
 /**
@@ -58,13 +60,13 @@ public final class SkyBodies {
 	/** Written on each one that is taken: which time that was. */
 	private static final String THEFT = "shrinkbeyond:theft";
 
-	private static final SavedData.Factory<Gone> FACTORY = new SavedData.Factory<>(Gone::new, Gone::load, null);
-	private static final String NAME = "shrinkbeyond_sky";
 
 	/** The same on the server and in the player's own game, which is told by the server. */
 	private static volatile boolean sunGone;
 	private static volatile boolean moonGone;
 	private static volatile boolean frozen;
+	/** Whether giants broke things the last time anyone was told. */
+	private static boolean stomping = true;
 
 	/** The sun and the moon on their way up: how long until they arrive, and who let go of them. */
 	private static final Homeward SUN_HOMEWARD = new Homeward(true);
@@ -108,65 +110,64 @@ public final class SkyBodies {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+		ServerStartedEvent.BUS.addListener(event -> {
 			Gone gone = gone(event.getServer());
 			sunGone = gone.sun;
 			moonGone = gone.moon;
 		});
 		// Neither gets lost because the world was closed while it was on its way.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
+		ServerStoppingEvent.BUS.addListener(event -> {
 			SUN_HOMEWARD.arrive(event.getServer());
 			MOON_HOMEWARD.arrive(event.getServer());
 			// Not everybody leaves the usual way when it is the server that stops.
 			event.getServer().getPlayerList().getPlayers().forEach(SkyBodies::sendHome);
 		});
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+		ServerStoppedEvent.BUS.addListener(event -> {
 			sunGone = false;
 			moonGone = false;
 			frozen = false;
 			PUNCHING.clear();
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> tick(event.server()));
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player) {
 				tell(player);
 			}
 		});
 		// Nobody takes either one out of the game with them.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player) {
 				sendHome(player);
 			}
 		});
 		// Frames, stands and little helpers do not get to hold them.
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> keepHold(event));
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteractSpecific event) -> keepHold(event));
+		PlayerInteractEvent.EntityInteractSpecific.BUS.addListener(SkyBodies::keepHold);
 		// Nor does a decorated pot. A click on one puts it down like anywhere else.
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(event -> {
 			if (event.getItemStack().getItem() instanceof SkyItem && event.getLevel().getBlockState(event.getPos()).getBlock() instanceof DecoratedPotBlock) {
-				event.setUseBlock(Event.Result.DENY);
+				event.setUseBlock(Result.DENY);
 			}
 		});
 	}
 
-	private static void keepHold(PlayerInteractEvent event) {
-		Entity target = event instanceof PlayerInteractEvent.EntityInteract interact ? interact.getTarget()
-			: ((PlayerInteractEvent.EntityInteractSpecific) event).getTarget();
+	private static boolean keepHold(PlayerInteractEvent.EntityInteractSpecific event) {
+		Entity target = event.getTarget();
 		if (event.getItemStack().getItem() instanceof SkyItem && (target instanceof ItemFrame || target instanceof ArmorStand || target instanceof Allay)) {
-			event.setCanceled(true);
 			event.setCancellationResult(InteractionResult.FAIL);
+			return true;
 		}
+		return false;
 	}
 
 	/** Whatever of the sun and moon this player has with them. */
 	private static void sendHome(ServerPlayer player) {
 		Inventory inventory = player.getInventory();
 		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-			if (sendHome(player.server, inventory.getItem(slot))) {
+			if (sendHome(player.level().getServer(), inventory.getItem(slot))) {
 				inventory.setItem(slot, ItemStack.EMPTY);
 			}
 		}
-		if (sendHome(player.server, player.containerMenu.getCarried())) {
+		if (sendHome(player.level().getServer(), player.containerMenu.getCarried())) {
 			player.containerMenu.setCarried(ItemStack.EMPTY);
 		}
 	}
@@ -184,7 +185,7 @@ public final class SkyBodies {
 
 	/** Whether this is left over from an earlier time: the real one is back in the sky, or has been taken again since. */
 	static boolean isStale(MinecraftServer server, ItemStack stack, boolean sun) {
-		int theft = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt(THEFT);
+		int theft = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getIntOr(THEFT, 0);
 		return !isGone(sun) || theft != gone(server).thefts(sun);
 	}
 
@@ -205,16 +206,22 @@ public final class SkyBodies {
 		if (server.getTickCount() % 20 != 0) {
 			return;
 		}
+		// The game no longer says when a rule changes.
+		boolean stomping = overworld.getGameRules().get(Rules.GIANT_STOMPING.get());
+		if (stomping != SkyBodies.stomping) {
+			SkyBodies.stomping = stomping;
+			tellEveryone(server);
+		}
 		boolean cold = sunGone && overworld.getGameTime() - gone(server).sunSince >= FREEZE_AFTER;
 		if (cold != frozen) {
 			frozen = cold;
 			tellEveryone(server);
 			if (!cold) {
-				overworld.setWeatherParameters(SNOWFALL, 0, false, false);
+				server.setWeatherParameters(SNOWFALL, 0, false, false);
 			}
 		}
-		if (cold && !overworld.getLevelData().isRaining()) {
-			overworld.setWeatherParameters(0, SNOWFALL, true, false);
+		if (cold && !overworld.getWeatherData().isRaining()) {
+			server.setWeatherParameters(0, SNOWFALL, true, false);
 		}
 	}
 
@@ -235,7 +242,7 @@ public final class SkyBodies {
 	}
 
 	private static void tell(ServerPlayer player) {
-		Network.sendTo(player, new Network.GiantWorld(sunGone, moonGone, player.level().getGameRules().getBoolean(GiantContent.STOMPING), frozen));
+		Network.sendTo(player, new Network.GiantWorld(sunGone, moonGone, player.level().getGameRules().get(Rules.GIANT_STOMPING.get()), frozen));
 	}
 
 	public static boolean hasSky(Level level) {
@@ -245,7 +252,7 @@ public final class SkyBodies {
 	static boolean isOpen(Level level, Vec3 from, Vec3 direction) {
 		for (double distance = 1.0; distance < 160.0; distance += 0.5) {
 			BlockPos pos = BlockPos.containing(from.add(direction.scale(distance)));
-			if (pos.getY() >= level.getMaxBuildHeight() || !level.isLoaded(pos)) {
+			if (pos.getY() > level.getMaxY() || !level.isLoaded(pos)) {
 				return true;
 			}
 			if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
@@ -263,7 +270,7 @@ public final class SkyBodies {
 
 	/** One punch that landed. The third one knocks it loose. */
 	public static void loosen(ServerPlayer player, boolean sun, Vec3 spot) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		long now = level.getGameTime();
 		Punching before = PUNCHING.get(player.getUUID());
 		int punches = before != null && before.sun == sun && now < before.until ? before.punches + 1 : 1;
@@ -273,7 +280,7 @@ public final class SkyBodies {
 		Vec3 near = spot.add(player.getEyePosition().subtract(spot).normalize().scale(Orbit.bodyWidth(sun) * 0.6));
 		Stomping.particles(level, sun ? ParticleTypes.FLAME : ParticleTypes.END_ROD, near, 15 * punches, 1.0, 0.15);
 		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 3.0F, 0.5F);
-		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 3.0F, 0.5F);
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), Sounds.of(SoundEvents.GLASS.breakSound()), SoundSource.PLAYERS, 3.0F, 0.5F);
 		// Where friends have asked giants to leave things alone, it holds.
 		if (punches < PUNCHES || !Crushing.isAllowed(level)) {
 			PUNCHING.put(player.getUUID(), new Punching(sun, punches, now + PUNCH_WINDOW));
@@ -281,20 +288,20 @@ public final class SkyBodies {
 		}
 
 		PUNCHING.remove(player.getUUID());
-		Gone gone = gone(player.server);
+		Gone gone = gone(player.level().getServer());
 		int theft = gone.thefts(sun) + 1;
 		if (sun) {
 			gone.sunThefts = theft;
 		} else {
 			gone.moonThefts = theft;
 		}
-		setGone(player.server, sun, true);
+		setGone(player.level().getServer(), sun, true);
 		ItemStack taken = new ItemStack(sun ? GiantContent.SUN_ITEM.get() : GiantContent.MOON_ITEM.get());
 		CustomData.update(DataComponents.CUSTOM_DATA, taken, data -> data.putInt(THEFT, theft));
 		if (!player.getInventory().add(taken)) {
-			player.drop(taken, false);
+			player.drop(taken, false, Prediction.SERVER_ONLY);
 		}
-		announce(player.server, Component.translatable("message.shrinkbeyond." + name + "_taken", player.getDisplayName()));
+		announce(player.level().getServer(), Component.translatable("message.shrinkbeyond." + name + "_taken", player.getDisplayName()));
 	}
 
 	static void putBack(ServerPlayer player, boolean sun, ItemStack stack) {
@@ -303,9 +310,9 @@ public final class SkyBodies {
 			return;
 		}
 		stack.consume(1, player);
-		setGone(player.server, sun, false);
+		setGone(player.level().getServer(), sun, false);
 		player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 3.0F, 0.8F);
-		announce(player.server, Component.translatable("message.shrinkbeyond." + name + "_back", player.getDisplayName()));
+		announce(player.level().getServer(), Component.translatable("message.shrinkbeyond." + name + "_back", player.getDisplayName()));
 	}
 
 	/** Someone let go of the sun or the moon here. It goes home by itself, which takes a moment. */
@@ -316,7 +323,7 @@ public final class SkyBodies {
 		}
 		homeward.left = RISE_TICKS;
 		homeward.releasedBy = player.getDisplayName();
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		for (ServerPlayer watching : level.players()) {
 			Network.sendTo(watching, new Network.SkyRising(spot.x, spot.y, spot.z, sun));
 		}
@@ -370,10 +377,12 @@ public final class SkyBodies {
 	}
 
 	private static Gone gone(MinecraftServer server) {
-		return server.overworld().getDataStorage().computeIfAbsent(FACTORY, NAME);
+		return server.overworld().getDataStorage().computeIfAbsent(Gone.TYPE);
 	}
 
-	private static final class Gone extends SavedData {
+	private static final class Gone extends WorldData {
+		private static final SavedDataType<Gone> TYPE = type("sky", Gone::new, Gone::load);
+
 		private boolean sun;
 		private boolean moon;
 		private long sunSince;
@@ -384,18 +393,18 @@ public final class SkyBodies {
 			return sun ? this.sunThefts : this.moonThefts;
 		}
 
-		private static Gone load(CompoundTag tag, HolderLookup.Provider registries) {
+		private static Gone load(CompoundTag tag) {
 			Gone gone = new Gone();
-			gone.sun = tag.getBoolean("sun");
-			gone.moon = tag.getBoolean("moon");
-			gone.sunSince = tag.getLong("sun_since");
-			gone.sunThefts = tag.getInt("sun_thefts");
-			gone.moonThefts = tag.getInt("moon_thefts");
+			gone.sun = tag.getBooleanOr("sun", false);
+			gone.moon = tag.getBooleanOr("moon", false);
+			gone.sunSince = tag.getLongOr("sun_since", 0L);
+			gone.sunThefts = tag.getIntOr("sun_thefts", 0);
+			gone.moonThefts = tag.getIntOr("moon_thefts", 0);
 			return gone;
 		}
 
 		@Override
-		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		protected CompoundTag save(CompoundTag tag) {
 			tag.putBoolean("sun", this.sun);
 			tag.putBoolean("moon", this.moon);
 			tag.putLong("sun_since", this.sunSince);

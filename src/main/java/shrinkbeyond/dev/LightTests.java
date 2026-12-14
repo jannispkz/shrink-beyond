@@ -4,20 +4,20 @@ import static shrinkbeyond.dev.Testing.EMPTY;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelLight;
 
 /** How bright every pixel of a room is drawn. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class LightTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 3, 2);
 	private static final int TORCH = Blocks.WALL_TORCH.defaultBlockState().getLightEmission();
@@ -46,7 +46,7 @@ public class LightTests {
 		return PixelLight.around(helper.getLevel(), helper.absolutePos(block));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTorchFadesWithEveryPixel(GameTestHelper helper) {
 		rock(helper);
 		// A hall through two blocks, with a wall of one pixel across most of the second.
@@ -69,7 +69,7 @@ public class LightTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBigLampStillLightsAllOfTheRoom(GameTestHelper helper) {
 		rock(helper);
 		helper.setBlock(BLOCK.north(), Blocks.GLOWSTONE);
@@ -82,7 +82,7 @@ public class LightTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, skyAccess = true)
+	@GameTest(structure = EMPTY, skyAccess = true)
 	public static void daylightComesInThroughTheDoor(GameTestHelper helper) {
 		rock(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(0, 2, 0, 4, 5, 1)) {
@@ -105,7 +105,7 @@ public class LightTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, skyAccess = true)
+	@GameTest(structure = EMPTY, skyAccess = true)
 	public static void aShallowHoleIsAsBrightAsBefore(GameTestHelper helper) {
 		rock(helper);
 		for (BlockPos pos : BlockPos.betweenClosed(0, 4, 0, 4, 5, 4)) {

@@ -3,8 +3,9 @@ package shrinkbeyond.little;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,7 +26,7 @@ public final class RollingCart extends Minecart {
 	private Boolean activator;
 
 	RollingCart(ServerLevel hidden, LittleCart little) {
-		super(EntityType.MINECART, hidden);
+		super(EntityTypes.MINECART, hidden);
 		this.little = little;
 		if (little.kind() == LittleCart.Kind.FURNACE) {
 			this.setCurrentCartSpeedCapOnRail(0.2F);
@@ -61,48 +62,50 @@ public final class RollingCart extends Minecart {
 		return this.little.getComparatorLevel();
 	}
 
+	/** Whoever sits in the little one gets it going by pushing forward. */
+	@Nullable
 	@Override
-	public void activateMinecart(int x, int y, int z, boolean powered) {
+	public Entity getFirstPassenger() {
+		return this.little.getFirstPassenger();
+	}
+
+	@Override
+	public void activateMinecart(ServerLevel level, int x, int y, int z, boolean powered) {
 		this.activator = powered || Boolean.TRUE.equals(this.activator);
 	}
 
 	@Override
-	protected double getMaxSpeed() {
-		return this.little.kind() == LittleCart.Kind.FURNACE ? 0.2 : super.getMaxSpeed();
+	protected double getMaxSpeed(ServerLevel level) {
+		double fastest = super.getMaxSpeed(level);
+		return this.isFurnace() ? fastest * (this.isInWater() ? 0.75 : 0.5) : fastest;
 	}
 
-	/** A furnace turns its push along with the track. */
 	@Override
-	protected void moveAlongTrack(BlockPos pos, BlockState state) {
-		super.moveAlongTrack(pos, state);
-		Vec3 movement = this.getDeltaMovement();
-		double speed = movement.horizontalDistance();
-		double push = Math.hypot(this.little.pushX, this.little.pushZ);
-		if (push * push > 1.0E-4 && speed * speed > 0.001) {
-			this.little.pushX = movement.x / speed * push;
-			this.little.pushZ = movement.z / speed * push;
-		}
+	public boolean isFurnace() {
+		return this.little.kind() == LittleCart.Kind.FURNACE;
 	}
 
 	/** Furnaces drive on, and carts with room in them roll further the emptier they are. */
 	@Override
-	protected void applyNaturalSlowdown() {
+	protected Vec3 applyNaturalSlowdown(Vec3 movement) {
 		if (this.little.container() != null) {
-			float kept = 0.98F + (15 - this.little.getComparatorLevel()) * 0.001F;
-			this.setDeltaMovement(this.getDeltaMovement().multiply(kept, 0.0, kept));
-			return;
+			double kept = (0.98 + (15 - this.little.getComparatorLevel()) * 0.001) * (this.isInWater() ? 0.95 : 1.0);
+			return movement.multiply(kept, 0.0, kept);
 		}
-		if (this.little.kind() == LittleCart.Kind.FURNACE) {
-			double push = Math.hypot(this.little.pushX, this.little.pushZ);
-			if (push * push > 1.0E-7) {
-				this.little.pushX /= push;
-				this.little.pushZ /= push;
-				this.setDeltaMovement(this.getDeltaMovement().multiply(0.8, 0.0, 0.8).add(this.little.pushX, 0.0, this.little.pushZ));
+		if (this.isFurnace()) {
+			Vec3 push = this.little.push;
+			if (push.lengthSqr() > 1.0E-7) {
+				// It turns its push along with the track.
+				if (push.lengthSqr() > 1.0E-4 && movement.horizontalDistanceSqr() > 0.001) {
+					push = push.projectedOn(movement).normalize().scale(push.length());
+					this.little.push = push;
+				}
+				movement = movement.multiply(0.8, 0.0, 0.8).add(push).scale(this.isInWater() ? 0.1 : 1.0);
 			} else {
-				this.setDeltaMovement(this.getDeltaMovement().multiply(0.98, 0.0, 0.98));
+				movement = movement.multiply(0.98, 0.0, 0.98);
 			}
 		}
-		super.applyNaturalSlowdown();
+		return super.applyNaturalSlowdown(movement);
 	}
 
 	/** A cart of TNT that blows up leaves the track it is on. */

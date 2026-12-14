@@ -1,31 +1,44 @@
 package shrinkbeyond.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.DecoratedPotRenderer;
-import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
+import net.minecraft.client.renderer.blockentity.state.DecoratedPotRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.UvMapping;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.client.ShellCut;
 
 @Mixin(DecoratedPotRenderer.class)
 abstract class ShellsPotRendererMixin {
-	@Unique
-	private static final String DRAW = "render(Lnet/minecraft/world/level/block/entity/DecoratedPotBlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V";
+	private static final String DRAW = "submit(Lnet/minecraft/client/renderer/blockentity/state/DecoratedPotRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
 
-	/** The pot draws into several buffers, so the holes are taken out of each as it asks for it. */
-	@ModifyVariable(method = DRAW, at = @At("HEAD"), argsOnly = true)
-	private MultiBufferSource shrinkbeyond$holes(MultiBufferSource buffers, DecoratedPotBlockEntity entity, float partialTick, PoseStack pose) {
-		ShellCut.begin(entity, pose);
-		return ShellCut.isActive() ? type -> ShellCut.cut(buffers.getBuffer(type)) : buffers;
+	@Inject(method = DRAW, at = @At("HEAD"))
+	private void shrinkbeyond$begin(DecoratedPotRenderState state, PoseStack pose, SubmitNodeCollector drawing, CameraRenderState camera, CallbackInfo info) {
+		ShellCut.begin(state, pose);
 	}
 
 	@Inject(method = DRAW, at = @At("RETURN"))
-	private void shrinkbeyond$end(DecoratedPotBlockEntity entity, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay, CallbackInfo info) {
+	private void shrinkbeyond$end(DecoratedPotRenderState state, PoseStack pose, SubmitNodeCollector drawing, CameraRenderState camera, CallbackInfo info) {
 		ShellCut.end();
+	}
+
+	@Redirect(
+		method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IILnet/minecraft/world/level/block/entity/PotDecorations;I)V",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModelPart(Lnet/minecraft/client/model/geom/ModelPart;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IILnet/minecraft/client/renderer/texture/UvMapping;II)V"
+		)
+	)
+	private void shrinkbeyond$holes(
+		SubmitNodeCollector drawing, ModelPart part, PoseStack pose, RenderType type, int light, int overlay, UvMapping texture, int tint, int outline
+	) {
+		drawing.submitModelPart(part, pose, type, light, overlay, ShellCut.cut(texture), tint, outline);
 	}
 }

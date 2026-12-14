@@ -1,31 +1,24 @@
 package shrinkbeyond.client;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.lwjgl.opengl.GL30;
-import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.BlackHole;
 
 /**
@@ -39,17 +32,24 @@ final class BlackHoleView {
 	/** The light takes this many ticks to get as strong as it gets. */
 	private static final double LIGHTING_UP = 80.0;
 
-	@Nullable
-	private static ShaderInstance lens;
-	@Nullable
-	private static ShaderInstance blur;
-	/** What was behind the hole, and the light that spreads from it, at half and a quarter of the size of the screen. */
+	/** Two matrices, and three directions with a number behind each. */
+	private static final int LENS_SIZE = 176;
+	private static final int SPREAD_SIZE = 16;
+	private static final RenderPipeline LENS = Brush.shader("black_hole", Brush.Mix.GLASS, reads("Lens"));
+	private static final RenderPipeline SPREAD = Brush.shader("black_hole_bloom", Brush.Mix.COVER, reads("Spread"));
+	private static final RenderPipeline ADD = Brush.shader("black_hole_bloom", Brush.Mix.LIGHT, reads("Spread"));
+
+	/** The stars behind the hole, and the same with the hole in front of them. */
 	@Nullable
 	private static RenderTarget behind;
+	private static RenderTarget sky;
+	/** The light that spreads from it, at half and a quarter of the size of the screen. */
 	private static RenderTarget half;
 	private static RenderTarget halfTurned;
 	private static RenderTarget quarter;
 	private static RenderTarget quarterTurned;
+	/** Whether the sky with the hole in it is drawn for this frame. */
+	private static boolean ready;
 	/** Which way the disk around it faces, set so that the one it comes for sees it nearly from the side. */
 	private static Vec3 diskUp = new Vec3(0.0, 1.0, 0.0);
 	private static Vec3 diskSide = new Vec3(1.0, 0.0, 0.0);
@@ -63,17 +63,9 @@ final class BlackHoleView {
 	private BlackHoleView() {
 	}
 
-	static void register(IEventBus modBus) {
-		modBus.addListener((RegisterShadersEvent event) -> {
-			try {
-				event.registerShader(shader(event, "black_hole"), loaded -> lens = loaded);
-				event.registerShader(shader(event, "black_hole_blur"), loaded -> blur = loaded);
-			} catch (IOException error) {
-				throw new UncheckedIOException(error);
-			}
-		});
+	static void register() {
 		// Spiralling in.
-		MinecraftForge.EVENT_BUS.addListener((ViewportEvent.ComputeCameraAngles event) -> {
+		ViewportEvent.ComputeCameraAngles.BUS.addListener(event -> {
 			double pull = pull((float) event.getPartialTick());
 			if (pull > 0.0) {
 				event.setRoll(event.getRoll() + (float) (80.0 * pull * pull));
@@ -81,8 +73,8 @@ final class BlackHoleView {
 		});
 	}
 
-	private static ShaderInstance shader(RegisterShadersEvent event, String name) throws IOException {
-		return new ShaderInstance(event.getResourceProvider(), ShrinkBeyond.id(name), DefaultVertexFormat.POSITION);
+	private static BindGroupLayout reads(String numbers) {
+		return BindGroupLayout.builder().withUniform("Sampler0", UniformType.COMBINED_IMAGE_SAMPLER).withUniform(numbers, UniformType.UNIFORM_BUFFER).build();
 	}
 
 	/** The server says which way from the player it is, and whether it is pulling them in yet. */
@@ -121,7 +113,7 @@ final class BlackHoleView {
 	static double pull(float partialTick) {
 		Minecraft client = Minecraft.getInstance();
 		return pulledSince < 0 || client.level == null ? 0.0
-			: Mth.clamp((client.level.getGameTime() - pulledSince + partialTick) / BlackHole.PULL_TICKS, 0.0, 1.0);
+			: Math.clamp((client.level.getGameTime() - pulledSince + partialTick) / BlackHole.PULL_TICKS, 0.0, 1.0);
 	}
 
 	static boolean isPulling() {
@@ -144,7 +136,7 @@ final class BlackHoleView {
 		// And there is no looking away.
 		Vec3 to = at.subtract(player.getEyePosition()).normalize();
 		float yaw = (float) (Mth.atan2(-to.x, to.z) * Mth.RAD_TO_DEG);
-		float pitch = (float) (-Math.asin(Mth.clamp(to.y, -1.0, 1.0)) * Mth.RAD_TO_DEG);
+		float pitch = (float) (-Math.asin(Math.clamp(to.y, -1.0, 1.0)) * Mth.RAD_TO_DEG);
 		float hold = (float) (0.04 + 0.2 * pull);
 		player.setYRot(Mth.rotLerp(hold, player.getYRot(), yaw));
 		player.setXRot(Mth.lerp(hold, player.getXRot(), pitch));
@@ -157,12 +149,12 @@ final class BlackHoleView {
 			return 0.0F;
 		}
 		Vector3f way = at.subtract(from).toVector3f().normalize();
-		return strength() * Mth.clamp(facing.dot(way) * 0.9F + 0.1F, 0.0F, 1.0F);
+		return strength() * Math.clamp(facing.dot(way) * 0.9F + 0.1F, 0.0F, 1.0F);
 	}
 
 	private static float strength() {
 		Minecraft client = Minecraft.getInstance();
-		return at == null || client.level == null ? 0.0F : (float) Mth.clamp((client.level.getGameTime() - litSince) / LIGHTING_UP, 0.0, 1.0);
+		return at == null || client.level == null ? 0.0F : (float) Math.clamp((client.level.getGameTime() - litSince) / LIGHTING_UP, 0.0, 1.0);
 	}
 
 	/** The light and the dark over everything else. */
@@ -172,87 +164,85 @@ final class BlackHoleView {
 			return;
 		}
 		double time = client.level.getGameTime() % 24000 + partialTick;
-		drawGlowFromBehind(camera, at.subtract(camera.getPosition()), time);
-		float dark = (float) Mth.smoothstep(Mth.clamp((pull(partialTick) - 0.86) / 0.11, 0.0, 1.0));
+		drawGlowFromBehind(camera, at.subtract(camera.position()), time);
+		float dark = (float) Mth.smoothstep((float) Math.clamp((pull(partialTick) - 0.86) / 0.11, 0.0, 1.0));
 		if (dark > 0.0F) {
 			cover(camera, Glow.colour(0x000000, dark));
 		}
 	}
 
-	/** The hole itself, drawn right after the stars, which it bends. Everything closer is drawn over it. */
-	static void drawSky(Camera camera, Matrix4f view, float partialTick) {
+	/**
+	 * The hole itself with the stars, which it bends. This takes a few pictures, so it happens before the one that
+	 * everything else goes into is opened.
+	 */
+	static void prepareSky(Camera camera, float partialTick) {
 		Minecraft client = Minecraft.getInstance();
-		if (at == null || lens == null || blur == null || client.level == null || hasSwallowed() || Panorama.isPhotographing()) {
+		ready = false;
+		if (at == null || client.level == null || hasSwallowed() || Panorama.isPhotographing()) {
 			return;
 		}
-		RenderTarget screen = client.getMainRenderTarget();
+		RenderTarget screen = client.gameRenderer.mainRenderTarget();
 		prepare(screen.width, screen.height);
-		GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, screen.frameBufferId);
-		GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, behind.frameBufferId);
-		GlStateManager._glBlitFrameBuffer(0, 0, screen.width, screen.height, 0, 0, behind.width, behind.height, GL30.GL_COLOR_BUFFER_BIT, GL30.GL_NEAREST);
+		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		encoder.clearColorTexture(behind.getColorTexture(), Skies.state().fogData.color);
+		Brush.onto("stars", behind, () -> OrbitView.drawStars(1.0F));
+		encoder.copyTextureToTexture(behind.getColorTexture(), sky.getColorTexture(), 0, 0, 0, 0, 0, sky.width, sky.height);
 
-		Matrix4f toScreen = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(view);
-		Vec3 eye = camera.getPosition().subtract(at).scale(1.0 / RADIUS);
+		Matrix4f toScreen = new Matrix4f(Skies.state().projectionMatrix).mul(Skies.state().viewRotationMatrix);
+		Matrix4f toWorld = new Matrix4f(toScreen).invert();
+		Vec3 eye = camera.position().subtract(at).scale(1.0 / RADIUS);
 		float shine = Math.min(1.0F, strength() * 2.0F);
-		lens.safeGetUniform("ToWorld").set(new Matrix4f(toScreen).invert());
-		lens.safeGetUniform("ToScreen").set(toScreen);
-		lens.safeGetUniform("Eye").set((float) eye.x, (float) eye.y, (float) eye.z);
-		lens.safeGetUniform("DiskUp").set((float) diskUp.x, (float) diskUp.y, (float) diskUp.z);
-		lens.safeGetUniform("DiskSide").set((float) diskSide.x, (float) diskSide.y, (float) diskSide.z);
-		lens.safeGetUniform("Age").set((client.level.getGameTime() - litSince + partialTick) / 20.0F);
-		lens.safeGetUniform("Shine").set(shine);
-		lens.safeGetUniform("Pull").set((float) pull(partialTick));
-
-		RenderSystem.disableDepthTest();
-		RenderSystem.depthMask(false);
-		RenderSystem.disableCull();
-		// The game leaves the mixing of colours to whoever draws, whatever the shader's own settings say.
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		pass(lens, behind, screen);
+		Brush.onto("black hole", sky, () -> {
+			Brush.give("Sampler0", behind.getColorTextureView(), smooth());
+			Brush.give("Lens", LENS_SIZE, numbers -> numbers
+				.putMat4f(toWorld)
+				.putMat4f(toScreen)
+				.putVec3((float) eye.x, (float) eye.y, (float) eye.z)
+				.putFloat((client.level.getGameTime() - litSince + partialTick) / 20.0F)
+				.putVec3((float) diskUp.x, (float) diskUp.y, (float) diskUp.z)
+				.putFloat(shine)
+				.putVec3((float) diskSide.x, (float) diskSide.y, (float) diskSide.z)
+				.putFloat((float) pull(partialTick)));
+			Brush.everywhere(LENS);
+		});
 		// The bright parts bleed light into the dark around them.
-		RenderSystem.disableBlend();
-		spread(screen, half, 1.5F / half.width, 0.0F, 0.6F);
+		spread(sky, half, 1.5F / half.width, 0.0F, 0.6F);
 		spread(half, halfTurned, 0.0F, 1.5F / half.height, 0.0F);
 		spread(halfTurned, quarter, 2.5F / quarter.width, 0.0F, 0.0F);
 		spread(quarter, quarterTurned, 0.0F, 2.5F / quarter.height, 0.0F);
-		RenderSystem.enableBlend();
-		RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
-		add(halfTurned, screen, 0.55F * shine);
-		add(quarterTurned, screen, 0.8F * shine);
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableBlend();
-		RenderSystem.enableCull();
-		RenderSystem.depthMask(true);
-		RenderSystem.enableDepthTest();
-		screen.bindWrite(true);
+		Brush.onto("light", sky, () -> {
+			pass(ADD, halfTurned, 0.0F, 0.0F, 0.0F, 0.55F * shine);
+			pass(ADD, quarterTurned, 0.0F, 0.0F, 0.0F, 0.8F * shine);
+		});
+		ready = true;
+	}
+
+	/** Returns false when there is no hole, and only the stars have to be drawn. Everything closer is drawn over it. */
+	static boolean drawSky() {
+		if (!ready) {
+			return false;
+		}
+		Brush.flat(() -> Brush.draw(Brush.Mix.COVER, Brush.Place.FRONT, sky.getColorTextureView(), smooth(), corners -> {
+			corners.addVertex(-1.0F, -1.0F, 0.0F).setUv(0.0F, 0.0F);
+			corners.addVertex(1.0F, -1.0F, 0.0F).setUv(1.0F, 0.0F);
+			corners.addVertex(1.0F, 1.0F, 0.0F).setUv(1.0F, 1.0F);
+			corners.addVertex(-1.0F, 1.0F, 0.0F).setUv(0.0F, 1.0F);
+		}));
+		return true;
+	}
+
+	private static GpuSampler smooth() {
+		return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 	}
 
 	private static void spread(RenderTarget from, RenderTarget to, float stepX, float stepY, float threshold) {
-		blur.safeGetUniform("Step").set(stepX, stepY);
-		blur.safeGetUniform("Threshold").set(threshold);
-		blur.safeGetUniform("Strength").set(1.0F);
-		pass(blur, from, to);
+		Brush.onto("light", to, () -> pass(SPREAD, from, stepX, stepY, threshold, 1.0F));
 	}
 
-	private static void add(RenderTarget light, RenderTarget screen, float strength) {
-		blur.safeGetUniform("Step").set(0.0F, 0.0F);
-		blur.safeGetUniform("Threshold").set(0.0F);
-		blur.safeGetUniform("Strength").set(strength);
-		pass(blur, light, screen);
-	}
-
-	/** Runs a shader over every spot of the picture it draws to. */
-	private static void pass(ShaderInstance shader, RenderTarget from, RenderTarget to) {
-		to.bindWrite(true);
-		RenderSystem.setShader(() -> shader);
-		RenderSystem.setShaderTexture(0, from.getColorTextureId());
-		BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-		buffer.addVertex(-1.0F, -1.0F, 0.0F);
-		buffer.addVertex(1.0F, -1.0F, 0.0F);
-		buffer.addVertex(1.0F, 1.0F, 0.0F);
-		buffer.addVertex(-1.0F, 1.0F, 0.0F);
-		BufferUploader.drawWithShader(buffer.buildOrThrow());
+	private static void pass(RenderPipeline pipeline, RenderTarget from, float stepX, float stepY, float threshold, float strength) {
+		Brush.give("Sampler0", from.getColorTextureView(), smooth());
+		Brush.give("Spread", SPREAD_SIZE, numbers -> numbers.putVec2(stepX, stepY).putFloat(threshold).putFloat(strength));
+		Brush.everywhere(pipeline);
 	}
 
 	private static void prepare(int width, int height) {
@@ -261,6 +251,7 @@ final class BlackHoleView {
 		}
 		close();
 		behind = picture(width, height);
+		sky = picture(width, height);
 		half = picture(width / 2, height / 2);
 		halfTurned = picture(width / 2, height / 2);
 		quarter = picture(width / 4, height / 4);
@@ -268,34 +259,33 @@ final class BlackHoleView {
 	}
 
 	private static RenderTarget picture(int width, int height) {
-		RenderTarget target = new TextureTarget(Math.max(1, width), Math.max(1, height), false, Minecraft.ON_OSX);
-		target.setFilterMode(GL30.GL_LINEAR);
-		return target;
+		return new TextureTarget("Shrink Beyond black hole", Math.max(1, width), Math.max(1, height), GpuFormat.RGBA8_UNORM, null);
 	}
 
 	/** Gives back the memory of the pictures. */
 	static void close() {
 		if (behind != null) {
-			for (RenderTarget target : new RenderTarget[] {behind, half, halfTurned, quarter, quarterTurned}) {
+			for (RenderTarget target : new RenderTarget[] {behind, sky, half, halfTurned, quarter, quarterTurned}) {
 				target.destroyBuffers();
 			}
 			behind = null;
+			ready = false;
 		}
 	}
 
 	/** While it is out of view, its light shines in from the side of the screen it is on, or from all round when behind. */
 	private static void drawGlowFromBehind(Camera camera, Vec3 centre, double time) {
 		Vector3f way = centre.toVector3f().normalize();
-		float ahead = way.dot(camera.getLookVector());
-		float seen = (float) Mth.smoothstep(Mth.clamp((ahead - 0.45F) / 0.4F, 0.0F, 1.0F));
+		float ahead = way.dot(camera.forwardVector());
+		float seen = (float) Mth.smoothstep((float) Math.clamp((ahead - 0.45F) / 0.4F, 0.0F, 1.0F));
 		float strength = strength() * (1.0F - seen) * (0.85F + 0.15F * (float) Math.sin(time * 0.15));
 		if (strength <= 0.01F) {
 			return;
 		}
-		float side = -way.dot(camera.getLeftVector());
-		float high = way.dot(camera.getUpVector());
+		float side = -way.dot(camera.leftVector());
+		float high = way.dot(camera.upVector());
 		float behind = Math.max(0.0F, -ahead);
-		Matrix4f projection = RenderSystem.getProjectionMatrix();
+		Matrix4f projection = Skies.state().projectionMatrix;
 		float width = 1.0F / projection.m00();
 		float height = 1.0F / projection.m11();
 		// Rings around the middle of the screen, from nothing to bright beyond its corners.
@@ -309,7 +299,7 @@ final class BlackHoleView {
 						int ring = band + (corner >= 2 ? 1 : 0);
 						double x = Math.cos(angle);
 						double y = Math.sin(angle);
-						double from = Mth.clamp(Math.max(0.0, side * x + high * y) + 0.6 * behind, 0.0, 1.0);
+						double from = Math.clamp(Math.max(0.0, side * x + high * y) + 0.6 * behind, 0.0, 1.0);
 						Vec3 spot = onScreen(camera, (float) (x * radius[ring] * width), (float) (y * radius[ring] * height));
 						Glow.corner(buffer, spot, Glow.colour(0xFF9A3C, bright[ring] * strength * from));
 					}
@@ -320,7 +310,7 @@ final class BlackHoleView {
 
 	private static void cover(Camera camera, int colour) {
 		// The view gets very wide on the way in, and rolls, so this reaches far past the corners.
-		Matrix4f projection = RenderSystem.getProjectionMatrix();
+		Matrix4f projection = Skies.state().projectionMatrix;
 		float reach = 4.0F * (1.0F / projection.m00() + 1.0F / projection.m11());
 		Glow.draw(false, true, buffer -> {
 			Glow.corner(buffer, onScreen(camera, -reach, -reach), colour);
@@ -332,9 +322,9 @@ final class BlackHoleView {
 
 	/** A spot one block in front of the camera, this far to the right of and above the middle of the screen. */
 	private static Vec3 onScreen(Camera camera, float right, float up) {
-		Vector3f spot = new Vector3f(camera.getLookVector())
-			.add(new Vector3f(camera.getLeftVector()).mul(-right))
-			.add(new Vector3f(camera.getUpVector()).mul(up));
+		Vector3f spot = new Vector3f(camera.forwardVector())
+			.add(new Vector3f(camera.leftVector()).mul(-right))
+			.add(new Vector3f(camera.upVector()).mul(up));
 		return new Vec3(spot);
 	}
 }

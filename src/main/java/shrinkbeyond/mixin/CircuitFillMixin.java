@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.ChestBlock;
@@ -20,7 +21,7 @@ import shrinkbeyond.circuit.Circuits;
 @Mixin({DispenserBlock.class, HopperBlock.class, ChestBlock.class, BarrelBlock.class, ShulkerBoxBlock.class, JukeboxBlock.class, CrafterBlock.class})
 abstract class CircuitFillMixin {
 	@Inject(method = "getAnalogOutputSignal", at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$readTheRealOne(BlockState state, Level level, BlockPos pos, CallbackInfoReturnable<Integer> info) {
+	private void shrinkbeyond$readTheRealOne(BlockState state, Level level, BlockPos pos, Direction side, CallbackInfoReturnable<Integer> info) {
 		if (Circuits.isHidden(level)) {
 			info.setReturnValue(Circuits.fill(pos));
 		}

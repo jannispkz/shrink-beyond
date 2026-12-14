@@ -5,19 +5,22 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.component.BlockTransformer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.ChorusFlowerBlock;
@@ -28,13 +31,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.ToolAction;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.common.util.Result;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -43,9 +42,6 @@ import org.jetbrains.annotations.Nullable;
  * own. Crouching does the one block.
  */
 public final class GiantPatch {
-	private static final ToolAction[] WORK = {
-		ToolActions.HOE_TILL, ToolActions.SHOVEL_FLATTEN, ToolActions.AXE_STRIP, ToolActions.AXE_SCRAPE, ToolActions.AXE_WAX_OFF
-	};
 
 	/** While a patch is being done, only one in this many of its sounds is heard, or none when it is 0. */
 	private static int quiet;
@@ -57,11 +53,11 @@ public final class GiantPatch {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayLevelSoundEvent.AtPosition event) -> {
-			if (quiet > 1 && event.getLevel() instanceof ServerLevel level && level.random.nextInt(quiet) != 0) {
-				event.setCanceled(true);
-			}
-		});
+		PlayLevelSoundEvent.BUS.addListener(GiantPatch::hush);
+	}
+
+	private static boolean hush(PlayLevelSoundEvent event) {
+		return quiet > 1 && event instanceof PlayLevelSoundEvent.AtPosition && event.getLevel() instanceof ServerLevel level && level.getRandom().nextInt(quiet) != 0;
 	}
 
 	public static void expect(@Nullable ItemStack stack) {
@@ -89,26 +85,22 @@ public final class GiantPatch {
 		return stack.useOn(context);
 	}
 
+	/** Honeycomb changes blocks too, but is used up. */
 	private static boolean isTool(ItemStack stack) {
-		for (ToolAction action : WORK) {
-			if (stack.canPerformAction(action)) {
-				return true;
-			}
-		}
-		return false;
+		return stack.has(DataComponents.BLOCK_TRANSFORMER) && stack.isDamageableItem();
 	}
 
 	private static boolean isPlant(Block block) {
 		// Crops, stems, saplings, flowers and mushrooms are all bushes.
-		return block instanceof BushBlock || block instanceof SugarCaneBlock || block instanceof CactusBlock || block instanceof BambooStalkBlock
+		return block instanceof VegetationBlock || block instanceof SugarCaneBlock || block instanceof CactusBlock || block instanceof BambooStalkBlock
 			|| block instanceof CocoaBlock || block instanceof GrowingPlantHeadBlock || block instanceof ChorusFlowerBlock;
 	}
 
 	private static InteractionResult work(ServerPlayer giant, ItemStack stack, UseOnContext context, int width) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		InteractionHand hand = context.getHand();
 		// Fields and paths lie flat. An axe goes by the side it was swung at, to strip a whole wall.
-		Direction face = stack.canPerformAction(ToolActions.AXE_STRIP) ? context.getClickedFace() : Direction.UP;
+		Direction face = stack.is(ItemTags.AXES) ? context.getClickedFace() : Direction.UP;
 		InteractionResult result = stack.useOn(context);
 		ItemStack tool = giant.getItemInHand(hand);
 		if (!result.consumesAction() || tool.isEmpty()) {
@@ -130,7 +122,7 @@ public final class GiantPatch {
 				held.setDamageValue(0);
 				BlockHitResult hit = new BlockHitResult(context.getClickLocation().add(Vec3.atLowerCornerOf(offset)), context.getClickedFace(), pos, false);
 				UseOnContext there = new UseOnContext(giant, hand, hit);
-				if (takes(level.getBlockState(pos), there) && allows(giant, hand, hit) && held.useOn(there).consumesAction()) {
+				if (takes(level, level.getBlockState(pos), there) && allows(giant, hand, hit) && held.useOn(there).consumesAction()) {
 					done++;
 				}
 			}
@@ -140,23 +132,27 @@ public final class GiantPatch {
 		}
 		// As with a punch, it wears by how wide the patch is.
 		if (done > 0 && !giant.hasInfiniteMaterials() && tool.isDamageableItem()) {
-			tool.hurtAndBreak(Math.min(done, width - 1), giant, LivingEntity.getSlotForHand(hand));
+			tool.hurtAndBreak(Math.min(done, width - 1), giant, hand.asEquipmentSlot());
 		}
 		return result;
 	}
 
 	/** Whether the tool has anything to do here. Asked first, so that nothing else hears of a click on the rest. */
-	private static boolean takes(BlockState state, UseOnContext context) {
-		for (ToolAction action : WORK) {
-			if (state.getToolModifiedState(context, action, true) != null) {
-				return true;
+	private static boolean takes(ServerLevel level, BlockState state, UseOnContext context) {
+		Holder<BlockTransformer> work = context.getItemInHand().get(DataComponents.BLOCK_TRANSFORMER);
+		if (work != null) {
+			for (BlockTransformer.BlockTransformData change : work.value().transforms()) {
+				if (!change.disallowedFaces().contains(context.getClickedFace())
+					&& change.blockStateProvider().value().getOptionalState(level, level.getRandom(), context.getClickedPos()) != null) {
+					return true;
+				}
 			}
 		}
-		return context.getItemInHand().canPerformAction(ToolActions.SHOVEL_FLATTEN) && CampfireBlock.isLitCampfire(state);
+		return context.getItemInHand().is(ItemTags.SHOVELS) && CampfireBlock.isLitCampfire(state);
 	}
 
 	private static InteractionResult plant(ServerPlayer giant, ItemStack stack, UseOnContext context, Block block, int width) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		InteractionHand hand = context.getHand();
 		BlockPos middle = new BlockPlaceContext(context).getClickedPos();
 		// Plants stand on the ground, except those that hang from above or stick to the side of a log.
@@ -197,7 +193,7 @@ public final class GiantPatch {
 		if (under.isAir() || under.canBeReplaced()) {
 			return null;
 		}
-		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(support).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5)), face, support, false);
+		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(support).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.5)), face, support, false);
 		BlockPlaceContext place = new BlockPlaceContext(giant, hand, giant.getItemInHand(hand), hit);
 		if (!place.getClickedPos().equals(target) || !place.canPlace()) {
 			return null;
@@ -209,11 +205,11 @@ public final class GiantPatch {
 
 	/** Land claims and the like get to refuse every spot, as they would a click there. */
 	private static boolean allows(ServerPlayer giant, InteractionHand hand, BlockHitResult hit) {
-		if (!giant.serverLevel().mayInteract(giant, hit.getBlockPos())) {
+		if (!giant.level().mayInteract(giant, hit.getBlockPos())) {
 			return false;
 		}
-		PlayerInteractEvent.RightClickBlock event = ForgeEventFactory.onRightClickBlock(giant, hand, hit.getBlockPos(), hit);
-		return !event.isCanceled() && event.getUseItem() != Event.Result.DENY;
+		PlayerInteractEvent.RightClickBlock event = new PlayerInteractEvent.RightClickBlock(giant, hand, hit.getBlockPos(), hit);
+		return !PlayerInteractEvent.RightClickBlock.BUS.post(event) && event.getUseItem() != Result.DENY;
 	}
 
 	/** Where the rest of a patch lies from its middle, the nearest first, as wide as a punch into that side. */

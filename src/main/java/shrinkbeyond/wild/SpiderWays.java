@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -17,7 +18,7 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.TargetGoal;
-import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -117,7 +118,7 @@ final class SpiderWays {
 
 		private boolean notices(Player player) {
 			// Sneaking, being invisible and wearing the right head help as they do for anyone.
-			double sight = SIGHT * player.getVisibilityPercent(this.spider) / TinySize.NOTICED;
+			double sight = SIGHT * player.getVisibilityPercent((ServerLevel) this.spider.level(), this.spider) / TinySize.NOTICED;
 			return TinyMonsters.isPrey(player) && this.spider.distanceToSqr(player) < sight * sight
 				&& this.spider.canAttack(player) && this.spider.getSensing().hasLineOfSight(player);
 		}
@@ -188,8 +189,8 @@ final class SpiderWays {
 			AABB reach = this.spider.getBoundingBox().inflate(REACH, 0.2 * TINY, REACH);
 			if (this.rest == 0 && sees && reach.intersects(target.getBoundingBox())) {
 				this.rest = BITE_TICKS;
-				this.spider.swing(InteractionHand.MAIN_HAND);
-				this.spider.doHurtTarget(target);
+				this.spider.swingForAttack(InteractionHand.MAIN_HAND);
+				this.spider.doHurtTarget((ServerLevel) this.spider.level(), target);
 			}
 		}
 	}

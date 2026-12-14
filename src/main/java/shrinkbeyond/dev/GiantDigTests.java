@@ -1,17 +1,19 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.common.util.Result;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -24,9 +26,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantHand;
 import shrinkbeyond.giant.GiantSize;
@@ -38,7 +39,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.Pixels;
 
 /** What giants dig with their hands, what is spread over ticks, and what land claims keep them from taking. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GiantDigTests {
 	private static final String YARD = "shrinkbeyond:yard";
 	private static final int GROUND = 3;
@@ -51,9 +52,9 @@ public class GiantDigTests {
 	static void claim(GameTestHelper helper, BlockPos from, BlockPos to) {
 		if (!listening) {
 			listening = true;
-			MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
+			BlockEvent.BreakEvent.BUS.addListener(event -> {
 				if (CLAIMS.stream().anyMatch(claim -> claim.isInside(event.getPos()))) {
-					event.setCanceled(true);
+					event.setResult(Result.DENY);
 				}
 			});
 		}
@@ -108,7 +109,7 @@ public class GiantDigTests {
 		player.gameMode.destroyBlock(helper.absolutePos(pos));
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantsHandDigsALumpOfCobblestone(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
@@ -119,10 +120,10 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void whatIsNoToolDoesNotGetInTheWayOfAPunch(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
-		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WHITE_WOOL, 3));
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WOOL.pick(DyeColor.WHITE), 3));
 		BlockPos middle = lump(helper, Blocks.STONE);
 		dig(helper, player, middle);
 		helper.assertValueEqual(missing(helper, middle), 32, "as with an empty hand");
@@ -130,7 +131,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aPunchIsAsBigAsABlockIsToThem(GameTestHelper helper) {
 		BlockPos middle = new BlockPos(0, 100, 0);
 		for (int width : new int[] {4, 16, 64}) {
@@ -152,7 +153,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aPunchAtGrassGoesIntoTheGround(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		BlockPos grass = new BlockPos(MIDDLE, GROUND, MIDDLE + 6);
@@ -164,18 +165,18 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aPunchHurtsWhoeverIsUnderIt(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		BlockPos ground = new BlockPos(MIDDLE, GROUND - 1, MIDDLE + 6);
-		Cow under = helper.spawnWithNoFreeWill(EntityType.COW, ground.above());
-		Cow away = helper.spawnWithNoFreeWill(EntityType.COW, ground.above().offset(11, 0, 0));
-		Wolf pet = helper.spawnWithNoFreeWill(EntityType.WOLF, ground.above().offset(1, 0, 0));
+		Cow under = helper.spawnWithNoFreeWill(EntityTypes.COW, ground.above());
+		Cow away = helper.spawnWithNoFreeWill(EntityTypes.COW, ground.above().offset(11, 0, 0));
+		Wolf pet = helper.spawnWithNoFreeWill(EntityTypes.WOLF, ground.above().offset(1, 0, 0));
 		pet.tame(player);
 		float full = under.getHealth();
 		float petFull = pet.getHealth();
 		player.gameMode.handleBlockBreakAction(helper.absolutePos(ground), ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.UP,
-			helper.getLevel().getMaxBuildHeight(), 1);
+			helper.getLevel().getMaxY() + 1, 1);
 		player.gameMode.destroyBlock(helper.absolutePos(ground));
 		helper.assertTrue(under.getHealth() < full, "the cow in the way");
 		helper.assertValueEqual(away.getHealth(), full, "the cow further off");
@@ -183,13 +184,13 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantsFistLandsOnTheOnesAround(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		BlockPos spot = new BlockPos(MIDDLE, GROUND, MIDDLE + 4);
-		Cow target = helper.spawnWithNoFreeWill(EntityType.COW, spot);
-		Cow next = helper.spawnWithNoFreeWill(EntityType.COW, spot.east());
-		Cow away = helper.spawnWithNoFreeWill(EntityType.COW, spot.east(5));
+		Cow target = helper.spawnWithNoFreeWill(EntityTypes.COW, spot);
+		Cow next = helper.spawnWithNoFreeWill(EntityTypes.COW, spot.east());
+		Cow away = helper.spawnWithNoFreeWill(EntityTypes.COW, spot.east(5));
 		float full = next.getHealth();
 		player.setShiftKeyDown(true);
 		GiantHand.sweep(player, target);
@@ -202,7 +203,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void theHandNeedsAMomentBetweenPunches(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
@@ -219,14 +220,14 @@ public class GiantDigTests {
 		});
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aBiggerHandDigsABiggerLumpInOneSwing(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
 		BlockPos at = helper.absolutePos(middle);
 		// One click, all the way from the player's game.
-		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxBuildHeight(), 1);
-		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxBuildHeight(), 2);
+		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxY() + 1, 1);
+		player.gameMode.handleBlockBreakAction(at, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, Direction.NORTH, helper.getLevel().getMaxY() + 1, 2);
 		int gone = missing(helper, middle);
 		helper.assertValueEqual(gone, 7 * 7 * 4, "all of the stone behind the side they hit");
 		helper.assertValueEqual(count(items(helper, middle, Items.COBBLESTONE)), gone, "cobblestone");
@@ -234,7 +235,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aCrouchingGiantDigsOneBlock(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
@@ -245,7 +246,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void theBareHandIsOnlyABasicPickaxe(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		ServerPlayer normal = giant(helper, 1.0);
@@ -262,12 +263,12 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aLumpLeavesChestsBuildsAndWhatTheHandCannotGet(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
 		helper.setBlock(middle.east(), Blocks.CHEST);
-		((ChestBlockEntity) helper.getBlockEntity(middle.east())).setItem(0, new ItemStack(Items.APPLE, 3));
+		helper.getBlockEntity(middle.east(), ChestBlockEntity.class).setItem(0, new ItemStack(Items.APPLE, 3));
 		helper.setBlock(middle.west(), Blocks.DIAMOND_ORE);
 		helper.setBlock(middle.above(), Blocks.OBSIDIAN);
 		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();
@@ -275,7 +276,7 @@ public class GiantDigTests {
 		Pixels.write(helper.getLevel(), helper.absolutePos(middle.below()), editor.build());
 		dig(helper, player, middle);
 		helper.assertBlockPresent(Blocks.CHEST, middle.east());
-		helper.assertValueEqual(((ChestBlockEntity) helper.getBlockEntity(middle.east())).getItem(0).getCount(), 3, "apples");
+		helper.assertValueEqual(helper.getBlockEntity(middle.east(), ChestBlockEntity.class).getItem(0).getCount(), 3, "apples");
 		helper.assertBlockPresent(Blocks.DIAMOND_ORE, middle.west());
 		helper.assertBlockPresent(Blocks.OBSIDIAN, middle.above());
 		helper.assertTrue(helper.getBlockState(middle.below()).getBlock() instanceof PixelBlock, "the little build is still there");
@@ -288,7 +289,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void swipingAtSomethingSoftLeavesTheStone(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		BlockPos middle = lump(helper, Blocks.OBSIDIAN);
@@ -309,7 +310,7 @@ public class GiantDigTests {
 		});
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aToolWearsByHowWideThePunchIs(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
@@ -330,7 +331,7 @@ public class GiantDigTests {
 		});
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aLumpStopsAtAClaim(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		BlockPos middle = lump(helper, Blocks.STONE);
@@ -365,7 +366,7 @@ public class GiantDigTests {
 		return count;
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 100)
+	@GameTest(structure = YARD, maxTicks = 100)
 	public static void aLandingLeavesClaimedHousesAndGroundAlone(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		house(helper, MIDDLE + 6, MIDDLE);
@@ -385,7 +386,7 @@ public class GiantDigTests {
 		});
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aJumpLeavesNoPrintsOnClaimedSand(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0);
 		for (BlockPos pos : BlockPos.betweenClosed(0, 2, 0, 23, 2, 23)) {
@@ -402,7 +403,7 @@ public class GiantDigTests {
 		return !helper.getLevel().getBlockState(at).getCollisionShape(helper.getLevel(), at, CollisionContext.of(player)).isEmpty();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantCannotWalkIntoAClaimedWall(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		// Walls ahead of them, the one on the left claimed and the one on the right not.
@@ -427,7 +428,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 100)
+	@GameTest(structure = YARD, maxTicks = 100)
 	public static void nobodyGrowsIntoAClaimedHouse(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 1.0);
 		house(helper, MIDDLE, MIDDLE);
@@ -449,7 +450,7 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 200)
+	@GameTest(structure = YARD, maxTicks = 200)
 	public static void aHugeCraterOpensOverSeveralTicks(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		int top = GROUND + 11;
@@ -465,7 +466,7 @@ public class GiantDigTests {
 		helper.succeedWhen(() -> helper.assertTrue(level.getBlockState(helper.absolutePos(corner)).isAir(), "the edge follows"));
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 200, skyAccess = true)
+	@GameTest(structure = YARD, maxTicks = 200, skyAccess = true)
 	public static void aMountainGivesWayOverSeveralTicks(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0);
 		BlockPos from = new BlockPos(0, GROUND, MIDDLE + 5);

@@ -2,8 +2,19 @@ package shrinkbeyond.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayList;
 import java.util.BitSet;
-import net.minecraft.util.FastColor;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.texture.UvMapping;
+import net.minecraft.client.resources.model.sprite.SpriteGetter;
+import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -14,44 +25,54 @@ import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelGrid;
 
 /**
- * Chests, shulker boxes, pots and signs are drawn fresh every frame, not as part of the chunk. This takes the holes
- * out of them as they are drawn, face by face and letter by letter, so they keep their own look.
+ * Chests, shulker boxes, pots and the writing on signs are drawn fresh every frame, not as part of the chunk. This takes
+ * the holes out of them as they are drawn, face by face and letter by letter, so they keep their own look.
  */
 public final class ShellCut {
 	private static final int STEPS = 128;
+	/** What chests and shulker boxes are made of. */
+	private static final List<String> PARTS = List.of("base", "bottom", "lid", "lock");
 
 	/** The one being drawn right now, when it has holes or is open. */
 	@Nullable
 	private static ShellCut current;
 
 	/** Whether what is drawn at a spot is still there, in pixels from the corner of the block. */
-	private interface Left {
+	public interface Left {
 		boolean at(float x, float y, float z);
+	}
+
+	/** Added to what the game remembers of a block entity until it is drawn. */
+	public interface Holder {
+		@Nullable
+		Left shrinkbeyond$left();
+
+		void shrinkbeyond$setLeft(@Nullable Left left);
 	}
 
 	/** Back from the screen to the corner of the block. */
 	private final Matrix4f toBlock;
 	private final Left left;
-	/** Letters on a sign come one corner at a time, and are cut as well. */
-	private final boolean letters;
 
-	private ShellCut(Matrix4f toBlock, Left left, boolean letters) {
+	private ShellCut(Matrix4f toBlock, Left left) {
 		this.toBlock = toBlock;
 		this.left = left;
-		this.letters = letters;
+	}
+
+	/** Looks up what is left of a block before it is drawn. */
+	public static void remember(BlockEntity entity, BlockEntityRenderState state) {
+		BlockState block = entity.getBlockState();
+		if (entity.getLevel() == null || !Shells.isChanged(entity.getLevel(), entity.getBlockPos(), block)) {
+			return;
+		}
+		((Holder) state).shrinkbeyond$setLeft(Shells.isSign(block) ? board(block, Shells.dug(entity))
+			: walls(PixelGrid.of(Shells.material(block), TinyShapes.normal(block)), Shells.pixels(entity.getLevel(), entity.getBlockPos(), block)));
 	}
 
 	/** Call before a block entity is drawn, with the pose still at the corner of its block. */
-	public static void begin(BlockEntity entity, PoseStack pose) {
-		current = null;
-		if (entity.getLevel() == null || !Shells.isChanged(entity.getLevel(), entity.getBlockPos(), entity.getBlockState())) {
-			return;
-		}
-		BlockState state = entity.getBlockState();
-		boolean sign = Shells.isSign(state);
-		Left left = sign ? board(state, Shells.dug(entity))
-			: walls(PixelGrid.of(Shells.material(state), TinyShapes.normal(state)), Shells.pixels(entity.getLevel(), entity.getBlockPos(), state));
-		current = new ShellCut(new Matrix4f(pose.last().pose()).invert(), left, sign);
+	public static void begin(BlockEntityRenderState state, PoseStack pose) {
+		Left left = ((Holder) state).shrinkbeyond$left();
+		current = left == null ? null : new ShellCut(new Matrix4f(pose.last().pose()).invert(), left);
 	}
 
 	private static Left walls(PixelGrid solid, PixelGrid pixels) {
@@ -68,7 +89,7 @@ public final class ShellCut {
 	 * A board is drawn a little thinner and taller than its pixels, so what counts is how high and how far along it
 	 * something is, and on which side.
 	 */
-	private static Left board(BlockState sign, BitSet dug) {
+	static Left board(BlockState sign, BitSet dug) {
 		// Quarter pixels along the board, for every height, on the back and on the front.
 		BitSet[] gone = {new BitSet(), new BitSet()};
 		dug.stream().forEach(index -> {
@@ -97,9 +118,88 @@ public final class ShellCut {
 		return current != null;
 	}
 
-	/** The same buffer with the holes taken out of what goes into it. */
-	public static VertexConsumer cut(VertexConsumer out) {
-		return current == null ? out : current.new Cutter(out);
+	/** A texture that takes the holes out of everything that is drawn with it. */
+	public static UvMapping cut(UvMapping texture) {
+		ShellCut cut = current;
+		if (cut == null) {
+			return texture;
+		}
+		return new UvMapping() {
+			@Override
+			public float getU(float offset) {
+				return texture.getU(offset);
+			}
+
+			@Override
+			public float getV(float offset) {
+				return texture.getV(offset);
+			}
+
+			@Override
+			public VertexConsumer wrap(VertexConsumer buffer) {
+				return cut.new Cutter(texture.wrap(buffer));
+			}
+		};
+	}
+
+	/**
+	 * Draws a model with a lid the way the game does, with the holes taken out.
+	 *
+	 * @param whole the parts that stay whole, since they are not where their holes are
+	 */
+	public static void drawWithLid(
+		SubmitNodeCollector drawing, Model<Float> model, float open, PoseStack pose, int light, int overlay, SpriteId texture, SpriteGetter sprites,
+		Set<String> whole
+	) {
+		UvMapping normal = sprites.get(texture);
+		UvMapping cut = cut(normal);
+		drawing.submitCustomGeometry(pose, texture.renderType(model.renderType()), (at, buffer) -> {
+			PoseStack own = new PoseStack();
+			own.last().set(at);
+			model.setupAnim(open);
+			VertexConsumer wholeBuffer = normal.wrap(buffer);
+			VertexConsumer cutBuffer = cut.wrap(buffer);
+			for (String name : PARTS) {
+				if (model.root().hasChild(name)) {
+					model.root().getChild(name).render(own, whole.contains(name) ? wholeBuffer : cutBuffer, light, overlay);
+				}
+			}
+		});
+	}
+
+	/** Draws a line of writing without the letters that were dug away, each by where its middle is. */
+	public static void write(
+		Font font, FormattedCharSequence line, float x, float y, PoseStack pose, BiConsumer<FormattedCharSequence, Float> draw
+	) {
+		ShellCut cut = current;
+		if (cut == null) {
+			draw.accept(line, x);
+			return;
+		}
+		Matrix4f toBlock = new Matrix4f(cut.toBlock).mul(pose.last().pose());
+		List<FormattedCharSequence> run = new ArrayList<>();
+		float[] at = {x, x};
+		line.accept((index, style, letter) -> {
+			FormattedCharSequence one = FormattedCharSequence.codepoint(letter, style);
+			float width = font.getSplitter().stringWidth(one);
+			Vector3f spot = toBlock.transformPosition(at[0] + width / 2.0F, y + font.lineHeight / 2.0F, 0.0F, new Vector3f()).mul(PixelGrid.SIZE);
+			if (cut.left.at(spot.x, spot.y, spot.z)) {
+				run.add(one);
+			} else {
+				finish(run, at, draw);
+				at[1] = at[0] + width;
+			}
+			at[0] += width;
+			return true;
+		});
+		finish(run, at, draw);
+	}
+
+	private static void finish(List<FormattedCharSequence> run, float[] at, BiConsumer<FormattedCharSequence, Float> draw) {
+		if (!run.isEmpty()) {
+			draw.accept(FormattedCharSequence.composite(List.copyOf(run)), at[1]);
+			run.clear();
+		}
 	}
 
 	private record Corner(float x, float y, float z, float u, float v) {
@@ -161,70 +261,60 @@ public final class ShellCut {
 			return ShellCut.this.left.at(spot.x - nx * 0.5F, spot.y - ny * 0.5F, spot.z - nz * 0.5F);
 		}
 
-		// Models are drawn one whole corner at a time. Letters are built up call by call, ending with their light.
-
-		private final Corner[] letter = new Corner[4];
-		private final int[] colors = new int[4];
-		private final int[] lights = new int[8];
-		private int letterCorners;
+		// Models are drawn one whole corner at a time, so none of these are used.
 
 		@Override
 		public VertexConsumer addVertex(float x, float y, float z) {
-			if (!ShellCut.this.letters) {
-				return this.out.addVertex(x, y, z);
-			}
-			this.letter[this.letterCorners] = new Corner(x, y, z, 0.0F, 0.0F);
+			this.out.addVertex(x, y, z);
 			return this;
 		}
 
 		@Override
 		public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-			if (!ShellCut.this.letters) {
-				return this.out.setColor(red, green, blue, alpha);
-			}
-			this.colors[this.letterCorners] = FastColor.ARGB32.color(alpha, red, green, blue);
+			this.out.setColor(red, green, blue, alpha);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setColor(int color) {
+			this.out.setColor(color);
 			return this;
 		}
 
 		@Override
 		public VertexConsumer setUv(float u, float v) {
-			if (!ShellCut.this.letters) {
-				return this.out.setUv(u, v);
-			}
-			Corner corner = this.letter[this.letterCorners];
-			this.letter[this.letterCorners] = new Corner(corner.x, corner.y, corner.z, u, v);
+			this.out.setUv(u, v);
 			return this;
 		}
 
 		@Override
 		public VertexConsumer setUv1(int u, int v) {
-			return ShellCut.this.letters ? this : this.out.setUv1(u, v);
+			this.out.setUv1(u, v);
+			return this;
 		}
 
 		@Override
 		public VertexConsumer setUv2(int u, int v) {
-			if (!ShellCut.this.letters) {
-				return this.out.setUv2(u, v);
-			}
-			this.lights[this.letterCorners * 2] = u;
-			this.lights[this.letterCorners * 2 + 1] = v;
-			if (++this.letterCorners == 4) {
-				this.letterCorners = 0;
-				Corner middle = this.letter[0].towards(this.letter[2], 0.5F);
-				if (this.isThere(middle, 0.0F, 0.0F, 0.0F)) {
-					for (int i = 0; i < 4; i++) {
-						Corner corner = this.letter[i];
-						this.out.addVertex(corner.x, corner.y, corner.z).setColor(this.colors[i]).setUv(corner.u, corner.v)
-							.setUv2(this.lights[i * 2], this.lights[i * 2 + 1]);
-					}
-				}
-			}
+			this.out.setUv2(u, v);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv3(float u, float v) {
+			this.out.setUv3(u, v);
 			return this;
 		}
 
 		@Override
 		public VertexConsumer setNormal(float x, float y, float z) {
-			return ShellCut.this.letters ? this : this.out.setNormal(x, y, z);
+			this.out.setNormal(x, y, z);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setLineWidth(float width) {
+			this.out.setLineWidth(width);
+			return this;
 		}
 	}
 }

@@ -5,7 +5,7 @@ import static shrinkbeyond.dev.Testing.pixel;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Items;
@@ -29,7 +29,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.PixelBlock;
@@ -37,7 +37,7 @@ import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.play.PixelActions;
 
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class OpeningTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final float SOUTH = 0.0F;
@@ -92,7 +92,7 @@ public class OpeningTests {
 		helper.getLevel().setBlock(helper.absolutePos(pos), state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void walkUnderAndBetweenRails(GameTestHelper helper) {
 		set(helper, BLOCK, Blocks.OAK_FENCE.defaultBlockState().setValue(FenceBlock.EAST, true).setValue(FenceBlock.WEST, true));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 3, 0, 8), Items.AIR);
@@ -111,7 +111,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void walkUnderAClosedGate(GameTestHelper helper) {
 		BlockState gate = Blocks.OAK_FENCE_GATE.defaultBlockState();
 		set(helper, BLOCK, gate);
@@ -128,7 +128,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void squeezeBetweenIronBars(GameTestHelper helper) {
 		BlockState across = Blocks.IRON_BARS.defaultBlockState().setValue(IronBarsBlock.EAST, true).setValue(IronBarsBlock.WEST, true);
 		set(helper, BLOCK, across);
@@ -151,7 +151,7 @@ public class OpeningTests {
 	}
 
 	/** Every door and trapdoor with holes only ever loses pixels, in every way it can hang. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void everyHoledDoorKeepsItsPlace(GameTestHelper helper) {
 		int doors = 0;
 		int trapdoors = 0;
@@ -181,7 +181,7 @@ public class OpeningTests {
 			.setValue(DoorBlock.FACING, facing).setValue(DoorBlock.HINGE, hinge).setValue(DoorBlock.OPEN, open).setValue(DoorBlock.HALF, half);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void doorWindowsAreOpen(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 0, 8), Items.AIR);
 		for (Direction facing : Direction.Plane.HORIZONTAL) {
@@ -202,7 +202,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void climbThroughADoorWindow(GameTestHelper helper) {
 		floor(helper, 1);
 		set(helper, BLOCK, door(Direction.NORTH, DoorHingeSide.LEFT, false, DoubleBlockHalf.LOWER));
@@ -218,7 +218,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void trapdoorHoles(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 0, 8), Items.AIR);
 		for (Direction facing : Direction.Plane.HORIZONTAL) {
@@ -241,7 +241,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void inAndOutOfATrapdoorHole(GameTestHelper helper) {
 		floor(helper, 1);
 		set(helper, BLOCK, Blocks.OAK_TRAPDOOR.defaultBlockState());
@@ -256,7 +256,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void intoLeavesAndRoots(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
 		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
@@ -277,7 +277,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void noFallingThroughATree(GameTestHelper helper) {
 		BlockState leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
 		helper.setBlock(BLOCK, leaves);
@@ -305,7 +305,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void pointingFromInsideLeaves(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OAK_LEAVES);
 		helper.setBlock(BLOCK.south(), Blocks.STONE);
@@ -319,7 +319,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dugLeavesStayLeaves(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OAK_LEAVES);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 16, 8), Items.AIR);
@@ -329,11 +329,11 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void climbAChain(GameTestHelper helper) {
 		floor(helper, 1);
 		for (int up = 0; up < 3; up++) {
-			helper.setBlock(BLOCK.above(up), Blocks.CHAIN.defaultBlockState().setValue(ChainBlock.AXIS, Direction.Axis.Y));
+			helper.setBlock(BLOCK.above(up), Blocks.IRON_CHAIN.defaultBlockState().setValue(ChainBlock.AXIS, Direction.Axis.Y));
 		}
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 0, 6.2), Items.AIR);
 		helper.assertTrue(player.onClimbable(), "right at the chain");
@@ -352,7 +352,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void walkTheString(GameTestHelper helper) {
 		BlockState string = Blocks.TRIPWIRE.defaultBlockState().setValue(TripWireBlock.NORTH, true).setValue(TripWireBlock.SOUTH, true);
 		for (int south = -1; south <= 1; south++) {
@@ -374,7 +374,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void hopOntoTheString(GameTestHelper helper) {
 		floor(helper, 1);
 		set(helper, BLOCK, Blocks.TRIPWIRE.defaultBlockState().setValue(TripWireBlock.NORTH, true).setValue(TripWireBlock.SOUTH, true));
@@ -403,7 +403,7 @@ public class OpeningTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void doorsDoNotChoke(GameTestHelper helper) {
 		set(helper, BLOCK, Blocks.OAK_TRAPDOOR.defaultBlockState());
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 0, 8), Items.AIR);

@@ -1,16 +1,17 @@
 {
-  "carvers": {},
+  "attributes": {
+    "minecraft:audio/ambient_sounds": {
+      "loop": "minecraft:ambient.soul_sand_valley.loop"
+    },
+    "minecraft:visual/fog_color": "#05040f",
+    "minecraft:visual/sky_color": "#05040f"
+  },
+  "carvers": [],
   "downfall": 0.4,
   "effects": {
-    "fog_color": 328719,
-    "sky_color": 328719,
-    "water_color": 4159204,
-    "water_fog_color": 329011,
-    "ambient_sound": "minecraft:ambient.soul_sand_valley.loop"
+    "water_color": "#3f76e4"
   },
   "features": [],
   "has_precipitation": false,
-  "spawn_costs": {},
-  "spawners": {},
   "temperature": 0.8
 }

@@ -28,7 +28,7 @@ final class Earthworks {
 
 	private Earthworks(ServerPlayer giant, boolean plowing, List<IntSupplier> columns, Runnable end) {
 		this.giant = giant;
-		this.level = giant.serverLevel();
+		this.level = giant.level();
 		this.plowing = plowing;
 		this.columns = new ArrayDeque<>(columns);
 		this.end = end;
@@ -66,7 +66,7 @@ final class Earthworks {
 		while (waiting.hasNext() && left > 0) {
 			Earthworks works = waiting.next();
 			// Gone, or the game rule has been switched off in the meantime.
-			if (works.giant.hasDisconnected() || works.giant.serverLevel() != works.level || !Crushing.isAllowed(works.level)) {
+			if (works.giant.hasDisconnected() || works.giant.level() != works.level || !Crushing.isAllowed(works.level)) {
 				waiting.remove();
 				works.end.run();
 				continue;

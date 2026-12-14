@@ -1,28 +1,32 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.item.DyeColor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.recipebook.ServerPlaceRecipe;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ShulkerBoxSlot;
 import net.minecraft.world.inventory.Slot;
@@ -51,7 +55,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import net.minecraftforge.items.IItemHandler;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
@@ -77,7 +81,7 @@ import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /** Small things that should work as they do at normal size. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class SmallThingsTests {
 	private static final String EMPTY = "shrinkbeyond:empty";
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -129,7 +133,7 @@ public class SmallThingsTests {
 
 	// Items
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyNothingIsHarmless(GameTestHelper helper) {
 		ItemStack nothing = new ItemStack(tiny(Items.STONE, 1).getItem());
 		helper.assertFalse(TinyItem.isTiny(nothing), "should be nothing in particular");
@@ -142,7 +146,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBurntTinyBoxSpillsWhatWasInIt(GameTestHelper helper) {
 		ItemStack box = new ItemStack(Items.SHULKER_BOX);
 		box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(tiny(Items.DIAMOND, 5))));
@@ -155,18 +159,18 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void nothingThatHoldsSomethingIsCut(GameTestHelper helper) {
 		ItemStack loaded = new ItemStack(Items.CROSSBOW);
 		helper.assertTrue(LittleStonecutter.canCut(loaded), "an empty crossbow");
-		loaded.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStack(Items.FIREWORK_ROCKET)));
+		loaded.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStackTemplate(Items.FIREWORK_ROCKET)));
 		helper.assertFalse(LittleStonecutter.canCut(loaded), "a loaded crossbow");
 		helper.assertFalse(LittleStonecutter.canCut(new ItemStack(Items.AXOLOTL_BUCKET)), "an axolotl");
 		helper.assertTrue(LittleStonecutter.canCut(new ItemStack(Items.WATER_BUCKET)), "only water");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theRecipeBookDropsNothing(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 8.5, 8.5);
 		// Full but for one slot, and two kinds of tiny things to put away.
@@ -177,27 +181,26 @@ public class SmallThingsTests {
 		InventoryMenu menu = player.inventoryMenu;
 		menu.getSlot(1).set(tiny(Items.OAK_PLANKS, 2));
 		menu.getSlot(2).set(tiny(Items.COBBLESTONE, 2));
-		RecipeHolder<CraftingRecipe> sticks = (RecipeHolder<CraftingRecipe>) helper.getLevel().getRecipeManager()
-			.byKey(ResourceLocation.withDefaultNamespace("stick")).orElseThrow();
-		player.getRecipeBook().add(sticks);
-		new ServerPlaceRecipe<CraftingInput, CraftingRecipe>(menu).recipeClicked(player, sticks, false);
+		RecipeHolder<?> sticks = helper.getLevel().recipeAccess().byKey(Testing.recipe("stick")).orElseThrow();
+		player.getRecipeBook().add(sticks.id());
+		menu.handlePlacement(false, false, sticks, helper.getLevel(), player.getInventory());
 		helper.assertTrue(lying(helper, Items.OAK_PLANKS).isEmpty() && lying(helper, Items.COBBLESTONE).isEmpty(), "dropped on the floor");
 		helper.assertTrue(TinyItem.grow(menu.getSlot(2).getItem()).is(Items.COBBLESTONE), "should have been left in the grid");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTippedArrowInTheGroundStaysTiny(GameTestHelper helper) throws ReflectiveOperationException {
 		ItemStack tipped = PotionContents.createItemStack(Items.TIPPED_ARROW, Potions.POISON);
 		Vec3 at = helper.absoluteVec(Testing.pixel(BLOCK, 8, 4, 8));
 		LittleArrow.shoot(helper.getLevel(), at, Direction.DOWN, TinyItem.shrink(tipped), false);
 		LittleArrow arrow = helper.getLevel().getEntitiesOfClass(LittleArrow.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.0)).getFirst();
 		helper.assertTrue(arrow.getColor() != -1, "should look like it is tipped");
-		Field ground = AbstractArrow.class.getDeclaredField("inGround");
+		Method ground = AbstractArrow.class.getDeclaredMethod("setInGround", boolean.class);
 		Field time = AbstractArrow.class.getDeclaredField("inGroundTime");
 		ground.setAccessible(true);
 		time.setAccessible(true);
-		ground.setBoolean(arrow, true);
+		ground.invoke(arrow, true);
 		time.setInt(arrow, 700);
 		floor(helper);
 		arrow.setPos(helper.absoluteVec(Testing.pixel(BLOCK, 8, -0.2, 8)));
@@ -208,7 +211,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aFriendsThingsAreNotUsedToUndo(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.DIRT);
@@ -229,26 +232,25 @@ public class SmallThingsTests {
 	}
 
 	/** Also one from before it was saved where everything lies, which starts over from the first place. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aCarKeepsEverythingInItsPlace(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
 		player.setShiftKeyDown(true);
-		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel());
+		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		car.setPos(helper.absoluteVec(new Vec3(2.5, 2.0, 2.5)));
 		helper.getLevel().addFreshEntity(car);
-		car.interact(player, InteractionHand.MAIN_HAND);
+		car.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		player.containerMenu.getSlot(3).set(new ItemStack(Items.DIAMOND, 2));
 		player.containerMenu.getSlot(8).set(new ItemStack(Items.DIAMOND, 3));
 		player.closeContainer();
-		CompoundTag saved = new CompoundTag();
-		car.addAdditionalSaveData(saved);
+		CompoundTag saved = Testing.saved(car);
 		for (boolean old : new boolean[] {false, true}) {
 			if (old) {
-				saved.getList("GloveCompartment", Tag.TAG_COMPOUND).forEach(inside -> ((CompoundTag) inside).remove("Slot"));
+				saved.getListOrEmpty("GloveCompartment").forEach(inside -> ((CompoundTag) inside).remove("Slot"));
 			}
-			car.readAdditionalSaveData(saved);
-			car.interact(player, InteractionHand.MAIN_HAND);
+			car.load(Testing.read(helper, saved));
+			car.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 			helper.assertValueEqual(player.containerMenu.getSlot(0).getItem().getCount(), old ? 5 : 0, "in the first place, old: " + old);
 			helper.assertValueEqual(player.containerMenu.getSlot(3).getItem().getCount(), old ? 0 : 2, "in the fourth place, old: " + old);
 			helper.assertValueEqual(player.containerMenu.getSlot(8).getItem().getCount(), old ? 0 : 3, "in the last place, old: " + old);
@@ -257,14 +259,14 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyThingsSayAsMuchAsNormalOnes(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
 		ItemStack box = new ItemStack(Items.SHULKER_BOX);
 		box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 3))));
 		ItemStack bundle = new ItemStack(Items.BUNDLE);
-		bundle.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(new ItemStack(Items.DIAMOND, 3))));
-		for (ItemStack normal : new ItemStack[] {PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS), box, bundle}) {
+		bundle.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(new ItemStackTemplate(Items.DIAMOND, 3))));
+		for (ItemStack normal : new ItemStack[] {PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS), box}) {
 			List<Component> lines = normal.getTooltipLines(Item.TooltipContext.of(helper.getLevel()), player, TooltipFlag.NORMAL);
 			List<Component> tiny = TinyItem.shrink(normal).getTooltipLines(Item.TooltipContext.of(helper.getLevel()), player, TooltipFlag.NORMAL);
 			helper.assertTrue(lines.size() > 1, "nothing to say about " + normal);
@@ -275,15 +277,15 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void nothingHoldsItself(GameTestHelper helper) {
 		floor(helper);
-		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel());
+		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		car.setPos(helper.absoluteVec(new Vec3(2.5, 2.0, 2.5)));
 		helper.getLevel().addFreshEntity(car);
 		ServerPlayer driver = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
 		driver.setShiftKeyDown(true);
-		car.interact(driver, InteractionHand.MAIN_HAND);
+		car.interact(driver, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		Slot compartment = driver.containerMenu.getSlot(0);
 		ItemStack[] holders = {
 			new ItemStack(ToyCars.ITEM.get()), tiny(ToyCars.ITEM.get(), 1), new ItemStack(Items.SHULKER_BOX), tiny(Items.SHULKER_BOX, 1)
@@ -292,7 +294,7 @@ public class SmallThingsTests {
 			String name = holder.getHoverName().getString();
 			helper.assertFalse(compartment.mayPlace(holder), name + " in a car");
 			helper.assertFalse(new ShulkerBoxSlot(new SimpleContainer(1), 0, 0, 0).mayPlace(holder), name + " in a box");
-			helper.assertValueEqual(new BundleContents.Mutable(BundleContents.EMPTY).tryInsert(holder.copy()), 0, name + " in a bundle");
+			helper.assertValueEqual(BundleContents.EMPTY.asMutable().tryInsert(holder.copy()), 0, name + " in a bundle");
 		}
 		helper.assertTrue(compartment.mayPlace(new ItemStack(Items.STONE)) && compartment.mayPlace(tiny(Items.STONE, 1)), "anything else fits");
 		// What was already in there from before can still be taken out.
@@ -301,7 +303,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHitCarKeepsWhatIsInIt(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer builder = Testing.survivor(helper, new Vec3(2.5, 2.0, 1.5), Items.AIR);
@@ -326,7 +328,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void mendingMakesNothingOutOfNothing(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OAK_SLAB);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 8, 8.5), Items.AIR);
@@ -342,7 +344,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHoleIsMendedInAnyOrder(GameTestHelper helper) {
 		BlockPos pos = helper.absolutePos(BLOCK);
 		for (boolean bottomFirst : new boolean[] {true, false}) {
@@ -368,7 +370,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void sandIsMendedFromTheBottom(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.SAND);
 		BlockPos pos = helper.absolutePos(BLOCK);
@@ -382,7 +384,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleGrassNeedsSilkTouch(GameTestHelper helper) {
 		floor(helper);
 		BlockPos above = helper.absolutePos(BLOCK.above());
@@ -411,7 +413,7 @@ public class SmallThingsTests {
 		player.setShiftKeyDown(false);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void nobodyGetsInWhereTheyCannotGetOut(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		helper.setBlock(BLOCK.east(2), Blocks.BARREL);
@@ -429,22 +431,22 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBedDoesNotReachOntoClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		GiantDigTests.claim(helper, BLOCK.south(), BLOCK.south());
 		// Looking south, so the head would be in the next block.
 		ServerPlayer player = player(helper, 8.5, 12.5);
-		onFloor(helper, player, tiny(Items.RED_BED, 1), 8.5, 15.5);
+		onFloor(helper, player, tiny(Items.BED.pick(DyeColor.RED), 1), 8.5, 15.5);
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		helper.assertBlockPresent(Blocks.AIR, BLOCK.south());
 		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "beds left");
-		onFloor(helper, player, tiny(Items.RED_BED, 1), 8.5, 14.5);
-		helper.assertTrue(at(helper, 8, 0, 15).is(Blocks.RED_BED), "should fit right up to it");
+		onFloor(helper, player, tiny(Items.BED.pick(DyeColor.RED), 1), 8.5, 14.5);
+		helper.assertTrue(at(helper, 8, 0, 15).is(Blocks.BED.pick(DyeColor.RED)), "should fit right up to it");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void laddersAndStandsAreBuilding(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.CAULDRON);
@@ -469,7 +471,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aMushroomWithoutRoomIsNoMeal(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(4, 4, 4))) {
 			helper.setBlock(pos, Blocks.STONE);
@@ -492,7 +494,7 @@ public class SmallThingsTests {
 	}
 
 	/** The key for getting smaller works while chewing too, and then the mushroom would do nothing. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aMushroomIsNoMealWhileGettingSmaller(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 8.5);
@@ -515,7 +517,7 @@ public class SmallThingsTests {
 
 	// Machines
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleDropperThrows(GameTestHelper helper) {
 		floor(helper);
 		BlockState dropper = Blocks.DROPPER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST);
@@ -531,7 +533,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void littleHoppersTakeEightTicks(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.CHEST.defaultBlockState());
@@ -549,7 +551,7 @@ public class SmallThingsTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void aRowOfLittleHoppersTakesItsTime(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 12, 0, 8, Blocks.CHEST.defaultBlockState());
@@ -565,7 +567,7 @@ public class SmallThingsTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aPipeLosesNothingInAChestThatIsGone(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 15, 3, 8, Blocks.CHEST.defaultBlockState());
@@ -600,12 +602,12 @@ public class SmallThingsTests {
 	}
 
 	private static void check(GameTestHelper helper, String when) {
-		helper.assertValueEqual(pixels(helper).writing(PixelGrid.index(6, 0, 8)).front().getMessage(1, false).getString(), "house", "words " + when);
+		helper.assertValueEqual(pixels(helper).writing(PixelGrid.index(6, 0, 8)).front().getMessages(false).get(1).getString(), "house", "words " + when);
 		Component name = inside(helper, 10, 0, 8).name();
 		helper.assertValueEqual(name == null ? "" : name.getString(), "Buttons", "name " + when);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aMovedBuildKeepsItsWords(GameTestHelper helper) {
 		signAndChest(helper);
 		inside(helper, 10, 0, 8).setItem(0, tiny(Items.DIAMOND, 3));
@@ -625,23 +627,23 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoingBringsBackTheWords(GameTestHelper helper) {
 		ServerPlayer player = signAndChest(helper);
 		PixelActions.remove(player, region(helper, 6, 0, 8));
 		PixelActions.remove(player, region(helper, 10, 0, 8));
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 		Testing.pickUp(player);
-		ItemStack chest = player.getInventory().items.stream().filter(stack -> TinyItem.blockOf(stack) == Blocks.CHEST).findFirst().orElse(ItemStack.EMPTY);
+		ItemStack chest = player.getInventory().getNonEquipmentItems().stream().filter(stack -> TinyItem.blockOf(stack) == Blocks.CHEST).findFirst().orElse(ItemStack.EMPTY);
 		helper.assertValueEqual(chest.getHoverName().getString(), "Buttons", "name of the item");
 		PixelActions.undo(player);
 		PixelActions.undo(player);
 		check(helper, "after undoing");
-		helper.assertTrue(player.getInventory().items.stream().noneMatch(stack -> TinyItem.blockOf(stack) == Blocks.CHEST), "the chest is there twice");
+		helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().noneMatch(stack -> TinyItem.blockOf(stack) == Blocks.CHEST), "the chest is there twice");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBuildOfOnlyABoxLeavesNoEmptyItem(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 4.5);
@@ -655,7 +657,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void doorsHangWhereYouClick(GameTestHelper helper) {
 		floor(helper);
 		// Looking south, where west is to the right.
@@ -678,7 +680,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anvilsRodsAndSlabsGoDownAsBigOnesDo(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 4.5);
@@ -697,7 +699,7 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleStairsTakeWaterAndGiveItBack(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.OAK_STAIRS.defaultBlockState());
@@ -721,7 +723,7 @@ public class SmallThingsTests {
 
 	// Looks
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void whatIsSentIsSmallAndWhole(GameTestHelper helper) {
 		floor(helper);
 		BlockState[] materials = {
@@ -736,14 +738,14 @@ public class SmallThingsTests {
 		CompoundTag sent = pixels(helper).getUpdateTag(helper.getLevel().registryAccess());
 		helper.assertTrue(sent.sizeInBytes() < 2000, "sends " + sent.sizeInBytes() + " bytes");
 		PixelBlockEntity received = new PixelBlockEntity(helper.absolutePos(BLOCK), pixels(helper).getBlockState());
-		received.loadWithComponents(sent, helper.getLevel().registryAccess());
+		received.loadWithComponents(Testing.read(helper, sent));
 		helper.assertValueEqual(received.grid().save(), pixels(helper).grid().save(), "what arrives");
 		// On disk it stays as it was.
-		helper.assertTrue(pixels(helper).saveWithoutMetadata(helper.getLevel().registryAccess()).getByteArray("pixels").length == PixelGrid.VOLUME, "saved another way");
+		helper.assertTrue(pixels(helper).saveWithoutMetadata(helper.getLevel().registryAccess()).getByteArray("pixels").orElseThrow().length == PixelGrid.VOLUME, "saved another way");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void mapsShowWhatWasDugInto(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 16, 8.5), Items.IRON_SHOVEL);
@@ -756,14 +758,14 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyThingsAreSeenFromAfar(GameTestHelper helper) {
-		Chicken chicken = EntityType.CHICKEN.create(helper.getLevel());
+		Chicken chicken = EntityTypes.CHICKEN.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		TinyAnimals.shrink(chicken);
 		Vec3 at = helper.absoluteVec(Vec3.atCenterOf(BLOCK));
 		chicken.setPos(at);
 		ItemEntity item = new ItemEntity(helper.getLevel(), at.x, at.y, at.z, tiny(Items.DIAMOND, 1));
-		Entity cart = Littles.CART.get().create(helper.getLevel());
+		Entity cart = Littles.CART.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		cart.setPos(at);
 		helper.assertTrue(chicken.shouldRenderAtSqrDistance(25 * 25), "chicken");
 		helper.assertTrue(item.shouldRenderAtSqrDistance(10 * 10), "item");

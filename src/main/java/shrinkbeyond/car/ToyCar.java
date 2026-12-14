@@ -1,10 +1,9 @@
 package shrinkbeyond.car;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -14,6 +13,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
@@ -31,6 +31,8 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.play.TinyItem;
@@ -48,7 +50,7 @@ public class ToyCar extends Mob {
 		@Override
 		public boolean stillValid(Player user) {
 			return ToyCar.this.isAlive() && user.level() == ToyCar.this.level() && TinySize.isTiny(user) && !TinySize.isSpeck(user)
-				&& user.canInteractWithEntity(ToyCar.this.getBoundingBox(), 4.0 * TinySize.TINY_SCALE);
+				&& user.isWithinEntityInteractionRange(ToyCar.this.getBoundingBox(), 4.0 * TinySize.TINY_SCALE);
 		}
 
 		@Override
@@ -78,7 +80,7 @@ public class ToyCar extends Mob {
 	/** Someone who grew out of the driver's seat, or became too small for it, gets out. */
 	@Override
 	public void tick() {
-		if (!this.level().isClientSide) {
+		if (!this.level().isClientSide()) {
 			for (Entity rider : List.copyOf(this.getPassengers())) {
 				if (!TinySize.isTiny(rider) || TinySize.isSpeck(rider)) {
 					rider.stopRiding();
@@ -96,21 +98,28 @@ public class ToyCar extends Mob {
 
 	@Override
 	protected void tickRidden(Player driver, Vec3 input) {
-		float turn = -driver.xxa * TURNING * Mth.clamp(this.drive * 2.0F, -1.0F, 1.0F);
+		float turn = -pressed(driver, driver.xxa) * TURNING * Math.clamp(this.drive * 2.0F, -1.0F, 1.0F);
 		this.setYRot(this.getYRot() + turn);
 		this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
 		if (driver.isLocalPlayer()) {
 			driver.setYRot(driver.getYRot() + turn);
 		}
-		if (this.level().isClientSide && Math.abs(this.drive) > 0.1F && this.tickCount % 3 == 0) {
+		if (this.level().isClientSide() && Math.abs(this.drive) > 0.1F && this.tickCount % 3 == 0) {
 			this.playSound(SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), 0.05F, 0.9F + Math.abs(this.drive) * 0.7F);
 		}
 	}
 
 	@Override
 	protected Vec3 getRiddenInput(Player driver, Vec3 input) {
-		this.drive = Mth.lerp(0.07F, this.drive, driver.zza > 0.0F ? driver.zza : driver.zza * 0.5F);
+		float gas = pressed(driver, driver.zza);
+		this.drive = Mth.lerp(0.07F, this.drive, gas > 0.0F ? gas : gas * 0.5F);
 		return new Vec3(0.0, 0.0, this.drive);
+	}
+
+	/** Walking at an angle, each of the two keys counts for less. Gas and steering have nothing to do with each other. */
+	private static float pressed(Player driver, float key) {
+		float most = Math.max(Math.abs(driver.xxa), Math.abs(driver.zza));
+		return most == 0.0F ? 0.0F : key * Mth.length(driver.xxa, driver.zza) / most;
 	}
 
 	@Override
@@ -126,11 +135,11 @@ public class ToyCar extends Mob {
 		if (TinySize.isSpeck(player) || !TinySize.isTiny(player) && this.isVehicle()) {
 			return InteractionResult.PASS;
 		}
-		if (this.level().isClientSide) {
+		if (this.level().isClientSide()) {
 			return InteractionResult.SUCCESS;
 		}
 		if (!TinySize.isTiny(player)) {
-			player.getInventory().placeItemBackInInventory(this.toItem());
+			player.getInventory().placeItemBackInInventory(this.toItem(), Prediction.SERVER_ONLY);
 			this.playSound(SoundEvents.ITEM_PICKUP, 0.3F, 1.2F);
 			this.discard();
 		} else if (player.isSecondaryUseActive()) {
@@ -156,7 +165,7 @@ public class ToyCar extends Mob {
 			super(MenuType.GENERIC_9x1, id, inventory, inside, 1);
 			for (int i = 0; i < GLOVE_COMPARTMENT; i++) {
 				Slot old = this.slots.get(i);
-				Slot slot = new Slot(inside, i, old.x, old.y) {
+				Slot slot = new Slot(inside, i, old.x, old.y, Slot.Section.CONTAINER) {
 					@Override
 					public boolean mayPlace(ItemStack stack) {
 						return super.mayPlace(stack) && inside.canPlaceItem(this.getContainerSlot(), stack);
@@ -184,18 +193,18 @@ public class ToyCar extends Mob {
 	}
 
 	@Override
-	public boolean hurt(DamageSource source, float amount) {
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-			return super.hurt(source, amount);
+			return super.hurtServer(level, source, amount);
 		}
 		// Nor does anybody hit it out from under its driver, and a snowball does nothing to it at all.
 		if (amount <= 0.0F || this.isVehicle()) {
 			return false;
 		}
-		if (!this.level().isClientSide && this.isAlive() && source.getEntity() instanceof Player player && player.mayBuild()) {
+		if (this.isAlive() && source.getEntity() instanceof Player player && player.mayBuild()) {
 			// As with a shulker box, what is in it is never lost.
 			if (!player.hasInfiniteMaterials() || !this.gloveCompartment.isEmpty()) {
-				Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), this.toItem());
+				Containers.dropItemStack(level, this.getX(), this.getY(), this.getZ(), this.toItem());
 			}
 			this.discard();
 			return true;
@@ -204,35 +213,30 @@ public class ToyCar extends Mob {
 	}
 
 	@Override
-	public void addAdditionalSaveData(CompoundTag tag) {
-		super.addAdditionalSaveData(tag);
-		ListTag inside = new ListTag();
+	public void addAdditionalSaveData(ValueOutput output) {
+		super.addAdditionalSaveData(output);
+		ValueOutput.TypedOutputList<ItemStackWithSlot> inside = output.list("GloveCompartment", ItemStackWithSlot.CODEC);
 		for (int i = 0; i < GLOVE_COMPARTMENT; i++) {
 			if (!this.gloveCompartment.getItem(i).isEmpty()) {
-				CompoundTag saved = new CompoundTag();
-				saved.putByte("Slot", (byte) i);
-				inside.add(this.gloveCompartment.getItem(i).save(this.registryAccess(), saved));
+				inside.add(new ItemStackWithSlot(i, this.gloveCompartment.getItem(i)));
 			}
 		}
-		tag.put("GloveCompartment", inside);
-		tag.putBoolean("Tiny", this.tiny);
+		output.putBoolean("Tiny", this.tiny);
 	}
 
 	@Override
-	public void readAdditionalSaveData(CompoundTag tag) {
-		super.readAdditionalSaveData(tag);
-		ListTag inside = tag.getList("GloveCompartment", CompoundTag.TAG_COMPOUND);
-		// Cars from before this was saved only know what is in there, and not where.
-		this.gloveCompartment.fromTag(inside, this.registryAccess());
-		if (inside.stream().allMatch(saved -> ((CompoundTag) saved).contains("Slot"))) {
-			this.gloveCompartment.clearContent();
-			for (Tag saved : inside) {
-				int slot = ((CompoundTag) saved).getByte("Slot");
-				ItemStack.parse(this.registryAccess(), saved).filter(stack -> slot >= 0 && slot < GLOVE_COMPARTMENT)
-					.ifPresent(stack -> this.gloveCompartment.setItem(slot, stack));
+	public void readAdditionalSaveData(ValueInput input) {
+		super.readAdditionalSaveData(input);
+		this.gloveCompartment.clearContent();
+		for (ItemStackWithSlot saved : input.listOrEmpty("GloveCompartment", ItemStackWithSlot.CODEC)) {
+			// Cars from before this was saved only know what is in there, and not where.
+			if (saved.isValidInContainer(GLOVE_COMPARTMENT) && this.gloveCompartment.getItem(saved.slot()).isEmpty()) {
+				this.gloveCompartment.setItem(saved.slot(), saved.stack());
+			} else {
+				this.gloveCompartment.addItem(saved.stack());
 			}
 		}
-		this.tiny = tag.getBoolean("Tiny");
+		this.tiny = input.getBooleanOr("Tiny", false);
 	}
 
 	// It only looks like something alive to the game
@@ -262,7 +266,7 @@ public class ToyCar extends Mob {
 	}
 
 	@Override
-	protected boolean shouldDropLoot() {
+	protected boolean shouldDropLoot(ServerLevel level) {
 		return false;
 	}
 

@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "look=turf_grass_block": { "model": "shrinkbeyond:block/turf/grass_block" },
+    "look=turf_podzol": { "model": "shrinkbeyond:block/turf/podzol" },
+    "look=turf_mycelium": { "model": "shrinkbeyond:block/turf/mycelium" },
+    "look=turf_crimson_nylium": { "model": "shrinkbeyond:block/turf/crimson_nylium" },
+    "look=turf_warped_nylium": { "model": "shrinkbeyond:block/turf/warped_nylium" },
+    "look=copper_grate": { "model": "shrinkbeyond:block/cage/copper_grate" },
+    "look=exposed_copper_grate": { "model": "shrinkbeyond:block/cage/exposed_copper_grate" },
+    "look=weathered_copper_grate": { "model": "shrinkbeyond:block/cage/weathered_copper_grate" },
+    "look=oxidized_copper_grate": { "model": "shrinkbeyond:block/cage/oxidized_copper_grate" },
+    "look=spawner": { "model": "shrinkbeyond:block/cage/spawner" },
+    "look=trial_spawner": { "model": "shrinkbeyond:block/cage/trial_spawner" },
+    "look=trial_spawner_active": { "model": "shrinkbeyond:block/cage/trial_spawner_active" },
+    "look=trial_spawner_ejecting_reward": { "model": "shrinkbeyond:block/cage/trial_spawner_ejecting_reward" },
+    "look=trial_spawner_inactive_ominous": { "model": "shrinkbeyond:block/cage/trial_spawner_inactive_ominous" },
+    "look=trial_spawner_active_ominous": { "model": "shrinkbeyond:block/cage/trial_spawner_active_ominous" },
+    "look=trial_spawner_ejecting_reward_ominous": { "model": "shrinkbeyond:block/cage/trial_spawner_ejecting_reward_ominous" }
+  }
+}

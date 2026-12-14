@@ -1,7 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
@@ -16,7 +16,7 @@ import shrinkbeyond.play.LittleKeepsakes;
 @Mixin(NoteBlock.class)
 abstract class LittleHeadNoteMixin {
 	@Inject(method = "setInstrument", at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$littleHead(LevelAccessor level, BlockPos pos, BlockState state, CallbackInfoReturnable<BlockState> info) {
+	private void shrinkbeyond$littleHead(LevelReader level, BlockPos pos, BlockState state, CallbackInfoReturnable<BlockState> info) {
 		if (Circuits.isHidden(level)) {
 			NoteBlockInstrument head = LittleKeepsakes.headAt(pos.above());
 			if (head != null) {

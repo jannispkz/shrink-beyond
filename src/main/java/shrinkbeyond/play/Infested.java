@@ -5,7 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -24,10 +24,10 @@ final class Infested {
 
 	/** Returns whether digging this broke an infested block open. */
 	static boolean burst(ServerPlayer player, PixelGrid grid, PixelRegion region) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		BlockState infested = find(grid, region);
 		// The same as when a whole one is broken: silk touch lets them sleep, and so does creative mode.
-		if (infested == null || player.hasInfiniteMaterials() || !level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
+		if (infested == null || player.hasInfiniteMaterials() || !level.getGameRules().get(GameRules.BLOCK_DROPS)) {
 			return false;
 		}
 		ItemStack tool = TinyItem.grow(player.getMainHandItem());
@@ -38,7 +38,7 @@ final class Infested {
 		level.destroyBlock(region.pos(), true, player);
 		// A whole block lets its silverfish out by itself, one with holes only hands back what was built in it.
 		if (dugAlready) {
-			infested.spawnAfterBreak(level, region.pos(), ItemStack.EMPTY, false);
+			infested.spawnAfterBreak(level, region.pos(), ItemStack.EMPTY, false, null);
 		}
 		return true;
 	}

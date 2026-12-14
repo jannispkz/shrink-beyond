@@ -1,8 +1,8 @@
 package shrinkbeyond.little;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class DrawnCart extends Minecart {
 	DrawnCart(Level level) {
-		super(EntityType.MINECART, level);
+		super(EntityTypes.MINECART, level);
 	}
 
 	/** The rail at this pixel, or air when there is none. */

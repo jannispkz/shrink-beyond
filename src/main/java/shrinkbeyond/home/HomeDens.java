@@ -1,7 +1,8 @@
 package shrinkbeyond.home;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
@@ -90,7 +91,7 @@ final class HomeDens {
 		plan.ladder(8, 1, 15, 14, Direction.NORTH);
 
 		List<Block> borrowed = List.of(
-			style.cloth(), Blocks.HAY_BLOCK, Blocks.BOOKSHELF, Blocks.BARREL, Blocks.MELON, Blocks.PUMPKIN, Blocks.CUT_COPPER, Blocks.HONEYCOMB_BLOCK, Blocks.NOTE_BLOCK,
+			style.cloth(), Blocks.HAY_BLOCK, Blocks.BOOKSHELF, Blocks.BARREL, Blocks.MELON, Blocks.PUMPKIN, Blocks.CUT_COPPER.weathering().unaffected(), Blocks.HONEYCOMB_BLOCK, Blocks.NOTE_BLOCK,
 			style.cloth(), Blocks.BARREL, Blocks.COAL_BLOCK, Blocks.DRIED_KELP_BLOCK
 		);
 		// The heaps are highest in the corners.
@@ -136,7 +137,7 @@ final class HomeDens {
 		RandomSource random = style.random();
 		Wood wood = style.wood();
 		plan.dig(1, 9, 1, 14, 14, 13);
-		List<Block> colours = List.of(style.cloth(), style.cloth(), Blocks.WHITE_WOOL, Blocks.PINK_WOOL, Blocks.YELLOW_WOOL, Blocks.LIGHT_BLUE_WOOL);
+		List<Block> colours = List.of(style.cloth(), style.cloth(), Blocks.WOOL.pick(DyeColor.WHITE), Blocks.WOOL.pick(DyeColor.PINK), Blocks.WOOL.pick(DyeColor.YELLOW), Blocks.WOOL.pick(DyeColor.LIGHT_BLUE));
 		for (int x = 1; x <= 14; x++) {
 			for (int z = 1; z <= 13; z++) {
 				plan.put(x, 8, z, Util.getRandom(colours, random));
@@ -147,7 +148,7 @@ final class HomeDens {
 		for (int x = 9; x <= 14; x++) {
 			plan.put(x, 12, 1, style.cloth());
 			plan.put(x, 12, 2, style.cloth());
-			plan.put(x, 12, 3, Blocks.WHITE_WOOL);
+			plan.put(x, 12, 3, Blocks.WOOL.pick(DyeColor.WHITE));
 			plan.put(x, 12, 4, style.cloth());
 		}
 		plan.fill(9, 9, 4, 9, 11, 4, wood.fence());

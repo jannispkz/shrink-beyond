@@ -16,7 +16,7 @@ abstract class GiantWadingMixin {
 	 * Water that only reaches up a giant's legs does not slow them down. The game asks the same question to decide
 	 * whether anyone can jump at all, so only the one about moving is answered differently.
 	 */
-	@Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isAffectedByFluids()Z"))
+	@Redirect(method = "shouldTravelInFluid", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isAffectedByFluids()Z"))
 	private boolean shrinkbeyond$wade(LivingEntity entity) {
 		return this.isAffectedByFluids() && !GiantSize.isWading(entity);
 	}

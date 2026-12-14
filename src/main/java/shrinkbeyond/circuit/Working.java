@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.BigDripleafStemBlock;
@@ -30,9 +30,11 @@ import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.EyeblossomBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.FireBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.GrowingPlantBodyBlock;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.HopperBlock;
@@ -45,15 +47,16 @@ import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
-import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.SpeleothemBlock;
 import net.minecraft.world.level.block.PoweredBlock;
 import net.minecraft.world.level.block.RailBlock;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.SculkSensorBlock;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
@@ -81,7 +84,7 @@ public final class Working {
 	/** Whether this has anything to do with redstone. */
 	public static boolean isWired(BlockState state) {
 		Block block = state.getBlock();
-		return block instanceof RedStoneWireBlock || block instanceof DiodeBlock || block instanceof RedstoneTorchBlock
+		return block instanceof RedstoneWireBlock || block instanceof DiodeBlock || block instanceof RedstoneTorchBlock
 			|| block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof BasePressurePlateBlock
 			|| block instanceof PoweredBlock || block instanceof RedstoneLampBlock || block instanceof CopperBulbBlock
 			|| block instanceof PistonBaseBlock || block instanceof PistonHeadBlock || block instanceof MovingPistonBlock
@@ -93,6 +96,8 @@ public final class Working {
 			|| block instanceof CrafterBlock
 			// A turned page gives a pulse.
 			|| block instanceof LecternBlock
+			// With power they join up with the ones beside them.
+			|| block instanceof ShelfBlock
 			// Calibrated ones too.
 			|| block instanceof SculkSensorBlock;
 	}
@@ -106,13 +111,15 @@ public final class Working {
 	/** Whether time changes this, the way it changes things in a garden. */
 	public static boolean grows(BlockState state) {
 		Block block = state.getBlock();
-		return isCrop(state) || block instanceof FarmBlock || block instanceof SaplingBlock || block instanceof SugarCaneBlock
+		return isCrop(state) || block instanceof FarmlandBlock || block instanceof SaplingBlock || block instanceof SugarCaneBlock
 			|| block instanceof CactusBlock || block instanceof BambooStalkBlock || block instanceof BambooSaplingBlock
 			|| block instanceof MushroomBlock || block instanceof VineBlock || block instanceof ChorusFlowerBlock
-			// Drips, fills cauldrons and slowly gets longer.
-			|| block instanceof PointedDripstoneBlock
+			// Dripstone drips, fills cauldrons and slowly gets longer. Icicles melt.
+			|| block instanceof SpeleothemBlock
 			// Cave, weeping and twisting vines and kelp, and the part of them under the growing end.
 			|| block instanceof GrowingPlantHeadBlock || block instanceof GrowingPlantBodyBlock
+			// These open at night, in a pot as well.
+			|| block instanceof EyeblossomBlock || block instanceof FlowerPotBlock && state.isRandomlyTicking()
 			|| block instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
 	}
 
@@ -123,7 +130,7 @@ public final class Working {
 		return block instanceof ScaffoldingBlock || block instanceof CoralBlock || block instanceof CoralPlantBlock
 			|| block instanceof CoralFanBlock || block instanceof CoralWallFanBlock
 			// A bed that blows up does so in there, where it only breaks little things.
-			|| block instanceof BedBlock
+			|| block instanceof AbstractBedBlock
 			// A bell is rung in there, by hand, redstone or what flies into it.
 			|| block instanceof BellBlock
 			// Tilts in there when someone stands on it.
@@ -145,7 +152,7 @@ public final class Working {
 		// Big redstone dust does not reach for containers, plain rails or string.
 		return pixel.state().is(Blocks.REDSTONE_BLOCK) || pixel.isBuilt() && isWired(pixel.state())
 			&& !(block instanceof DispenserBlock) && !(block instanceof HopperBlock) && !(block instanceof RailBlock)
-			&& !(block instanceof TripWireBlock) && !(block instanceof CrafterBlock);
+			&& !(block instanceof TripWireBlock) && !(block instanceof CrafterBlock) && !(block instanceof ShelfBlock);
 	}
 
 	/** What a little block is in the hidden world. */
@@ -153,12 +160,12 @@ public final class Working {
 		// Little furnaces keep what is in them themselves, and cannot be pushed around. Little dispensers and hoppers
 		// are kept as themselves, so that redstone reaches them, but what is in them stays out here too.
 		boolean keeps = state.hasBlockEntity() && !state.is(Blocks.COMPARATOR) && !state.is(Blocks.DAYLIGHT_DETECTOR)
-			&& !LittleContainer.isOne(state) && !(state.getBlock() instanceof BedBlock) && !(state.getBlock() instanceof BellBlock)
+			&& !LittleContainer.isOne(state) && !(state.getBlock() instanceof AbstractBedBlock) && !(state.getBlock() instanceof BellBlock)
 			&& !(state.getBlock() instanceof LecternBlock)
 			// Sensors listen in there.
 			&& !(state.getBlock() instanceof SculkSensorBlock)
 			// Pistons would break a little pot in there, and what is in it is out here.
-			|| LittleKeepsakes.hasNoScreen(state);
+			|| LittleKeepsakes.hasNoScreen(state) && !(state.getBlock() instanceof ShelfBlock);
 		return keeps ? Blocks.OBSIDIAN.defaultBlockState() : state;
 	}
 
@@ -177,6 +184,6 @@ public final class Working {
 			return Blocks.OAK_PLANKS.defaultBlockState();
 		}
 		// What a piston cannot move stays that way.
-		return (state.getPistonPushReaction() == PushReaction.BLOCK ? Blocks.OBSIDIAN : Blocks.STONE).defaultBlockState();
+		return (state.getPistonPushReaction() == PushReaction.IMMOVEABLE ? Blocks.OBSIDIAN : Blocks.STONE).defaultBlockState();
 	}
 }

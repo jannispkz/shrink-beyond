@@ -1,8 +1,12 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.util.Prediction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,10 +17,11 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Parrot;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -28,7 +33,7 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantContent;
 import shrinkbeyond.giant.GiantHand;
@@ -39,7 +44,7 @@ import shrinkbeyond.size.TinyHop;
 import shrinkbeyond.size.TinySize;
 
 /** What befalls giants: effects, the big monsters, each other, their things, and the sun and moon. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GiantFateTests {
 	private static final String YARD = "shrinkbeyond:yard";
 	private static final int GROUND = 3;
@@ -74,33 +79,33 @@ public class GiantFateTests {
 		helper.assertTrue(has != null && has.getDuration() >= atLeast && has.getAmplifier() == amplifier, effect.getRegisteredName() + " is " + has);
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void whatTheWorldKeepsUpWorksInFullOnGiants(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.COLOSSAL);
 		// As a beacon and a conduit give them.
-		giant.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 340, 1, true, true));
+		giant.addEffect(new MobEffectInstance(MobEffects.SPEED, 340, 1, true, true));
 		giant.addEffect(new MobEffectInstance(MobEffects.CONDUIT_POWER, 260, 0, true, true));
 		// As a warden and an elder guardian do.
 		giant.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 260, 0, false, false));
-		giant.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 6000, 2));
-		assertEffect(helper, giant, MobEffects.MOVEMENT_SPEED, 340, 1);
+		giant.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 6000, 2));
+		assertEffect(helper, giant, MobEffects.SPEED, 340, 1);
 		assertEffect(helper, giant, MobEffects.CONDUIT_POWER, 260, 0);
 		assertEffect(helper, giant, MobEffects.DARKNESS, 260, 0);
-		assertEffect(helper, giant, MobEffects.DIG_SLOWDOWN, 6000, 2);
+		assertEffect(helper, giant, MobEffects.MINING_FATIGUE, 6000, 2);
 
 		giant.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.TURTLE_HELMET));
 		giant.doTick();
 		assertEffect(helper, giant, MobEffects.WATER_BREATHING, 190, 0);
 
 		// What comes out of a bottle stays weak.
-		giant.addEffect(new MobEffectInstance(MobEffects.JUMP, 3600, 1));
-		helper.assertTrue(giant.getEffect(MobEffects.JUMP).getDuration() < 100 && giant.getEffect(MobEffects.JUMP).getAmplifier() == 0,
-			"a potion on a giant: " + giant.getEffect(MobEffects.JUMP));
+		giant.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 3600, 1));
+		helper.assertTrue(giant.getEffect(MobEffects.JUMP_BOOST).getDuration() < 100 && giant.getEffect(MobEffects.JUMP_BOOST).getAmplifier() == 0,
+			"a potion on a giant: " + giant.getEffect(MobEffects.JUMP_BOOST));
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aTotemSavesAGiantInFull(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.COLOSSAL);
@@ -112,31 +117,31 @@ public class GiantFateTests {
 		assertEffect(helper, giant, MobEffects.ABSORPTION, 100, 1);
 		assertEffect(helper, giant, MobEffects.FIRE_RESISTANCE, 800, 0);
 		// And only the totem's own effects.
-		giant.addEffect(new MobEffectInstance(MobEffects.JUMP, 3600, 0));
-		helper.assertTrue(giant.getEffect(MobEffects.JUMP).getDuration() < 100, "a potion afterwards is weak again");
+		giant.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 3600, 0));
+		helper.assertTrue(giant.getEffect(MobEffects.JUMP_BOOST).getDuration() < 100, "a potion afterwards is weak again");
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aWardenAndAWitherReachTheBiggest(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.COLOSSAL);
 		settle(giant);
-		for (EntityType<? extends LivingEntity> boss : java.util.List.of(EntityType.WARDEN, EntityType.WITHER)) {
-			LivingEntity attacker = boss.create(helper.getLevel());
+		for (EntityType<? extends LivingEntity> boss : java.util.List.of(EntityTypes.WARDEN, EntityTypes.WITHER)) {
+			LivingEntity attacker = boss.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 			giant.setHealth(20.0F);
-			giant.invulnerableTime = 0;
+			giant.damageCooldownTime = 0;
 			giant.hurt(giant.damageSources().mobAttack(attacker), 30.0F);
 			helper.assertTrue(giant.getHealth() < 18.0F && giant.getHealth() > 10.0F, boss.getDescriptionId() + " should hurt, and not too much: " + giant.getHealth());
 		}
 		giant.setHealth(20.0F);
-		giant.invulnerableTime = 0;
-		giant.hurt(giant.damageSources().mobAttack(EntityType.ZOMBIE.create(helper.getLevel())), 30.0F);
+		giant.damageCooldownTime = 0;
+		giant.hurt(giant.damageSources().mobAttack(EntityTypes.ZOMBIE.create(helper.getLevel(), EntitySpawnReason.COMMAND)), 30.0F);
 		helper.assertValueEqual(giant.getHealth(), 20.0F, "health after a zombie at their ankles");
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, batch = "stompedgiant")
+	@GameTest(structure = YARD, environment = "stompedgiant")
 	public static void theBiggestStompAndSweepSmallerGiants(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, 4, MIDDLE, GiantSize.COLOSSAL);
@@ -146,30 +151,33 @@ public class GiantFateTests {
 		ServerPlayer equal = player(helper, MIDDLE + 6, MIDDLE + 6, GiantSize.COLOSSAL);
 		settle(friend);
 		settle(equal);
+		// Enough to live through all of it.
+		friend.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0);
+		friend.setHealth(1000.0F);
 		helper.getLevel().addNewPlayer(friend);
 		helper.getLevel().addNewPlayer(equal);
 		// The test server starts with fighting between players off.
-		boolean pvp = helper.getLevel().getServer().isPvpAllowed();
-		helper.getLevel().getServer().setPvpAllowed(true);
+		boolean pvp = helper.getLevel().getGameRules().get(GameRules.PVP);
+		Testing.pvp(helper.getLevel(), true);
 
 		Stomping.land(giant, 40.0, true);
-		float stomped = 20.0F - friend.getHealth();
+		float stomped = 1000.0F - friend.getHealth();
 		float other = 20.0F - equal.getHealth();
 
-		friend.setHealth(20.0F);
-		friend.invulnerableTime = 0;
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(MIDDLE + 6, GROUND, MIDDLE + 3));
+		friend.setHealth(1000.0F);
+		friend.damageCooldownTime = 0;
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(MIDDLE + 6, GROUND, MIDDLE + 3));
 		GiantHand.sweep(giant, cow);
-		float swept = 20.0F - friend.getHealth();
+		float swept = 1000.0F - friend.getHealth();
 
 		// With friends out of bounds, they are not thrown around either.
-		helper.getLevel().getServer().setPvpAllowed(false);
-		friend.setHealth(20.0F);
-		friend.invulnerableTime = 0;
+		Testing.pvp(helper.getLevel(), false);
+		friend.setHealth(1000.0F);
+		friend.damageCooldownTime = 0;
 		friend.setDeltaMovement(Vec3.ZERO);
 		Stomping.land(giant, 40.0, true);
 		Vec3 thrown = friend.getDeltaMovement();
-		helper.getLevel().getServer().setPvpAllowed(pvp);
+		Testing.pvp(helper.getLevel(), pvp);
 		friend.discard();
 		equal.discard();
 		cow.discard();
@@ -181,13 +189,13 @@ public class GiantFateTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 100)
+	@GameTest(structure = YARD, maxTicks = 100)
 	public static void parrotsDoNotSitOnTinyShoulders(GameTestHelper helper) {
 		floor(helper);
 		CompoundTag parrot = new CompoundTag();
-		Parrot bird = EntityType.PARROT.create(helper.getLevel());
+		Parrot bird = EntityTypes.PARROT.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		parrot.putString("id", "minecraft:parrot");
-		bird.saveWithoutId(parrot);
+		parrot.merge(Testing.saved(bird));
 		ServerPlayer little = Testing.tiny(helper, new Vec3(4.5, GROUND, 4.5), Items.AIR);
 		helper.assertFalse(little.setEntityOnShoulder(parrot.copy()), "no parrot gets on someone tiny");
 		ServerPlayer shrinking = player(helper, MIDDLE, MIDDLE, 1.0);
@@ -196,19 +204,19 @@ public class GiantFateTests {
 		helper.runAfterDelay(25, () -> {
 			shrinking.doTick();
 			boolean off = shrinking.getShoulderEntityLeft().isEmpty();
-			helper.getEntities(EntityType.PARROT).forEach(Parrot::discard);
+			helper.getEntities(EntityTypes.PARROT).forEach(Parrot::discard);
 			helper.assertTrue(off, "and hops off when they get small");
 			helper.succeed();
 		});
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 100)
+	@GameTest(structure = YARD, maxTicks = 100)
 	public static void aGiantTossesThingsClearOfTheirFeet(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, 8, GiantSize.BIG);
 		giant.setYRot(0.0F);
 		giant.setXRot(0.0F);
-		ItemEntity tossed = giant.drop(new ItemStack(Items.DIAMOND), false);
+		ItemEntity tossed = giant.drop(new ItemStack(Items.DIAMOND), false, Prediction.SERVER_ONLY);
 		helper.assertTrue(tossed.getY() - giant.getY() < giant.getBbHeight() * 0.5, "it leaves from the hand, not the eyes");
 		helper.runAfterDelay(40, () -> {
 			boolean clear = !giant.getBoundingBox().inflate(1.0, 0.5, 1.0).intersects(tossed.getBoundingBox());
@@ -217,14 +225,14 @@ public class GiantFateTests {
 			helper.assertTrue(clear, "it should not be picked straight back up: " + at.subtract(giant.position()));
 
 			giant.setHealth(0.0F);
-			ItemEntity lost = giant.drop(new ItemStack(Items.DIAMOND), true, false);
+			ItemEntity lost = giant.drop(new ItemStack(Items.DIAMOND), false, Prediction.SERVER_ONLY);
 			helper.assertTrue(Math.abs(lost.getY() - giant.getY() - 1.32) < 0.01, "what a beaten giant had stays low: " + (lost.getY() - giant.getY()));
 			helper.succeed();
 		});
 	}
 
 	// A giant this size is taller than the lid the test area normally has.
-	@GameTest(template = YARD, batch = "gianthop", skyAccess = true)
+	@GameTest(structure = YARD, environment = "gianthop", skyAccess = true)
 	public static void aChorusHopIsNoFall(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.HUGE);
@@ -245,12 +253,12 @@ public class GiantFateTests {
 		for (int punch = 0; punch < 3; punch++) {
 			SkyBodies.loosen(player, sun, player.position().add(0.0, 5.0, 0.0));
 		}
-		return player.getInventory().items.stream()
+		return player.getInventory().getNonEquipmentItems().stream()
 			.filter(stack -> stack.is(sun ? GiantContent.SUN_ITEM.get() : GiantContent.MOON_ITEM.get()))
 			.findFirst().orElse(ItemStack.EMPTY);
 	}
 
-	@GameTest(template = YARD, batch = "sky")
+	@GameTest(structure = YARD, environment = "sky")
 	public static void theSunStaysOutOfChestsAndFrames(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, MIDDLE, MIDDLE, 1.0);
@@ -271,10 +279,10 @@ public class GiantFateTests {
 		player.setItemInHand(InteractionHand.MAIN_HAND, sun);
 		ItemFrame frame = new ItemFrame(helper.getLevel(), helper.absolutePos(new BlockPos(MIDDLE + 2, GROUND, MIDDLE)), Direction.UP);
 		helper.getLevel().addFreshEntity(frame);
-		player.interactOn(frame, InteractionHand.MAIN_HAND);
+		player.interactOn(frame, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(frame.getItem().isEmpty(), "a frame does not take it");
-		ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(MIDDLE - 2, GROUND, MIDDLE));
-		InteractionResult handed = ForgeHooks.onInteractEntityAt(stand, player, Vec3.ZERO, InteractionHand.MAIN_HAND);
+		ArmorStand stand = helper.spawn(EntityTypes.ARMOR_STAND, new BlockPos(MIDDLE - 2, GROUND, MIDDLE));
+		InteractionResult handed = player.interactOn(stand, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertValueEqual(handed, InteractionResult.FAIL, "handing it to an armour stand");
 		frame.discard();
 		stand.discard();
@@ -283,24 +291,24 @@ public class GiantFateTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, batch = "oldsky")
+	@GameTest(structure = YARD, environment = "oldsky")
 	public static void oldCopiesOfTheSunVanish(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, MIDDLE, MIDDLE, 1.0);
 		ItemStack first = take(player, false);
 		ItemStack kept = first.copy();
-		first.inventoryTick(helper.getLevel(), player, 0, false);
+		first.inventoryTick(helper.getLevel(), player, null);
 		boolean real = !first.isEmpty();
 		player.getInventory().clearContent();
 		SkyBodies.bringBack(helper.getLevel().getServer());
 		ItemStack again = take(player, false);
-		kept.inventoryTick(helper.getLevel(), player, 0, false);
-		again.inventoryTick(helper.getLevel(), player, 0, false);
+		kept.inventoryTick(helper.getLevel(), player, null);
+		again.inventoryTick(helper.getLevel(), player, null);
 		boolean oldGone = kept.isEmpty();
 		boolean newStays = !again.isEmpty();
 		ItemStack spare = again.copy();
 		SkyBodies.bringBack(helper.getLevel().getServer());
-		spare.inventoryTick(helper.getLevel(), player, 0, false);
+		spare.inventoryTick(helper.getLevel(), player, null);
 
 		helper.assertTrue(real, "the one just taken stays");
 		helper.assertTrue(oldGone, "a copy from the time before vanishes, even with the moon gone again");
@@ -309,7 +317,7 @@ public class GiantFateTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, batch = "leavingsky")
+	@GameTest(structure = YARD, environment = "leavingsky")
 	public static void theSunGoesHomeWhenItsHolderLeaves(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, MIDDLE, MIDDLE, 1.0);

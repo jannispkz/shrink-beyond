@@ -14,13 +14,13 @@ import shrinkbeyond.giant.GiantLooks;
 @Mixin(BlockEntityRenderDispatcher.class)
 abstract class GiantChestSightMixin {
 	@Redirect(
-		method = "render",
+		method = "tryExtractRenderState",
 		at = @At(
 			value = "INVOKE",
 			target = "Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderer;shouldRender(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/phys/Vec3;)Z"
 		)
 	)
-	private boolean shrinkbeyond$seeFromUpThere(BlockEntityRenderer<BlockEntity> renderer, BlockEntity entity, Vec3 eye) {
+	private boolean shrinkbeyond$seeFromUpThere(BlockEntityRenderer<BlockEntity, ?> renderer, BlockEntity entity, Vec3 eye) {
 		return renderer.shouldRender(entity, GiantLooks.nearerEye(eye, Vec3.atCenterOf(entity.getBlockPos()), Minecraft.getInstance().getCameraEntity()));
 	}
 }

@@ -5,9 +5,10 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -21,14 +22,15 @@ import net.minecraft.world.item.enchantment.effects.ExplodeEffect;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.SimpleExplosionDamageCalculator;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.depth.Depth;
+import shrinkbeyond.giant.Company;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.little.LittleArrow;
 import shrinkbeyond.little.LittleBoat;
 import shrinkbeyond.little.LittleCart;
+import shrinkbeyond.little.LittleCushion;
 import shrinkbeyond.little.LittleFrame;
 import shrinkbeyond.little.LittlePainting;
 import shrinkbeyond.little.LittleThrown;
@@ -44,12 +46,13 @@ public final class Hits {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((ShieldBlockEvent event) -> {
+		ShieldBlockEvent.BUS.addListener(event -> {
 			LivingEntity blocker = event.getEntity();
 			Entity striker = event.getDamageSource().getDirectEntity();
 			if (TinySize.isTiny(blocker) && (striker == null || striker.getBbHeight() > blocker.getBbHeight() * TOO_BIG_TO_BLOCK)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 	}
 
@@ -84,7 +87,7 @@ public final class Hits {
 			return !LittleStands.isLittle(stand);
 		}
 		if (thing instanceof BlockAttachedEntity) {
-			return !(thing instanceof LittleFrame || thing instanceof LittlePainting);
+			return !(thing instanceof LittleFrame || thing instanceof LittlePainting || thing instanceof LittleCushion);
 		}
 		return thing instanceof VehicleEntity && !(thing instanceof LittleBoat || thing instanceof LittleCart);
 	}
@@ -97,10 +100,10 @@ public final class Hits {
 		}
 		for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(reach), near -> near != player && near != target
 			&& !near.isSpectator() && !player.isAlliedTo(near) && target.distanceToSqr(near) <= reach * reach
-			&& !(near instanceof TamableAnimal pet && pet.isTame() && player.getUUID().equals(pet.getOwnerUUID()))
+			&& !(near instanceof TamableAnimal pet && pet.isTame() && Company.isPetOf(pet, player))
 			&& !(near instanceof ArmorStand stand && stand.isMarker()))) {
 			Vec3 away = near.position().subtract(target.position());
-			double budge = Math.min(1.0, EntityType.PLAYER.getHeight() * scale / near.getBbHeight());
+			double budge = Math.min(1.0, EntityTypes.PLAYER.getHeight() * scale / near.getBbHeight());
 			double power = (MaceItem.SMASH_ATTACK_KNOCKBACK_RADIUS - away.length() / scale) * 0.7 * (player.fallDistance > 5.0F ? 2 : 1)
 				* (1.0 - near.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE)) * budge;
 			if (power > 0.0) {
@@ -121,7 +124,7 @@ public final class Hits {
 			null, null,
 			new SimpleExplosionDamageCalculator(false, effect.damageType().isPresent(), Optional.of((float) (throwing * scale)), effect.immuneBlocks()),
 			at.x, at.y, at.z, (float) (effect.radius().calculate(enchantmentLevel) * scale), false, Level.ExplosionInteraction.NONE,
-			ParticleTypes.SMALL_GUST, ParticleTypes.SMALL_GUST, effect.sound()
+			ParticleTypes.SMALL_GUST, ParticleTypes.SMALL_GUST, WeightedList.of(), effect.sound().orElse(null)
 		);
 	}
 }

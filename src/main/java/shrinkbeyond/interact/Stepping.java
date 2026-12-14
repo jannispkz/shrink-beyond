@@ -9,7 +9,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import shrinkbeyond.giant.GiantSize;
@@ -36,12 +35,12 @@ public final class Stepping {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player) {
 				tick(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> AROUND.remove(event.getEntity().getUUID()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> AROUND.remove(event.getEntity().getUUID()));
 	}
 
 	private static void tick(ServerPlayer small) {
@@ -101,6 +100,6 @@ public final class Stepping {
 		// The ground would otherwise slow them down before they leave it.
 		small.setOnGround(false);
 		// Their own game moves them, so it has to hear about it.
-		small.hurtMarked = true;
+		small.syncVelocity = true;
 	}
 }

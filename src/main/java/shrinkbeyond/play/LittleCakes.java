@@ -58,7 +58,7 @@ final class LittleCakes {
 			player.getFoodData().eat(2, 0.1F);
 			Circuits.hear(level, region.box().getCenter(), GameEvent.EAT, GameEvent.Context.of(player));
 			if (candle) {
-				TinyDrops.drop(server, region, Block.getDrops(state, server, region.pos(), null).stream().map(TinyItem::shrink).toList());
+				TinyDrops.drop(server, region, Block.getDrops(state, server, region.pos(), null, player, ItemStack.EMPTY).stream().map(TinyItem::shrink).toList());
 			}
 		}
 		return true;

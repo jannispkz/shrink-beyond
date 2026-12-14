@@ -4,7 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.crafting.CampfireCookingRecipe;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Final;
@@ -33,7 +35,7 @@ abstract class TinyCampfireMixin {
 	private static boolean shrinkbeyond$smokingTiny;
 
 	@ModifyArg(
-		method = "getCookableRecipe",
+		method = "placeFood",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/crafting/SingleRecipeInput;<init>(Lnet/minecraft/world/item/ItemStack;)V")
 	)
 	private ItemStack shrinkbeyond$knowTinyFood(ItemStack food) {
@@ -41,11 +43,14 @@ abstract class TinyCampfireMixin {
 	}
 
 	@Inject(method = "cookTick", at = @At("HEAD"))
-	private static void shrinkbeyond$serveTinyFood(Level level, BlockPos pos, BlockState state, CampfireBlockEntity campfire, CallbackInfo info) {
+	private static void shrinkbeyond$serveTinyFood(
+		ServerLevel level, BlockPos pos, BlockState state, CampfireBlockEntity campfire,
+		RecipeManager.CachedCheck<SingleRecipeInput, CampfireCookingRecipe> recipes, CallbackInfo info
+	) {
 		TinyCampfireMixin fire = (TinyCampfireMixin) (Object) campfire;
 		for (int slot = 0; slot < campfire.getItems().size(); slot++) {
-			if (level instanceof ServerLevel server && TinyItem.isTiny(campfire.getItems().get(slot)) && fire.cookingProgress[slot] + 1 >= fire.cookingTime[slot]) {
-				BigCampfire.serve(server, pos, state, campfire, slot);
+			if (TinyItem.isTiny(campfire.getItems().get(slot)) && fire.cookingProgress[slot] + 1 >= fire.cookingTime[slot]) {
+				BigCampfire.serve(level, pos, state, campfire, slot);
 			}
 		}
 	}

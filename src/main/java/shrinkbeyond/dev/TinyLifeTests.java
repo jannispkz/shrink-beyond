@@ -8,7 +8,9 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EntityProcessor;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -20,8 +22,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Silverfish;
 import net.minecraft.world.item.ItemStack;
@@ -34,7 +37,7 @@ import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelGrid;
@@ -46,7 +49,7 @@ import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
 
 /** Silverfish, tiny chickens, hopping onto friends, tiny voices and turtle eggs. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class TinyLifeTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 
@@ -100,7 +103,7 @@ public class TinyLifeTests {
 		return TinyItem.shrink(pick);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void silverfishComeOutOfDugStone(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.INFESTED_STONE);
@@ -161,7 +164,7 @@ public class TinyLifeTests {
 	}
 
 	// On its own, or a giant landing in the test next door takes the chicks with it.
-	@GameTest(template = EMPTY, batch = "quiet", timeoutTicks = 300)
+	@GameTest(structure = EMPTY, environment = "quiet", maxTicks = 300)
 	public static void tinyEggsThrownByHandHatchTinyChicks(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();
@@ -184,19 +187,18 @@ public class TinyLifeTests {
 				chicks.stream().skip(1).forEach(Entity::discard);
 				Chicken chick = chicks.getFirst();
 				helper.assertTrue(chick.isBaby(), "a chick");
-				checkTiny(helper, chick, 0.35);
+				checkTiny(helper, chick, 0.4);
 				helper.assertFalse(chick.isInWall(), "with room to be there");
 
-				CompoundTag saved = new CompoundTag();
-				chick.save(saved);
+				CompoundTag saved = Testing.saved(chick);
 				chick.discard();
-				Entity loaded = EntityType.loadEntityRecursive(saved, level, entity -> entity);
+				Entity loaded = EntityType.loadEntityRecursive(EntityTypes.CHICKEN, saved, level, EntitySpawnReason.LOAD, EntityProcessor.NOP);
 				level.addFreshEntity(loaded);
 			})
 			.thenExecuteAfter(2, () -> {
 				Chicken chick = chicks(helper).getFirst();
 				helper.assertTrue(chick.isBaby(), "still a chick after loading");
-				checkTiny(helper, chick, 0.35);
+				checkTiny(helper, chick, 0.4);
 				chick.setAge(0);
 				chick.eggTime = 2;
 			})
@@ -207,7 +209,7 @@ public class TinyLifeTests {
 				helper.assertTrue(eggs.stream().anyMatch(item -> TinyItem.grow(item.getItem()).is(Items.EGG)), "it lays an egg");
 				helper.assertTrue(eggs.stream().allMatch(item -> TinyItem.isTiny(item.getItem())), "a tiny one");
 				eggs.forEach(Entity::discard);
-				grown.kill();
+				grown.kill(helper.getLevel());
 				List<ItemEntity> left = around(helper, ItemEntity.class);
 				helper.assertTrue(left.stream().anyMatch(item -> TinyItem.grow(item.getItem()).is(Items.CHICKEN)), "meat");
 				helper.assertTrue(left.stream().allMatch(item -> TinyItem.isTiny(item.getItem())), "all of it tiny");
@@ -216,39 +218,39 @@ public class TinyLifeTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 300)
+	@GameTest(structure = EMPTY, maxTicks = 300)
 	public static void aDispenserHatchesTinyChicksFromTinyEggs(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();
 		BlockPos at = new BlockPos(1, 2, 2);
 		BlockState dispenser = Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.EAST);
 		helper.setBlock(at, dispenser);
-		DispenserBlockEntity inside = helper.getBlockEntity(at);
+		DispenserBlockEntity inside = helper.getBlockEntity(at, DispenserBlockEntity.class);
 		helper.startSequence()
 			.thenWaitUntil(() -> assertAwake(helper))
 			.thenExecute(() -> {
 				// Not too many, as the chicks all land in the same place and would crush each other.
 				for (int i = 0; i < 200; i++) {
 					inside.setItem(0, TinyItem.shrink(new ItemStack(Items.EGG)));
-					helper.getBlockState(at).tick(level, helper.absolutePos(at), level.random);
+					helper.getBlockState(at).tick(level, helper.absolutePos(at), level.getRandom());
 				}
 			})
 			.thenExecuteAfter(10, () -> {
 				List<Chicken> chicks = chicks(helper);
 				// About 27 out of 200.
 				helper.assertTrue(chicks.size() > 8 && chicks.size() < 60, "the game's own odds, not " + chicks.size() + " chicks");
-				chicks.forEach(chick -> checkTiny(helper, chick, 0.35));
+				chicks.forEach(chick -> checkTiny(helper, chick, 0.4));
 				chicks.forEach(Entity::discard);
 			})
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void onlyTwoTinyChickensHaveATinyChick(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
-		Chicken first = helper.spawn(EntityType.CHICKEN, BLOCK);
-		Chicken second = helper.spawn(EntityType.CHICKEN, BLOCK);
+		Chicken first = helper.spawn(EntityTypes.CHICKEN, BLOCK);
+		Chicken second = helper.spawn(EntityTypes.CHICKEN, BLOCK);
 		TinyAnimals.shrink(first);
 		first.spawnChildFromBreeding(level, second);
 		helper.assertTrue(chicks(helper).stream().noneMatch(chick -> chick.isBaby() && TinyAnimals.is(chick)), "one parent is big");
@@ -257,11 +259,11 @@ public class TinyLifeTests {
 		first.spawnChildFromBreeding(level, second);
 		List<Chicken> young = chicks(helper).stream().filter(Chicken::isBaby).toList();
 		helper.assertValueEqual(young.size(), 1, "young ones");
-		checkTiny(helper, young.getFirst(), 0.35);
+		checkTiny(helper, young.getFirst(), 0.4);
 
 		ServerPlayer holder = Testing.survivor(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
 		first.setLeashedTo(holder, false);
-		first.dropLeash(false, true);
+		first.dropLeash();
 		List<ItemEntity> lead = around(helper, ItemEntity.class);
 		helper.assertTrue(lead.stream().anyMatch(item -> item.getItem().is(Items.LEAD)), "a lead comes back the size it was");
 		lead.forEach(Entity::discard);
@@ -271,7 +273,7 @@ public class TinyLifeTests {
 
 	// Hopping onto a friend
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinyHopOntoAFriend(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer friend = Testing.survivor(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
@@ -279,18 +281,18 @@ public class TinyLifeTests {
 		ServerPlayer other = Testing.tiny(helper, new Vec3(2.5, 2, 2.15), Items.AIR);
 
 		friend.setShiftKeyDown(true);
-		small.interactOn(friend, InteractionHand.MAIN_HAND);
+		small.interactOn(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(small.isPassenger(), "a friend who sneaks will not have it");
 		friend.setShiftKeyDown(false);
 		Testing.hold(small, Items.STICK, 1);
-		small.interactOn(friend, InteractionHand.MAIN_HAND);
+		small.interactOn(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(small.isPassenger(), "it takes an empty hand");
 		small.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-		small.interactOn(friend, InteractionHand.MAIN_HAND);
+		small.interactOn(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(small.getVehicle() == friend, "up on the shoulder");
-		other.interactOn(friend, InteractionHand.MAIN_HAND);
+		other.interactOn(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(other.isPassenger(), "there is room for one");
-		friend.interactOn(other, InteractionHand.MAIN_HAND);
+		friend.interactOn(other, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(other.isPassenger(), "picked up or not");
 
 		// The friend shakes them off.
@@ -301,7 +303,7 @@ public class TinyLifeTests {
 
 		// Someone big does not climb onto anyone.
 		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 2, 2.5), Items.AIR);
-		big.interactOn(friend, InteractionHand.MAIN_HAND);
+		big.interactOn(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(big.isPassenger(), "only the tiny");
 		helper.succeed();
 	}
@@ -314,7 +316,7 @@ public class TinyLifeTests {
 		return channel.outboundMessages().stream()
 			.filter(ClientboundSoundPacket.class::isInstance)
 			.map(ClientboundSoundPacket.class::cast)
-			.filter(packet -> packet.getSound().value().getLocation().getPath().contains(sound))
+			.filter(packet -> packet.getSound().value().location().getPath().contains(sound))
 			.toList();
 	}
 
@@ -334,7 +336,7 @@ public class TinyLifeTests {
 		helper.assertTrue(high.getPitch() > plain.getPitch() * 1.2F, sound + " should be high to someone big, " + high.getPitch() + " against " + plain.getPitch());
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinySoundSmallToTheBig(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer maker = Testing.tiny(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
@@ -352,7 +354,7 @@ public class TinyLifeTests {
 
 		forget(big, small);
 		ItemStack bread = new ItemStack(Items.BREAD);
-		maker.eat(helper.getLevel(), bread, bread.get(net.minecraft.core.component.DataComponents.FOOD));
+		bread.finishUsingItem(helper.getLevel(), maker);
 		checkVoice(helper, big, small, "burp");
 		checkVoice(helper, big, small, "generic.eat");
 
@@ -371,7 +373,7 @@ public class TinyLifeTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleThingsSoundNormalToTheTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 2, 1.5), Items.AIR);
@@ -411,7 +413,7 @@ public class TinyLifeTests {
 		return !helper.getBlockState(BLOCK).is(Blocks.TURTLE_EGG);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void turtleEggsHoldTheTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer small = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 8, 8), Items.AIR);

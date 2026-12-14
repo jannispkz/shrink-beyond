@@ -2,13 +2,13 @@ package shrinkbeyond.home;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.CarpetBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceBlock;
@@ -50,7 +50,7 @@ final class HomeDecay {
 			plan.change(x, y, z, Blocks.CARVED_PUMPKIN.withPropertiesOf(state));
 		} else if (state.is(Blocks.CAMPFIRE)) {
 			plan.change(x, y, z, state.setValue(BlockStateProperties.LIT, false));
-		} else if (state.getLightEmission() > 1 || block instanceof DoorBlock || state.is(Blocks.CHAIN) && random.nextBoolean() || state.is(Blocks.CAKE)) {
+		} else if (state.getLightEmission() > 1 || block instanceof DoorBlock || state.is(Blocks.IRON_CHAIN) && random.nextBoolean() || state.is(Blocks.CAKE)) {
 			plan.dig(x, y, z, x, y, z);
 		} else if (state.is(Blocks.WATER_CAULDRON)) {
 			plan.put(x, y, z, Blocks.CAULDRON);
@@ -58,7 +58,7 @@ final class HomeDecay {
 			plan.put(x, y, z, Blocks.COARSE_DIRT);
 		} else if (block instanceof FlowerPotBlock) {
 			plan.put(x, y, z, random.nextBoolean() ? Blocks.POTTED_DEAD_BUSH : Blocks.FLOWER_POT);
-		} else if (block instanceof BushBlock && !state.is(Blocks.RED_MUSHROOM) && !state.is(Blocks.BROWN_MUSHROOM)) {
+		} else if (block instanceof VegetationBlock && !state.is(Blocks.RED_MUSHROOM) && !state.is(Blocks.BROWN_MUSHROOM)) {
 			Block weed = switch (random.nextInt(5)) {
 				case 0, 1 -> Blocks.SHORT_GRASS;
 				case 2 -> Blocks.DEAD_BUSH;

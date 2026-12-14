@@ -4,13 +4,12 @@ import static shrinkbeyond.dev.Testing.EMPTY;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -22,7 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -33,7 +32,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Little Nether portals, and the ones they lead to. Each in a batch of its own, as they build in the same Nether. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class PortalTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	/** How high the ground is in the Nether of these tests. */
@@ -76,7 +75,7 @@ public class PortalTests {
 	private static void standIn(Entity entity, Level from, BlockPos corner) {
 		entity.setPos(new Vec3(corner.getX() + 1.0, corner.getY(), corner.getZ() + 0.5).scale(1.0 / 16));
 		for (int tick = 0; tick < 100 && entity.level() == from && entity.isAlive(); tick++) {
-			entity.move(MoverType.SELF, Vec3.ZERO);
+			entity.applyEffectsFromBlocks(entity.position(), entity.position());
 			entity.baseTick();
 		}
 	}
@@ -109,14 +108,14 @@ public class PortalTests {
 	}
 
 	private static ServerPlayer traveller(GameTestHelper helper, BlockPos corner) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = Testing.ready(helper.makeMockServerPlayerInLevel());
 		TinySize.setScale(player, TinySize.TINY_SCALE);
 		player.refreshDimensions();
 		player.setPos(new Vec3(corner.getX() + 1.0, corner.getY(), corner.getZ() + 4.5).scale(1.0 / 16));
 		return player;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleFrameLightsUp(GameTestHelper helper) {
 		BlockPos corner = frame(helper, first(helper, BLOCK).offset(7, 1, 8));
 		ServerPlayer player = traveller(helper, corner);
@@ -136,7 +135,7 @@ public class PortalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aFrameAcrossBlocksLosesAllOfItsPortal(GameTestHelper helper) {
 		// Two pixels to the left of the seam, and two to the right, half in the floor and half above it.
 		BlockPos corner = frame(helper, first(helper, BLOCK).offset(15, 14, 8));
@@ -151,7 +150,7 @@ public class PortalTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void twoPixelsHighIsNoPortal(GameTestHelper helper) {
 		BlockPos corner = frame(helper, first(helper, BLOCK).offset(7, 1, 8));
 		PixelLevel pixels = new PixelLevel(helper.getLevel());
@@ -164,7 +163,7 @@ public class PortalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = "littleportal")
+	@GameTest(structure = EMPTY, environment = "littleportal")
 	public static void aLittlePortalLeadsToALittlePortalAndBack(GameTestHelper helper) {
 		ServerLevel nether = nether(helper, true);
 		BlockPos corner = frame(helper, first(helper, BLOCK).offset(7, 1, 8));
@@ -172,7 +171,7 @@ public class PortalTests {
 		strike(helper, player, corner);
 		Level home = player.level();
 		standIn(player, home, corner);
-		helper.assertTrue(player.level() == nether, "in the Nether, not in " + player.level().dimension().location());
+		helper.assertTrue(player.level() == nether, "in the Nether, not in " + player.level().dimension().identifier());
 		BlockPos middle = there(helper);
 		helper.assertTrue(player.position().distanceTo(Vec3.atCenterOf(middle)) < 2.0, "right there, not " + player.position() + " for " + middle);
 		helper.assertValueEqual(count(nether, middle, 18, Blocks.NETHER_PORTAL), 6, "pixels of portal over there");
@@ -195,7 +194,7 @@ public class PortalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = "littleportalledge")
+	@GameTest(structure = EMPTY, environment = "littleportalledge")
 	public static void aPortalWithoutGroundGetsALedge(GameTestHelper helper) {
 		ServerLevel nether = nether(helper, false);
 		BlockPos corner = frame(helper, first(helper, BLOCK).offset(7, 1, 8));
@@ -209,7 +208,7 @@ public class PortalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = "littleportalitem")
+	@GameTest(structure = EMPTY, environment = "littleportalitem")
 	public static void tinyThingsGoThroughAndBigOnesDoNot(GameTestHelper helper) {
 		ServerLevel nether = nether(helper, true);
 		BlockPos corner = frame(helper, first(helper, BLOCK).offset(7, 1, 8));

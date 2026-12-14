@@ -2,27 +2,23 @@ package shrinkbeyond.client;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.ChunkRenderTypeSet;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Holes;
@@ -33,13 +29,12 @@ import shrinkbeyond.pixel.PixelGrid;
  * texel, so this also works for slopes. The handle of a lever leans, so once it has been dug into it is drawn pixel by
  * pixel, the way it is aimed at.
  */
-public class FixtureModel extends BakedModelWrapper<BakedModel> {
-	/** Position, colour, texture, light and normal of one corner. */
-	private static final int CORNER = 8;
-	private static final ModelProperty<Cut> CUT = new ModelProperty<>();
+public class FixtureModel extends ChangedModel {
 	private static final Set<String> CONTENTS = Set.of(
 		"block/water_still", "block/lava_still", "block/powder_snow", "block/campfire_fire", "block/soul_campfire_fire"
 	);
+	/** The position and the place on the texture, among the numbers of a corner. */
+	private static final int[] PLACED = {0, 1, 2, Quads.U, Quads.V};
 	/** The corners of each side of a cube, in the order the game draws them: down, up, north, south, west, east. */
 	private static final int[][][] CORNERS = {
 		{{0, 0, 1}, {0, 0, 0}, {1, 0, 0}, {1, 0, 1}},
@@ -51,28 +46,28 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 	};
 
 	/**
-	 * What the block was, what is left of it, and what shows where it was cut.
+	 * What the block was and what is left of it.
 	 *
 	 * @param crossing whether parts of the model run through each other, with faces that nobody sees until one is gone
 	 * @param stick what is left of a lever handle that was dug into, or null
 	 */
-	private record Cut(PixelGrid whole, PixelGrid left, Map<RenderType, List<BakedQuad>> walls, boolean crossing, @Nullable List<Peg> stick) {
+	private record Cut(PixelGrid whole, PixelGrid left, boolean crossing, @Nullable List<Peg> stick) {
 	}
 
 	/** One pixel of a lever handle, and where its colour is on the texture. */
 	private record Peg(int index, int column, int row) {
 	}
 
-	public FixtureModel(BakedModel original) {
+	public FixtureModel(BlockStateModel original) {
 		super(original);
 	}
 
 	@Override
-	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-		ModelData own = super.getModelData(level, pos, state, data);
+	public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
 		// Chunks are drawn from copies of the world, which know nothing about holes.
-		if (own.has(CUT) || Minecraft.getInstance().level == null || Holes.at(Minecraft.getInstance().level, pos, state) == null) {
-			return own;
+		if (Minecraft.getInstance().level == null || Holes.at(Minecraft.getInstance().level, pos, state) == null) {
+			super.collectParts(level, pos, state, random, parts);
+			return;
 		}
 		PixelGrid whole = Fixtures.whole(state);
 		PixelGrid left = Fixtures.pixels(Minecraft.getInstance().level, pos, state);
@@ -93,80 +88,63 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 				dugStick = true;
 			}
 		}
-		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(
+		Cut cut = new Cut(whole, left, state.getBlock() instanceof CampfireBlock, dugStick ? stick : null);
+		for (BlockStateModelPart part : Models.parts(this.original, level, pos, state, random)) {
+			parts.add(QuadPart.of(part, quads -> cut(quads, cut)));
+		}
+		List<BakedQuad> walls = PixelModel.insideOf(
 			level, pos.immutable(), leftRest.build(), wholeRest.build(),
-			ShellLight.even(LightTexture.pack(level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.SKY, pos)))
+			ShellLight.even(LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.SKY, pos)))
 		);
-		return own.derive().with(CUT, new Cut(whole, left, walls, state.getBlock() instanceof CampfireBlock, dugStick ? stick : null)).build();
+		parts.add(QuadPart.inside(walls, this.particleMaterial(level, pos, state)));
 	}
 
-	@Override
-	public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-		ChunkRenderTypeSet own = super.getRenderTypes(state, random, data);
-		Cut cut = data.get(CUT);
-		return cut == null ? own : ChunkRenderTypeSet.union(own, ChunkRenderTypeSet.of(cut.walls().keySet()));
-	}
-
-	@Override
-	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-		Cut cut = data.get(CUT);
-		if (cut == null) {
-			return super.getQuads(state, side, random, data, type);
-		}
+	private static List<BakedQuad> cut(List<BakedQuad> all, Cut cut) {
 		List<BakedQuad> quads = new ArrayList<>();
-		// Walls may be drawn in a layer the block itself does not use.
-		if (type == null || state == null || this.originalModel.getRenderTypes(state, RandomSource.create(0), data).contains(type)) {
-			TextureAtlasSprite stick = null;
-			for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
-				String texture = quad.getSprite().contents().name().getPath();
-				if (CONTENTS.contains(texture)) {
-					// What is in a cauldron has no pixels to lose, and neither has a fire.
-					quads.add(quad);
-				} else if (!texture.equals("block/lever")) {
-					cut(quad, cut, quads);
-				} else if (cut.stick() == null) {
-					quads.add(quad);
-				} else {
-					stick = quad.getSprite();
-				}
-			}
-			if (stick != null) {
-				for (Peg peg : cut.stick()) {
-					draw(peg, cut.left(), stick, quads);
-				}
+		BakedQuad.MaterialInfo stick = null;
+		for (BakedQuad quad : all) {
+			String texture = Quads.sprite(quad).contents().name().getPath();
+			if (CONTENTS.contains(texture)) {
+				// What is in a cauldron has no pixels to lose, and neither has a fire.
+				quads.add(quad);
+			} else if (!texture.equals("block/lever")) {
+				// Where parts run through each other, the walls of the holes have a face once it can be seen.
+				Vec3 ahead = Vec3.atLowerCornerOf(quad.direction().getUnitVec3i());
+				cut(quad, spot -> cut.crossing() && isPart(cut.whole(), spot.add(ahead)) || isGone(cut, spot), quads);
+			} else if (cut.stick() == null) {
+				quads.add(quad);
+			} else {
+				stick = quad.materialInfo();
 			}
 		}
-		if (side == null) {
-			if (type != null) {
-				quads.addAll(cut.walls().getOrDefault(type, List.of()));
-			} else {
-				cut.walls().values().forEach(quads::addAll);
+		if (stick != null) {
+			for (Peg peg : cut.stick()) {
+				draw(peg, cut.left(), stick, quads);
 			}
 		}
 		return quads;
 	}
 
-	private static void cut(BakedQuad quad, Cut cut, List<BakedQuad> result) {
-		int[] vertices = quad.getVertices();
-		Vec3[] corners = new Vec3[4];
+	/** Takes the texels out of a face that have nothing behind them any more, asked by the spot in pixels right behind them. */
+	static void cut(BakedQuad quad, Predicate<Vec3> gone, List<BakedQuad> result) {
+		int[] corners = Quads.corners(quad);
+		Vec3[] spots = new Vec3[4];
 		for (int i = 0; i < 4; i++) {
-			corners[i] = new Vec3(at(vertices, i, 0), at(vertices, i, 1), at(vertices, i, 2));
+			spots[i] = new Vec3(Quads.at(corners, i, 0), Quads.at(corners, i, 1), Quads.at(corners, i, 2));
 		}
-		Vec3 normal = corners[1].subtract(corners[0]).cross(corners[2].subtract(corners[0])).normalize();
-		if (normal.dot(Vec3.atLowerCornerOf(quad.getDirection().getNormal())) < 0) {
+		Vec3 normal = spots[1].subtract(spots[0]).cross(spots[2].subtract(spots[0])).normalize();
+		if (normal.dot(Vec3.atLowerCornerOf(quad.direction().getUnitVec3i())) < 0) {
 			normal = normal.scale(-1);
 		}
-		int across = texels(quad.getSprite(), vertices, 0, 1);
-		int up = texels(quad.getSprite(), vertices, 0, 3);
+		int across = texels(Quads.sprite(quad), corners, 0, 1);
+		int up = texels(Quads.sprite(quad), corners, 0, 3);
 
 		boolean[] there = new boolean[across * up];
 		boolean whole = true;
 		for (int j = 0; j < up; j++) {
 			for (int i = 0; i < across; i++) {
-				Vec3 middle = between(corners, (i + 0.5) / across, (j + 0.5) / up);
-				// The walls of the holes have a face there once it can be seen.
-				boolean hidden = cut.crossing() && isPart(cut.whole(), middle.add(normal.scale(0.5 / 16)).scale(16));
-				there[j * across + i] = !hidden && !isGone(cut, middle.subtract(normal.scale(0.5 / 16)).scale(16));
+				Vec3 middle = between(spots, (i + 0.5) / across, (j + 0.5) / up);
+				there[j * across + i] = !gone.test(middle.subtract(normal.scale(0.5 / 16)).scale(16));
 				whole &= there[j * across + i];
 			}
 		}
@@ -194,15 +172,15 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 						there[y * across + x] = false;
 					}
 				}
-				result.add(part(quad, (float) i / across, (float) endI / across, (float) j / up, (float) endJ / up));
+				result.add(part(quad, corners, (float) i / across, (float) endI / across, (float) j / up, (float) endJ / up));
 			}
 		}
 	}
 
 	/** How many texels of the texture lie between two corners. */
-	private static int texels(TextureAtlasSprite sprite, int[] vertices, int from, int to) {
-		float across = Math.abs(at(vertices, to, 4) - at(vertices, from, 4)) / (sprite.getU1() - sprite.getU0()) * sprite.contents().width();
-		float down = Math.abs(at(vertices, to, 5) - at(vertices, from, 5)) / (sprite.getV1() - sprite.getV0()) * sprite.contents().height();
+	private static int texels(TextureAtlasSprite sprite, int[] corners, int from, int to) {
+		float across = Math.abs(Quads.at(corners, to, Quads.U) - Quads.at(corners, from, Quads.U)) / (sprite.getU1() - sprite.getU0()) * sprite.contents().width();
+		float down = Math.abs(Quads.at(corners, to, Quads.V) - Quads.at(corners, from, Quads.V)) / (sprite.getV1() - sprite.getV0()) * sprite.contents().height();
 		return Math.clamp(Math.round(Math.max(across, down)), 1, 32);
 	}
 
@@ -249,10 +227,11 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 	}
 
 	/** The sides of a pixel that nothing covers, each in the one colour of that pixel. */
-	private static void draw(Peg peg, PixelGrid left, TextureAtlasSprite sprite, List<BakedQuad> result) {
+	private static void draw(Peg peg, PixelGrid left, BakedQuad.MaterialInfo material, List<BakedQuad> result) {
 		int x = peg.index() & 15;
 		int y = peg.index() >> 8;
 		int z = peg.index() >> 4 & 15;
+		TextureAtlasSprite sprite = material.sprite();
 		float u = sprite.getU((peg.column() + 0.5F) / 16);
 		float v = sprite.getV((peg.row() + 0.5F) / 16);
 		for (Direction side : Direction.values()) {
@@ -262,39 +241,33 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 			if (nextX >= 0 && nextX < 16 && nextY >= 0 && nextY < 16 && nextZ >= 0 && nextZ < 16 && left.isFilled(nextX, nextY, nextZ)) {
 				continue;
 			}
-			int[] vertices = new int[4 * CORNER];
+			int[] corners = new int[4 * Quads.CORNER];
 			for (int corner = 0; corner < 4; corner++) {
 				int[] at = CORNERS[side.get3DDataValue()][corner];
-				vertices[corner * CORNER] = Float.floatToRawIntBits((x + at[0]) / 16.0F);
-				vertices[corner * CORNER + 1] = Float.floatToRawIntBits((y + at[1]) / 16.0F);
-				vertices[corner * CORNER + 2] = Float.floatToRawIntBits((z + at[2]) / 16.0F);
-				vertices[corner * CORNER + 3] = -1;
-				vertices[corner * CORNER + 4] = Float.floatToRawIntBits(u);
-				vertices[corner * CORNER + 5] = Float.floatToRawIntBits(v);
+				Quads.set(corners, corner, 0, (x + at[0]) / 16.0F);
+				Quads.set(corners, corner, 1, (y + at[1]) / 16.0F);
+				Quads.set(corners, corner, 2, (z + at[2]) / 16.0F);
+				Quads.set(corners, corner, Quads.U, u);
+				Quads.set(corners, corner, Quads.V, v);
+				corners[corner * Quads.CORNER + Quads.COLOR] = -1;
 			}
-			result.add(new BakedQuad(vertices, -1, side, sprite, true, false));
+			result.add(Quads.of(corners, side, material));
 		}
 	}
 
 	/** A smaller piece of a face, with the same piece of its texture. */
-	private static BakedQuad part(BakedQuad quad, float left, float right, float bottom, float top) {
-		int[] from = quad.getVertices();
-		int[] vertices = from.clone();
+	private static BakedQuad part(BakedQuad quad, int[] from, float left, float right, float bottom, float top) {
+		int[] corners = from.clone();
 		for (int corner = 0; corner < 4; corner++) {
 			float across = corner == 1 || corner == 2 ? right : left;
 			float up = corner >= 2 ? top : bottom;
-			// Position and texture, not the colour, light and normal in between.
-			for (int value : new int[] {0, 1, 2, 4, 5}) {
-				float low = lerp(across, at(from, 0, value), at(from, 1, value));
-				float high = lerp(across, at(from, 3, value), at(from, 2, value));
-				vertices[corner * CORNER + value] = Float.floatToRawIntBits(lerp(up, low, high));
+			for (int value : PLACED) {
+				float low = lerp(across, Quads.at(from, 0, value), Quads.at(from, 1, value));
+				float high = lerp(across, Quads.at(from, 3, value), Quads.at(from, 2, value));
+				Quads.set(corners, corner, value, lerp(up, low, high));
 			}
 		}
-		return new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
-	}
-
-	private static float at(int[] vertices, int corner, int offset) {
-		return Float.intBitsToFloat(vertices[corner * CORNER + offset]);
+		return Quads.like(quad, corners, quad.direction());
 	}
 
 	private static float lerp(float part, float from, float to) {

@@ -12,7 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,7 +25,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.EntityDimensions;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -36,14 +36,13 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityMountEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -66,7 +65,7 @@ public final class GiantSize {
 	public static final double HUGE = 16.0;
 	public static final double COLOSSAL = 64.0;
 
-	private static final ResourceLocation MODIFIER = ShrinkBeyond.id("giant");
+	private static final Identifier MODIFIER = ShrinkBeyond.id("giant");
 	private static final int CHANGE_TICKS = 16;
 	/** Growing out over the clouds takes a little longer. */
 	private static final int COLOSSAL_CHANGE_TICKS = 40;
@@ -113,57 +112,60 @@ public final class GiantSize {
 		((BiggestValue) Attributes.BLOCK_INTERACTION_RANGE.value()).shrinkbeyond$setMaxValue(256.0);
 		((BiggestValue) Attributes.ENTITY_INTERACTION_RANGE.value()).shrinkbeyond$setMaxValue(256.0);
 		// A giant saved before keeps what they could reach then, until it is worked out again.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {
 			if (isGiant(event.getEntity())) {
 				setScale(event.getEntity(), scaleOf(event.getEntity()));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> finishChanging(event.getEntity()));
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> tick(event.server()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> finishChanging(event.getEntity()));
 		// A server that stops saves everybody first, and not all of them leave the usual way after that.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(GiantSize::finishChanging));
+		ServerStoppingEvent.BUS.addListener(event -> event.getServer().getPlayerList().getPlayers().forEach(GiantSize::finishChanging));
 		// Leaving the End makes a new player object without modifiers, which would reset the size.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
+		PlayerEvent.Clone.BUS.addListener(event -> {
 			if (!event.isWasDeath() && isGiant(event.getOriginal())) {
 				setScale(event.getEntity(), scaleOf(event.getOriginal()));
 			}
 		});
 		// A drop that would break the legs of a normal player is a small step for a giant.
-		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
+		LivingFallEvent.BUS.addListener(event -> {
 			if (isGiant(event.getEntity())) {
 				event.setDistance((float) (event.getDistance() / scaleOf(event.getEntity())));
 			}
 		});
 		// Whoever is taller than the clouds does not even notice what something down on the ground does to their ankles.
 		// A warden or a wither is something else.
-		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
+		LivingAttackEvent.BUS.addListener(event -> {
 			Entity attacker = event.getSource().getEntity();
 			if (isColossal(event.getEntity()) && softness(event.getEntity(), event.getSource()) > HUGE * 1.01
 				&& !isBoss(attacker)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// A whole farm fits around a giant's ankles, and none of it can squeeze them.
-		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
+		LivingAttackEvent.BUS.addListener(event -> {
 			if (isGiant(event.getEntity()) && event.getSource().is(DamageTypes.CRAMMING)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// An arrow that would hurt a normal player is a prick to someone this big.
-		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) -> {
+		LivingHurtEvent.BUS.addListener(event -> {
 			if (isGiant(event.getEntity())) {
 				event.setAmount((float) (event.getAmount() / softness(event.getEntity(), event.getSource())));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerSleepInBedEvent event) -> {
+		PlayerSleepInBedEvent.BUS.addListener(event -> {
 			if (isGiant(event.getEntity())) {
 				event.setResult(Player.BedSleepingProblem.OTHER_PROBLEM);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((EntityMountEvent event) -> {
+		EntityMountEvent.BUS.addListener(event -> {
 			if (event.isMounting() && isGiant(event.getEntityMounting())) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		GiantTravel.register();
 	}
@@ -184,7 +186,7 @@ public final class GiantSize {
 	public static double softness(Entity giant, DamageSource source) {
 		Entity attacker = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
 		// What is in a bottle is already weaker on a giant, whoever threw it.
-		if (attacker == null || source.getDirectEntity() instanceof ThrownPotion || source.getDirectEntity() instanceof AreaEffectCloud) {
+		if (attacker == null || source.getDirectEntity() instanceof AbstractThrownPotion || source.getDirectEntity() instanceof AreaEffectCloud) {
 			return 1.0;
 		}
 		double theirs = attacker instanceof LivingEntity living ? size(living) : 1.0;
@@ -217,7 +219,7 @@ public final class GiantSize {
 			return body.getScale();
 		}
 		EntityDimensions theirs = body.getDimensions(Pose.STANDING);
-		EntityDimensions usual = EntityType.PLAYER.getDimensions();
+		EntityDimensions usual = EntityTypes.PLAYER.getDimensions();
 		double size = Math.cbrt(theirs.width() * theirs.width() * theirs.height() / (usual.width() * usual.width() * usual.height()));
 		// A zombie or a villager is a finger taller than a player, which is no difference.
 		return Math.abs(size - 1.0) < 0.05 ? 1.0 : size;
@@ -464,7 +466,7 @@ public final class GiantSize {
 			to < from ? SoundEvents.PUFFER_FISH_BLOW_OUT : SoundEvents.PUFFER_FISH_BLOW_UP,
 			SoundSource.PLAYERS, 2.0F, to < from ? 0.9F : 0.5F
 		);
-		player.serverLevel().sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + from, player.getZ(), 30, 0.4 * from, 0.9 * from, 0.4 * from, 0.02);
+		player.level().sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + from, player.getZ(), 30, 0.4 * from, 0.9 * from, 0.4 * from, 0.02);
 	}
 
 	/** One tick of getting bigger or smaller. */
@@ -513,6 +515,16 @@ public final class GiantSize {
 	/** How much faster than normal this player moves, 1 for everything that is not a giant. */
 	public static double pace(Entity entity) {
 		return paceAt(scaleOf(entity));
+	}
+
+	/** How much further than normal this player can hit, 1 for everything that is not a giant. */
+	public static double arms(Entity entity) {
+		return isGiant(entity) ? armsAt(scaleOf(entity)) : 1.0;
+	}
+
+	/** Whatever the size, they can reach down to the ground and to what stands on it, from up where their eyes are. */
+	private static double armsAt(double scale) {
+		return Math.max(Math.pow(scale, 0.75), Player.DEFAULT_EYE_HEIGHT * scale * 1.35 / Player.DEFAULT_ENTITY_INTERACTION_RANGE);
 	}
 
 	private static double paceAt(double scale) {
@@ -579,7 +591,7 @@ public final class GiantSize {
 		// Whatever the size, they can reach down to the ground and to what stands on it, from up where their eyes are.
 		double eyes = Player.DEFAULT_EYE_HEIGHT * scale;
 		set(player, Attributes.BLOCK_INTERACTION_RANGE, Math.max(reach, eyes * 1.4 / Player.DEFAULT_BLOCK_INTERACTION_RANGE));
-		set(player, Attributes.ENTITY_INTERACTION_RANGE, Math.max(reach, eyes * 1.35 / Player.DEFAULT_ENTITY_INTERACTION_RANGE));
+		set(player, Attributes.ENTITY_INTERACTION_RANGE, armsAt(scale));
 		set(player, Attributes.BLOCK_BREAK_SPEED, scale);
 		set(player, Attributes.ATTACK_DAMAGE, Math.sqrt(scale));
 		// These start at nothing, so they are added instead of multiplied. Explosions and wind charges have their own.
@@ -608,6 +620,6 @@ public final class GiantSize {
 	}
 
 	private static void tell(Player player, String message) {
-		player.displayClientMessage(Component.translatable("message.shrinkbeyond." + message), true);
+		player.sendOverlayMessage(Component.translatable("message.shrinkbeyond." + message));
 	}
 }

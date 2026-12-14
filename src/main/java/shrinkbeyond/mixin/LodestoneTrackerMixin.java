@@ -4,7 +4,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
 import net.minecraft.world.item.component.LodestoneTracker;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,7 +32,7 @@ abstract class LodestoneTrackerMixin {
 		}
 		BlockPos pos = this.target.get().pos();
 		// Whether a little one is still there can only be seen while that part of the world is loaded.
-		if (level.isInWorldBounds(pos) && !level.getPoiManager().existsAtPosition(PoiTypes.LODESTONE, pos)
+		if (level.isInWorldBounds(pos) && !level.getPoiManager().existsAtPosition(PoiTypeIds.LODESTONE, pos)
 			&& (!level.isLoaded(pos) || LittleUses.hasLodestone(level, pos))) {
 			info.setReturnValue((LodestoneTracker) (Object) this);
 		}

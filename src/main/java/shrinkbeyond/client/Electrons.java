@@ -25,7 +25,7 @@ final class Electrons {
 		if (!now.equals(cube)) {
 			cube = now;
 			balls = new ArrayList<>();
-			for (BlockPos pos : BlockPos.withinManhattan(now, RANGE, RANGE, RANGE)) {
+			for (BlockPos pos : BlockPos.withinBoxByManhattanDistance(now, RANGE, RANGE, RANGE)) {
 				Ball ball = Ball.at(pos.getX(), pos.getY(), pos.getZ());
 				if (ball != null) {
 					balls.add(ball);

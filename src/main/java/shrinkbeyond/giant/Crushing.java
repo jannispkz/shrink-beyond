@@ -25,6 +25,7 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import shrinkbeyond.Rules;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -44,7 +45,7 @@ public final class Crushing {
 	}
 
 	public static boolean isAllowed(Level level) {
-		return level.isClientSide ? allowedOnClient : level.getGameRules().getBoolean(GiantContent.STOMPING);
+		return level instanceof ServerLevel server ? server.getGameRules().get(Rules.GIANT_STOMPING.get()) : allowedOnClient;
 	}
 
 	static void setAllowedOnClient(boolean allowed) {
@@ -193,7 +194,7 @@ public final class Crushing {
 
 	/** Breaks what a giant is touching, apart from what they stand on. */
 	static void crushAround(ServerPlayer giant) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		double feet = giant.getY();
 		int lowest = Mth.floor(feet + 0.01);
 		for (BlockPos pos : inside(giant.getBoundingBox().inflate(0.3, 0.0, 0.3).expandTowards(0.0, 0.3, 0.0))) {
@@ -206,14 +207,14 @@ public final class Crushing {
 
 	/** Tears off the leaves a giant is pushing through, with what they would drop by hand. */
 	static void tearLeaves(ServerPlayer giant) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		boolean heard = false;
 		for (BlockPos pos : inside(giant.getBoundingBox().inflate(0.3, 0.0, 0.3).expandTowards(0.0, 0.3, 0.0))) {
 			BlockState state = level.getBlockState(pos);
 			if (isGrownLeaves(state) && mayBreak(giant, pos)) {
 				Block.dropResources(state, level, pos);
 				// A whole crown at once would be deafening.
-				if (!heard || level.random.nextInt(6) == 0) {
+				if (!heard || level.getRandom().nextInt(6) == 0) {
 					level.levelEvent(2001, pos, Block.getId(state));
 					heard = true;
 				}
@@ -224,7 +225,7 @@ public final class Crushing {
 
 	/** A step breaks floors and roofs that have nothing solid underneath. */
 	static void stepOn(ServerPlayer giant, AABB foot) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		int lowest = Mth.floor(giant.getY() - GiantSize.scaleOf(giant) * 0.5);
 		int y = Mth.floor(giant.getY() - 0.05);
 		for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(foot.minX), y, Mth.floor(foot.minZ), Mth.floor(foot.maxX), y, Mth.floor(foot.maxZ))) {
@@ -240,7 +241,7 @@ public final class Crushing {
 
 	/** Landing brings down everything around that is not under the ground. */
 	static void smash(ServerPlayer giant, double radius, double scale) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		int lowest = Mth.floor(giant.getY() - scale * 0.75);
 		int highest = Mth.floor(giant.getY() + scale);
 		int reach = Mth.ceil(radius);
@@ -274,7 +275,7 @@ public final class Crushing {
 	}
 
 	private static void crush(ServerPlayer giant, BlockPos pos, BlockState state, int lowest) {
-		if (isPartOfBuilding(state, giant.serverLevel(), pos)) {
+		if (isPartOfBuilding(state, giant.level(), pos)) {
 			Collapse.start(giant, pos, lowest);
 		} else {
 			Collapse.breakNow(giant, pos, state);

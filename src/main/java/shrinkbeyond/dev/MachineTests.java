@@ -5,14 +5,14 @@ import static shrinkbeyond.dev.Testing.pixel;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Bee;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
@@ -25,11 +25,11 @@ import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Machines;
 
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class MachineTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 
@@ -72,7 +72,7 @@ public class MachineTests {
 		return player;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void walkIntoFurnacesAndNests(GameTestHelper helper) {
 		floor(helper);
 		for (Block block : new Block[] {Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER, Blocks.BEE_NEST}) {
@@ -93,7 +93,7 @@ public class MachineTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void onlyLitFurnacesBurn(GameTestHelper helper) {
 		Vec3 inside = pixel(BLOCK, 8, 1, 8);
 		for (Block block : new Block[] {Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER}) {
@@ -127,7 +127,7 @@ public class MachineTests {
 		};
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dispensersShootOutEveryWay(GameTestHelper helper) {
 		for (Block block : new Block[] {Blocks.DISPENSER, Blocks.DROPPER}) {
 			for (Direction way : Direction.values()) {
@@ -139,18 +139,18 @@ public class MachineTests {
 				Vec3 out = player.position().add(0, player.getBbHeight() / 2, 0).subtract(Vec3.atCenterOf(helper.absolutePos(BLOCK)));
 				Vec3 speed = player.getDeltaMovement();
 				helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
-				helper.assertTrue(out.dot(Vec3.atLowerCornerOf(way.getNormal())) > 0.5, "out of the " + block + " facing " + way + ", not at " + out);
-				helper.assertTrue(speed.dot(Vec3.atLowerCornerOf(way.getNormal())) > 0, "flying " + way + ", not " + speed);
+				helper.assertTrue(out.dot(Vec3.atLowerCornerOf(way.getUnitVec3i())) > 0.5, "out of the " + block + " facing " + way + ", not at " + out);
+				helper.assertTrue(speed.dot(Vec3.atLowerCornerOf(way.getUnitVec3i())) > 0, "flying " + way + ", not " + speed);
 				helper.assertTrue(helper.getLevel().noCollision(player), "not stuck outside a " + block + " facing " + way);
 			}
 		}
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void redstoneShootsOutAndDispenses(GameTestHelper helper) {
 		helper.setBlock(BLOCK, facing(Blocks.DISPENSER, Direction.NORTH));
-		((DispenserBlockEntity) helper.getBlockEntity(BLOCK)).setItem(0, new ItemStack(Items.STICK));
+		helper.getBlockEntity(BLOCK, DispenserBlockEntity.class).setItem(0, new ItemStack(Items.STICK));
 		ServerPlayer player = Testing.tiny(helper, spotIn(Direction.NORTH), Items.AIR);
 		helper.getLevel().addNewPlayer(player);
 		helper.setBlock(BLOCK.above(), Blocks.REDSTONE_BLOCK);
@@ -158,12 +158,12 @@ public class MachineTests {
 			double z = at(helper, player).z;
 			helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
 			helper.assertTrue(z < 0, "shot out of the front, not at " + z);
-			helper.assertTrue(((DispenserBlockEntity) helper.getBlockEntity(BLOCK)).getItem(0).isEmpty(), "and the stick came out as well");
+			helper.assertTrue(helper.getBlockEntity(BLOCK, DispenserBlockEntity.class).getItem(0).isEmpty(), "and the stick came out as well");
 			helper.succeed();
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void climbingBackOutOfDips(GameTestHelper helper) {
 		BlockState[] blocks = {
 			Blocks.FLOWER_POT.defaultBlockState(),
@@ -191,7 +191,7 @@ public class MachineTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void hivesHaveOneWayIn(GameTestHelper helper) {
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 4, 8), Items.AIR);
 		helper.setBlock(BLOCK, Blocks.BEEHIVE);
@@ -205,10 +205,10 @@ public class MachineTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void beesLeaveGuestsAlone(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BEE_NEST);
-		Bee bee = helper.spawn(EntityType.BEE, new BlockPos(1, 4, 1));
+		Bee bee = helper.spawn(EntityTypes.BEE, new BlockPos(1, 4, 1));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 1, -8), Items.AIR);
 		bee.setTarget(player);
 		helper.assertTrue(bee.getTarget() == player, "outside the nest bees may be angry");
@@ -222,7 +222,7 @@ public class MachineTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void standingInAShriekerSetsItOff(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.SCULK_SHRIEKER);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 8, 8), Items.AIR);
@@ -236,12 +236,12 @@ public class MachineTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void jumpingIntoABellRingsIt(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.BELL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 0, 8), Items.AIR);
-		BellBlockEntity bell = (BellBlockEntity) helper.getBlockEntity(BLOCK);
+		BellBlockEntity bell = helper.getBlockEntity(BLOCK, BellBlockEntity.class);
 		for (int tick = 0; tick < 5; tick++) {
 			player.doTick();
 		}
@@ -254,7 +254,7 @@ public class MachineTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anEyeLiftsWhoSatInTheSocket(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.END_PORTAL_FRAME);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 11, 8), Items.AIR);

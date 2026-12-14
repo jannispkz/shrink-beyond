@@ -18,7 +18,7 @@ abstract class GiantMoveCheckMixin {
 	public ServerPlayer player;
 
 	/** The limit is on the distance squared. */
-	@ModifyConstant(method = "handleMovePlayer", constant = {@Constant(floatValue = 100.0F), @Constant(floatValue = 300.0F)}, require = 0)
+	@ModifyConstant(method = "handlePlayerPositionChange", constant = {@Constant(floatValue = 100.0F), @Constant(floatValue = 300.0F)}, require = 0)
 	private float shrinkbeyond$allowLongStrides(float limit) {
 		double pace = GiantSize.pace(this.player);
 		return (float) (limit * pace * pace);

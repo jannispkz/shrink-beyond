@@ -23,10 +23,10 @@ public class RodBacterium extends Microbe {
 		if (this.isVehicle() || player.isSecondaryUseActive()) {
 			return super.mobInteract(player, hand);
 		}
-		if (!this.level().isClientSide) {
+		if (!this.level().isClientSide()) {
 			player.startRiding(this);
 		}
-		return InteractionResult.sidedSuccess(this.level().isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	@Nullable
@@ -39,7 +39,7 @@ public class RodBacterium extends Microbe {
 	protected void tickRidden(Player player, Vec3 input) {
 		this.setRot(Mth.approachDegrees(this.getYRot(), player.getYRot(), 12.0F), Mth.approachDegrees(this.getXRot(), player.getXRot(), 8.0F));
 		this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
-		if (this.isControlledByLocalInstance() && this.isInWater()) {
+		if (this.isLocalInstanceAuthoritative() && this.isInWater()) {
 			Vec3 push = player.getLookAngle().scale(input.z).add(player.getLookAngle().yRot(Mth.HALF_PI).multiply(1.0, 0.0, 1.0).scale(input.x * 0.4));
 			this.setDeltaMovement(this.getDeltaMovement().add(push.scale(RIDING_SPEED)));
 		}

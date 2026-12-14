@@ -1,11 +1,13 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.level.storage.LevelData;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
@@ -15,11 +17,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.projectile.Arrow;
-import net.minecraft.world.entity.projectile.Snowball;
-import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -27,12 +29,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.Journey;
@@ -44,7 +46,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Coming back to a little home, being further down, and changing size at awkward moments. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class HomeTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -88,6 +90,7 @@ public class HomeTests {
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		new EmbeddedChannel(connection);
 		player.connection = new ServerGamePacketListenerImpl(level.getServer(), connection, player, cookie);
+		Testing.ready(player);
 		player.setGameMode(GameType.SURVIVAL);
 		player.setPos(at);
 		return player;
@@ -98,36 +101,36 @@ public class HomeTests {
 	}
 
 	/** What the game does with someone who comes back from dying, as far as it matters here. */
-	private static DimensionTransition comeBack(ServerPlayer player) {
+	private static TeleportTransition comeBack(ServerPlayer player) {
 		TinySize.setScale(player, 1.0);
 		player.refreshDimensions();
 		player.setHealth(0.0F);
-		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
+		TeleportTransition back = player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.DO_NOTHING);
 		player.setHealth(20.0F);
-		player.setPos(back.pos());
+		player.setPos(back.position());
 		ForgeEventFactory.firePlayerRespawnEvent(player, false);
 		return back;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dyingWithALittleBedWakesYouTinyBesideIt(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 5.5, 0, 4.0), Items.AIR);
-		Testing.hold(player, Items.RED_BED, 1);
+		Testing.hold(player, Items.BED.pick(DyeColor.RED), 1);
 		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 5.5, 16, 6.5));
-		helper.assertTrue(Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(5, 0, 6).is(Blocks.RED_BED), "no bed");
+		helper.assertTrue(Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK)).get(5, 0, 6).is(Blocks.BED.pick(DyeColor.RED)), "no bed");
 		room(helper);
-		player.setRespawnPosition(helper.getLevel().dimension(), helper.absolutePos(BLOCK), 0.0F, false, false);
+		player.setRespawnPosition(new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(helper.getLevel().dimension(), helper.absolutePos(BLOCK), 0.0F, 0.0F), false), false);
 
-		DimensionTransition back = comeBack(player);
+		TeleportTransition back = comeBack(player);
 		helper.assertFalse(back.missingRespawnBlock(), "did not come back to the bed");
-		helper.assertTrue(inRoom(helper, back.pos()), "not in the little house: " + back.pos());
+		helper.assertTrue(inRoom(helper, back.position()), "not in the little house: " + back.position());
 		helper.assertTrue(TinySize.isTiny(player), "should wake up tiny");
 		helper.assertTrue(helper.getLevel().noCollision(player, player.getBoundingBox().deflate(1.0E-6)), "woke up inside something");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void aLittleRespawnAnchorIsAHomeInTheNether(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos block = new BlockPos(helper.absolutePos(BLOCK).getX(), 80, helper.absolutePos(BLOCK).getZ() + 32);
@@ -149,7 +152,7 @@ public class HomeTests {
 		player.refreshDimensions();
 		BlockHitResult hit = new BlockHitResult(Vec3.atLowerCornerOf(block).add(8.5 / 16, 5.0 / 16, 8.5 / 16), Direction.UP, block, false);
 		Testing.rightClick(player, hit);
-		helper.assertTrue(player.getRespawnPosition() == null, "an empty anchor set a home");
+		helper.assertTrue(Testing.home(player) == null, "an empty anchor set a home");
 
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.GLOWSTONE, 2));
 		Testing.rightClick(player, hit);
@@ -159,19 +162,19 @@ public class HomeTests {
 
 		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		Testing.rightClick(player, hit);
-		helper.assertValueEqual(player.getRespawnPosition(), block, "home");
+		helper.assertValueEqual(Testing.home(player), block, "home");
 
-		DimensionTransition back = comeBack(player);
+		TeleportTransition back = comeBack(player);
 		helper.assertFalse(back.missingRespawnBlock(), "did not come back to the anchor");
 		helper.assertTrue(TinySize.isTiny(player), "should come back tiny");
-		helper.assertTrue(back.pos().distanceTo(hit.getLocation()) < 0.3, "back too far off: " + back.pos());
+		helper.assertTrue(back.position().distanceTo(hit.getLocation()) < 0.3, "back too far off: " + back.position());
 		helper.assertValueEqual(Pixels.read(nether, block).get(8, 4, 8).getValue(RespawnAnchorBlock.CHARGE), 0, "charge after coming back");
 		helper.assertTrue(comeBack(player).missingRespawnBlock(), "came back to an empty anchor");
 		nether.setChunkForced(block.getX() >> 4, block.getZ() >> 4, false);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 400)
+	@GameTest(structure = EMPTY, maxTicks = 400)
 	public static void furtherDownTinyThingsAreYourSize(GameTestHelper helper) {
 		ServerLevel microbes = Depth.MICROBES.get(helper.getLevel().getServer());
 		BlockPos at = new BlockPos(helper.absolutePos(BLOCK).getX(), 64, helper.absolutePos(BLOCK).getZ());
@@ -179,7 +182,7 @@ public class HomeTests {
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(microbes.isPositionEntityTicking(at), "not loaded yet"))
 			.thenExecute(() -> {
-				ServerPlayer player = elsewhere(microbes, at.getCenter());
+				ServerPlayer player = elsewhere(microbes, Vec3.atCenterOf(at));
 				helper.assertTrue(TinySize.usesTinyThings(player), "should count as tiny down there");
 
 				ItemStack helmet = tiny(Items.IRON_HELMET, 1);
@@ -188,7 +191,7 @@ public class HomeTests {
 				player.doTick();
 				helper.assertTrue(player.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "a normal chestplate stayed on");
 
-				player.setPos(at.getCenter());
+				player.setPos(Vec3.atCenterOf(at));
 				player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.SNOWBALL, 1));
 				player.gameMode.useItem(player, microbes, player.getMainHandItem(), InteractionHand.MAIN_HAND);
 				AABB around = new AABB(at).inflate(4.0);
@@ -201,7 +204,7 @@ public class HomeTests {
 				bow.releaseUsing(microbes, player, bow.getUseDuration(player) - 20);
 				var arrows = microbes.getEntitiesOfClass(Arrow.class, around.inflate(4.0));
 				helper.assertValueEqual(arrows.size(), 1, "arrows");
-				helper.assertTrue(arrows.get(0).getType() == EntityType.ARROW, "not a full size arrow");
+				helper.assertTrue(arrows.get(0).getType() == EntityTypes.ARROW, "not a full size arrow");
 				helper.assertTrue(TinyItem.isTiny(arrows.get(0).getPickupItemStackOrigin()), "the arrow to pick up is not tiny");
 				arrows.forEach(Arrow::discard);
 				microbes.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
@@ -209,7 +212,7 @@ public class HomeTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void leavingHalfWayThroughGrowingTakesTinyArmourOff(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
@@ -221,24 +224,24 @@ public class HomeTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void changingSizeGetsYouOutOfACart(GameTestHelper helper) {
 		floor(helper);
-		Minecart cart = helper.spawn(EntityType.MINECART, new Vec3(2.5, 2.0, 2.5));
+		Minecart cart = helper.spawn(EntityTypes.MINECART, new Vec3(2.5, 2.0, 2.5));
 		ServerPlayer growing = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
-		helper.assertTrue(growing.startRiding(cart, true), "could not get in");
+		helper.assertTrue(growing.startRiding(cart, true, true), "could not get in");
 		cart.positionRider(growing);
 		helper.assertTrue(TinySize.grow(growing), "no room to grow");
 		helper.assertFalse(growing.isPassenger(), "grew in the seat");
 
 		ServerPlayer shrinking = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
-		helper.assertTrue(shrinking.startRiding(cart, true), "could not get in");
+		helper.assertTrue(shrinking.startRiding(cart, true, true), "could not get in");
 		TinySize.shrink(shrinking);
 		helper.assertFalse(shrinking.isPassenger(), "a speck in a cart");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void aPearlThrownTinyNeedsRoomForWhoeverGrew(GameTestHelper helper) {
 		floor(helper);
 		room(helper);
@@ -264,7 +267,7 @@ public class HomeTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void trophiesStayThroughDying(GameTestHelper helper) {
 		ServerPlayer player = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
 		// As older worlds saved it.
@@ -273,24 +276,24 @@ public class HomeTests {
 
 		ServerPlayer back = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
 		back.restoreFrom(player, false);
-		CompoundTag kept = back.getPersistentData().getCompound(ServerPlayer.PERSISTED_NBT_TAG);
-		helper.assertValueEqual(kept.getInt("shrinkbeyond:trophies"), 3, "trophies after dying");
+		CompoundTag kept = back.getPersistentData().getCompoundOrEmpty(ServerPlayer.PERSISTED_NBT_TAG);
+		helper.assertValueEqual(kept.getIntOr("shrinkbeyond:trophies", 0), 3, "trophies after dying");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = "quiet")
+	@GameTest(structure = EMPTY, environment = "quiet")
 	public static void specksOnDifferentMaterialsStillLandTogether(GameTestHelper helper) {
 		helper.setBlock(new BlockPos(2, 1, 2), Blocks.STONE);
 		helper.setBlock(new BlockPos(3, 1, 2), Blocks.OAK_PLANKS);
-		ServerPlayer first = helper.makeMockServerPlayerInLevel();
-		ServerPlayer second = helper.makeMockServerPlayerInLevel();
+		ServerPlayer first = Testing.ready(helper.makeMockServerPlayerInLevel());
+		ServerPlayer second = Testing.ready(helper.makeMockServerPlayerInLevel());
 		try {
 			ServerPlayer[] both = {first, second};
 			for (int i = 0; i < 2; i++) {
 				Vec3 at = helper.absoluteVec(new Vec3(2.98 + i * 0.04, 2.0, 2.5));
 				TinySize.setScale(both[i], TinySize.SPECK_SCALE);
 				both[i].refreshDimensions();
-				both[i].moveTo(at.x, at.y, at.z);
+				both[i].snapTo(at.x, at.y, at.z);
 			}
 			Journey.smaller(first);
 			Journey.smaller(second);

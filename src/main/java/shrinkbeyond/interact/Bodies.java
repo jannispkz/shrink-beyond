@@ -1,7 +1,7 @@
 package shrinkbeyond.interact;
 
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import shrinkbeyond.client.BodiesClient;
 
@@ -10,7 +10,7 @@ public final class Bodies {
 	private Bodies() {
 	}
 
-	public static void register(IEventBus bus) {
+	public static void register(BusGroup group) {
 		Carrying.register();
 		Webs.register();
 		Touching.register();

@@ -11,7 +11,6 @@ import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.size.TinySize;
@@ -28,8 +27,8 @@ public final class Touching {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && TinySize.isTiny(player)) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && TinySize.isTiny(player)) {
 				touch(player);
 			}
 		});
@@ -37,7 +36,7 @@ public final class Touching {
 
 	/** Someone came down on a block, which the server hears from their game. */
 	public static void landed(Entity entity, BlockState state, BlockPos pos) {
-		if (!(entity instanceof Player player) || player.level().isClientSide || !TinySize.isTiny(player) || player.isSpectator()) {
+		if (!(entity instanceof Player player) || player.level().isClientSide() || !TinySize.isTiny(player) || player.isSpectator()) {
 			return;
 		}
 		// Half a pixel, so that only a real jump or step down counts.
@@ -66,7 +65,7 @@ public final class Touching {
 			player.getPersistentData().remove(TOUCHING);
 			return;
 		}
-		if (player.getPersistentData().contains(TOUCHING) && player.getPersistentData().getLong(TOUCHING) == pos.asLong()) {
+		if (player.getPersistentData().contains(TOUCHING) && player.getPersistentData().getLongOr(TOUCHING, 0L) == pos.asLong()) {
 			return;
 		}
 		player.getPersistentData().putLong(TOUCHING, pos.asLong());

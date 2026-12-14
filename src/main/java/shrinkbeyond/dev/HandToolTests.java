@@ -4,15 +4,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.MushroomCow;
-import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.cow.MushroomCow;
+import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.DyeColor;
@@ -29,7 +29,7 @@ import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.mixin.MushroomCowAccessor;
 import shrinkbeyond.pixel.Pixel;
@@ -42,7 +42,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** What tiny players do with the things in their hands, besides digging and building. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class HandToolTests {
 	private static final String EMPTY = Testing.EMPTY;
 	/** The air above the floor. */
@@ -106,7 +106,7 @@ public class HandToolTests {
 			.stream().anyMatch(item -> !TinyItem.isTiny(item.getItem()));
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void lightersLightAndHandsPutOut(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 7.5);
@@ -159,7 +159,7 @@ public class HandToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleTntIsLitByHand(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 7.5);
@@ -176,7 +176,7 @@ public class HandToolTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void shovelMakesPaths(GameTestHelper helper) {
 		helper.setBlock(FLOOR, Blocks.GRASS_BLOCK);
 		ServerPlayer player = builder(helper, 7.5);
@@ -191,7 +191,7 @@ public class HandToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void axeStripsAndScrapesAndHoneycombWaxes(GameTestHelper helper) {
 		floor(helper);
 		BlockPos log = BLOCK.east();
@@ -203,27 +203,27 @@ public class HandToolTests {
 		helper.assertTrue(at(helper, log, 0, 2, 8).is(Blocks.OAK_LOG), "only one pixel");
 
 		ServerPlayer smith = builder(helper, 6.5);
-		build(helper, 6, 0, 8, Blocks.EXPOSED_COPPER.defaultBlockState());
+		build(helper, 6, 0, 8, Blocks.COPPER_BLOCK.weathering().exposed().defaultBlockState());
 		Testing.hold(smith, Items.IRON_AXE, 1);
 		click(helper, smith, Direction.UP, 6, 0, 8);
-		expect(helper, 6, 0, 8, Blocks.COPPER_BLOCK);
+		expect(helper, 6, 0, 8, Blocks.COPPER_BLOCK.weathering().unaffected());
 		Testing.hold(smith, Items.HONEYCOMB, 2);
 		click(helper, smith, Direction.UP, 6, 0, 8);
-		expect(helper, 6, 0, 8, Blocks.WAXED_COPPER_BLOCK);
+		expect(helper, 6, 0, 8, Blocks.COPPER_BLOCK.waxed().unaffected());
 		helper.assertValueEqual(smith.getMainHandItem().getCount(), 1, "one comb used");
 		Testing.hold(smith, Items.IRON_AXE, 1);
 		click(helper, smith, Direction.UP, 6, 0, 8);
-		expect(helper, 6, 0, 8, Blocks.COPPER_BLOCK);
+		expect(helper, 6, 0, 8, Blocks.COPPER_BLOCK.weathering().unaffected());
 
 		// A normal sized axe works on normal sized things.
-		build(helper, 6, 0, 8, Blocks.EXPOSED_COPPER.defaultBlockState());
+		build(helper, 6, 0, 8, Blocks.COPPER_BLOCK.weathering().exposed().defaultBlockState());
 		smith.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
 		click(helper, smith, Direction.UP, 6, 0, 8);
-		expect(helper, 6, 0, 8, Blocks.EXPOSED_COPPER);
+		expect(helper, 6, 0, 8, Blocks.COPPER_BLOCK.weathering().exposed());
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void shearsCarvePumpkins(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 6.5);
@@ -238,7 +238,7 @@ public class HandToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void hivesGiveTinyHoneyAndComb(GameTestHelper helper) {
 		floor(helper);
 		BlockState ripe = Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL, 5);
@@ -259,7 +259,7 @@ public class HandToolTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bottlesFillFromWater(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 6.5);
@@ -284,15 +284,15 @@ public class HandToolTests {
 		return holds(player, Items.POTION) && player.getMainHandItem().get(DataComponents.POTION_CONTENTS).is(Potions.WATER);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void shearsSnipSheep(GameTestHelper helper) {
 		floor(helper);
-		Sheep sheep = helper.spawnWithNoFreeWill(EntityType.SHEEP, BLOCK);
+		Sheep sheep = helper.spawnWithNoFreeWill(EntityTypes.SHEEP, BLOCK);
 		sheep.setColor(DyeColor.RED);
 		ServerPlayer player = builder(helper, 8.5);
 		Testing.hold(player, Items.SHEARS, 1);
-		player.interactOn(sheep, InteractionHand.MAIN_HAND);
-		int first = Testing.tinyCount(player, Items.RED_WOOL);
+		player.interactOn(sheep, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		int first = Testing.tinyCount(player, Items.WOOL.pick(DyeColor.RED));
 		helper.assertTrue(first >= 1 && first <= 3, "a few bits of wool, not " + first);
 		helper.assertFalse(sheep.isSheared(), "one snip should leave the fleece");
 		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 1, "wear on the shears");
@@ -300,50 +300,50 @@ public class HandToolTests {
 
 		ServerPlayer big = Testing.survivor(helper, new Vec3(2.5, 2.0, 3.5), Items.AIR);
 		Testing.hold(big, Items.SHEARS, 1);
-		big.interactOn(sheep, InteractionHand.MAIN_HAND);
+		big.interactOn(sheep, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertValueEqual(big.getMainHandItem().getDamageValue(), 0, "tiny shears do nothing in big hands");
 
 		for (int snip = 1; snip < 64; snip++) {
-			player.interactOn(sheep, InteractionHand.MAIN_HAND);
+			player.interactOn(sheep, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		}
 		helper.assertTrue(sheep.isSheared(), "the fleece runs out");
-		player.interactOn(sheep, InteractionHand.MAIN_HAND);
+		player.interactOn(sheep, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 64, "nothing left to snip");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bucketsAndBowlsMilk(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = builder(helper, 8.5);
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, BLOCK);
-		Goat goat = helper.spawnWithNoFreeWill(EntityType.GOAT, BLOCK);
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, BLOCK);
+		Goat goat = helper.spawnWithNoFreeWill(EntityTypes.GOAT, BLOCK);
 		for (net.minecraft.world.entity.Entity animal : new net.minecraft.world.entity.Entity[] {cow, goat}) {
 			Testing.hold(player, Items.BUCKET, 1);
-			player.interactOn(animal, InteractionHand.MAIN_HAND);
+			player.interactOn(animal, InteractionHand.MAIN_HAND, Vec3.ZERO);
 			helper.assertTrue(holds(player, Items.MILK_BUCKET), "no tiny milk from " + animal + ", but " + player.getMainHandItem());
 		}
 		cow.setBaby(true);
 		Testing.hold(player, Items.BUCKET, 1);
-		player.interactOn(cow, InteractionHand.MAIN_HAND);
+		player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(holds(player, Items.BUCKET), "calves give no milk");
 
-		MushroomCow mooshroom = helper.spawnWithNoFreeWill(EntityType.MOOSHROOM, BLOCK);
+		MushroomCow mooshroom = helper.spawnWithNoFreeWill(EntityTypes.MOOSHROOM, BLOCK);
 		Testing.hold(player, Items.BOWL, 1);
-		player.interactOn(mooshroom, InteractionHand.MAIN_HAND);
+		player.interactOn(mooshroom, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(holds(player, Items.MUSHROOM_STEW), "no tiny stew, but " + player.getMainHandItem());
 
 		((MushroomCowAccessor) mooshroom).shrinkbeyond$setStewEffects(new SuspiciousStewEffects(
 			java.util.List.of(new SuspiciousStewEffects.Entry(MobEffects.NIGHT_VISION, 100))
 		));
 		Testing.hold(player, Items.BOWL, 1);
-		player.interactOn(mooshroom, InteractionHand.MAIN_HAND);
+		player.interactOn(mooshroom, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(holds(player, Items.SUSPICIOUS_STEW), "no tiny suspicious stew, but " + player.getMainHandItem());
 		helper.assertTrue(player.getMainHandItem().has(DataComponents.SUSPICIOUS_STEW_EFFECTS), "with its effect");
 
 		TinySize.setScale(player, 1.0);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOWL));
-		player.interactOn(mooshroom, InteractionHand.MAIN_HAND);
+		player.interactOn(mooshroom, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(player.getMainHandItem().is(Items.MUSHROOM_STEW), "normal bowls still work");
 		helper.succeed();
 	}
@@ -375,7 +375,7 @@ public class HandToolTests {
 		return new Dug(pieces, pixels);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void fortuneGivesMorePieces(GameTestHelper helper) {
 		for (Block ore : new Block[] {Blocks.DIAMOND_ORE, Blocks.COPPER_ORE}) {
 			Item piece = ore == Blocks.DIAMOND_ORE ? Items.DIAMOND : Items.RAW_COPPER;

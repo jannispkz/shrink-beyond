@@ -1,30 +1,24 @@
 package shrinkbeyond.client;
 
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.FogRenderer;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RegisterShadersEvent;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
-import org.joml.Quaternionf;
-import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Creature;
 import shrinkbeyond.depth.Depth;
 
@@ -37,7 +31,10 @@ final class LivingView {
 	/** How far apart things blur together, as a part of the width of one picture. */
 	private static final float BLUR = 0.004F;
 
-	private static ShaderInstance softFocus;
+	private static final int NUMBERS = 32;
+	private static final RenderPipeline SOFT_FOCUS = Brush.shader(
+		"soft_focus", Brush.Mix.COVER, BindGroupLayout.builder().withUniform("Sampler0", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("Focus", UniformType.UNIFORM_BUFFER).build()
+	);
 
 	/** What everyone sees. */
 	private final Panorama shown;
@@ -51,24 +48,28 @@ final class LivingView {
 	@Nullable
 	private Panorama soft;
 
-	private final Matrix4f[] projections = new Matrix4f[Panorama.FACES];
+	/** How the game drew the photo, so that whatever is drawn into it fits. */
+	private final ProjectionMatrixBuffer lens = new ProjectionMatrixBuffer("Shrink Beyond old place");
+	private Matrix4f projection = new Matrix4f();
+	private float farthest;
 	private final Matrix4f[] views = new Matrix4f[Panorama.FACES];
 	/** Which pictures had creatures in them last time. */
 	private final boolean[] busy = new boolean[Panorama.FACES];
 	private Vec3 eyes = Vec3.ZERO;
-	private final boolean netherLight;
+	private final CardinalLighting.Type light;
 
 	private LivingView(Minecraft client, Panorama shown) {
 		this.shown = shown;
-		this.netherLight = client.level.effects().constantAmbientLight();
+		this.light = client.level.dimensionType().cardinalLightType();
 		int size = shown.size() / 2;
 		Giants.setPhotographing(true);
 		try {
 			this.empty = Panorama.take(client, size, true, face -> {
-				Camera camera = client.gameRenderer.getMainCamera();
-				this.projections[face] = new Matrix4f(RenderSystem.getProjectionMatrix());
-				this.views[face] = new Matrix4f().rotation(camera.rotation().conjugate(new Quaternionf()));
-				this.eyes = camera.getPosition();
+				CameraRenderState camera = Skies.state();
+				this.projection = new Matrix4f(camera.projectionMatrix);
+				this.farthest = camera.depthFar;
+				this.views[face] = new Matrix4f(camera.viewRotationMatrix);
+				this.eyes = camera.pos;
 			});
 		} finally {
 			Giants.setPhotographing(false);
@@ -76,7 +77,6 @@ final class LivingView {
 		this.living = Panorama.blank(size, true);
 		this.sharp = Panorama.blank(shown.size(), false);
 		this.sharp.copy(shown);
-		client.getMainRenderTarget().bindWrite(true);
 	}
 
 	/** Called while the player is still in the place they are about to leave. */
@@ -86,25 +86,15 @@ final class LivingView {
 		return view;
 	}
 
-	static void register(IEventBus modBus) {
-		modBus.addListener((RegisterShadersEvent event) -> {
-			try {
-				event.registerShader(
-					new ShaderInstance(event.getResourceProvider(), ShrinkBeyond.id("soft_focus"), DefaultVertexFormat.POSITION_TEX),
-					shader -> softFocus = shader
-				);
-			} catch (IOException exception) {
-				throw new UncheckedIOException(exception);
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.RenderTickEvent.Pre event) -> {
+	static void register() {
+		TickEvent.RenderTickEvent.Pre.BUS.addListener(event -> {
 			Minecraft client = Minecraft.getInstance();
 			LivingView view = current(client);
 			if (view != null) {
-				view.update(client, client.getTimer().getGameTimeDeltaPartialTick(false));
+				view.update(client, client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> {
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> {
 			Minecraft client = Minecraft.getInstance();
 			LivingView view = current(client);
 			// They hold still until the eyes got used to them, or they would be seen twice.
@@ -112,7 +102,7 @@ final class LivingView {
 				Giants.tick(client.level);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+		ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> {
 			Giants.clear();
 			OldPlace.forget();
 		});
@@ -125,28 +115,16 @@ final class LivingView {
 	}
 
 	private void update(Minecraft client, float partialTick) {
-		RenderSystem.backupProjectionMatrix();
-		Matrix4fStack modelView = RenderSystem.getModelViewStack();
-		modelView.pushMatrix();
-		try {
-			if (this.sharp != null) {
-				this.adjust(client, partialTick);
-			} else {
-				for (int face = 0; face < Panorama.FACES; face++) {
-					boolean now = Giants.isAnyIn(client.level, this.frustum(face));
-					if (now || this.busy[face]) {
-						this.develop(client, face, this.shown, partialTick);
-					}
-					this.busy[face] = now;
-				}
+		if (this.sharp != null) {
+			this.adjust(client, partialTick);
+			return;
+		}
+		for (int face = 0; face < Panorama.FACES; face++) {
+			boolean now = Giants.isAnyIn(client.level, this.frustum(face));
+			if (now || this.busy[face]) {
+				this.develop(client, face, this.shown, partialTick);
 			}
-		} finally {
-			modelView.popMatrix();
-			RenderSystem.applyModelViewMatrix();
-			RenderSystem.restoreProjectionMatrix();
-			RenderSystem.depthMask(true);
-			RenderSystem.enableDepthTest();
-			client.getMainRenderTarget().bindWrite(true);
+			this.busy[face] = now;
 		}
 	}
 
@@ -162,18 +140,7 @@ final class LivingView {
 		}
 		if (focus < 1.0F) {
 			this.shown.copy(this.sharp);
-			flat();
-			this.shown.paint();
-			RenderSystem.enableBlend();
-			RenderSystem.defaultBlendFunc();
-			RenderSystem.setShader(GameRenderer::getPositionTexShader);
-			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, focus);
-			// Only the colours fade. Blending would make the picture itself see-through too.
-			RenderSystem.colorMask(true, true, true, false);
-			this.soft.spread();
-			RenderSystem.colorMask(true, true, true, true);
-			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-			RenderSystem.disableBlend();
+			this.shown.paint(() -> Brush.tinted(1.0F, 1.0F, 1.0F, focus, () -> this.soft.spread(Brush.Mix.FADE)));
 			return;
 		}
 		this.sharp.close();
@@ -194,61 +161,47 @@ final class LivingView {
 		if (Giants.isAnyIn(client.level, frustum)) {
 			this.drawGiants(client, face, frustum, partialTick);
 		}
-		flat();
-		onto.paint(face);
-		RenderSystem.setShader(() -> softFocus);
-		softFocus.safeGetUniform("Blur").set(BLUR / Panorama.COLUMNS, BLUR / Panorama.ROWS);
-		this.living.spread(face);
+		onto.paint(face, () -> {
+			Brush.give("Sampler0", this.living.texture(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+			Brush.give("Focus", NUMBERS, numbers -> numbers
+				.putVec2((float) (face % Panorama.COLUMNS) / Panorama.COLUMNS, (float) (face / Panorama.COLUMNS) / Panorama.ROWS)
+				.putVec2(1.0F / Panorama.COLUMNS, 1.0F / Panorama.ROWS)
+				.putVec2(BLUR / Panorama.COLUMNS, BLUR / Panorama.ROWS)
+			);
+			Brush.everywhere(SOFT_FOCUS);
+		});
 	}
 
 	private void drawGiants(Minecraft client, int face, Frustum frustum, float partialTick) {
-		this.living.paint(face);
-		RenderSystem.setProjectionMatrix(this.projections[face], VertexSorting.DISTANCE_TO_ORIGIN);
-		RenderSystem.getModelViewStack().identity().mul(this.views[face]);
-		RenderSystem.applyModelViewMatrix();
-		RenderSystem.enableDepthTest();
-		RenderSystem.depthMask(true);
-		FogRenderer.setupNoFog();
-		if (this.netherLight) {
-			Lighting.setupNetherLevel();
-		} else {
-			Lighting.setupLevel();
-		}
-
-		EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
-		dispatcher.prepare(client.level, new Eyes(this.eyes), null);
+		Lighting lighting = client.gameRenderer.lighting();
+		CameraRenderState camera = new CameraRenderState();
+		camera.pos = this.eyes;
+		camera.viewRotationMatrix = this.views[face];
+		camera.projectionMatrix = this.projection;
 		// Name tags face whoever is looking at the picture now.
-		dispatcher.overrideCameraOrientation(client.gameRenderer.getMainCamera().rotation());
-		dispatcher.setRenderShadow(false);
-		// Otherwise some of it would be drawn somewhere else when the graphics are fabulous.
-		client.gameRenderer.setPanoramicMode(true);
+		camera.orientation.set(client.gameRenderer.mainCamera().rotation());
+		RenderSystem.backupProjectionMatrix();
+		RenderSystem.setProjectionMatrix(this.lens.getBuffer(this.projection), ProjectionType.PERSPECTIVE);
+		lighting.updateLevel(this.light);
+		lighting.setupFor(Lighting.Entry.LEVEL);
+		client.getEntityRenderDispatcher().prepare(new Eyes(this.eyes), null);
 		try {
-			MultiBufferSource.BufferSource buffers = client.renderBuffers().bufferSource();
-			Giants.draw(client.level, frustum, this.eyes, partialTick, buffers);
-			buffers.endBatch();
+			this.living.populate(face, this.views[face], drawing -> Giants.draw(client.level, frustum, camera, partialTick, drawing));
 		} finally {
-			client.gameRenderer.setPanoramicMode(false);
-			dispatcher.setRenderShadow(true);
+			RenderSystem.restoreProjectionMatrix();
+			lighting.updateLevel(client.level.dimensionType().cardinalLightType());
+			client.getEntityRenderDispatcher().prepare(client.gameRenderer.mainCamera(), client.crosshairPickEntity);
 		}
-	}
-
-	/** Gets ready to draw one picture straight onto another. */
-	private static void flat() {
-		RenderSystem.setProjectionMatrix(new Matrix4f(), VertexSorting.ORTHOGRAPHIC_Z);
-		RenderSystem.getModelViewStack().identity();
-		RenderSystem.applyModelViewMatrix();
-		RenderSystem.disableDepthTest();
-		RenderSystem.depthMask(false);
-		RenderSystem.disableBlend();
 	}
 
 	private Frustum frustum(int face) {
-		Frustum frustum = new Frustum(this.views[face], this.projections[face]);
+		Frustum frustum = new Frustum(this.views[face], new Matrix4f().perspective(Mth.HALF_PI, 1.0F, 0.05F, this.farthest, false));
 		frustum.prepare(this.eyes.x, this.eyes.y, this.eyes.z);
 		return frustum;
 	}
 
 	void close() {
+		this.lens.close();
 		this.empty.close();
 		this.living.close();
 		if (this.sharp != null) {

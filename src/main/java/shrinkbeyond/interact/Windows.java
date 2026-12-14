@@ -280,8 +280,8 @@ public final class Windows {
 		DOORS.put(Blocks.ACACIA_DOOR, new Door(ACACIA_DOOR_TOP, ACACIA_DOOR_BOTTOM));
 		DOORS.put(Blocks.CHERRY_DOOR, new Door(CHERRY_DOOR_TOP, CHERRY_DOOR_BOTTOM));
 		for (Block copper : new Block[] {
-			Blocks.COPPER_DOOR, Blocks.EXPOSED_COPPER_DOOR, Blocks.WEATHERED_COPPER_DOOR, Blocks.OXIDIZED_COPPER_DOOR,
-			Blocks.WAXED_COPPER_DOOR, Blocks.WAXED_EXPOSED_COPPER_DOOR, Blocks.WAXED_WEATHERED_COPPER_DOOR, Blocks.WAXED_OXIDIZED_COPPER_DOOR
+			Blocks.COPPER_DOOR.weathering().unaffected(), Blocks.COPPER_DOOR.weathering().exposed(), Blocks.COPPER_DOOR.weathering().weathered(), Blocks.COPPER_DOOR.weathering().oxidized(),
+			Blocks.COPPER_DOOR.waxed().unaffected(), Blocks.COPPER_DOOR.waxed().exposed(), Blocks.COPPER_DOOR.waxed().weathered(), Blocks.COPPER_DOOR.waxed().oxidized()
 		}) {
 			DOORS.put(copper, new Door(COPPER_DOOR, none));
 		}
@@ -296,8 +296,8 @@ public final class Windows {
 		TRAPDOORS.put(Blocks.MANGROVE_TRAPDOOR, MANGROVE_TRAPDOOR);
 		TRAPDOORS.put(Blocks.WARPED_TRAPDOOR, WARPED_TRAPDOOR);
 		for (Block copper : new Block[] {
-			Blocks.COPPER_TRAPDOOR, Blocks.EXPOSED_COPPER_TRAPDOOR, Blocks.WEATHERED_COPPER_TRAPDOOR, Blocks.OXIDIZED_COPPER_TRAPDOOR,
-			Blocks.WAXED_COPPER_TRAPDOOR, Blocks.WAXED_EXPOSED_COPPER_TRAPDOOR, Blocks.WAXED_WEATHERED_COPPER_TRAPDOOR, Blocks.WAXED_OXIDIZED_COPPER_TRAPDOOR
+			Blocks.COPPER_TRAPDOOR.weathering().unaffected(), Blocks.COPPER_TRAPDOOR.weathering().exposed(), Blocks.COPPER_TRAPDOOR.weathering().weathered(), Blocks.COPPER_TRAPDOOR.weathering().oxidized(),
+			Blocks.COPPER_TRAPDOOR.waxed().unaffected(), Blocks.COPPER_TRAPDOOR.waxed().exposed(), Blocks.COPPER_TRAPDOOR.waxed().weathered(), Blocks.COPPER_TRAPDOOR.waxed().oxidized()
 		}) {
 			TRAPDOORS.put(copper, COPPER_TRAPDOOR);
 		}

@@ -58,7 +58,7 @@ final class Arrivals {
 	/** Nobody should arrive in the middle of a gap. */
 	private static double onTop(double position) {
 		double edge = GapGenerator.HALF_GAP + 2.5;
-		return Mth.clamp((position - Mth.floor(position)) * GapGenerator.PIXEL, edge, GapGenerator.PIXEL - edge);
+		return Math.clamp((position - Mth.floor(position)) * GapGenerator.PIXEL, edge, GapGenerator.PIXEL - edge);
 	}
 
 	/** The spot in the real world that belongs to where the player is in the gap. Far away from where they left it, if they walked a lot. */
@@ -90,7 +90,7 @@ final class Arrivals {
 		}
 		// Buried deep. Up is the way out.
 		Vec3 up = new Vec3(spot.x, Math.floor(spot.y) + 1.0, spot.z);
-		while (up.y < level.getMaxBuildHeight() && !level.noCollision(player, size.makeBoundingBox(up))) {
+		while (up.y <= level.getMaxY() && !level.noCollision(player, size.makeBoundingBox(up))) {
 			up = up.add(0.0, 1.0, 0.0);
 		}
 		return up;
@@ -116,7 +116,7 @@ final class Arrivals {
 			for (int y = 96; y > 30; y--) {
 				BlockPos pos = column.atY(y);
 				if (BlockPos.betweenClosedStream(pos.offset(-2, -8, -2), pos.offset(2, 2, 2)).allMatch(near -> level.getBlockState(near).is(Blocks.WATER))) {
-					return pos.getBottomCenter();
+					return Vec3.atBottomCenterOf(pos);
 				}
 			}
 		}
@@ -163,7 +163,7 @@ final class Arrivals {
 
 	private static Vec3 onGround(ServerLevel level, BlockPos pos) {
 		level.getChunk(pos);
-		return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos).getBottomCenter();
+		return Vec3.atBottomCenterOf(level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos));
 	}
 
 	/** The glowing holes are just close enough to see a bit of their light. */

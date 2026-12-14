@@ -32,7 +32,7 @@ final class Fortune {
 		ItemStack plain = tool.copy();
 		EnchantmentHelper.updateEnchantments(plain, enchantments -> enchantments.removeIf(enchantment -> enchantment.is(Enchantments.FORTUNE)));
 		// The same luck both times, so that the only difference is what Fortune adds. Zero would mean any luck.
-		long seed = level.random.nextLong() | 1L;
+		long seed = level.getRandom().nextLong() | 1L;
 		int with = count(level, pos, material, digger, tool, item, seed);
 		int without = count(level, pos, material, digger, plain, item, seed);
 		return without > 0 && with > without ? (double) with / without : 1.0;
@@ -41,7 +41,10 @@ final class Fortune {
 	private static int count(
 		ServerLevel level, BlockPos pos, BlockState material, @Nullable Entity digger, ItemStack tool, Item item, long seed
 	) {
-		LootTable table = level.getServer().reloadableRegistries().getLootTable(material.getBlock().getLootTable());
+		if (material.getBlock().getLootTable().isEmpty()) {
+			return 0;
+		}
+		LootTable table = level.getServer().reloadableRegistries().getLootTable(material.getBlock().getLootTable().get());
 		LootParams params = new LootParams.Builder(level)
 			.withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
 			.withParameter(LootContextParams.TOOL, tool)

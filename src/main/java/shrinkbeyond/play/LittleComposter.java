@@ -1,9 +1,11 @@
 package shrinkbeyond.play;
 
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -18,11 +20,14 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
-import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinyVoices;
@@ -58,32 +63,34 @@ final class LittleComposter implements LittleStation {
 	}
 
 	@Override
-	public CompoundTag save(HolderLookup.Provider registries) {
+	public CompoundTag save(HolderGetter.Provider registries) {
 		CompoundTag tag = new CompoundTag();
 		tag.putInt("waited", this.waited);
 		return tag;
 	}
 
 	@Override
-	public void load(CompoundTag tag, HolderLookup.Provider registries) {
-		this.waited = tag.getInt("waited");
+	public void load(CompoundTag tag, HolderGetter.Provider registries) {
+		this.waited = tag.getIntOr("waited", 0);
 	}
 
 	static boolean takes(ItemStack stack) {
-		return ComposterBlock.COMPOSTABLES.containsKey(TinyItem.grow(stack).getItem());
+		return TinyItem.grow(stack).has(DataComponents.COMPOSTABLE);
 	}
 
 	/** Puts one of these in, which fills it a step more or is simply gone, as with a big one. */
 	static void fill(ServerLevel level, PixelRegion pixel, BlockState state, ItemStack stack) {
 		int filled = state.getValue(ComposterBlock.LEVEL);
 		if (filled < FULL) {
-			float chance = ComposterBlock.COMPOSTABLES.getFloat(TinyItem.grow(stack).getItem());
-			// Something always sticks in an empty one.
-			boolean more = filled == 0 && chance > 0.0F || level.random.nextDouble() < chance;
-			play(level, pixel, more ? SoundEvents.COMPOSTER_FILL_SUCCESS : SoundEvents.COMPOSTER_FILL);
-			if (more) {
-				set(level, pixel, state.setValue(ComposterBlock.LEVEL, filled + 1));
-				filled++;
+			LootContext context = new LootContext.Builder(new LootParams.Builder(level)
+				.withParameter(LootContextParams.BLOCK_STATE, state)
+				.withParameter(LootContextParams.ORIGIN, pixel.box().getCenter())
+				.create(LootContextParamSets.BLOCK_INTERACT)).create(Optional.empty());
+			int more = TinyItem.grow(stack).get(DataComponents.COMPOSTABLE).layers().get(context, 0);
+			play(level, pixel, more > 0 ? SoundEvents.COMPOSTER_FILL_SUCCESS : SoundEvents.COMPOSTER_FILL);
+			if (more > 0) {
+				filled = Math.min(filled + more, FULL);
+				set(level, pixel, state.setValue(ComposterBlock.LEVEL, filled));
 			}
 		}
 		// A full one starts to settle.

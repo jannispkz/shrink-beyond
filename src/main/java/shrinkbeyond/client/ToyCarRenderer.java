@@ -1,6 +1,6 @@
 package shrinkbeyond.client;
 
-import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -10,30 +10,35 @@ import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.car.ToyCars;
 
-public class ToyCarRenderer extends MobRenderer<ToyCar, ToyCarRenderer.Model> {
+public class ToyCarRenderer extends MobRenderer<ToyCar, LivingEntityRenderState, ToyCarRenderer.Model> {
 	private static final ModelLayerLocation LAYER = new ModelLayerLocation(ShrinkBeyond.id("toy_car"), "main");
-	private static final ResourceLocation TEXTURE = ShrinkBeyond.id("textures/entity/toy_car.png");
+	private static final Identifier TEXTURE = ShrinkBeyond.id("textures/entity/toy_car.png");
 	private static final float[][] WHEELS = {{-9.5F, -13.0F}, {9.5F, -13.0F}, {-9.5F, 12.0F}, {9.5F, 12.0F}};
 
 	private ToyCarRenderer(EntityRendererProvider.Context context) {
 		super(context, new Model(context.bakeLayer(LAYER)), 0.75F);
 	}
 
-	public static void register(IEventBus modBus) {
-		modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions event) -> event.registerLayerDefinition(LAYER, ToyCarRenderer::shape));
-		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerEntityRenderer(ToyCars.TYPE.get(), ToyCarRenderer::new));
+	public static void register() {
+		EntityRenderersEvent.RegisterLayerDefinitions.BUS.addListener(event -> event.registerLayerDefinition(LAYER, ToyCarRenderer::shape));
+		ClientObjects.entity(ToyCars.TYPE, ToyCarRenderer::new);
 	}
 
 	@Override
-	public ResourceLocation getTextureLocation(ToyCar car) {
+	public Identifier getTextureLocation(LivingEntityRenderState state) {
 		return TEXTURE;
+	}
+
+	@Override
+	public LivingEntityRenderState createRenderState() {
+		return new LivingEntityRenderState();
 	}
 
 	/** Open at the top, so you can see who drives. The ground is at 24 and the car looks towards negative z. */
@@ -70,22 +75,16 @@ public class ToyCarRenderer extends MobRenderer<ToyCar, ToyCarRenderer.Model> {
 		return LayerDefinition.create(mesh, 128, 128);
 	}
 
-	static class Model extends HierarchicalModel<ToyCar> {
-		private final ModelPart root;
-
+	static class Model extends EntityModel<LivingEntityRenderState> {
 		private Model(ModelPart root) {
-			this.root = root;
+			super(root);
 		}
 
 		@Override
-		public ModelPart root() {
-			return this.root;
-		}
-
-		@Override
-		public void setupAnim(ToyCar car, float driven, float speed, float age, float headYaw, float headPitch) {
+		public void setupAnim(LivingEntityRenderState state) {
+			super.setupAnim(state);
 			for (int i = 0; i < WHEELS.length; i++) {
-				this.root.getChild("wheel" + i).xRot = driven * 2.0F;
+				this.root().getChild("wheel" + i).xRot = state.walkAnimationPos * 2.0F;
 			}
 		}
 	}

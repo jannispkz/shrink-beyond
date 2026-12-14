@@ -40,10 +40,11 @@ jobs:
           versions="$(jq -c --arg minecraft "$(jq -r '.parts["net.minecraft"]' pack.json)" --slurpfile types types.json '
             [$types[0][] | select(.slug | startswith("minecraft-")) | .id] as $games
             | [.[] | select((.name == $minecraft and (.gameVersionTypeID | IN($games[])))
-                or (.name | IN("Forge", "Java 21", "Client", "Server"))) | .id]' versions.json)"
+                or (.name | IN("Forge", "Java 25", "Client", "Server"))) | .id]' versions.json)"
           [ "$(jq length <<< "$versions")" = 5 ] || { echo "::error::Expected five versions, got $versions"; exit 1; }
+          version="${TAG#v}"
           jq -n \
-            --arg version "${TAG#v}" \
+            --arg version "${version/+/ for Minecraft }" \
             --argjson versions "$versions" \
             --arg changelog "$(gh release view "$TAG" --json body --jq .body)" \
             '{

@@ -49,12 +49,12 @@ public final class Hidden {
 
 	/** Which row of the hidden world a world is in. */
 	private static int row(ResourceKey<Level> world) {
-		return world == Level.OVERWORLD ? 0 : world == Level.NETHER ? 1 : world == Level.END ? -1 : Math.floorMod(world.location().hashCode(), 3) - 1;
+		return world == Level.OVERWORLD ? 0 : world == Level.NETHER ? 1 : world == Level.END ? -1 : Math.floorMod(world.identifier().hashCode(), 3) - 1;
 	}
 
 	/** How far to the east of where it would be a world is, in blocks. */
 	private static int shift(ResourceKey<Level> world) {
-		return hasOwnRow(world) ? 0 : Math.floorMod(world.location().hashCode() * 0x9E3779B9, ROUND);
+		return hasOwnRow(world) ? 0 : Math.floorMod(world.identifier().hashCode() * 0x9E3779B9, ROUND);
 	}
 
 	private static int stretch(BlockPos block) {

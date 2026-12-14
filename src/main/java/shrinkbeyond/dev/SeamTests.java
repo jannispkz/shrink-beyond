@@ -4,7 +4,7 @@ import static shrinkbeyond.dev.Testing.EMPTY;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -25,7 +25,7 @@ import shrinkbeyond.pixel.Pixels;
 import shrinkbeyond.play.TinyItem;
 
 /** Places where two kinds of little things meet, such as a big dispenser and little lava. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class SeamTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 	private static final BlockPos WEST = BLOCK.west();
@@ -53,7 +53,7 @@ public class SeamTests {
 
 	private static DispenserBlockEntity dispenser(GameTestHelper helper, Item item) {
 		helper.setBlock(WEST, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.EAST));
-		DispenserBlockEntity entity = (DispenserBlockEntity) helper.getBlockEntity(WEST);
+		DispenserBlockEntity entity = helper.getBlockEntity(WEST, DispenserBlockEntity.class);
 		entity.setItem(0, TinyItem.shrink(new ItemStack(item)));
 		return entity;
 	}
@@ -62,7 +62,7 @@ public class SeamTests {
 		helper.setBlock(WEST.above(), Blocks.REDSTONE_BLOCK);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserPoursAndScoopsADropOfLava(GameTestHelper helper) {
 		floor(helper);
 		DispenserBlockEntity dispenser = dispenser(helper, Items.LAVA_BUCKET);
@@ -80,7 +80,7 @@ public class SeamTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserLightsALittleCandle(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.CANDLE.defaultBlockState());
@@ -92,7 +92,7 @@ public class SeamTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigDispenserWithTinyFlintMakesALittleFlame(GameTestHelper helper) {
 		floor(helper);
 		dispenser(helper, Items.FLINT_AND_STEEL);
@@ -105,7 +105,7 @@ public class SeamTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDispenserLightsALittleCandle(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.EAST));

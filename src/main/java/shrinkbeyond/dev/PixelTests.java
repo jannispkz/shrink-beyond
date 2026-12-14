@@ -3,7 +3,8 @@ package shrinkbeyond.dev;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.nbt.NbtOps;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -30,7 +31,7 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.Pixel;
@@ -44,7 +45,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Run these in a development world with "/test runall". They are not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class PixelTests {
 	private static final String EMPTY = "shrinkbeyond:empty";
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -82,7 +83,7 @@ public class PixelTests {
 		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void digAndPutBack(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
@@ -99,7 +100,7 @@ public class PixelTests {
 	}
 
 	/** The grey specks of dirt are real stone, on the outside where the texture has them and inside as well. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void dirtHasStonesInIt(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIRT);
 		PixelGrid grid = grid(helper);
@@ -135,7 +136,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void stonesInDirtNeedAPickaxe(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIRT);
 		PixelGrid grid = grid(helper);
@@ -168,7 +169,7 @@ public class PixelTests {
 		helper.assertBlockPresent(Blocks.AIR, BLOCK);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void wholeBlockFillsTheInventory(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.DIAMOND_PICKAXE);
@@ -186,7 +187,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void woodIsPlanksWhateverItLooksLike(GameTestHelper helper) {
 		for (var made : new Block[][] {{Blocks.OAK_LOG, Blocks.OAK_PLANKS}, {Blocks.STRIPPED_CHERRY_LOG, Blocks.CHERRY_PLANKS}, {Blocks.CRIMSON_STEM, Blocks.CRIMSON_PLANKS}, {Blocks.BAMBOO_BLOCK, Blocks.BAMBOO_PLANKS}}) {
 			helper.setBlock(BLOCK, made[0]);
@@ -208,7 +209,7 @@ public class PixelTests {
 	}
 
 	/** Every pixel of something precious is one of what it is made of, and every fleck of ore one of its ore. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void preciousThingsGiveWhatTheyAre(GameTestHelper helper) {
 		Object[][] precious = {
 			{Blocks.DIAMOND_BLOCK, Items.DIAMOND}, {Blocks.DIAMOND_ORE, Items.DIAMOND}, {Blocks.DEEPSLATE_DIAMOND_ORE, Items.DIAMOND},
@@ -242,7 +243,7 @@ public class PixelTests {
 	}
 
 	/** It glows when it is touched, and somebody dug into it before that was over. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void glowingOreGoesDarkWhenDugInto(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.REDSTONE_ORE.defaultBlockState().setValue(RedStoneOreBlock.LIT, true));
 		PixelActions.remove(tiny(helper, Items.NETHERITE_PICKAXE), region(helper, 0, 0, 0, 8));
@@ -252,7 +253,7 @@ public class PixelTests {
 	}
 
 	/** Silk touch takes the ore itself, and does not turn something precious into more of it. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void silkTouchTakesTheOre(GameTestHelper helper) {
 		ItemStack silk = new ItemStack(Items.NETHERITE_PICKAXE);
 		silk.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH), 1);
@@ -273,7 +274,7 @@ public class PixelTests {
 	}
 
 	/** Ore is rock with flecks of ore in it, on the outside where the texture has them and inside as well. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void oreIsRockWithFlecks(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
 		PixelGrid grid = grid(helper);
@@ -303,7 +304,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void builtBlocksComeBackAsTheyWere(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
@@ -321,7 +322,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void diggingInPartsAddsUpAndUndoes(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
@@ -341,7 +342,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void heldBlockUnpacks(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.OAK_PLANKS);
@@ -354,7 +355,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void cannotBuildInsideYourself(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.OAK_PLANKS);
@@ -366,13 +367,13 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoReturnsEverything(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
 		PixelActions.dig(player, region(helper, 4, 12, 4, 4));
 		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 64, "pieces after digging");
-		player.getInventory().selected = player.getInventory().findSlotMatchingItem(TinyItem.shrink(new ItemStack(Items.COBBLESTONE)));
+		player.getInventory().setSelectedSlot(player.getInventory().findSlotMatchingItem(TinyItem.shrink(new ItemStack(Items.COBBLESTONE))));
 		rightClick(player, top(helper, 5, 11, 5));
 		helper.assertValueEqual(tinyCount(player, Items.COBBLESTONE), 63, "pieces after placing");
 		PixelActions.undo(player);
@@ -385,7 +386,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void wrongToolGivesNothing(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DIAMOND_ORE);
 		ServerPlayer player = tiny(helper, Items.WOODEN_PICKAXE);
@@ -405,7 +406,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void refusesCheating(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
@@ -428,7 +429,7 @@ public class PixelTests {
 	}
 
 	/** One pixel takes as many ticks as the game takes for a whole block with the same tool. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aPixelTakesAsLongAsABlock(GameTestHelper helper) {
 		Object[][] cases = {{Blocks.STONE, Items.DIAMOND_PICKAXE, 6}, {Blocks.STONE, Items.AIR, 150}, {Blocks.DIRT, Items.AIR, 15}, {Blocks.OAK_PLANKS, Items.IRON_AXE, 10}};
 		for (Object[] entry : cases) {
@@ -440,7 +441,7 @@ public class PixelTests {
 	}
 
 	/** Something slow does not hold up what you dig after it. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void quickDigsAfterASlowOne(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OBSIDIAN);
 		ServerPlayer player = tiny(helper, Items.DIAMOND_PICKAXE);
@@ -454,7 +455,7 @@ public class PixelTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void cannotDigFasterThanPossible(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OBSIDIAN);
 		ServerPlayer player = tiny(helper, Items.DIAMOND_PICKAXE);
@@ -466,7 +467,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void wholeBlocksAreTooBig(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CHEST);
 		ServerPlayer player = tiny(helper, Items.CRAFTING_TABLE);
@@ -481,7 +482,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bigPlayersGetNoPiecesFromADugBlock(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		PixelActions.dig(tiny(helper, Items.IRON_PICKAXE), region(helper, 4, 15, 4, 1));
@@ -492,13 +493,13 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void piecesLieThereToBePickedUp(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
 		PixelActions.dig(player, region(helper, 4, 15, 4, 1));
 		helper.assertValueEqual(player.getInventory().countItem(Items.IRON_PICKAXE), 1, "pickaxes");
-		helper.assertTrue(player.getInventory().items.stream().noneMatch(TinyItem::isTiny), "nothing goes into the inventory by itself");
+		helper.assertTrue(player.getInventory().getNonEquipmentItems().stream().noneMatch(TinyItem::isTiny), "nothing goes into the inventory by itself");
 		ItemEntity piece = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(2.0)).getFirst();
 		helper.assertTrue(piece.getBbWidth() < 1.0F / 16.0F, "a piece smaller than a pixel, not " + piece.getBbWidth() + " wide");
 		piece.setNoPickUpDelay();
@@ -521,7 +522,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoTakesBackWhatStillLiesThere(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.IRON_PICKAXE);
@@ -546,7 +547,7 @@ public class PixelTests {
 			.mapToInt(entity -> entity.getItem().getCount()).sum();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBlockWithNothingMissingStaysABlock(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OAK_STAIRS);
 		ServerPlayer player = tiny(helper, Items.AIR);
@@ -562,7 +563,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void growingNeedsRoom(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(1, 1, 1, 3, 4, 3)) {
 			helper.setBlock(pos, Blocks.STONE);
@@ -582,7 +583,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void stairsKeepTheirShape(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OAK_STAIRS);
 		AABB before = helper.getBlockState(BLOCK).getShape(helper.getLevel(), helper.absolutePos(BLOCK)).bounds();
@@ -591,7 +592,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void flowersAndLeavesSurvive(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.GRASS_BLOCK);
 		helper.setBlock(BLOCK.above(), Blocks.POPPY);
@@ -611,7 +612,7 @@ public class PixelTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void pixelsSaveAndLoad(GameTestHelper helper) {
 		BlockState log = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
 		helper.setBlock(BLOCK, log);
@@ -634,7 +635,7 @@ public class PixelTests {
 	/** Clicks a side of one pixel above the block. */
 	private static void clickAbove(GameTestHelper helper, ServerPlayer player, int x, int y, int z, Direction face) {
 		BlockPos pos = helper.absolutePos(BLOCK.above());
-		Vec3 middle = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
+		Vec3 middle = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.5));
 		rightClick(player, new BlockHitResult(Vec3.atLowerCornerOf(pos).add(middle.scale(1.0 / 16)), face, pos, false));
 	}
 
@@ -646,7 +647,7 @@ public class PixelTests {
 		return Pixels.read(helper.getLevel(), helper.absolutePos(BLOCK.above())).get(x, y, z);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleDoorsWork(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.AIR);
@@ -667,7 +668,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleBlocksFollowTheRules(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.STONE);
 		ServerPlayer player = tiny(helper, Items.AIR);
@@ -707,7 +708,7 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyThingsMakeTinyThings(GameTestHelper helper) {
 		ServerPlayer player = tiny(helper, Items.AIR);
 		var grid = player.inventoryMenu;
@@ -731,7 +732,7 @@ public class PixelTests {
 	}
 
 	/** From an anvil and a log to a tiny iron pickaxe that digs ore, all at tiny size. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void toolsFromTinyIron(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.ANVIL);
 		int anvil = grid(helper).count();
@@ -772,20 +773,21 @@ public class PixelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyItemsComeBackTheSame(GameTestHelper helper) {
 		for (Item item : new Item[] {Items.DIAMOND_PICKAXE, Items.OAK_PLANKS, Items.APPLE, Items.IRON_CHESTPLATE, Items.DRAGON_EGG}) {
 			ItemStack normal = new ItemStack(item);
 			ItemStack tiny = TinyItem.shrink(normal);
 			helper.assertTrue(!ItemStack.isSameItem(tiny, normal), item + " should turn into something else");
 			helper.assertTrue(ItemStack.matches(TinyItem.grow(tiny), normal), item + " should be the same after growing");
-			var registries = helper.getLevel().registryAccess();
-			helper.assertTrue(ItemStack.matches(ItemStack.parse(registries, tiny.save(registries)).orElseThrow(), tiny), item + " should be the same after saving");
+			var saving = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
+			var saved = ItemStack.CODEC.encodeStart(saving, tiny).getOrThrow();
+			helper.assertTrue(ItemStack.matches(ItemStack.CODEC.parse(saving, saved).getOrThrow(), tiny), item + " should be the same after saving");
 		}
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aimingIsExact(GameTestHelper helper) {
 		RandomSource random = RandomSource.create(1);
 		PixelGrid.Editor editor = PixelGrid.EMPTY.edit();

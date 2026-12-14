@@ -19,12 +19,15 @@ import shrinkbeyond.client.TravelView;
  */
 @Mixin(value = ClientPacketListener.class, priority = 900)
 abstract class ClientPacketListenerMixin {
-	@Redirect(method = "startWaitingForNewLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
+	@Redirect(
+		method = "startWaitingForNewLevel",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreenAndShow(Lnet/minecraft/client/gui/screens/Screen;)V")
+	)
 	private void shrinkbeyond$skipLoadingScreen(Minecraft client, Screen screen) {
 		if (!TravelView.isWaiting()) {
-			client.setScreen(screen);
-		} else if (client.screen != null) {
-			client.setScreen(null);
+			client.setScreenAndShow(screen);
+		} else if (client.gui.screen() != null) {
+			client.gui.setScreen(null);
 		}
 	}
 
@@ -40,7 +43,13 @@ abstract class ClientPacketListenerMixin {
 		TravelView.restoreLook(Minecraft.getInstance().player, false);
 	}
 
-	@Inject(method = "handleMovePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setPos(DDD)V"))
+	@Inject(
+		method = "handleMovePlayer",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;setValuesFromPositionPacket(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;Lnet/minecraft/world/entity/Entity;Z)Z"
+		)
+	)
 	private void shrinkbeyond$rememberLook(ClientboundPlayerPositionPacket packet, CallbackInfo info) {
 		TravelView.rememberLook(Minecraft.getInstance().player);
 	}

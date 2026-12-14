@@ -3,29 +3,29 @@ package shrinkbeyond.dev;
 import static shrinkbeyond.dev.Testing.EMPTY;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.animal.Cat;
-import net.minecraft.world.entity.animal.Fox;
+import net.minecraft.world.entity.animal.feline.Cat;
+import net.minecraft.world.entity.animal.fox.Fox;
 import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 
 /**
  * Frogs, cats and foxes against tiny players. Each of these has a batch of its own, so that the hunters of one never
  * find the players of another.
  */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class PredatorTests {
 	private static void floor(GameTestHelper helper) {
 		for (int x = 0; x < 5; x++) {
@@ -55,10 +55,10 @@ public class PredatorTests {
 		}
 	}
 
-	@GameTest(template = EMPTY, batch = "frog", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "frog", maxTicks = 600)
 	public static void aFrogCatchesTheTinyAndLetsThemGo(GameTestHelper helper) {
 		floor(helper);
-		Frog frog = helper.spawn(EntityType.FROG, new BlockPos(1, 2, 2));
+		Frog frog = helper.spawn(EntityTypes.FROG, new BlockPos(1, 2, 2));
 		ServerPlayer player = prey(helper, new Vec3(3.0, 2, 2.5));
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(frog.getPose() == Pose.USING_TONGUE, "the tongue should come out"))
@@ -85,24 +85,24 @@ public class PredatorTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "cat", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "cat", maxTicks = 600)
 	public static void aWildCatPouncesOnTheTiny(GameTestHelper helper) {
 		floor(helper);
-		Cat cat = helper.spawn(EntityType.CAT, new BlockPos(0, 2, 0));
+		Cat cat = helper.spawn(EntityTypes.CAT, new BlockPos(0, 2, 0));
 		hunted(helper, cat, prey(helper, new Vec3(3.5, 2, 3.5)));
 	}
 
-	@GameTest(template = EMPTY, batch = "fox", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "fox", maxTicks = 600)
 	public static void aFoxPouncesOnTheTiny(GameTestHelper helper) {
 		floor(helper);
-		Fox fox = helper.spawn(EntityType.FOX, new BlockPos(0, 2, 0));
+		Fox fox = helper.spawn(EntityTypes.FOX, new BlockPos(0, 2, 0));
 		hunted(helper, fox, prey(helper, new Vec3(3.5, 2, 3.5)));
 	}
 
-	@GameTest(template = EMPTY, batch = "lastheart", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "lastheart", maxTicks = 600)
 	public static void huntersNeverTakeTheLastHealth(GameTestHelper helper) {
 		floor(helper);
-		Cat cat = helper.spawn(EntityType.CAT, new BlockPos(0, 2, 0));
+		Cat cat = helper.spawn(EntityTypes.CAT, new BlockPos(0, 2, 0));
 		ServerPlayer player = prey(helper, new Vec3(3.5, 2, 3.5));
 		player.setHealth(2.0F);
 		helper.startSequence()
@@ -112,12 +112,12 @@ public class PredatorTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "unbothered", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "unbothered", maxTicks = 600)
 	public static void someAreNeverHunted(GameTestHelper helper) {
 		floor(helper);
-		Frog frog = helper.spawn(EntityType.FROG, new BlockPos(1, 2, 2));
-		Cat wild = helper.spawn(EntityType.CAT, new BlockPos(0, 2, 0));
-		Cat tame = helper.spawn(EntityType.CAT, new BlockPos(4, 2, 0));
+		Frog frog = helper.spawn(EntityTypes.FROG, new BlockPos(1, 2, 2));
+		Cat wild = helper.spawn(EntityTypes.CAT, new BlockPos(0, 2, 0));
+		Cat tame = helper.spawn(EntityTypes.CAT, new BlockPos(4, 2, 0));
 		tame.setTame(true, false);
 		ServerPlayer creative = prey(helper, new Vec3(2.8, 2, 2.5));
 		creative.setGameMode(GameType.CREATIVE);
@@ -141,13 +141,13 @@ public class PredatorTests {
 	}
 
 	/** The batch of its own also keeps the change of difficulty away from every other test. */
-	@GameTest(template = EMPTY, batch = "peaceful", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "peaceful", maxTicks = 600)
 	public static void peacefulMeansPeaceful(GameTestHelper helper) {
 		floor(helper);
 		helper.getLevel().getServer().setDifficulty(Difficulty.PEACEFUL, true);
-		Frog frog = helper.spawn(EntityType.FROG, new BlockPos(1, 2, 2));
-		Cat cat = helper.spawn(EntityType.CAT, new BlockPos(0, 2, 0));
-		Fox fox = helper.spawn(EntityType.FOX, new BlockPos(4, 2, 0));
+		Frog frog = helper.spawn(EntityTypes.FROG, new BlockPos(1, 2, 2));
+		Cat cat = helper.spawn(EntityTypes.CAT, new BlockPos(0, 2, 0));
+		Fox fox = helper.spawn(EntityTypes.FOX, new BlockPos(4, 2, 0));
 		ServerPlayer player = prey(helper, new Vec3(3.0, 2, 2.5));
 		helper.startSequence()
 			.thenExecuteFor(150, () -> helper.assertTrue(frog.getPose() != Pose.USING_TONGUE && player.getHealth() == 20.0F, "nobody hunts"))

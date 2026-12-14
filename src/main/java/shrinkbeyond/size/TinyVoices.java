@@ -61,10 +61,10 @@ public final class TinyVoices {
 		PlayLevelSoundEvent.AtPosition event = ForgeEventFactory.onPlaySoundAtPosition(
 			level, at.x, at.y, at.z, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), source, volume, pitch
 		);
-		if (event.isCanceled() || event.getSound() == null) {
+		if (event == null || event.getSound() == null) {
 			return;
 		}
-		long seed = level.random.nextLong();
+		long seed = level.getRandom().nextLong();
 		float high = Math.min(2.0F, pitch * PITCH);
 		for (ServerPlayer listener : level.players()) {
 			boolean small = TinySize.usesTinyThings(listener);
@@ -86,7 +86,7 @@ public final class TinyVoices {
 	public static void play(ServerLevel level, Entity maker, @Nullable Entity except, SoundEvent sound, SoundSource source, float volume, float pitch) {
 		Holder<SoundEvent> holder = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound);
 		boolean tiny = TinySize.isTiny(maker);
-		long seed = level.random.nextLong();
+		long seed = level.getRandom().nextLong();
 		for (ServerPlayer listener : level.players()) {
 			boolean small = tiny && listener != maker && !TinySize.isTiny(listener);
 			boolean big = !tiny && listener != maker && GiantSize.scaleOf(listener) < GiantSize.scaleOf(maker) * 0.99;

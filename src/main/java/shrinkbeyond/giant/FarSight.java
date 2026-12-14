@@ -8,7 +8,6 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -34,11 +33,11 @@ public final class FarSight {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
-			if (event.getServer().getTickCount() % EVERY != 0) {
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> {
+			if (event.server().getTickCount() % EVERY != 0) {
 				return;
 			}
-			for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+			for (ServerPlayer player : event.server().getPlayerList().getPlayers()) {
 				boolean walking = GiantSize.isColossal(player) && player.isAlive() && !player.isSpectator() && player.level().dimension() == Level.OVERWORLD;
 				if (walking) {
 					paintAround(player);
@@ -56,11 +55,11 @@ public final class FarSight {
 				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> {
 			hide(event.getEntity().getUUID());
 			PAINTED.remove(event.getEntity().getUUID());
 		});
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+		ServerStoppedEvent.BUS.addListener(event -> {
 			SHOWN.clear();
 			PAINTED.clear();
 		});
@@ -74,11 +73,11 @@ public final class FarSight {
 		}
 		Vec3 here = player.position();
 		PAINTED.put(player.getUUID(), here);
-		GlobeMap.paint(player.serverLevel(), here, FAR_LAND).thenAcceptAsync(picture -> {
+		GlobeMap.paint(player.level(), here, FAR_LAND).thenAcceptAsync(picture -> {
 			if (!player.hasDisconnected()) {
 				Network.sendTo(player, new Network.FarLand(here.x, here.z, picture));
 			}
-		}, player.server);
+		}, player.level().getServer());
 	}
 
 	private static void hide(UUID id) {

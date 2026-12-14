@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -24,7 +25,6 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
@@ -51,14 +51,14 @@ public final class TinyFrost {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && TinySize.isTiny(player) && !TinySize.isSpeck(player)
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && TinySize.isTiny(player) && !TinySize.isSpeck(player)
 				&& player.onGround() && !player.isPassenger() && !player.isSpectator()) {
 				walk(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> melt(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> MELTING.clear());
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> melt(event.server()));
+		ServerStoppedEvent.BUS.addListener(event -> MELTING.clear());
 	}
 
 	private static void walk(ServerPlayer player) {
@@ -77,7 +77,7 @@ public final class TinyFrost {
 	}
 
 	private static void freezeDrops(ServerPlayer player, int reach) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		double x = player.getX() * PixelGrid.SIZE;
 		double z = player.getZ() * PixelGrid.SIZE;
 		int y = Mth.floor(player.getY() * PixelGrid.SIZE + 1.0E-3) - 1;
@@ -100,7 +100,7 @@ public final class TinyFrost {
 		}
 		frozen.forEach(at -> pixels.set(at, Pixel.built(Blocks.FROSTED_ICE.defaultBlockState())));
 		if (Support.settle(level, pixels, player)) {
-			frozen.forEach(at -> wait(level, at, Mth.nextInt(level.random, 60, 120)));
+			frozen.forEach(at -> wait(level, at, Mth.nextInt(level.getRandom(), 60, 120)));
 		}
 	}
 
@@ -112,14 +112,14 @@ public final class TinyFrost {
 	}
 
 	private static void freezeBlocks(ServerPlayer player, double reach) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		int y = Mth.floor(player.getY() - 0.5 / PixelGrid.SIZE);
 		BlockState ice = Blocks.FROSTED_ICE.defaultBlockState();
 		for (BlockPos pos : BlockPos.betweenClosed(
 			Mth.floor(player.getX() - reach), y, Mth.floor(player.getZ() - reach),
 			Mth.floor(player.getX() + reach), y, Mth.floor(player.getZ() + reach))) {
-			double x = Mth.clamp(player.getX(), pos.getX(), pos.getX() + 1.0) - player.getX();
-			double z = Mth.clamp(player.getZ(), pos.getZ(), pos.getZ() + 1.0) - player.getZ();
+			double x = Math.clamp(player.getX(), pos.getX(), pos.getX() + 1.0) - player.getX();
+			double z = Math.clamp(player.getZ(), pos.getZ(), pos.getZ() + 1.0) - player.getZ();
 			BlockState water = level.getBlockState(pos);
 			if (x * x + z * z < reach * reach && water.is(Blocks.WATER) && water.getFluidState().isSource()
 				&& level.getBlockState(pos.above()).is(BlockTags.AIR) && level.isUnobstructed(ice, pos, CollisionContext.empty())
@@ -150,7 +150,7 @@ public final class TinyFrost {
 			ServerLevel level = server.getLevel(spot.dimension());
 			// What is not loaded melts at a random tick later.
 			if (level != null && level.isLoaded(PixelLevel.blockOf(spot.pos()))) {
-				meltOne(level, new PixelLevel(level), spot.pos(), level.random);
+				meltOne(level, new PixelLevel(level), spot.pos(), level.getRandom());
 			}
 		}
 	}
@@ -170,7 +170,7 @@ public final class TinyFrost {
 		}
 		if ((random.nextInt(3) == 0 || beside < 4) && light > 10 - age) {
 			BlockState next = age < FrostedIceBlock.MAX_AGE ? pixel.state().setValue(FrostedIceBlock.AGE, age + 1)
-				: level.dimensionType().ultraWarm() ? Blocks.AIR.defaultBlockState() : Blocks.WATER.defaultBlockState();
+				: level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, block) ? Blocks.AIR.defaultBlockState() : Blocks.WATER.defaultBlockState();
 			pixels.set(at, next.isAir() ? Pixel.AIR : Pixel.built(next));
 			Support.settle(level, pixels, null);
 			if (!next.is(Blocks.FROSTED_ICE)) {
@@ -191,7 +191,7 @@ public final class TinyFrost {
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			if (grid.get(i).is(Blocks.FROSTED_ICE)) {
 				BlockPos at = first.offset(i & 15, i >> 8, i >> 4 & 15);
-				MELTING.putIfAbsent(GlobalPos.of(level.dimension(), at), level.getGameTime() + Mth.nextInt(level.random, 20, 40));
+				MELTING.putIfAbsent(GlobalPos.of(level.dimension(), at), level.getGameTime() + Mth.nextInt(level.getRandom(), 20, 40));
 			}
 		}
 	}

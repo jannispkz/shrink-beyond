@@ -11,7 +11,7 @@ import shrinkbeyond.play.Hits;
 @Mixin(Entity.class)
 abstract class HitsEntityMixin {
 	/** Paintings, frames, armour stands, boats and minecarts all ask this before they take a blow. */
-	@Inject(method = "isInvulnerableTo", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "isInvulnerableToBase", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$tooSmallToHarm(DamageSource source, CallbackInfoReturnable<Boolean> info) {
 		if (Hits.shrugsOff((Entity) (Object) this, source)) {
 			info.setReturnValue(true);

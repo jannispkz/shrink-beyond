@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.player.StackedContents;
+import net.minecraft.world.entity.player.StackedItemContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -59,7 +59,7 @@ public final class LittleCrafter implements CraftingContainer {
 		LittleCrafter grid = new LittleCrafter(inside);
 		CraftingInput input = grid.asCraftInput();
 		Optional<RecipeHolder<CraftingRecipe>> recipe = CrafterBlock.getPotentialResults(level, input);
-		ItemStack made = recipe.map(found -> found.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
+		ItemStack made = recipe.map(found -> found.value().assemble(input)).orElse(ItemStack.EMPTY);
 		if (made.isEmpty()) {
 			LittleMachines.sound(level, region, SoundEvents.CRAFTER_FAIL, 1.0F, 1.0F);
 			return;
@@ -103,7 +103,7 @@ public final class LittleCrafter implements CraftingContainer {
 	}
 
 	@Override
-	public void fillStackedContents(StackedContents contents) {
+	public void fillStackedContents(StackedItemContents contents) {
 		this.getItems().forEach(stack -> contents.accountSimpleStack(TinyItem.grow(stack)));
 	}
 

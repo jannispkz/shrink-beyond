@@ -4,8 +4,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The sun or the moon in your pocket. Put either down and it goes straight back where it belongs. It can be given back
@@ -27,19 +28,19 @@ public class SkyItem extends BlockItem {
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+	public InteractionResult use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
 		boolean fromBelow = GiantSize.isHuge(player)
 			&& SkyBodies.hasSky(level)
 			&& player.getXRot() <= -10.0F
 			&& SkyBodies.isOpen(level, player.getEyePosition(), player.getViewVector(1.0F));
 		if (!fromBelow && !(Orbit.isIn(level) && SkyBodies.isGone(this.sun))) {
-			return InteractionResultHolder.pass(stack);
+			return InteractionResult.PASS;
 		}
 		if (player instanceof ServerPlayer giant) {
 			SkyBodies.putBack(giant, this.sun, stack);
 		}
-		return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+		return InteractionResult.SUCCESS.heldItemTransformedTo(stack);
 	}
 
 	@Override
@@ -55,7 +56,7 @@ public class SkyItem extends BlockItem {
 			}
 			context.getItemInHand().consume(1, player);
 		}
-		return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	boolean isSun() {
@@ -70,8 +71,8 @@ public class SkyItem extends BlockItem {
 
 	/** A copy that someone still had somewhere is gone the moment it turns up. */
 	@Override
-	public void inventoryTick(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
-		if (level instanceof ServerLevel server && SkyBodies.isStale(server.getServer(), stack, this.sun)) {
+	public void inventoryTick(ItemStack stack, ServerLevel level, Entity holder, @Nullable EquipmentSlot slot) {
+		if (SkyBodies.isStale(level.getServer(), stack, this.sun)) {
 			stack.setCount(0);
 		}
 	}
@@ -84,8 +85,8 @@ public class SkyItem extends BlockItem {
 			return true;
 		}
 		entity.setUnlimitedLifetime();
-		entity.setInvulnerable(true);
-		if (entity.level() instanceof ServerLevel level && entity.getY() < level.getMinBuildHeight() - 8) {
+		entity.setPermanentlyInvulnerable(true);
+		if (entity.level() instanceof ServerLevel level && entity.getY() < level.getMinY() - 8) {
 			SkyBodies.fellOut(level.getServer(), this.sun);
 			entity.discard();
 			return true;

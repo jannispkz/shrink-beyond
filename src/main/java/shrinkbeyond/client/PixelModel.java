@@ -1,61 +1,64 @@
 package shrinkbeyond.client;
 
+import com.mojang.blaze3d.platform.Transparency;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.FaceInfo;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockModelLighter;
+import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.client.ChunkRenderTypeSet;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.pixel.Ores;
 import shrinkbeyond.pixel.Pebbles;
 import shrinkbeyond.pixel.Pixel;
-import shrinkbeyond.pixel.TinyWater;
+import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLight;
 import shrinkbeyond.pixel.Pixels;
+import shrinkbeyond.pixel.TinyWater;
 
 /**
  * Draws the pixels of a block. The outside keeps the texture of the original block, so a block with one pixel missing
  * looks exactly like the real block with a hole in it. A pixel of a solid block that can be seen from more than there
  * has one colour on every side, the one it had outside. What tiny players build is drawn as whole little blocks.
  */
-public class PixelModel extends BakedModelWrapper<BakedModel> {
+public class PixelModel implements BlockStateModel {
 	private static final int SIZE = PixelGrid.SIZE;
 	private static final float PIXEL = 1.0F / SIZE;
 	/** Stays this far away from the next pixel of the texture, so its colour never shows as a thin line at the edge. */
@@ -67,24 +70,20 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	/** How dark it is inside a hollow block that does not glow, so its openings still look like holes. */
 	public static final float HOLLOW_SHADE = 0.45F;
 	private static final int NO_SHADE = 255;
-	private static final ResourceLocation WATER = ResourceLocation.withDefaultNamespace("block/water_still");
-	private static final ResourceLocation LAVA = ResourceLocation.withDefaultNamespace("block/lava_still");
 	/** How high water stands that has no more water above it. */
 	private static final int INSIDE = Direction.values().length;
 	/** Faces deeper in the block that it had before anyone dug, like the steps of stairs. The game lights those as usual. */
 	private static final int RECESSED = INSIDE + 1;
-	private static final ModelProperty<Faces> FACES = new ModelProperty<>();
 	/** How far each slice of the inside of a block is shifted along the texture, so that it does not repeat in stripes. */
 	private static final int[] SHIFT = {0, 7, 11, 2, 13, 5, 9, 3, 14, 6, 1, 12, 8, 15, 4, 10};
 	private static final Direction[] TOP_FIRST = {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN};
 	/** Which texels to try, one after the other, in place of a stone. */
 	private static final int[][] NEIGHBOURS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
 
-	private final BakedModel outside = new Part(this, true);
-	private final BakedModel inside = new Part(this, false);
+	private final BlockStateModel original;
 
-	public PixelModel(BakedModel original) {
-		super(original);
+	public PixelModel(BlockStateModel original) {
+		this.original = original;
 	}
 
 	/** The pixels of a block that has them: changed by tiny players, or hollow from the start. */
@@ -95,24 +94,17 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 		BlockState state = level.getBlockState(pos);
 		// A barrel with holes in it no longer hides all of what is next to it.
-		if (state.canOcclude() && Block.isShapeFullBlock(state.getOcclusionShape(level, pos)) && Shells.isChanged(level, pos, state)) {
+		if (state.canOcclude() && Block.isShapeFullBlock(state.getOcclusionShape()) && Shells.isChanged(level, pos, state)) {
 			return Shells.pixels(level, pos, state);
 		}
 		return TinyShapes.isRoom(state) ? TinyShapes.pixels(state) : null;
 	}
 
 	/**
-	 * The walls of the holes cut into a block, by render type, with their own light. Faces the block had before are left
-	 * to its own model.
+	 * The walls of the holes cut into a block, with their own light. Faces the block had before are left to its own model.
 	 */
-	static Map<RenderType, List<BakedQuad>> insideOf(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, PixelGrid original, ShellLight light) {
-		Map<RenderType, List<BakedQuad>> inside = new IdentityHashMap<>();
-		new Faces(level, pos, grid, original, light).quads().forEach((type, sides) -> {
-			if (!sides[INSIDE].isEmpty()) {
-				inside.put(type, sides[INSIDE]);
-			}
-		});
-		return inside;
+	static List<BakedQuad> insideOf(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, PixelGrid original, ShellLight light) {
+		return new Faces(level, pos, grid, original, light).quads(INSIDE);
 	}
 
 	/** Everything there is to see of these pixels on their own, by side and then what is on none. */
@@ -122,148 +114,105 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 	/** The same, but with the look they have at a place, where blocks like sand lie turned one way or another. */
 	static List<List<BakedQuad>> alone(BlockAndTintGetter nowhere, PixelGrid grid, BlockPos pos) {
+		Faces faces = new Faces(nowhere, pos, grid, null, null);
 		List<List<BakedQuad>> all = new ArrayList<>();
 		for (int i = 0; i <= RECESSED; i++) {
-			all.add(new ArrayList<>());
+			List<BakedQuad> quads = new ArrayList<>(faces.quads(i));
+			quads.sort(Comparator.comparingInt(Quads::order));
+			all.add(quads);
 		}
-		Map<RenderType, List<BakedQuad>[]> quads = new Faces(nowhere, pos, grid, null, null).quads();
-		// What lies over something else, like the grass on the side of dirt, has to be drawn after it.
-		quads.keySet().stream().sorted((first, second) -> Boolean.compare(first != RenderType.solid(), second != RenderType.solid())).forEach(type -> {
-			for (int i = 0; i <= RECESSED; i++) {
-				all.get(i).addAll(quads.get(type)[i]);
-			}
-		});
 		return all;
 	}
 
-	/** The faces that are lit like those of any other block. */
-	public static List<BakedQuad> lit(ModelData data, @Nullable RenderType type) {
-		Faces faces = data.get(FACES);
-		List<BakedQuad> lit = new ArrayList<>();
-		for (int i = 0; i <= RECESSED && faces != null; i++) {
-			if (i != INSIDE) {
-				lit.addAll(faces.quads(type, i));
-			}
-		}
-		return lit;
-	}
-
-	/** The sides of a dug block that are in the open, one bit a direction. None for what was built in empty space. */
-	public static int openSides(ModelData data) {
-		Faces faces = data.get(FACES);
-		int open = 0;
-		for (Direction side : Direction.values()) {
-			if (faces != null && !faces.grid.origin().isAir() && faces.isOpen(side)) {
-				open |= 1 << side.ordinal();
-			}
-		}
-		return open;
-	}
-
-	/** Whether this is a hollow block, where the walls inside have their own light. */
-	public static boolean isRoom(ModelData data) {
-		Faces faces = data.get(FACES);
-		return faces != null && TinyShapes.isRoom(faces.grid.origin());
-	}
-
-	/** Whether this is drawn with the many little walls of leaves close up. The game lights those like its sides. */
-	public static boolean isFoliage(ModelData data) {
-		Faces faces = data.get(FACES);
-		return faces != null && !faces.foliage().isEmpty();
-	}
-
-	/** What the game does not know about the light inside this block, or null when there is nothing. */
-	@Nullable
-	public static PixelLight lightOf(ModelData data) {
-		Faces faces = data.get(FACES);
-		if (faces == null) {
-			return null;
-		}
-		faces.quads();
-		return faces.inner;
-	}
-
-	/** The same as a model, for the game to light. */
-	public BakedModel outside() {
-		return this.outside;
-	}
-
-	/** Only the faces deeper inside the block. */
-	public BakedModel inside() {
-		return this.inside;
-	}
-
 	@Override
-	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-		PixelGrid grid = data.has(FACES) ? null : gridAt(level, pos);
+	public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
+		PixelGrid grid = gridAt(level, pos);
 		if (grid == null || grid.count() == 0) {
-			return data;
+			return;
 		}
 		ShellLight light = TinyShapes.isRoom(grid.origin()) ? RoomLight.on(level, pos, grid.origin()) : null;
 		Faces faces = new Faces(level, pos.immutable(), grid, null, light);
 		faces.closeUp = CloseUp.isNear(pos);
-		return data.derive().with(FACES, faces).build();
+		parts.add(new Drawn(faces, this.particleMaterial(level, pos, state)));
+	}
+
+	/** Without a place in the world there are no pixels to draw. */
+	@Override
+	public void collectParts(RandomSource random, List<BlockStateModelPart> parts) {
 	}
 
 	@Override
-	public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-		Faces faces = data.get(FACES);
-		return faces == null ? ChunkRenderTypeSet.none() : ChunkRenderTypeSet.of(faces.quads().keySet());
+	public Material.Baked particleMaterial() {
+		return this.original.particleMaterial();
 	}
 
 	@Override
-	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-		Faces faces = data.get(FACES);
-		if (faces == null) {
-			return List.of();
-		}
-		if (side != null) {
-			return faces.quads(type, side.ordinal());
-		}
-		List<BakedQuad> quads = new ArrayList<>(faces.quads(type, INSIDE));
-		quads.addAll(faces.quads(type, RECESSED));
-		return quads;
+	public Material.Baked particleMaterial(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+		BlockState material = Pixels.mainMaterial(level, pos, level.getBlockState(pos));
+		return material.getBlock() instanceof PixelBlock ? this.particleMaterial() : Models.of(material).particleMaterial();
 	}
 
 	@Override
-	public TextureAtlasSprite getParticleIcon(ModelData data) {
-		Faces faces = data.get(FACES);
-		return faces == null ? super.getParticleIcon(data) : faces.particle();
+	public int materialFlags() {
+		return this.original.materialFlags();
 	}
 
-	/**
-	 * A face inside a container. The game would light it with what is outside the block, so it only gets the light it
-	 * carries itself.
-	 */
-	public static final class LitInside extends BakedQuad {
-		LitInside(int[] vertices, Direction side, TextureAtlasSprite sprite) {
-			super(vertices, -1, side, sprite, true, false);
-		}
-	}
-
-	private static final class Part extends BakedModelWrapper<BakedModel> {
-		private final boolean outside;
-
-		Part(BakedModel whole, boolean outside) {
-			super(whole);
-			this.outside = outside;
+	/** All there is to draw of one block. */
+	private record Drawn(Faces faces, Material.Baked particleMaterial) implements OwnPart {
+		@Override
+		public List<BakedQuad> getQuads(@Nullable Direction side) {
+			if (side != null) {
+				return this.faces.quads(side.ordinal());
+			}
+			List<BakedQuad> quads = new ArrayList<>(this.faces.quads(INSIDE));
+			quads.addAll(this.faces.quads(RECESSED));
+			return quads;
 		}
 
 		@Override
-		public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-			int index = this.outside ? side == null ? RECESSED : side.ordinal() : side == null ? INSIDE : -1;
-			Faces faces = data.get(FACES);
-			return faces == null || index < 0 ? List.of() : faces.quads(type, index);
+		public boolean useAmbientOcclusion() {
+			return true;
 		}
 
 		@Override
-		public boolean useAmbientOcclusion(BlockState state, RenderType type) {
-			return this.outside;
+		public int materialFlags() {
+			return Models.flags(this);
+		}
+
+		@Override
+		public void draw(Canvas canvas) {
+			// Lamps in a block shine on what is inside. Its own sides are lit by what is around it, like those of any block.
+			BlockState state = canvas.state();
+			BlockState dark = state.getBlock() instanceof PixelBlock ? state.setValue(PixelBlock.LIGHT, 0) : state;
+			// The many little walls of leaves close up are lit like the sides of the block.
+			SmoothLight light = new SmoothLight(canvas, dark, !this.faces.foliage().isEmpty());
+			for (int i = 0; i <= RECESSED; i++) {
+				if (i != INSIDE) {
+					light.draw(this.faces.quads(i));
+				}
+			}
+
+			float[] shadow = TinyShapes.isRoom(this.faces.grid.origin()) ? null : light.inHoles(this.faces.openSides());
+			QuadInstance corners = new QuadInstance();
+			for (BakedQuad quad : this.faces.quads(INSIDE)) {
+				canvas.lighter().prepareQuadFlat(canvas.level(), state, canvas.pos(), BlockModelLighter.CHECK_LIGHT, quad, corners);
+				corners.setColor(-1);
+				HoleLight.shineOn(quad, corners, canvas.level(), canvas.pos());
+				InnerLight.dim(this.faces.inner, corners);
+				if (shadow != null) {
+					SmoothLight.darken(shadow, quad, corners);
+				}
+				Look.addTo(quad, corners);
+				canvas.draw(quad, corners);
+			}
 		}
 	}
 
 	/** One texture on one side of a material. The texture position is a straight line over the side's width and height. */
-	private record Layer(RenderType type, TextureAtlasSprite sprite, int color, float u, float v, float uRight, float vRight, float uUp, float vUp) {
+	private record Layer(BakedQuad.MaterialInfo material, int color, float u, float v, float uRight, float vRight, float uUp, float vUp) {
+		TextureAtlasSprite sprite() {
+			return this.material.sprite();
+		}
 	}
 
 	/**
@@ -272,10 +221,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 	 *
 	 * @param left where it starts, from 0 to 1 over the side of the block
 	 * @param u the place on the texture at its bottom left corner, then how that changes to the right, and upwards
-	 * @param glow light of its own
 	 */
 	private record Sheet(
-		RenderType type, TextureAtlasSprite sprite, int color, int glow, float left, float bottom, float right, float top, float[] u, float[] v
+		BakedQuad.MaterialInfo material, int color, float left, float bottom, float right, float top, float[] u, float[] v
 	) {
 		float u(float right, float up) {
 			return at(this.u, right, up);
@@ -294,8 +242,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		/**
-		 * Where the next pixel of the texture starts near the edge of a pixel of the block. The game pulls textures in a
-		 * bit, so that is not quite the same spot. Returns the edge itself when the pixels of the two do not go together.
+		 * Where the next pixel of the texture starts near the edge of a pixel of the block. Some packs pull textures in a bit,
+		 * so that is not quite the same spot. Returns the edge itself when the pixels of the two do not go together.
 		 */
 		float seam(boolean across, float edge) {
 			float middle = across ? (this.bottom + this.top) / 2 : (this.left + this.right) / 2;
@@ -309,14 +257,11 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		/** How many sixteenths into the texture a spot is. */
 		private float texel(boolean alongU, float right, float up) {
+			TextureAtlasSprite sprite = this.material.sprite();
 			return alongU
-				? (this.u(right, up) - this.sprite.getU0()) / (this.sprite.getU1() - this.sprite.getU0()) * SIZE
-				: (this.v(right, up) - this.sprite.getV0()) / (this.sprite.getV1() - this.sprite.getV0()) * SIZE;
+				? (this.u(right, up) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * SIZE
+				: (this.v(right, up) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * SIZE;
 		}
-	}
-
-	/** How a little block looks before it is made little. */
-	private record Little(BakedModel model, ChunkRenderTypeSet types) {
 	}
 
 	/** Works out everything there is to draw for one block. */
@@ -343,7 +288,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private final Boolean[] covered = new Boolean[27];
 		private final Boolean[] open = new Boolean[6];
 
-		private final Map<BlockState, Little> littleBlocks = new IdentityHashMap<>();
+		private final Map<BlockState, BlockStateModel> littleBlocks = new IdentityHashMap<>();
 		private final RandomSource random = RandomSource.create();
 		private final Pixel[] visible = new Pixel[SIZE * SIZE];
 		private final int[] shade = new int[SIZE * SIZE];
@@ -369,9 +314,9 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		/** The light of what is being drawn itself. What is next to a lamp only gets what the game has for the block. */
 		private int glow;
 
-		/** For every render type, the quads on each side of the block and then the ones inside. */
+		/** The quads on each side of the block and then the ones inside. */
 		@Nullable
-		private Map<RenderType, List<BakedQuad>[]> quads;
+		private List<List<BakedQuad>> quads;
 
 		Faces(BlockAndTintGetter level, BlockPos pos, PixelGrid grid, @Nullable PixelGrid original, @Nullable ShellLight light) {
 			this.level = level;
@@ -381,18 +326,12 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			this.light = light;
 		}
 
-		List<BakedQuad> quads(@Nullable RenderType type, int index) {
-			if (type != null) {
-				return this.quads().containsKey(type) ? this.quads().get(type)[index] : List.of();
-			}
-			List<BakedQuad> all = new ArrayList<>();
-			this.quads().values().forEach(sides -> all.addAll(sides[index]));
-			return all;
-		}
-
-		Map<RenderType, List<BakedQuad>[]> quads() {
+		List<BakedQuad> quads(int index) {
 			if (this.quads == null) {
-				this.quads = new IdentityHashMap<>();
+				this.quads = new ArrayList<>();
+				for (int i = 0; i <= RECESSED; i++) {
+					this.quads.add(new ArrayList<>());
+				}
 				this.foliage = new BitSet();
 				this.inner = this.original == null ? PixelLight.around(this.level, this.pos) : null;
 				if (this.closeUp && this.original == null) {
@@ -419,39 +358,49 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					}
 				}
 			}
-			return this.quads;
+			return this.quads.get(index);
 		}
 
+		/** Where leaves are drawn with their many little walls. */
 		BitSet foliage() {
-			this.quads();
+			this.quads(INSIDE);
 			return this.foliage;
+		}
+
+		/** The sides of a dug block that are in the open, one bit a direction. None for what was built in empty space. */
+		int openSides() {
+			int open = 0;
+			for (Direction side : Direction.values()) {
+				if (!this.grid.origin().isAir() && this.isOpen(side)) {
+					open |= 1 << side.ordinal();
+				}
+			}
+			return open;
 		}
 
 		/** Leaves look like they did before they were dug into, without the pixels that are gone. */
 		private void emitFoliage() {
 			BlockState origin = this.grid.origin();
-			if (origin.isAir() || !(Minecraft.getInstance().getBlockRenderer().getBlockModel(origin) instanceof CloseUp.Model model)) {
+			if (origin.isAir() || !(Models.of(origin) instanceof CloseUp.Model model)) {
 				return;
 			}
-			for (RenderType type : model.getRenderTypes(origin, this.random(origin), ModelData.EMPTY)) {
-				for (BakedQuad quad : model.walls(origin, this.random(origin), type)) {
-					int color = shaded(this.tint(origin, quad), 3, 1.0F);
-					List<BakedQuad> parts = new ArrayList<>();
-					RoomModel.cut(quad, (x, y, z) -> !this.grid.isOriginal(this.grid.pixel(x, y, z)), true, parts);
-					for (BakedQuad part : parts) {
-						int[] vertices = part.getVertices().clone();
-						for (int i = 0; i < 4; i++) {
-							vertices[i * 8 + 3] = color;
-						}
-						this.quadsOf(type)[RECESSED].add(new BakedQuad(vertices, -1, part.getDirection(), part.getSprite(), part.isShade(), part.hasAmbientOcclusion()));
-						this.noteFoliage(vertices, part.getDirection());
+			for (BakedQuad quad : model.walls(this.random(origin))) {
+				int color = this.tint(origin, quad);
+				List<BakedQuad> parts = new ArrayList<>();
+				RoomModel.cut(quad, (x, y, z) -> !this.grid.isOriginal(this.grid.pixel(x, y, z)), true, parts);
+				for (BakedQuad part : parts) {
+					int[] corners = Quads.corners(part);
+					for (int i = 0; i < 4; i++) {
+						corners[i * Quads.CORNER + Quads.COLOR] = color;
 					}
+					this.add(RECESSED, Quads.of(corners, part.direction(), Quads.colored(part.materialInfo())));
+					this.noteFoliage(corners, part.direction());
 				}
 			}
 		}
 
 		private void noteFoliage(int[] vertices, Direction side) {
-			float deep = Sides.depth(side, at(vertices, 0, 0), at(vertices, 0, 1), at(vertices, 0, 2));
+			float deep = Sides.depth(side, Quads.at(vertices, 0, 0), Quads.at(vertices, 0, 1), Quads.at(vertices, 0, 2));
 			if (!isBetweenPixels(deep)) {
 				return;
 			}
@@ -460,8 +409,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			float right = 0.0F;
 			float top = 0.0F;
 			for (int i = 0; i < 4; i++) {
-				float across = Sides.right(side, at(vertices, i, 0), at(vertices, i, 2));
-				float along = Sides.up(side, at(vertices, i, 1), at(vertices, i, 2));
+				float across = Sides.right(side, Quads.at(vertices, i, 0), Quads.at(vertices, i, 2));
+				float along = Sides.up(side, Quads.at(vertices, i, 1), Quads.at(vertices, i, 2));
 				left = Math.min(left, across);
 				right = Math.max(right, across);
 				bottom = Math.min(bottom, along);
@@ -476,11 +425,6 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		private static int spot(Direction side, int depth, int right, int up) {
 			return ((side.ordinal() * SIZE + depth) * SIZE + up) * SIZE + right;
-		}
-
-		TextureAtlasSprite particle() {
-			BlockState material = Pixels.mainMaterial(this.level, this.pos, this.level.getBlockState(this.pos));
-			return Minecraft.getInstance().getBlockRenderer().getBlockModel(material).getParticleIcon(ModelData.EMPTY);
 		}
 
 		private boolean findVisible() {
@@ -555,7 +499,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		/** The light on something that does not fill its pixel. */
 		private int insideAt(int x, int y, int z) {
-			return this.inner == null ? 0 : LightTexture.pack(this.inner.lampsAt(x, y, z), this.inner.skyAt(x, y, z));
+			return this.inner == null ? 0 : LightCoordsUtil.pack(this.inner.lampsAt(x, y, z), this.inner.skyAt(x, y, z));
 		}
 
 		private int cornerLight(int right, int up, int across, int along) {
@@ -607,7 +551,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			int front = this.neighbour(this.x(right, -1), this.y(up, -1), this.z(right, up, -1));
 			if (this.covered[front] == null) {
 				BlockState state = this.neighbours[front];
-				VoxelShape shape = state.canOcclude() ? state.getOcclusionShape(this.level, this.pos.relative(this.side)) : Shapes.empty();
+				VoxelShape shape = state.canOcclude() ? state.getOcclusionShape() : Shapes.empty();
 				this.covered[front] = Block.isFaceFull(shape, this.side.getOpposite());
 			}
 			return this.covered[front];
@@ -725,7 +669,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			// On the outside of the block the game already shades against normal blocks.
 			return this.depth > 0
 				&& this.neighbours[this.neighbour(this.x(right, this.depth - 1), this.y(up, this.depth - 1), this.z(right, up, this.depth - 1))]
-					.isSolidRender(this.level, this.pos);
+					.isSolidRender();
 		}
 
 		/** Joins equal pixels into bigger rectangles, which keeps detailed blocks fast. */
@@ -765,7 +709,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 					}
 					BlockState material = pixel.state();
 					this.brightness = 1.0F;
-					this.glow = LightTexture.pack(material.getLightEmission(), 0);
+					this.glow = LightCoordsUtil.pack(material.getLightEmission(), 0);
 					if (this.depth > 0 && TinyShapes.isRoom(material)) {
 						this.brightness = material.getLightEmission() > 0 ? 1.0F : HOLLOW_SHADE;
 						material = TinyShapes.lining(material);
@@ -813,36 +757,38 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private void findSheets(BlockState material, List<Sheet>[] sides, int first) {
-			BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(material);
-			for (RenderType type : model.getRenderTypes(material, this.random(material), ModelData.EMPTY)) {
-				for (Direction direction : new Direction[] {this.side, null}) {
-					for (BakedQuad quad : model.getQuads(material, direction, this.random(material), ModelData.EMPTY, type)) {
-						if (quad.getDirection() == this.side) {
-							int[] vertices = quad.getVertices();
-							float deep = Sides.depth(this.side, at(vertices, 0, 0), at(vertices, 0, 1), at(vertices, 0, 2)) * SIZE;
-							int depth = Math.round(deep);
-							Sheet sheet = depth < 0 || depth >= SIZE || Math.abs(deep - depth) > 0.01F ? null : this.sheet(quad, type, this.tint(material, quad), depth);
-							if (sheet != null) {
-								sides[first + depth].add(sheet);
-							}
-						}
-					}
+			for (BakedQuad quad : this.facesOf(material)) {
+				int[] corners = Quads.corners(quad);
+				float deep = Sides.depth(this.side, Quads.at(corners, 0, 0), Quads.at(corners, 0, 1), Quads.at(corners, 0, 2)) * SIZE;
+				int depth = Math.round(deep);
+				Sheet sheet = depth < 0 || depth >= SIZE || Math.abs(deep - depth) > 0.01F ? null : this.sheet(quad, corners, this.tint(material, quad), depth);
+				if (sheet != null) {
+					sides[first + depth].add(sheet);
 				}
 			}
 		}
 
+		/** The faces of a block that look the way of the current side. */
+		private List<BakedQuad> facesOf(BlockState material) {
+			List<BlockStateModelPart> parts = Models.parts(Models.of(material), this.random(material));
+			List<BakedQuad> faces = new ArrayList<>(Models.quads(parts, this.side));
+			faces.addAll(Models.quads(parts, null));
+			faces.removeIf(quad -> quad.direction() != this.side);
+			faces.sort(Comparator.comparingInt(Quads::order));
+			return faces;
+		}
+
 		/** Null for a face that is at an angle, or that does not start and end between two pixels. */
 		@Nullable
-		private Sheet sheet(BakedQuad quad, RenderType type, int color, int depth) {
-			int[] data = quad.getVertices();
+		private Sheet sheet(BakedQuad quad, int[] data, int color, int depth) {
 			float left = 1.0F;
 			float bottom = 1.0F;
 			float right = 0.0F;
 			float top = 0.0F;
 			for (int i = 0; i < 4; i++) {
-				float x = at(data, i, 0);
-				float y = at(data, i, 1);
-				float z = at(data, i, 2);
+				float x = Quads.at(data, i, 0);
+				float y = Quads.at(data, i, 1);
+				float z = Quads.at(data, i, 2);
 				if (Math.abs(Sides.depth(this.side, x, y, z) * SIZE - depth) > 0.01F) {
 					return null;
 				}
@@ -856,18 +802,18 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			}
 			float[][] corners = new float[4][];
 			for (int i = 0; i < 4; i++) {
-				float across = (this.right(at(data, i, 0), at(data, i, 2)) - left) / (right - left);
-				float along = (this.up(at(data, i, 1), at(data, i, 2)) - bottom) / (top - bottom);
+				float across = (this.right(Quads.at(data, i, 0), Quads.at(data, i, 2)) - left) / (right - left);
+				float along = (this.up(Quads.at(data, i, 1), Quads.at(data, i, 2)) - bottom) / (top - bottom);
 				if (Math.abs(across - Math.round(across)) > 0.01F || Math.abs(along - Math.round(along)) > 0.01F) {
 					return null;
 				}
-				corners[Math.round(along) * 2 + Math.round(across)] = new float[] {at(data, i, 4), at(data, i, 5)};
+				corners[Math.round(along) * 2 + Math.round(across)] = new float[] {Quads.at(data, i, 4), Quads.at(data, i, 5)};
 			}
 			if (corners[0] == null || corners[1] == null || corners[2] == null) {
 				return null;
 			}
 			return new Sheet(
-				type, quad.getSprite(), color, data[6], left, bottom, right, top,
+				Quads.colored(quad.materialInfo()), color, left, bottom, right, top,
 				new float[] {corners[0][0], corners[1][0] - corners[0][0], corners[2][0] - corners[0][0]},
 				new float[] {corners[0][1], corners[1][1] - corners[0][1], corners[2][1] - corners[0][1]}
 			);
@@ -875,10 +821,6 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 
 		private static boolean isBetweenPixels(float at) {
 			return Math.abs(at * SIZE - Math.round(at * SIZE)) < 0.02F;
-		}
-
-		private static float at(int[] vertices, int corner, int value) {
-			return Float.intBitsToFloat(vertices[corner * (vertices.length / 4) + value]);
 		}
 
 		/** Whether the pixel at one spot goes on into the one at another without anything to be seen between them. */
@@ -951,28 +893,22 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private void emit(Sheet sheet, float[] column, float[] row) {
-			int[] vertices = new int[32];
+			int[] corners = new int[4 * Quads.CORNER];
 			float depth = this.depth * PIXEL;
 			for (int i = 0; i < 4; i++) {
 				int x = i < 2 ? 0 : 1;
 				int y = i == 0 || i == 3 ? 1 : 0;
-				int at = i * 8;
-				vertices[at] = Float.floatToRawIntBits(Sides.x(this.side, column[x], depth));
-				vertices[at + 1] = Float.floatToRawIntBits(Sides.y(this.side, row[y], depth));
-				vertices[at + 2] = Float.floatToRawIntBits(Sides.z(this.side, column[x], row[y], depth));
-				vertices[at + 3] = shaded(sheet.color, 3, 1.0F);
-				vertices[at + 4] = Float.floatToRawIntBits(sheet.u(column[2 + x], row[2 + y]));
-				vertices[at + 5] = Float.floatToRawIntBits(sheet.v(column[2 + x], row[2 + y]));
-				vertices[at + 6] = sheet.glow;
-				vertices[at + 7] = this.normal();
+				Quads.set(corners, i, 0, Sides.x(this.side, column[x], depth));
+				Quads.set(corners, i, 1, Sides.y(this.side, row[y], depth));
+				Quads.set(corners, i, 2, Sides.z(this.side, column[x], row[y], depth));
+				Quads.set(corners, i, Quads.U, sheet.u(column[2 + x], row[2 + y]));
+				Quads.set(corners, i, Quads.V, sheet.v(column[2 + x], row[2 + y]));
+				corners[i * Quads.CORNER + Quads.COLOR] = sheet.color;
 			}
-			this.quadsOf(sheet.type)[this.depth == 0 ? this.side.ordinal() : RECESSED].add(
-				new SmoothLight.PartOf(vertices, this.side, sheet.sprite, sheet.left, sheet.bottom, sheet.right, sheet.top)
+			this.add(
+				this.depth == 0 ? this.side.ordinal() : RECESSED,
+				Quads.of(corners, this.side, sheet.material, false, new Look.Whole(sheet.left, sheet.bottom, sheet.right, sheet.top))
 			);
-		}
-
-		private int normal() {
-			return (this.side.getStepX() * 127 & 255) | (this.side.getStepY() * 127 & 255) << 8 | (this.side.getStepZ() * 127 & 255) << 16;
 		}
 
 		private boolean matches(int cell, int first, Pixel pixel, int shade, boolean dug) {
@@ -1080,8 +1016,8 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private boolean showsItself(BlockState material, int right, int up, BlockState pixel) {
 			for (Layer layer : this.layersOf(material)) {
 				int texel = texel(layer, right, up);
-				ResourceLocation name = layer.sprite.contents().name();
-				if (Pebbles.isPebbly(name) && isStone(layer.sprite, texel) != (pixel == Pebbles.STONE) || Ores.has(material) && Ores.isRock(name, texel) == Ores.has(pixel)) {
+				Identifier name = layer.sprite().contents().name();
+				if (Pebbles.isPebbly(name) && isStone(layer.sprite(), texel) != (pixel == Pebbles.STONE) || Ores.has(material) && Ores.isRock(name, texel) == Ores.has(pixel)) {
 					return false;
 				}
 			}
@@ -1111,7 +1047,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private boolean showsOtherStuff(BlockState material, int right, int up) {
 			for (Layer layer : this.layersOf(material)) {
 				int texel = texel(layer, right, up);
-				if (isStone(layer.sprite, texel) || Ores.isRock(layer.sprite.contents().name(), texel)) {
+				if (isStone(layer.sprite(), texel) || Ores.isRock(layer.sprite().contents().name(), texel)) {
 					return true;
 				}
 			}
@@ -1119,7 +1055,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private static boolean isStone(TextureAtlasSprite sprite, int texel) {
-			ResourceLocation name = sprite.contents().name();
+			Identifier name = sprite.contents().name();
 			return Pebbles.isPebbly(name) && Pebbles.isPebble(name, texel & 15, texel >> 4);
 		}
 
@@ -1135,7 +1071,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		private static List<Layer> flat(List<Layer> layers, int across, int high, int right, int up, boolean exact) {
 			List<Layer> flat = new ArrayList<>(layers.size());
 			for (Layer layer : layers) {
-				TextureAtlasSprite sprite = layer.sprite;
+				TextureAtlasSprite sprite = layer.sprite();
 				int texel = texel(layer, across, high);
 				if (!exact && Ores.isRock(sprite.contents().name(), texel)) {
 					texel = Ores.nearestFleck(sprite.contents().name(), texel);
@@ -1155,20 +1091,20 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				// A layer says where its texture would be at the corner of the whole side, so this one starts further off.
 				float u = sprite.getU0() + ((texel & 15) - right) * width;
 				float v = sprite.getV0() + ((texel >> 4) + 1 + up) * height;
-				flat.add(new Layer(layer.type, sprite, layer.color, u, v, width * SIZE, 0.0F, 0.0F, -height * SIZE));
+				flat.add(new Layer(layer.material, layer.color, u, v, width * SIZE, 0.0F, 0.0F, -height * SIZE));
 			}
 			return flat;
 		}
 
 		/** Which sixteenth of its texture a layer shows in the middle of a pixel: the column, and the row times sixteen. */
 		private static int texel(Layer layer, int right, int up) {
-			TextureAtlasSprite sprite = layer.sprite;
+			TextureAtlasSprite sprite = layer.sprite();
 			float across = (right + 0.5F) * PIXEL;
 			float high = (up + 0.5F) * PIXEL;
 			float u = layer.u + across * layer.uRight + high * layer.uUp;
 			float v = layer.v + across * layer.vRight + high * layer.vUp;
-			int column = Mth.clamp((int) Math.floor((u - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * SIZE), 0, SIZE - 1);
-			int row = Mth.clamp((int) Math.floor((v - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * SIZE), 0, SIZE - 1);
+			int column = Math.clamp((int) Math.floor((u - sprite.getU0()) / (sprite.getU1() - sprite.getU0()) * SIZE), 0, SIZE - 1);
+			int row = Math.clamp((int) Math.floor((v - sprite.getV0()) / (sprite.getV1() - sprite.getV0()) * SIZE), 0, SIZE - 1);
 			return row << 4 | column;
 		}
 
@@ -1191,36 +1127,30 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		/** Draws one side of a whole block at the size of a pixel, or everything that is on no side when there is none given. */
 		private void emitLittle(Pixel pixel, int x, int y, int z, @Nullable Direction side, int shade) {
 			BlockState state = pixel.state();
-			int glow = InnerLight.brighter(LightTexture.pack(state.getLightEmission(), 0), this.insideAt(x, y, z));
+			int glow = InnerLight.brighter(LightCoordsUtil.pack(state.getLightEmission(), 0), this.insideAt(x, y, z));
 			int cell = side == null || !pixel.isWhole() ? -1 : this.rowOf(y, z) * SIZE + this.columnOf(x, z);
-			Little little = this.littleBlocks.computeIfAbsent(state, key -> {
-				BakedModel turf = TurfModels.of(key.getBlock());
-				BakedModel model = turf != null ? turf : Minecraft.getInstance().getBlockRenderer().getBlockModel(key);
-				return new Little(model, model.getRenderTypes(key, this.random(key), ModelData.EMPTY));
+			BlockStateModel model = this.littleBlocks.computeIfAbsent(state, key -> {
+				BlockStateModel turf = TurfModels.of(key.getBlock());
+				return turf != null ? turf : Models.of(key);
 			});
-			long seed = state.getSeed(new BlockPos(this.pos.getX() * SIZE + x, this.pos.getY() * SIZE + y, this.pos.getZ() * SIZE + z));
-			for (RenderType type : little.types) {
-				this.random.setSeed(seed);
-				for (BakedQuad quad : little.model.getQuads(state, side, this.random, ModelData.EMPTY, type)) {
-					int[] vertices = quad.getVertices().clone();
-					int color = this.tint(state, quad);
-					int stride = vertices.length / 4;
-					for (int at = 0; at < vertices.length; at += stride) {
-						float cornerX = Float.intBitsToFloat(vertices[at]);
-						float cornerY = Float.intBitsToFloat(vertices[at + 1]);
-						float cornerZ = Float.intBitsToFloat(vertices[at + 2]);
-						int corner = side == null ? 0 : this.cornerAt(this.right(cornerX, cornerZ), this.up(cornerY, cornerZ));
-						vertices[at] = Float.floatToRawIntBits((x + cornerX) * PIXEL);
-						vertices[at + 1] = Float.floatToRawIntBits((y + cornerY) * PIXEL);
-						vertices[at + 2] = Float.floatToRawIntBits((z + cornerZ) * PIXEL);
-						vertices[at + 3] = shaded(color, shade >> corner * 2, 1.0F);
-						vertices[at + 6] = InnerLight.brighter(vertices[at + 6], cell < 0 ? glow : InnerLight.brighter(glow, this.lights[cell * 4 + corner]));
-					}
-					boolean outside = side != null && this.depth == 0;
-					this.quadsOf(type)[outside ? side.ordinal() : INSIDE].add(
-						new BakedQuad(vertices, -1, quad.getDirection(), quad.getSprite(), quad.isShade(), outside)
+			this.random.setSeed(state.getSeed(new BlockPos(this.pos.getX() * SIZE + x, this.pos.getY() * SIZE + y, this.pos.getZ() * SIZE + z)));
+			for (BakedQuad quad : Models.quads(Models.parts(model, this.random), side)) {
+				int[] corners = Quads.corners(quad);
+				int color = this.tint(state, quad);
+				for (int i = 0; i < 4; i++) {
+					float cornerX = Quads.at(corners, i, 0);
+					float cornerY = Quads.at(corners, i, 1);
+					float cornerZ = Quads.at(corners, i, 2);
+					int corner = side == null ? 0 : this.cornerAt(this.right(cornerX, cornerZ), this.up(cornerY, cornerZ));
+					Quads.set(corners, i, 0, (x + cornerX) * PIXEL);
+					Quads.set(corners, i, 1, (y + cornerY) * PIXEL);
+					Quads.set(corners, i, 2, (z + cornerZ) * PIXEL);
+					corners[i * Quads.CORNER + Quads.COLOR] = shaded(color, shade >> corner * 2, 1.0F);
+					corners[i * Quads.CORNER + Quads.LIGHT] = InnerLight.brighter(
+						corners[i * Quads.CORNER + Quads.LIGHT], cell < 0 ? glow : InnerLight.brighter(glow, this.lights[cell * 4 + corner])
 					);
 				}
+				this.add(side != null && this.depth == 0 ? side.ordinal() : INSIDE, Quads.of(corners, quad.direction(), Quads.colored(quad.materialInfo())));
 			}
 		}
 
@@ -1230,8 +1160,13 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		 */
 		private void emitLiquid(int x, int y, int z, TagKey<Fluid> liquid) {
 			boolean lava = liquid == FluidTags.LAVA;
-			TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(lava ? LAVA : WATER);
-			int color = shaded(lava ? 0xFFFFFF : BiomeColors.getAverageWaterColor(this.level, this.pos), 3, 1.0F);
+			FluidModel look = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get((lava ? Fluids.LAVA : Fluids.WATER).defaultFluidState());
+			TextureAtlasSprite sprite = look.stillMaterial().sprite();
+			// Lava is as bright on every side.
+			BakedQuad.MaterialInfo material = BakedQuad.MaterialInfo.of(
+				look.stillMaterial(), lava ? Transparency.NONE : Transparency.TRANSLUCENT, -1, lava ? Direction.UP : null, 0
+			);
+			int color = lava ? -1 : 0xFF000000 | BiomeColors.getAverageWaterColor(this.level, this.pos);
 			float own = this.liquidHeight(x, y, z, liquid);
 			float north = this.liquidHeight(x, y, z - 1, liquid);
 			float south = this.liquidHeight(x, y, z + 1, liquid);
@@ -1252,25 +1187,22 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				if (this.isLiquid(nextX, nextY, nextZ, liquid) || inBlock && face != Direction.UP && this.grid.pixel(nextX, nextY, nextZ).hidesOthers()) {
 					continue;
 				}
-				int[] vertices = new int[32];
+				int[] corners = new int[4 * Quads.CORNER];
 				for (int i = 0; i < 4; i++) {
 					FaceInfo.VertexInfo corner = FaceInfo.fromFacing(face).getVertexInfo(i);
-					int east01 = corner.xFace == Direction.EAST.ordinal() ? 1 : 0;
-					int south01 = corner.zFace == Direction.SOUTH.ordinal() ? 1 : 0;
-					float up = corner.yFace == Direction.UP.ordinal() ? top[east01][south01] : 0.0F;
-					int at = i * 8;
-					vertices[at] = Float.floatToRawIntBits((x + east01 - face.getStepX() * inset) * PIXEL);
+					int east01 = corner.xFace() == FaceInfo.Extent.MAX_X ? 1 : 0;
+					int south01 = corner.zFace() == FaceInfo.Extent.MAX_Z ? 1 : 0;
+					float up = corner.yFace() == FaceInfo.Extent.MAX_Y ? top[east01][south01] : 0.0F;
+					Quads.set(corners, i, 0, (x + east01 - face.getStepX() * inset) * PIXEL);
 					// A surface below the top of the pixel meets nothing, and has to stay level with the water around it.
-					vertices[at + 1] = Float.floatToRawIntBits((y + up - (face == Direction.UP && up < 1.0F ? 0.0F : face.getStepY() * inset)) * PIXEL);
-					vertices[at + 2] = Float.floatToRawIntBits((z + south01 - face.getStepZ() * inset) * PIXEL);
-					vertices[at + 3] = color;
-					vertices[at + 4] = Float.floatToRawIntBits(i < 2 ? sprite.getU0() : sprite.getU1());
-					vertices[at + 5] = Float.floatToRawIntBits(i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());
-					vertices[at + 6] = lava ? LightTexture.FULL_BRIGHT : this.insideAt(x, y, z);
-					vertices[at + 7] = (face.getStepX() * 127 & 255) | (face.getStepY() * 127 & 255) << 8 | (face.getStepZ() * 127 & 255) << 16;
+					Quads.set(corners, i, 1, (y + up - (face == Direction.UP && up < 1.0F ? 0.0F : face.getStepY() * inset)) * PIXEL);
+					Quads.set(corners, i, 2, (z + south01 - face.getStepZ() * inset) * PIXEL);
+					Quads.set(corners, i, Quads.U, i < 2 ? sprite.getU0() : sprite.getU1());
+					Quads.set(corners, i, Quads.V, i == 1 || i == 2 ? sprite.getV1() : sprite.getV0());
+					corners[i * Quads.CORNER + Quads.COLOR] = color;
+					corners[i * Quads.CORNER + Quads.LIGHT] = lava ? LightCoordsUtil.FULL_BRIGHT : this.insideAt(x, y, z);
 				}
-				RenderType type = lava ? RenderType.solid() : RenderType.translucent();
-				this.quadsOf(type)[INSIDE].add(new BakedQuad(vertices, -1, face, sprite, !lava, false));
+				this.add(INSIDE, Quads.of(corners, face, material));
 			}
 		}
 
@@ -1327,22 +1259,11 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private static int shaded(int color, int shade, float brightness) {
-			float light = CORNER_SHADE[shade & 3] * brightness;
-			int red = (int) ((color >> 16 & 255) * light);
-			int green = (int) ((color >> 8 & 255) * light);
-			int blue = (int) ((color & 255) * light);
-			return 0xFF000000 | blue << 16 | green << 8 | red;
+			return Quads.shaded(color, CORNER_SHADE[shade & 3] * brightness);
 		}
 
-		@SuppressWarnings("unchecked")
-		private List<BakedQuad>[] quadsOf(RenderType type) {
-			return this.quads.computeIfAbsent(type, key -> {
-				List<BakedQuad>[] lists = new List[RECESSED + 1];
-				for (int i = 0; i < lists.length; i++) {
-					lists[i] = new ArrayList<>();
-				}
-				return lists;
-			});
+		private void add(int index, BakedQuad quad) {
+			this.quads.get(index).add(quad);
 		}
 
 		private void emit(List<Layer> layers, int shade, int cell, float left, float bottom, float right, float top) {
@@ -1353,32 +1274,26 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 			float wideRight = Math.min(1.0F, right + over);
 			float wideTop = Math.min(1.0F, top + over);
 			for (Layer layer : layers) {
-				int[] vertices = new int[32];
-				this.corner(vertices, 0, shade, this.lights[cell * 4 + 0], wideLeft, wideTop, layer, left + INSET, top - INSET);
-				this.corner(vertices, 1, shade >> 2, this.lights[cell * 4 + 1], wideLeft, wideBottom, layer, left + INSET, bottom + INSET);
-				this.corner(vertices, 2, shade >> 4, this.lights[cell * 4 + 2], wideRight, wideBottom, layer, right - INSET, bottom + INSET);
-				this.corner(vertices, 3, shade >> 6, this.lights[cell * 4 + 3], wideRight, wideTop, layer, right - INSET, top - INSET);
-				BakedQuad quad = this.depth > 0 && this.light != null && this.light.isOnly()
-					? new LitInside(vertices, this.side, layer.sprite) : new BakedQuad(vertices, -1, this.side, layer.sprite, true, this.depth == 0);
-				this.quadsOf(layer.type)[this.depth == 0 ? this.side.ordinal() : INSIDE].add(quad);
+				int[] corners = new int[4 * Quads.CORNER];
+				this.corner(corners, 0, shade, this.lights[cell * 4 + 0], wideLeft, wideTop, layer, left + INSET, top - INSET);
+				this.corner(corners, 1, shade >> 2, this.lights[cell * 4 + 1], wideLeft, wideBottom, layer, left + INSET, bottom + INSET);
+				this.corner(corners, 2, shade >> 4, this.lights[cell * 4 + 2], wideRight, wideBottom, layer, right - INSET, bottom + INSET);
+				this.corner(corners, 3, shade >> 6, this.lights[cell * 4 + 3], wideRight, wideTop, layer, right - INSET, top - INSET);
+				// The game would light a face inside a container with what is outside the block.
+				boolean only = this.depth > 0 && this.light != null && this.light.isOnly();
+				this.add(this.depth == 0 ? this.side.ordinal() : INSIDE, Quads.of(corners, this.side, layer.material, only, null));
 			}
 		}
 
-		private void corner(int[] vertices, int vertex, int shade, int light, float right, float up, Layer layer, float textureRight, float textureUp) {
+		private void corner(int[] corners, int corner, int shade, int light, float right, float up, Layer layer, float textureRight, float textureUp) {
 			float depth = this.depth * PIXEL;
-			float x = Sides.x(this.side, right, depth);
-			float y = Sides.y(this.side, up, depth);
-			float z = Sides.z(this.side, right, up, depth);
-
-			int at = vertex * 8;
-			vertices[at] = Float.floatToRawIntBits(x);
-			vertices[at + 1] = Float.floatToRawIntBits(y);
-			vertices[at + 2] = Float.floatToRawIntBits(z);
-			vertices[at + 3] = shaded(layer.color, shade, this.brightness);
-			vertices[at + 4] = Float.floatToRawIntBits(layer.u + textureRight * layer.uRight + textureUp * layer.uUp);
-			vertices[at + 5] = Float.floatToRawIntBits(layer.v + textureRight * layer.vRight + textureUp * layer.vUp);
-			vertices[at + 6] = InnerLight.brighter(light, this.glow);
-			vertices[at + 7] = this.normal();
+			Quads.set(corners, corner, 0, Sides.x(this.side, right, depth));
+			Quads.set(corners, corner, 1, Sides.y(this.side, up, depth));
+			Quads.set(corners, corner, 2, Sides.z(this.side, right, up, depth));
+			Quads.set(corners, corner, Quads.U, layer.u + textureRight * layer.uRight + textureUp * layer.uUp);
+			Quads.set(corners, corner, Quads.V, layer.v + textureRight * layer.vRight + textureUp * layer.vUp);
+			corners[corner * Quads.CORNER + Quads.COLOR] = shaded(layer.color, shade, this.brightness);
+			corners[corner * Quads.CORNER + Quads.LIGHT] = InnerLight.brighter(light, this.glow);
 		}
 
 		/**
@@ -1387,17 +1302,21 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		 */
 		private Layer sponge() {
 			BlockState slice = Blocks.CAKE.defaultBlockState().setValue(CakeBlock.BITES, 1);
-			BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(slice);
-			RenderType type = model.getRenderTypes(slice, this.random(slice), ModelData.EMPTY).iterator().next();
-			TextureAtlasSprite sprite = model.getQuads(slice, null, this.random(slice), ModelData.EMPTY, type).stream()
-				.filter(quad -> quad.getDirection() == Direction.WEST)
-				.map(BakedQuad::getSprite)
+			BlockStateModel model = Models.of(slice);
+			BakedQuad.MaterialInfo material = Models.quads(Models.parts(model, this.random(slice)), null).stream()
+				.filter(quad -> quad.direction() == Direction.WEST)
+				.map(BakedQuad::materialInfo)
 				.findFirst()
-				.orElseGet(() -> model.getParticleIcon(ModelData.EMPTY));
-			float rows = this.side.getAxis().isVertical() ? 0.3F : 1.0F;
+				.orElseGet(() -> Models.material(model.particleMaterial()));
+			return this.stretched(material, -1, this.side.getAxis().isVertical() ? 0.3F : 1.0F);
+		}
+
+		/** A texture all over the side of a block, or only its lower rows. */
+		private Layer stretched(BakedQuad.MaterialInfo material, int color, float rows) {
+			TextureAtlasSprite sprite = material.sprite();
 			float width = sprite.getU1() - sprite.getU0();
 			float height = sprite.getV1() - sprite.getV0();
-			return new Layer(type, sprite, 0xFFFFFF, sprite.getU0(), sprite.getV1(), width, 0.0F, 0.0F, -height * rows);
+			return new Layer(material, color, sprite.getU0(), sprite.getV1(), width, 0.0F, 0.0F, -height * rows);
 		}
 
 		@SuppressWarnings("unchecked")
@@ -1410,32 +1329,20 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private List<Layer> findLayers(BlockState material) {
-			BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(material);
-			ChunkRenderTypeSet types = model.getRenderTypes(material, this.random(material), ModelData.EMPTY);
-
 			List<Layer> layers = new ArrayList<>();
 			BakedQuad any = null;
-			for (RenderType type : types) {
-				for (Direction direction : new Direction[] {this.side, null}) {
-					for (BakedQuad quad : model.getQuads(material, direction, this.random(material), ModelData.EMPTY, type)) {
-						if (quad.getDirection() == this.side) {
-							any = any == null ? quad : any;
-							Layer layer = this.fullLayer(quad, type, this.tint(material, quad));
-							if (layer != null) {
-								layers.add(layer);
-							}
-						}
-					}
+			for (BakedQuad quad : this.facesOf(material)) {
+				any = any == null ? quad : any;
+				Layer layer = this.fullLayer(quad, this.tint(material, quad));
+				if (layer != null) {
+					layers.add(layer);
 				}
 			}
 			if (layers.isEmpty()) {
 				// Stairs, fences and such have no side as big as the block, so their texture is stretched over it.
-				TextureAtlasSprite sprite = any == null ? model.getParticleIcon(ModelData.EMPTY) : any.getSprite();
-				int color = any == null ? 0xFFFFFF : this.tint(material, any);
-				float width = sprite.getU1() - sprite.getU0();
-				float height = sprite.getV1() - sprite.getV0();
-				RenderType type = types.isEmpty() ? RenderType.solid() : types.iterator().next();
-				layers.add(new Layer(type, sprite, color, sprite.getU0(), sprite.getV1(), width, 0.0F, 0.0F, -height));
+				layers.add(any == null
+					? this.stretched(Models.material(Models.of(material).particleMaterial()), -1, 1.0F)
+					: this.stretched(Quads.colored(any.materialInfo()), this.tint(material, any), 1.0F));
 			}
 			return layers;
 		}
@@ -1446,35 +1353,31 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 		}
 
 		private int tint(BlockState material, BakedQuad quad) {
-			return quad.isTinted() ? Minecraft.getInstance().getBlockColors().getColor(material, this.level, this.pos, quad.getTintIndex()) : 0xFFFFFF;
+			if (!quad.materialInfo().isTinted()) {
+				return -1;
+			}
+			BlockTintSource tint = Minecraft.getInstance().getBlockColors().getTintSource(material, quad.materialInfo().tintIndex());
+			return tint == null ? -1 : 0xFF000000 | tint.colorInWorld(material, this.level, this.pos);
 		}
 
 		/** Reads how the texture lies on the real block, including turned and mirrored ones. Null if it does not cover the side. */
 		@Nullable
-		private Layer fullLayer(BakedQuad quad, RenderType type, int color) {
-			int[] data = quad.getVertices();
-			int stride = data.length / 4;
+		private Layer fullLayer(BakedQuad quad, int color) {
+			int[] data = Quads.corners(quad);
 			float[][] corners = new float[4][];
 			for (int vertex = 0; vertex < 4; vertex++) {
-				int at = vertex * stride;
-				float x = Float.intBitsToFloat(data[at]);
-				float y = Float.intBitsToFloat(data[at + 1]);
-				float z = Float.intBitsToFloat(data[at + 2]);
-				float right = this.right(x, z);
-				float up = this.up(y, z);
+				float right = this.right(Quads.at(data, vertex, 0), Quads.at(data, vertex, 2));
+				float up = this.up(Quads.at(data, vertex, 1), Quads.at(data, vertex, 2));
 				if (Math.abs(right - Math.round(right)) > 0.01F || Math.abs(up - Math.round(up)) > 0.01F) {
 					return null;
 				}
-				corners[(Math.round(up) & 1) * 2 + (Math.round(right) & 1)] = new float[] {
-					Float.intBitsToFloat(data[at + 4]), Float.intBitsToFloat(data[at + 5])
-				};
+				corners[(Math.round(up) & 1) * 2 + (Math.round(right) & 1)] = new float[] {Quads.at(data, vertex, Quads.U), Quads.at(data, vertex, Quads.V)};
 			}
 			if (corners[0] == null || corners[1] == null || corners[2] == null) {
 				return null;
 			}
-			// The game pulls the texture of every face in a bit towards the middle. A side as big as the block starts and ends
-			// on whole pixels of its texture, or at least on quarters of them, so that is where its corners really are.
-			TextureAtlasSprite sprite = quad.getSprite();
+			// A side as big as the block starts and ends on whole pixels of its texture, or at least on quarters of them.
+			TextureAtlasSprite sprite = Quads.sprite(quad);
 			for (float[] corner : corners) {
 				if (corner != null) {
 					corner[0] = snap(corner[0], sprite.getU0(), sprite.getU1());
@@ -1482,7 +1385,7 @@ public class PixelModel extends BakedModelWrapper<BakedModel> {
 				}
 			}
 			return new Layer(
-				type, sprite, color, corners[0][0], corners[0][1],
+				Quads.colored(quad.materialInfo()), color, corners[0][0], corners[0][1],
 				corners[1][0] - corners[0][0], corners[1][1] - corners[0][1],
 				corners[2][0] - corners[0][0], corners[2][1] - corners[0][1]
 			);

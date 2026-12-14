@@ -2,6 +2,9 @@ package shrinkbeyond.play;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.BlockTransformer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -10,16 +13,14 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCandleBlock;
@@ -33,7 +34,6 @@ import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.TntBlock;
-import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -73,7 +73,7 @@ final class HandTools {
 		boolean bottle = TinyItem.grow(held).is(Items.GLASS_BOTTLE);
 		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
 		// Sneaking uses what is in the hand and leaves the block alone, as everywhere.
-		if (!bottle && !held.canPerformAction(ToolActions.SHEARS_HARVEST) || player.isSecondaryUseActive() && holding
+		if (!bottle && !TinyItem.grow(held).canPerformAction(ToolActions.SHEARS_HARVEST) || player.isSecondaryUseActive() && holding
 			|| !PixelActions.canWorkOn(player, PixelRegion.lookedAt(hit, 1))) {
 			return false;
 		}
@@ -84,9 +84,9 @@ final class HandTools {
 		if (bottle) {
 			player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, TinyItem.shrink(new ItemStack(Items.HONEY_BOTTLE))));
 		} else {
-			Vec3 out = hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getNormal()).scale(0.03));
+			Vec3 out = hit.getLocation().add(Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i()).scale(0.03));
 			PixelActions.dropTiny(server, out, new ItemStack(Items.HONEYCOMB, 3));
-			held.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+			held.hurtAndBreak(1, player, hand.asEquipmentSlot());
 		}
 		// The bees take it as they always do.
 		if (CampfireBlock.isSmokeyPos(level, pos)) {
@@ -102,7 +102,7 @@ final class HandTools {
 
 	/** Digging into a hive upsets who lives there, as breaking one does. Silk touch and smoke keep them calm. */
 	static void wakeBees(ServerPlayer player, BlockPos pos) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		BlockState state = level.getBlockState(pos);
 		if (player.hasInfiniteMaterials() || !(state.getBlock() instanceof BeehiveBlock hive) || !(level.getBlockEntity(pos) instanceof BeehiveBlockEntity bees)
 			|| bees.isEmpty() || CampfireBlock.isSmokeyPos(level, pos) || EnchantmentHelper.hasTag(player.getMainHandItem(), EnchantmentTags.PREVENTS_BEE_SPAWNS_WHEN_MINING)) {
@@ -144,15 +144,16 @@ final class HandTools {
 		if (!TinyItem.isTiny(held) && !player.hasInfiniteMaterials()) {
 			return null;
 		}
-		if (held.canPerformAction(ToolActions.SHOVEL_FLATTEN)) {
-			return shovel(player, hand, hit, region, pixels, state);
+		Runnable transforming = transform(player, hand, hit);
+		if (transforming != null) {
+			return transforming;
 		}
-		if (held.canPerformAction(ToolActions.AXE_STRIP)) {
-			return axe(player, hand, region, pixels, state);
+		if (TinyItem.grow(held).is(ItemTags.SHOVELS)) {
+			return douse(player, hand, hit, region, pixels, state);
 		}
 		if (item == Items.HONEYCOMB) {
 			return HoneycombItem.getWaxed(state).<Runnable>map(waxed -> () -> {
-				if (change(player, region, pixels, waxed, SoundEvents.HONEYCOMB_WAX_ON)) {
+				if (change(player, region, pixels, waxed, SoundEvents.HONEYCOMB_WAX_ON.value())) {
 					sparkle(player, region, ParticleTypes.WAX_ON);
 					player.getItemInHand(hand).consume(1, player);
 				}
@@ -208,6 +209,65 @@ final class HandTools {
 		};
 	}
 
+	/**
+	 * What the tool makes of the block it is used on: paths, farmland, stripped wood and scraped copper. The game's data
+	 * says which tool makes what, and it is asked as if the pixel was a block among blocks.
+	 */
+	@Nullable
+	static Runnable transform(Player player, InteractionHand hand, BlockHitResult hit) {
+		ItemStack held = player.getItemInHand(hand);
+		Holder<BlockTransformer> tool = TinyItem.grow(held).get(DataComponents.BLOCK_TRANSFORMER);
+		// Somebody with a shield in the other hand means to hold that up, unless they sneak.
+		boolean shielding = hand == InteractionHand.MAIN_HAND && player.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS) && !player.isSecondaryUseActive();
+		if (tool == null || shielding) {
+			return null;
+		}
+		PixelRegion region = PixelRegion.lookedAt(hit, 1);
+		PixelLevel pixels = new PixelLevel(player.level());
+		BlockPos at = region.first();
+		for (BlockTransformer.BlockTransformData data : tool.value().transforms()) {
+			BlockState result = data.disallowedFaces().contains(hit.getDirection()) ? null
+				: data.blockStateProvider().value().getOptionalState(pixels, player.level().getRandom(), at);
+			if (result != null) {
+				return () -> transform(player, hand, hit, region, pixels, data, result);
+			}
+		}
+		return null;
+	}
+
+	private static void transform(
+		Player player, InteractionHand hand, BlockHitResult hit, PixelRegion region, PixelLevel pixels, BlockTransformer.BlockTransformData data, BlockState result
+	) {
+		BlockPos at = region.first();
+		BlockState before = pixels.getBlockState(at);
+		// Paths and farmland are lower than the ground around them, so each is a little block of its own.
+		boolean low = result.is(Blocks.DIRT_PATH) || result.is(Blocks.FARMLAND);
+		pixels.set(at, low || pixels.pixel(at).isBuilt() ? Pixel.built(result) : Pixel.natural(result));
+		if (!Support.settle(player.level(), pixels, player)) {
+			return;
+		}
+		data.sound().ifPresent(sound -> sound(player, region.box().getCenter(), sound.value()));
+		switch (data.particle()) {
+			case SCRAPE -> sparkle(player, region, ParticleTypes.SCRAPE);
+			case WAX_ON -> sparkle(player, region, ParticleTypes.WAX_ON);
+			case WAX_OFF -> sparkle(player, region, ParticleTypes.WAX_OFF);
+			default -> {
+			}
+		}
+		ItemStack held = player.getItemInHand(hand);
+		if (player.level() instanceof ServerLevel level) {
+			data.loot().ifPresent(loot -> Block.dropFromBlockInteractLootTable(
+				level, loot, region.pos(), before, null, TinyItem.grow(held), player,
+				(server, stack) -> PixelActions.dropTiny(server, region.box().getCenter(), stack)
+			));
+		}
+		if (held.isDamageableItem()) {
+			held.hurtAndBreak(data.itemDamagePerUse(), player, hand.asEquipmentSlot());
+		} else if (data.consumeOnUse()) {
+			held.consume(1, player);
+		}
+	}
+
 	/** Someone tiny lights a campfire of the normal size and puts it out like everybody else. */
 	@Nullable
 	private static Runnable bigCampfire(Player player, InteractionHand hand, BlockHitResult hit) {
@@ -228,12 +288,12 @@ final class HandTools {
 				}
 			};
 		}
-		if (TinyItem.isTiny(held) && held.canPerformAction(ToolActions.SHOVEL_FLATTEN) && hit.getDirection() != Direction.DOWN && state.getValue(CampfireBlock.LIT)) {
+		if (TinyItem.isTiny(held) && TinyItem.grow(held).is(ItemTags.SHOVELS) && hit.getDirection() != Direction.DOWN && state.getValue(CampfireBlock.LIT)) {
 			return () -> {
-				if (!level.isClientSide) {
+				if (!level.isClientSide()) {
 					level.levelEvent(null, LevelEvent.SOUND_EXTINGUISH_FIRE, pos, 0);
 				}
-				CampfireBlock.dowse(player, level, pos, state);
+				CampfireBlock.douse(player, level, pos, state);
 				level.setBlock(pos, state.setValue(CampfireBlock.LIT, false), Block.UPDATE_ALL_IMMEDIATE);
 				wear(player, hand);
 			};
@@ -241,26 +301,13 @@ final class HandTools {
 		return null;
 	}
 
-	/** A path where nothing is on top, or else a campfire put out. */
+	/** A shovel puts out a campfire. */
 	@Nullable
-	private static Runnable shovel(
+	private static Runnable douse(
 		Player player, InteractionHand hand, BlockHitResult hit, PixelRegion region, PixelLevel pixels, BlockState state
 	) {
-		if (hit.getDirection() == Direction.DOWN) {
-			return null;
-		}
-		BlockState path = ShovelItem.getShovelPathingState(state);
-		if (path != null && pixels.getBlockState(region.first().above()).isAir()) {
-			return () -> {
-				// A path is lower than the ground around it, so it is a little block of its own, like farmland.
-				pixels.set(region.first(), Pixel.built(path));
-				if (Support.settle(player.level(), pixels, player)) {
-					sound(player, region.box().getCenter(), SoundEvents.SHOVEL_FLATTEN);
-					wear(player, hand);
-				}
-			};
-		}
-		if (pixels.pixel(region.first()).isBuilt() && state.getBlock() instanceof CampfireBlock && state.getValue(CampfireBlock.LIT)) {
+		if (hit.getDirection() != Direction.DOWN && pixels.pixel(region.first()).isBuilt() && state.getBlock() instanceof CampfireBlock
+			&& state.getValue(CampfireBlock.LIT)) {
 			return () -> {
 				if (change(player, region, pixels, state.setValue(CampfireBlock.LIT, false), SoundEvents.FIRE_EXTINGUISH)) {
 					wear(player, hand);
@@ -270,26 +317,6 @@ final class HandTools {
 		return null;
 	}
 
-	/** Strips wood, or scrapes copper, or takes the wax off it, in that order. */
-	@Nullable
-	private static Runnable axe(Player player, InteractionHand hand, PixelRegion region, PixelLevel pixels, BlockState state) {
-		BlockState stripped = AxeItem.getAxeStrippingState(state);
-		BlockState scraped = WeatheringCopper.getPrevious(state).orElse(null);
-		Block unwaxed = HoneycombItem.WAX_OFF_BY_BLOCK.get().get(state.getBlock());
-		BlockState result = stripped != null ? stripped : scraped != null ? scraped : unwaxed == null ? null : unwaxed.withPropertiesOf(state);
-		if (result == null) {
-			return null;
-		}
-		return () -> {
-			SoundEvent sound = stripped != null ? SoundEvents.AXE_STRIP : scraped != null ? SoundEvents.AXE_SCRAPE : SoundEvents.AXE_WAX_OFF;
-			if (change(player, region, pixels, result, sound)) {
-				if (stripped == null) {
-					sparkle(player, region, scraped != null ? ParticleTypes.SCRAPE : ParticleTypes.WAX_OFF);
-				}
-				wear(player, hand);
-			}
-		};
-	}
 
 	private static Runnable carve(Player player, InteractionHand hand, BlockHitResult hit, PixelRegion region, PixelLevel pixels) {
 		Direction face = hit.getDirection().getAxis().isVertical() ? player.getDirection().getOpposite() : hit.getDirection();
@@ -299,7 +326,7 @@ final class HandTools {
 				return;
 			}
 			if (player.level() instanceof ServerLevel level) {
-				Vec3 out = region.box().getCenter().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.65 / 16));
+				Vec3 out = region.box().getCenter().add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.65 / 16));
 				PixelActions.dropTiny(level, out, new ItemStack(Items.PUMPKIN_SEEDS, 4));
 				// Carving the head of one wakes it too.
 				LittleGolems.build(level, region.first(), player);
@@ -320,7 +347,7 @@ final class HandTools {
 	}
 
 	private static void wear(Player player, InteractionHand hand) {
-		player.getItemInHand(hand).hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+		player.getItemInHand(hand).hurtAndBreak(1, player, hand.asEquipmentSlot());
 	}
 
 	private static void sound(Player player, Vec3 at, SoundEvent sound) {

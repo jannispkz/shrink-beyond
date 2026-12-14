@@ -9,7 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -29,11 +29,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.CopperChestBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.TrappedChestBlock;
+import net.minecraft.world.level.block.WeatheringCopperCollection;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
@@ -41,7 +44,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import org.jetbrains.annotations.Nullable;
@@ -78,8 +80,8 @@ public final class LittleStores {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> check(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> OPEN.clear());
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> check(event.server()));
+		ServerStoppedEvent.BUS.addListener(event -> OPEN.clear());
 	}
 
 	public static boolean isStore(BlockState state) {
@@ -90,13 +92,24 @@ public final class LittleStores {
 	/** A normal shulker box with things in it is too big to put down for someone tiny. An empty one is only a box. */
 	static boolean isFullBigBox(ItemStack stack) {
 		return !TinyItem.isTiny(stack) && Block.byItem(stack.getItem()) instanceof ShulkerBoxBlock
-			&& stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().findAny().isPresent();
+			&& stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().findAny().isPresent();
 	}
 
 	// Placing
 
 	/** A chest joins one next to it into a double chest, by the rules of {@link ChestBlock}. */
 	static BlockState joined(BlockState state, Player player, Direction clicked, BlockGetter pixels, BlockPos at) {
+		BlockState joined = turned(state, player, clicked, pixels, at);
+		if (joined.getValue(ChestBlock.TYPE) == ChestType.SINGLE || !(joined.getBlock() instanceof CopperChestBlock one)
+			|| !(pixels.getBlockState(at.relative(ChestBlock.getConnectedDirection(joined))).getBlock() instanceof CopperChestBlock other)) {
+			return joined;
+		}
+		// Both halves look like the one that weathered less, and stay so only when both were waxed.
+		WeatheringCopperCollection.ByState<Block> kinds = one.isWaxed() && other.isWaxed() ? Blocks.COPPER_CHEST.waxed() : Blocks.COPPER_CHEST.weathering();
+		return kinds.pick(one.getState().ordinal() < other.getState().ordinal() ? one.getState() : other.getState()).withPropertiesOf(joined);
+	}
+
+	private static BlockState turned(BlockState state, Player player, Direction clicked, BlockGetter pixels, BlockPos at) {
 		boolean sneaking = player.isSecondaryUseActive();
 		if (sneaking && clicked.getAxis().isHorizontal()) {
 			// Sneaking joins the one that was clicked, whichever way that one is turned.
@@ -122,12 +135,12 @@ public final class LittleStores {
 	@Nullable
 	private static Direction facingOfSingle(BlockState chest, BlockGetter pixels, BlockPos at) {
 		BlockState there = pixels.getBlockState(at);
-		return there.is(chest.getBlock()) && there.getValue(ChestBlock.TYPE) == ChestType.SINGLE ? there.getValue(ChestBlock.FACING) : null;
+		return ((ChestBlock) chest.getBlock()).chestCanConnectTo(there) && there.getValue(ChestBlock.TYPE) == ChestType.SINGLE ? there.getValue(ChestBlock.FACING) : null;
 	}
 
 	/** What the item said about the box goes into the little one: its name, and what a shulker box had in it. */
 	static void placed(Level level, PixelRegion region, ItemStack item) {
-		if (!level.isClientSide && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels) {
+		if (!level.isClientSide() && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels) {
 			LittleContainer inside = pixels.container(region.corner());
 			BlockState state = pixels.grid().get(region.corner());
 			if (inside != null && !LittleKeepsakes.hasNoScreen(state) && !(state.getBlock() instanceof JukeboxBlock)) {
@@ -201,7 +214,7 @@ public final class LittleStores {
 	/** A comparator by one half of a double chest sees what changes in the other. */
 	public static void changed(PixelBlockEntity pixels, int index) {
 		Level level = pixels.getLevel();
-		if (level == null || level.isClientSide) {
+		if (level == null || level.isClientSide()) {
 			return;
 		}
 		PixelRegion other = otherHalf(level, new PixelRegion(pixels.getBlockPos(), index, 1), pixels.grid().get(index));
@@ -252,7 +265,7 @@ public final class LittleStores {
 		}
 
 		player.awardStat(stat(block));
-		PiglinAi.angerNearbyPiglins(player, true);
+		PiglinAi.angerNearbyPiglins((ServerLevel) player.level(), player, true);
 		if (!player.isSpectator()) {
 			watch(level, region, player);
 			if (other != null) {
@@ -274,7 +287,7 @@ public final class LittleStores {
 		return Component.translatable("container." + kind);
 	}
 
-	private static ResourceLocation stat(Block block) {
+	private static Identifier stat(Block block) {
 		if (block instanceof TrappedChestBlock) {
 			return Stats.TRIGGER_TRAPPED_CHEST;
 		}
@@ -295,7 +308,7 @@ public final class LittleStores {
 
 	/** The lid of a shulker box needs the half of the space it opens into. */
 	private static boolean hasRoom(PixelLevel world, PixelRegion region, Direction facing) {
-		AABB lid = Shulker.getProgressDeltaAabb(1.0F, facing, 0.0F, 0.5F)
+		AABB lid = Shulker.getProgressDeltaAabb(1.0F, facing, 0.0F, 0.5F, Vec3.ZERO.add(0.5, 0.0, 0.5))
 			.move(-facing.getStepX(), -facing.getStepY(), -facing.getStepZ())
 			.deflate(1.0E-6);
 		BlockPos next = region.first().relative(facing);
@@ -306,7 +319,7 @@ public final class LittleStores {
 	/** An ender chest has nothing inside that could have gone. */
 	private static boolean isStillThere(Player player, Block block, @Nullable LittleContainer inside, PixelRegion pixel) {
 		PixelGrid grid = Pixels.read(player.level(), pixel.pos());
-		return grid != null && grid.get(pixel.corner()).is(block) && (inside == null || inside.isIn(player.level(), pixel));
+		return grid != null && LittleContainer.isSame(block, grid.get(pixel.corner()).getBlock()) && (inside == null || inside.isIn(player.level(), pixel));
 	}
 
 	// Lids
@@ -362,7 +375,7 @@ public final class LittleStores {
 			if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT) {
 				at = at.relative(ChestBlock.getConnectedDirection(state), 0.5 / PixelGrid.SIZE);
 			}
-			TinyVoices.little(level, null, at, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, level.random.nextFloat() * 0.1F + 0.9F);
+			TinyVoices.little(level, null, at, sound(state.getBlock(), open), SoundSource.BLOCKS, 0.5F, level.getRandom().nextFloat() * 0.1F + 0.9F);
 		}
 		if (state.getBlock() instanceof BarrelBlock) {
 			PixelLevel world = new PixelLevel(level);
@@ -382,6 +395,7 @@ public final class LittleStores {
 		if (block instanceof EnderChestBlock) {
 			return open ? SoundEvents.ENDER_CHEST_OPEN : SoundEvents.ENDER_CHEST_CLOSE;
 		}
-		return open ? SoundEvents.CHEST_OPEN : SoundEvents.CHEST_CLOSE;
+		ChestBlock chest = (ChestBlock) block;
+		return open ? chest.getOpenChestSound() : chest.getCloseChestSound();
 	}
 }

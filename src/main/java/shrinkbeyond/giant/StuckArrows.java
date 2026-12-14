@@ -8,10 +8,9 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -40,20 +39,20 @@ public final class StuckArrows {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((LivingDamageEvent event) -> {
+		LivingDamageEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player && GiantSize.isGiant(player)
 				&& event.getSource().getDirectEntity() instanceof AbstractArrow arrow
 				&& !(arrow instanceof ThrownTrident) && arrow.getPierceLevel() <= 0) {
 				remember(player, hit(player, arrow));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.StartTracking event) -> {
+		PlayerEvent.StartTracking.BUS.addListener(event -> {
 			if (event.getTarget() instanceof ServerPlayer target && event.getEntity() instanceof ServerPlayer viewer && STUCK.containsKey(target.getUUID())) {
 				Network.sendTo(viewer, new Network.Arrows(target.getId(), STUCK.get(target.getUUID())));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> STUCK.remove(event.getEntity().getUUID()));
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> STUCK.clear());
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> STUCK.remove(event.getEntity().getUUID()));
+		ServerStoppedEvent.BUS.addListener(event -> STUCK.clear());
 	}
 
 	/** Where an arrow that is flying at the giant right now is about to hit them. */

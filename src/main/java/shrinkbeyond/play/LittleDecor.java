@@ -28,6 +28,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.little.Hangings;
+import shrinkbeyond.little.LittleCushion;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelLevel;
@@ -48,6 +49,9 @@ public final class LittleDecor {
 		ItemStack inHand = player.getItemInHand(hand);
 		if (LittleStands.isOne(inHand)) {
 			return LittleStands.setUp(player, inHand, hit);
+		}
+		if (LittleCushion.isOne(inHand)) {
+			return LittleCushion.place(player, inHand, hit);
 		}
 		if (Hangings.isOne(inHand)) {
 			return Hangings.hang(player, inHand, hit);
@@ -142,7 +146,7 @@ public final class LittleDecor {
 		if (song == null) {
 			stopMusic(level, region);
 		} else {
-			int id = level.registryAccess().registryOrThrow(Registries.JUKEBOX_SONG).getId(song.value());
+			int id = level.registryAccess().lookupOrThrow(Registries.JUKEBOX_SONG).getId(song.value());
 			level.levelEvent(null, LevelEvent.SOUND_PLAY_JUKEBOX_SONG, region.pos(), id);
 		}
 	}
@@ -154,7 +158,7 @@ public final class LittleDecor {
 
 	@Nullable
 	private static Holder<JukeboxSong> song(Level level, Container inside) {
-		return JukeboxSong.fromStack(level.registryAccess(), inside.getItem(0)).orElse(null);
+		return JukeboxSong.fromStack(inside.getItem(0)).orElse(null);
 	}
 
 	/** What a comparator reads from a little container. A jukebox tells by the song, not by how full it is. */

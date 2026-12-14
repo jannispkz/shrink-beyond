@@ -1,8 +1,9 @@
 package shrinkbeyond.home;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -168,9 +169,9 @@ final class HomeRooms {
 		plan.put(13, 1, 1, Blocks.CRAFTING_TABLE);
 		plan.put(14, 1, 1, barrel());
 		plan.put(14, 2, 1, barrel());
-		plan.put(1, 1, 6, Blocks.CUT_COPPER);
-		plan.put(1, 1, 7, Blocks.CUT_COPPER);
-		plan.put(1, 2, 7, Blocks.COPPER_BLOCK);
+		plan.put(1, 1, 6, Blocks.CUT_COPPER.weathering().unaffected());
+		plan.put(1, 1, 7, Blocks.CUT_COPPER.weathering().unaffected());
+		plan.put(1, 2, 7, Blocks.COPPER_BLOCK.weathering().unaffected());
 		for (int i = 0; i < 3; i++) {
 			plan.lying(1, 1, 9 + i, wood.log(), Direction.Axis.X);
 		}
@@ -288,8 +289,8 @@ final class HomeRooms {
 		plan.put(8, 1, 1, Blocks.BOOKSHELF);
 		plan.put(2, 2, 1, Blocks.BREWING_STAND);
 		plan.put(6, 2, 1, Blocks.BREWING_STAND);
-		plan.candles(4, 2, 1, Blocks.PURPLE_CANDLE, 4);
-		plan.candles(9, 2, 1, Blocks.PURPLE_CANDLE, 2);
+		plan.candles(4, 2, 1, Blocks.DYED_CANDLE.pick(DyeColor.PURPLE), 4);
+		plan.candles(9, 2, 1, Blocks.DYED_CANDLE.pick(DyeColor.PURPLE), 2);
 		List<Block> odd = List.of(
 			Blocks.POTTED_RED_MUSHROOM, Blocks.POTTED_BROWN_MUSHROOM, Blocks.POTTED_ALLIUM, Blocks.POTTED_FERN, Blocks.POTTED_DEAD_BUSH, Blocks.POTTED_WITHER_ROSE,
 			Blocks.AMETHYST_CLUSTER, Blocks.POTTED_CRIMSON_FUNGUS, Blocks.POTTED_WARPED_FUNGUS
@@ -304,11 +305,11 @@ final class HomeRooms {
 		plan.put(1, 4, 5, style.plant());
 		plan.put(1, 1, 9, Blocks.PUMPKIN);
 		plan.put(1, 1, 10, Blocks.COMPOSTER);
-		plan.fill(7, 1, 7, 10, 1, 9, Blocks.PURPLE_CARPET);
+		plan.fill(7, 1, 7, 10, 1, 9, Blocks.CARPET.pick(DyeColor.PURPLE));
 
-		plan.bed(2, 7, 1, Direction.NORTH, Blocks.PURPLE_BED);
+		plan.bed(2, 7, 1, Direction.NORTH, Blocks.BED.pick(DyeColor.PURPLE));
 		plan.put(3, 7, 1, wood.planks());
-		plan.candles(3, 8, 1, Blocks.PURPLE_CANDLE, 3);
+		plan.candles(3, 8, 1, Blocks.DYED_CANDLE.pick(DyeColor.PURPLE), 3);
 		plan.fill(5, 7, 2, 7, 7, 3, style.rug());
 		plan.chest(8, 7, 1, Direction.SOUTH);
 		plan.fill(10, 7, 1, 11, 8, 1, Blocks.BOOKSHELF);
@@ -352,7 +353,7 @@ final class HomeRooms {
 		plan.hang(11, 4, 8);
 
 		for (int i = 0; i < 4; i++) {
-			plan.bed(1, 6, 2 + 3 * i, Direction.WEST, Util.getRandom(List.of(style.bed(), style.otherBed(), Blocks.LIME_BED, Blocks.MAGENTA_BED), random));
+			plan.bed(1, 6, 2 + 3 * i, Direction.WEST, Util.getRandom(List.of(style.bed(), style.otherBed(), Blocks.BED.pick(DyeColor.LIME), Blocks.BED.pick(DyeColor.MAGENTA)), random));
 			if (i < 3) {
 				plan.put(1, 6, 3 + 3 * i, wood.planks());
 			}
@@ -439,7 +440,7 @@ final class HomeRooms {
 
 		plan.put(8, 11, 9, wood.fence());
 		for (int up = 12; up <= 14; up++) {
-			plan.put(8, up, 9, Blocks.CHAIN);
+			plan.put(8, up, 9, Blocks.IRON_CHAIN);
 		}
 		for (Direction side : Direction.Plane.HORIZONTAL) {
 			plan.put(8 + side.getStepX(), 11, 9 + side.getStepZ(), wood.fence());

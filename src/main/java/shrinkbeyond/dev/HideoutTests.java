@@ -1,18 +1,22 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.server.network.FilteredText;
+import net.minecraft.world.item.DyeColor;
 import java.util.BitSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.entity.SignTextSlot;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -36,7 +40,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.interact.Hideouts;
@@ -53,7 +57,7 @@ import shrinkbeyond.size.TinyClipContext;
 import static shrinkbeyond.dev.Testing.EMPTY;
 import static shrinkbeyond.dev.Testing.pixel;
 
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class HideoutTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 
@@ -86,11 +90,11 @@ public class HideoutTests {
 		Testing.rightClick(player, (BlockHitResult) hit);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void everyHidingPlace(GameTestHelper helper) {
 		for (BlockState state : List.of(
 			Blocks.CHEST.defaultBlockState(), Blocks.TRAPPED_CHEST.defaultBlockState(), Blocks.ENDER_CHEST.defaultBlockState(),
-			Blocks.BARREL.defaultBlockState(), Blocks.SHULKER_BOX.defaultBlockState(), Blocks.LIME_SHULKER_BOX.defaultBlockState(),
+			Blocks.BARREL.defaultBlockState(), Blocks.SHULKER_BOX.defaultBlockState(), Blocks.DYED_SHULKER_BOX.pick(DyeColor.LIME).defaultBlockState(),
 			Blocks.DECORATED_POT.defaultBlockState(), Blocks.CRAFTER.defaultBlockState()
 		)) {
 			helper.setBlock(BLOCK, state);
@@ -108,7 +112,7 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void clickingNeverGetsYouOut(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CHEST);
 		ServerPlayer player = visitor(helper);
@@ -123,10 +127,10 @@ public class HideoutTests {
 	}
 
 	/** Those who may not dig never get in by knocking, but a friend can open the lid they stand on. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLidThatShutsOverAVisitorLetsThemOut(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CHEST);
-		ChestBlockEntity chest = helper.getBlockEntity(BLOCK);
+		ChestBlockEntity chest = helper.getBlockEntity(BLOCK, ChestBlockEntity.class);
 		ServerPlayer friend = Testing.survivor(helper, pixel(BLOCK, 8, 0, -16), Items.AIR);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 14, 8), Items.AIR);
 		player.setGameMode(GameType.ADVENTURE);
@@ -179,13 +183,17 @@ public class HideoutTests {
 	}
 
 	/** Nobody digs through a locked one without its key, so it lets them out too. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLockedChestKeepsNobodyIn(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CHEST);
-		ChestBlockEntity chest = helper.getBlockEntity(BLOCK);
+		ChestBlockEntity chest = helper.getBlockEntity(BLOCK, ChestBlockEntity.class);
 		CompoundTag tag = chest.saveWithoutMetadata(helper.getLevel().registryAccess());
-		tag.putString("Lock", "key");
-		chest.loadWithComponents(tag, helper.getLevel().registryAccess());
+		CompoundTag name = new CompoundTag();
+		name.putString("minecraft:custom_name", "key");
+		CompoundTag lock = new CompoundTag();
+		lock.put("components", name);
+		tag.put("lock", lock);
+		chest.loadWithComponents(Testing.read(helper, tag));
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8, 14, 8), Items.AIR);
 		tick(player, 5);
 		ItemStack key = new ItemStack(Items.TRIPWIRE_HOOK);
@@ -201,14 +209,14 @@ public class HideoutTests {
 	}
 
 	/** A barrel set into a floor with a torch on it. What is under the floor may be somebody else's. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBarrelDropsNobodyThroughTheFloorItIsIn(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(BLOCK.offset(-1, 0, -1), BLOCK.offset(1, 0, 1))) {
 			helper.setBlock(pos, Blocks.STONE);
 		}
 		helper.setBlock(BLOCK, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
 		helper.setBlock(BLOCK.above(), Blocks.TORCH);
-		BarrelBlockEntity barrel = helper.getBlockEntity(BLOCK);
+		BarrelBlockEntity barrel = helper.getBlockEntity(BLOCK, BarrelBlockEntity.class);
 		ServerPlayer friend = Testing.survivor(helper, pixel(BLOCK, 8, 16, -8), Items.AIR);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 4, 16, 8), Items.AIR);
 		player.setGameMode(GameType.ADVENTURE);
@@ -245,7 +253,7 @@ public class HideoutTests {
 	}
 
 	/** A barrel in the wall of a house, which opens to the outside. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBarrelInAWallLetsNobodyIntoTheHouse(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.NORTH));
 		for (BlockPos pos : List.of(BLOCK.above(), BLOCK.below(), BLOCK.east(), BLOCK.west(), BLOCK.north().below())) {
@@ -258,8 +266,8 @@ public class HideoutTests {
 
 		// Somebody who leaves the game in there still comes out where they went in.
 		Testing.move(helper, player, pixel(BLOCK, 8, 1, 8));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(player));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+		PlayerEvent.PlayerLoggedInEvent.BUS.post(new PlayerEvent.PlayerLoggedInEvent(player));
 		tick(player, 2);
 		helper.assertTrue(inBlock(helper, player).distanceTo(new Vec3(4, 8, -6)) < 0.1, "should be back where they stood, not at " + inBlock(helper, player));
 
@@ -281,7 +289,7 @@ public class HideoutTests {
 	/** Makes the game forget where they last stood outside, as when they came flying in. */
 	private static void forget(GameTestHelper helper, ServerPlayer player) {
 		Testing.move(helper, player, pixel(BLOCK, 8, 60, 8));
-		MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
 	}
 
 	/** Walks north for a while. */
@@ -302,7 +310,7 @@ public class HideoutTests {
 		}
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void diggingYourWayOut(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(BLOCK.below().offset(-2, 0, -2), BLOCK.below().offset(2, 0, 2))) {
 			helper.setBlock(pos, Blocks.STONE);
@@ -310,7 +318,7 @@ public class HideoutTests {
 		for (var block : List.of(Blocks.BARREL, Blocks.CHEST, Blocks.SHULKER_BOX, Blocks.DECORATED_POT, Blocks.CRAFTER)) {
 			helper.setBlock(BLOCK, Blocks.AIR);
 			helper.setBlock(BLOCK, block);
-			if (helper.getBlockEntity(BLOCK) instanceof Container container) {
+			if (helper.getBlockEntity(BLOCK, BlockEntity.class) instanceof Container container) {
 				container.setItem(0, new ItemStack(Items.DIAMOND, 3));
 			}
 			// The wall is at the first pixel that is not part of the room.
@@ -329,14 +337,14 @@ public class HideoutTests {
 			helper.assertFalse(Hideouts.isHidden(player), "should walk out of " + block + ", at " + inBlock(helper, player));
 			helper.assertTrue(inBlock(helper, player).z < wall, "out through the hole of " + block + ", at " + inBlock(helper, player));
 			helper.assertBlockPresent(block, BLOCK);
-			if (helper.getBlockEntity(BLOCK) instanceof Container container) {
+			if (helper.getBlockEntity(BLOCK, BlockEntity.class) instanceof Container container) {
 				helper.assertValueEqual(container.getItem(0).getCount(), 3, "diamonds still in " + block);
 			}
 		}
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void piecesDugInsideStayInside(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.BARREL);
@@ -355,12 +363,12 @@ public class HideoutTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void holesAreSavedWithTheBlock(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 1, 0), 1));
-		BlockEntity barrel = helper.getBlockEntity(BLOCK);
+		BlockEntity barrel = helper.getBlockEntity(BLOCK, BlockEntity.class);
 		helper.assertValueEqual(Shells.dug(barrel).cardinality(), 1, "dug from outside");
 		CompoundTag saved = barrel.saveWithFullMetadata(helper.getLevel().registryAccess());
 		BlockEntity loaded = BlockEntity.loadStatic(barrel.getBlockPos(), barrel.getBlockState(), saved, helper.getLevel().registryAccess());
@@ -368,13 +376,13 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void growingBurstsTheBarrel(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(BLOCK.below().offset(-2, 0, -2), BLOCK.below().offset(2, 0, 2))) {
 			helper.setBlock(pos, Blocks.STONE);
 		}
 		helper.setBlock(BLOCK, Blocks.BARREL);
-		((Container) helper.getBlockEntity(BLOCK)).setItem(0, new ItemStack(Items.DIAMOND, 3));
+		helper.getBlockEntity(BLOCK, BarrelBlockEntity.class).setItem(0, new ItemStack(Items.DIAMOND, 3));
 		ServerPlayer player = visitor(helper);
 		sneakClick(helper, player);
 		helper.assertTrue(Journey.bigger(player), "there should be room to grow");
@@ -383,24 +391,25 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void diggingASign(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.SPRUCE_SIGN);
-		SignBlockEntity sign = (SignBlockEntity) helper.getBlockEntity(BLOCK);
-		sign.updateText(text -> text.setMessage(1, Component.literal("hello")), true);
+		SignBlockEntity sign = helper.getBlockEntity(BLOCK, SignBlockEntity.class);
+		List<Component> lines = List.of(Component.empty(), Component.literal("hello"), Component.empty(), Component.empty());
+		sign.setText(new SignText(lines, lines, DyeColor.BLACK, false), SignTextSlot.FRONT);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, 5), Items.IRON_AXE);
 		// The post is two pixels thick, and one dig takes one of them.
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(7, 1, 7), 1));
 		helper.assertValueEqual(Shells.dug(sign).cardinality(), 1, "pixels gone");
 		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), 1, "one tiny plank for one pixel");
 		helper.assertBlockPresent(Blocks.SPRUCE_SIGN, BLOCK);
-		helper.assertTrue(sign.getFrontText().getMessage(1, false).getString().equals("hello"), "the text is kept");
-		helper.assertTrue(sign.getUpdateTag(helper.getLevel().registryAccess()).getIntArray(Shells.SAVED).length == 1, "and clients are told");
+		helper.assertTrue(sign.getText(SignTextSlot.FRONT).getMessages(false).get(1).getString().equals("hello"), "the text is kept");
+		helper.assertTrue(sign.getUpdateTag(helper.getLevel().registryAccess()).getIntArray(Shells.SAVED).orElseThrow().length == 1, "and clients are told");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void reachingOutThroughAHole(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.BARREL);
@@ -421,24 +430,24 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void barrelWallsGiveWood(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 0, 0), 4));
-		int dug = Shells.dug(helper.getBlockEntity(BLOCK)).cardinality();
+		int dug = Shells.dug(helper.getBlockEntity(BLOCK, BlockEntity.class)).cardinality();
 		helper.assertTrue(dug > 1, "pixels dug: " + dug);
 		helper.assertValueEqual(Testing.tinyCount(player, Items.SPRUCE_PLANKS), dug, "tiny planks, one for every pixel");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBarrelThatWasDugIntoKeepsItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.BARREL);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 8.5, 0, -2), Items.IRON_AXE);
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, 1, 0), 1));
-		BitSet holes = (BitSet) Shells.dug(helper.getBlockEntity(BLOCK)).clone();
+		BitSet holes = (BitSet) Shells.dug(helper.getBlockEntity(BLOCK, BlockEntity.class)).clone();
 		helper.assertTrue(!holes.isEmpty(), "dug");
 		ServerPlayer big = Testing.survivor(helper, pixel(BLOCK, 8, 0, -8), Items.IRON_AXE);
 		big.gameMode.destroyBlock(helper.absolutePos(BLOCK));
@@ -451,7 +460,7 @@ public class HideoutTests {
 		big.setItemInHand(InteractionHand.MAIN_HAND, barrels.getFirst().copy());
 		Testing.rightClick(big, Testing.hit(helper, BLOCK.below(), Direction.UP, 8, 16, 8));
 		helper.assertBlockPresent(Blocks.BARREL, BLOCK);
-		helper.assertTrue(Shells.dug(helper.getBlockEntity(BLOCK)).equals(holes), "with the same hole");
+		helper.assertTrue(Shells.dug(helper.getBlockEntity(BLOCK, BlockEntity.class)).equals(holes), "with the same hole");
 
 		helper.setBlock(BLOCK, Blocks.AIR);
 		helper.setBlock(BLOCK, Blocks.BARREL);
@@ -460,7 +469,7 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anOpenBarrelIsReallyOpen(GameTestHelper helper) {
 		BlockState barrel = Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP);
 		helper.setBlock(BLOCK, barrel);
@@ -483,7 +492,7 @@ public class HideoutTests {
 			.getType() == HitResult.Type.MISS;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void breakingPopsYouOut(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.DECORATED_POT);
 		ServerPlayer player = visitor(helper);
@@ -505,7 +514,7 @@ public class HideoutTests {
 		}
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void hopperSlidesIntoTheChestBelow(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.CHEST);
 		helper.setBlock(BLOCK, Blocks.HOPPER);
@@ -516,7 +525,7 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void hopperDropsYouOutUnderneath(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.HOPPER);
 		ServerPlayer player = inHopper(helper);
@@ -525,7 +534,7 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void switchedOffHopperKeepsYou(GameTestHelper helper) {
 		helper.setBlock(BLOCK.east(), Blocks.REDSTONE_BLOCK);
 		helper.setBlock(BLOCK, Blocks.HOPPER);
@@ -536,7 +545,7 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void laddersInACauldron(GameTestHelper helper) {
 		BlockState water = Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3);
 		helper.setBlock(BLOCK, water);
@@ -580,14 +589,14 @@ public class HideoutTests {
 		helper.setBlock(BLOCK, Blocks.AIR);
 		helper.runAfterDelay(3, () -> {
 			helper.assertValueEqual(ladders(helper).size(), 0, "ladders after breaking the cauldron");
-			int dropped = helper.getLevel().getEntities(EntityType.ITEM, new AABB(helper.absolutePos(BLOCK)).inflate(1.5), item -> TinyItem.isTiny(item.getItem()))
+			int dropped = helper.getLevel().getEntities(EntityTypes.ITEM, new AABB(helper.absolutePos(BLOCK)).inflate(1.5), item -> TinyItem.isTiny(item.getItem()))
 				.stream().mapToInt(item -> item.getItem().getCount()).sum();
 			helper.assertValueEqual(dropped, 11, "dropped ladders");
 			helper.succeed();
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void ladderOnALadderMakesItLonger(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CAULDRON);
 		ServerPlayer player = Testing.tiny(helper, pixel(BLOCK, 2.4, 12, 8.5), Items.AIR);
@@ -596,17 +605,17 @@ public class HideoutTests {
 		helper.assertValueEqual(ladders(helper).size(), 1, "first ladder");
 
 		player.setXRot(60.0F);
-		ladders(helper).getFirst().interact(player, InteractionHand.MAIN_HAND);
+		ladders(helper).getFirst().interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertValueEqual(ladders(helper).size(), 2, "one more");
 		helper.assertTrue(ladders(helper).stream().anyMatch(ladder -> Math.abs(ladder.getY() - helper.absolutePos(BLOCK).getY() - 12.0 / 16) < 1.0E-6), "below");
 
 		player.setXRot(-60.0F);
-		ladders(helper).getFirst().interact(player, InteractionHand.MAIN_HAND);
+		ladders(helper).getFirst().interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(ladders(helper).stream().anyMatch(ladder -> Math.abs(ladder.getY() - helper.absolutePos(BLOCK).getY() - 14.0 / 16) < 1.0E-6), "and above");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void laddersInAComposterAndHopper(GameTestHelper helper) {
 		BlockState compost = Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 6);
 		helper.setBlock(BLOCK, compost);
@@ -629,7 +638,7 @@ public class HideoutTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void diggingCakeFeedsYou(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.CAKE);

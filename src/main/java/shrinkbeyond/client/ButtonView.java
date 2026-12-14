@@ -6,35 +6,26 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockModelShaper;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.event.ModelEvent;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.data.ModelProperty;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.size.TinySize;
 
 /** A button on the floor gives way a little under someone tiny standing on it, before it is pressed. */
 final class ButtonView {
-	private static final ModelProperty<Boolean> SUNK = new ModelProperty<>();
 	/** From two pixels high down to where their feet are. */
 	private static final float SINK = 0.75F / 16.0F;
 	private static final Set<BlockPos> STOOD_ON = ConcurrentHashMap.newKeySet();
@@ -42,20 +33,11 @@ final class ButtonView {
 	private ButtonView() {
 	}
 
-	static void register(IEventBus modBus) {
-		modBus.addListener((ModelEvent.ModifyBakingResult event) -> {
-			for (Block block : BuiltInRegistries.BLOCK) {
-				if (!(block instanceof ButtonBlock)) {
-					continue;
-				}
-				for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-					if (state.getValue(ButtonBlock.FACE) == AttachFace.FLOOR && !state.getValue(ButtonBlock.POWERED)) {
-						event.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(state), (key, model) -> new Sinking(model));
-					}
-				}
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> tick(Minecraft.getInstance().level));
+	static void register() {
+		ModelEvent.ModifyBakingResult.BUS.addListener(event -> event.getResults().blockStateModels().replaceAll((state, model) ->
+			state.getBlock() instanceof ButtonBlock && state.getValue(ButtonBlock.FACE) == AttachFace.FLOOR && !state.getValue(ButtonBlock.POWERED)
+				? new Sinking(model) : model));
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> tick(Minecraft.getInstance().level));
 	}
 
 	private static void tick(@Nullable ClientLevel level) {
@@ -90,29 +72,28 @@ final class ButtonView {
 		}
 	}
 
-	private static final class Sinking extends BakedModelWrapper<BakedModel> {
-		Sinking(BakedModel model) {
+	private static final class Sinking extends ChangedModel {
+		Sinking(BlockStateModel model) {
 			super(model);
 		}
 
 		@Override
-		public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-			return STOOD_ON.contains(pos) ? data.derive().with(SUNK, true).build() : data;
-		}
-
-		@Override
-		public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-			List<BakedQuad> quads = super.getQuads(state, side, random, data, type);
-			return data.has(SUNK) ? quads.stream().map(Sinking::lower).toList() : quads;
+		public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
+			if (!STOOD_ON.contains(pos)) {
+				super.collectParts(level, pos, state, random, parts);
+				return;
+			}
+			for (BlockStateModelPart part : Models.parts(this.original, level, pos, state, random)) {
+				parts.add(QuadPart.of(part, quads -> quads.stream().map(Sinking::lower).toList()));
+			}
 		}
 
 		private static BakedQuad lower(BakedQuad quad) {
-			int[] vertices = quad.getVertices().clone();
-			int stride = vertices.length / 4;
-			for (int at = 1; at < vertices.length; at += stride) {
-				vertices[at] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[at]) - SINK);
+			int[] corners = Quads.corners(quad);
+			for (int i = 0; i < 4; i++) {
+				Quads.set(corners, i, 1, Quads.at(corners, i, 1) - SINK);
 			}
-			return new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
+			return Quads.like(quad, corners, quad.direction());
 		}
 	}
 }

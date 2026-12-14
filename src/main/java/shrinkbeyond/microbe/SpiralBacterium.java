@@ -1,5 +1,6 @@
 package shrinkbeyond.microbe;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -32,7 +33,8 @@ public class SpiralBacterium extends Microbe {
 
 	@Override
 	public void playerTouch(Player player) {
-		if (!this.level().isClientSide && this.isAlive() && this.restFor <= 0 && this.canReach(player) && player.hurt(this.damageSources().mobAttack(this), 3.0F)) {
+		if (this.level() instanceof ServerLevel level && this.isAlive() && this.restFor <= 0 && this.canReach(player)
+			&& player.hurtServer(level, this.damageSources().mobAttack(this), 3.0F)) {
 			this.restFor = 50 + this.random.nextInt(30);
 			this.setDeltaMovement(this.towards(player.getBoundingBox().getCenter()).scale(-0.6).add(0.0, Mth.nextDouble(this.random, -0.2, 0.2), 0.0));
 		}

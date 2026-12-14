@@ -3,14 +3,14 @@ package shrinkbeyond.dev;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.pixel.PixelGrid;
@@ -40,7 +40,7 @@ import shrinkbeyond.play.DugBlock;
 import shrinkbeyond.play.PixelActions;
 
 /** Digging into levers, doors, rails and the like, and what stops working. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class FixtureTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -78,7 +78,7 @@ public class FixtureTests {
 		helper.setBlock(BLOCK, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR).setValue(LeverBlock.POWERED, true));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLeverWithoutItsHandleStaysAsItIs(GameTestHelper helper) {
 		lever(helper);
 		ServerPlayer player = Testing.survivor(helper, Vec3.atBottomCenterOf(BLOCK), Items.AIR);
@@ -97,7 +97,7 @@ public class FixtureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aButtonNeedsItsKnobAndCanBeMended(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.FLOOR));
@@ -120,7 +120,7 @@ public class FixtureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 100)
+	@GameTest(structure = EMPTY, maxTicks = 100)
 	public static void aPlateThatIsMostlyGoneFeelsNothing(GameTestHelper helper) {
 		BlockPos holed = BLOCK;
 		BlockPos whole = BLOCK.east();
@@ -129,8 +129,8 @@ public class FixtureTests {
 			helper.setBlock(pos, Blocks.OAK_PRESSURE_PLATE);
 		}
 		cut(helper, holed, (x, y, z, material) -> x < 9);
-		helper.spawn(EntityType.ARMOR_STAND, holed);
-		helper.spawn(EntityType.ARMOR_STAND, whole);
+		helper.spawn(EntityTypes.ARMOR_STAND, holed);
+		helper.spawn(EntityTypes.ARMOR_STAND, whole);
 		helper.runAfterDelay(20, () -> {
 			helper.assertTrue(state(helper, whole).getValue(PressurePlateBlock.POWERED), "the whole one is down");
 			helper.assertTrue(!state(helper, holed).getValue(PressurePlateBlock.POWERED), "the holed one is not");
@@ -145,7 +145,7 @@ public class FixtureTests {
 		helper.setBlock(BLOCK.above(), lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHoleInADoorLetsTinyPlayersThrough(GameTestHelper helper) {
 		door(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 0, 8), Items.AIR);
@@ -172,7 +172,7 @@ public class FixtureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDoorCutOffItsHingeFallsAndKeepsItsHoles(GameTestHelper helper) {
 		door(helper);
 		cut(helper, BLOCK, (x, y, z, material) -> z == 0);
@@ -195,7 +195,7 @@ public class FixtureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHoledDoorBrokenByHandComesBackAsItIs(GameTestHelper helper) {
 		door(helper);
 		cut(helper, BLOCK.above(), (x, y, z, material) -> y == 2 && z == 8);
@@ -212,7 +212,7 @@ public class FixtureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 100)
+	@GameTest(structure = EMPTY, maxTicks = 100)
 	public static void cartsStopWhereARailIsCutThrough(GameTestHelper helper) {
 		for (int z = 0; z < 5; z++) {
 			BlockPos pos = new BlockPos(2, 2, z);
@@ -224,7 +224,7 @@ public class FixtureTests {
 		cut(helper, BLOCK, (x, y, z, material) -> z == 7);
 		helper.assertTrue(Fixtures.hasGap(helper.getLevel(), helper.absolutePos(BLOCK), state(helper, BLOCK)), "cut through");
 
-		AbstractMinecart cart = helper.spawn(EntityType.MINECART, new BlockPos(2, 2, 0));
+		AbstractMinecart cart = helper.spawn(EntityTypes.MINECART, new BlockPos(2, 2, 0));
 		cart.setDeltaMovement(0, 0, 0.4);
 		helper.runAfterDelay(40, () -> {
 			double z = cart.getZ() - helper.absolutePos(BLOCK).getZ();
@@ -233,7 +233,7 @@ public class FixtureTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 100)
+	@GameTest(structure = EMPTY, maxTicks = 100)
 	public static void aPoweredRailNeedsItsRedstone(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.POWERED_RAIL);
@@ -252,7 +252,7 @@ public class FixtureTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLeverHandleIsMadeOfStick(GameTestHelper helper) {
 		lever(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 3, 0, 3), Items.AIR);
@@ -271,7 +271,7 @@ public class FixtureTests {
 		return Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, level);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 200)
+	@GameTest(structure = EMPTY, maxTicks = 200)
 	public static void aCauldronRunsOutDownToItsLowestHole(GameTestHelper helper) {
 		helper.setBlock(BLOCK, water(3));
 		// Four pixels wide, so that each level takes 25 ticks.
@@ -298,7 +298,7 @@ public class FixtureTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aCauldronGivesIronAndCanBeMended(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CAULDRON);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4, 4, 8), Items.AIR);
@@ -313,7 +313,7 @@ public class FixtureTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHoledCauldronComesBackWithItsHoles(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, water(3));
@@ -333,7 +333,7 @@ public class FixtureTests {
 	}
 
 	/** It would be whole again, for as much iron as anybody wants. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aPistonLeavesAHoledCauldronWhereItIs(GameTestHelper helper) {
 		for (BlockPos pos : new BlockPos[] {BLOCK, BLOCK.south(2)}) {
 			helper.setBlock(pos, Blocks.CAULDRON);
@@ -352,7 +352,7 @@ public class FixtureTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theBigCraftingTableIsTooBig(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CRAFTING_TABLE);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 16, 8), Items.AIR);

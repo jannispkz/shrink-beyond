@@ -1,11 +1,11 @@
 package shrinkbeyond.mixin;
 
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.play.Hits;
+import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(Player.class)
@@ -22,9 +23,9 @@ abstract class HitsPlayerMixin {
 	@Unique
 	private boolean shrinkbeyond$measuring;
 	@Unique
-	private float shrinkbeyond$fell;
+	private double shrinkbeyond$fell;
 	@Unique
-	private float shrinkbeyond$fellForTheirSize;
+	private double shrinkbeyond$fellForTheirSize;
 
 	/**
 	 * While they swing, a fall counts as long as it is next to them. A mace smashes after a drop of a block and a half
@@ -38,7 +39,7 @@ abstract class HitsPlayerMixin {
 		this.shrinkbeyond$measuring = size != 1.0;
 		if (this.shrinkbeyond$measuring) {
 			this.shrinkbeyond$fell = self.fallDistance;
-			this.shrinkbeyond$fellForTheirSize = (float) (self.fallDistance / size);
+			this.shrinkbeyond$fellForTheirSize = self.fallDistance / size;
 			self.fallDistance = this.shrinkbeyond$fellForTheirSize;
 		}
 	}
@@ -54,31 +55,28 @@ abstract class HitsPlayerMixin {
 	}
 
 	/** A tiny sword sweeps as far as it is long. */
-	@ModifyConstant(method = "attack", constant = @Constant(doubleValue = 9.0))
+	@ModifyConstant(method = "doSweepAttack", constant = @Constant(doubleValue = 9.0))
 	private double shrinkbeyond$sweepAsFarAsTheyAre(double reach) {
 		double scale = TinySize.scaleOf((Player) (Object) this);
 		return reach * scale * scale;
 	}
 
-	/** The sweep pushes before it hurts, so nothing else knows yet how small the one doing it is. */
-	@Redirect(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDD)V", ordinal = 1))
-	private void shrinkbeyond$sweepGently(LivingEntity swept, double strength, double x, double z) {
-		swept.knockback(strength * TinySize.force((Player) (Object) this, swept), x, z);
+	/** The swoosh of a sweep is as close as the sweep. */
+	@Redirect(method = "doSweepAttack", at = @At(
+		value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;sendParticles(Lnet/minecraft/core/particles/ParticleOptions;DDDIDDDD)I"
+	))
+	private int shrinkbeyond$smallSwoosh(
+		ServerLevel level, ParticleOptions swoosh, double x, double y, double z, int count, double aheadX, double aheadY, double aheadZ, double speed
+	) {
+		double back = 1.0 - TinySize.scaleOf((Player) (Object) this);
+		return level.sendParticles(swoosh, x - aheadX * back, y, z - aheadZ * back, count, aheadX, aheadY, aheadZ, speed);
 	}
 
-	/** The swoosh of a sweep is as close as the sweep. */
-	@Inject(method = "sweepAttack", at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$smallSwoosh(CallbackInfo info) {
-		Player self = (Player) (Object) this;
-		if (!TinySize.isTiny(self)) {
-			return;
-		}
-		double x = -Mth.sin(self.getYRot() * Mth.DEG_TO_RAD);
-		double z = Mth.cos(self.getYRot() * Mth.DEG_TO_RAD);
-		double scale = TinySize.scaleOf(self);
-		if (self.level() instanceof ServerLevel level) {
-			level.sendParticles(ParticleTypes.SWEEP_ATTACK, self.getX() + x * scale, self.getY(0.5), self.getZ() + z * scale, 0, x, 0.0, z, 0.0);
-		}
-		info.cancel();
+	/** A tiny axe knocks a tiny shield aside, and does nothing to a big one. */
+	@Redirect(method = "blockUsingItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getSecondsToDisableBlocking()F"))
+	private float shrinkbeyond$bigShieldsHold(LivingEntity attacker) {
+		ItemStack shield = ((Player) (Object) this).getItemBlockingWith();
+		boolean tooBig = TinyItem.isTiny(attacker.getActiveItem()) && shield != null && !TinyItem.isTiny(shield);
+		return tooBig ? 0.0F : attacker.getSecondsToDisableBlocking();
 	}
 }

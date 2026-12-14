@@ -2,17 +2,22 @@ package shrinkbeyond.little;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.decoration.Painting;
+import net.minecraft.world.entity.decoration.painting.Painting;
+import net.minecraft.world.entity.decoration.painting.PaintingVariant;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.pixel.PixelGrid;
@@ -33,6 +38,10 @@ public final class LittlePainting extends Painting {
 		this.pos = PixelLevel.blockOf(pixel);
 		this.entityData.set(PIXEL, PixelGrid.index(pixel.getX() & 15, pixel.getY() & 15, pixel.getZ() & 15));
 		this.setDirection(face);
+	}
+
+	void show(Holder<PaintingVariant> picture) {
+		this.applyImplicitComponent(DataComponents.PAINTING_VARIANT, picture);
 	}
 
 	@Override
@@ -69,8 +78,8 @@ public final class LittlePainting extends Painting {
 	}
 
 	@Override
-	public ItemEntity spawnAtLocation(ItemStack stack, float up) {
-		return Hangings.inFront(this, super.spawnAtLocation(TinyItem.shrink(stack.copy()), up));
+	public ItemEntity spawnAtLocation(ServerLevel level, ItemStack stack, float up) {
+		return Hangings.inFront(this, super.spawnAtLocation(level, TinyItem.shrink(stack.copy()), up));
 	}
 
 	@Override
@@ -79,14 +88,14 @@ public final class LittlePainting extends Painting {
 	}
 
 	@Override
-	public void addAdditionalSaveData(CompoundTag tag) {
+	public void addAdditionalSaveData(ValueOutput tag) {
 		super.addAdditionalSaveData(tag);
 		tag.putInt(SAVED, this.entityData.get(PIXEL));
 	}
 
 	@Override
-	public void readAdditionalSaveData(CompoundTag tag) {
+	public void readAdditionalSaveData(ValueInput tag) {
 		super.readAdditionalSaveData(tag);
-		this.entityData.set(PIXEL, tag.getInt(SAVED) & PixelGrid.VOLUME - 1);
+		this.entityData.set(PIXEL, tag.getIntOr(SAVED, 0) & PixelGrid.VOLUME - 1);
 	}
 }

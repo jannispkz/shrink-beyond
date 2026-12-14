@@ -1,5 +1,7 @@
 package shrinkbeyond.play;
 
+import net.minecraft.network.chat.ResolutionContext;
+import net.minecraft.util.Prediction;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -18,14 +20,13 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.LecternMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.WrittenBookItem;
+import net.minecraft.world.item.component.Bees;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.WritableBookContent;
@@ -40,16 +41,20 @@ import net.minecraft.world.level.block.BannerBlock;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
+import net.minecraft.world.level.block.CopperGolemStatueBlock;
 import net.minecraft.world.level.block.DecoratedPotBlock;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.NoteBlock;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.WallSkullBlock;
+import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.block.state.properties.RotationSegment;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.saveddata.maps.MapBanner;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -73,11 +78,11 @@ public final class LittleKeepsakes {
 	private LittleKeepsakes() {
 	}
 
-	/** Banners, heads, pots and hives come back as the very item they were, so there is only ever one of each. */
+	/** Banners, heads, pots, hives and statues come back as the very item they were, so there is only ever one of each. */
 	public static boolean comesBackAsItWas(BlockState state) {
 		Block block = state.getBlock();
 		return block instanceof AbstractBannerBlock || block instanceof AbstractSkullBlock || block instanceof DecoratedPotBlock
-			|| block instanceof BeehiveBlock;
+			|| block instanceof BeehiveBlock || block instanceof CopperGolemStatueBlock;
 	}
 
 	/** Whether this has something of its own in {@link PixelKeepsakes}. */
@@ -86,20 +91,21 @@ public final class LittleKeepsakes {
 	}
 
 	public static boolean canBuild(BlockState state) {
-		return keeps(state) || state.getBlock() instanceof ChiseledBookShelfBlock;
+		return keeps(state) || state.getBlock() instanceof ChiseledBookShelfBlock || state.getBlock() instanceof ShelfBlock;
 	}
 
-	/** Pots and bookshelves hold things like a container does, but have no screen. */
+	/** Pots, bookshelves and shelves hold things like a container does, but have no screen. */
 	public static boolean hasNoScreen(BlockState state) {
-		return state.getBlock() instanceof DecoratedPotBlock || state.getBlock() instanceof ChiseledBookShelfBlock;
+		return state.getBlock() instanceof DecoratedPotBlock || state.getBlock() instanceof ChiseledBookShelfBlock
+			|| state.getBlock() instanceof ShelfBlock;
 	}
 
 	/** A normal hive with bees in it, or anything else with normal things inside, is too big to put down for someone tiny. */
 	static boolean isTooBig(ItemStack stack) {
 		Block block = Block.byItem(stack.getItem());
 		return !TinyItem.isTiny(stack) && canBuild(block.defaultBlockState())
-			&& (!stack.getOrDefault(DataComponents.BEES, List.of()).isEmpty()
-				|| stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().findAny().isPresent());
+			&& (!stack.getOrDefault(DataComponents.BEES, Bees.EMPTY).bees().isEmpty()
+				|| stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().findAny().isPresent());
 	}
 
 	/** The first little banner in this block of pixels, as maps see banners, or null. */
@@ -156,7 +162,7 @@ public final class LittleKeepsakes {
 
 	/** The patterns, name, sides or bees on the item go into the little one. */
 	static void placed(Level level, PixelRegion region, ItemStack item) {
-		if (level.isClientSide || !(level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
+		if (level.isClientSide() || !(level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
 			return;
 		}
 		BlockState state = pixels.grid().get(region.corner());
@@ -167,14 +173,14 @@ public final class LittleKeepsakes {
 		keepsake.item = TinyItem.grow(item).copyWithCount(1);
 		pixels.keepsakes().changed();
 		BlockItemStateProperties saved = item.get(DataComponents.BLOCK_STATE);
-		if (state.getBlock() instanceof BeehiveBlock && saved != null) {
+		if ((state.getBlock() instanceof BeehiveBlock || state.getBlock() instanceof CopperGolemStatueBlock) && saved != null) {
 			set(level, region, saved.apply(state));
 		}
 	}
 
 	/** What happens to what is about to be dug: a tool shatters a pot, and in creative mode nothing comes of it. */
 	static void digging(Player player, PixelLevel pixels, List<BlockPos> dug) {
-		if (player.level().isClientSide) {
+		if (player.level().isClientSide()) {
 			return;
 		}
 		ItemStack tool = TinyItem.grow(player.getMainHandItem());
@@ -190,7 +196,7 @@ public final class LittleKeepsakes {
 				player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH), tool) > 0;
 			keepsake.shattered = state.getBlock() instanceof DecoratedPotBlock && !player.hasInfiniteMaterials()
 				&& tool.is(ItemTags.BREAKS_DECORATED_POTS) && !silk;
-			keepsake.forgotten = player.hasInfiniteMaterials() && keepsake.item.getOrDefault(DataComponents.BEES, List.of()).isEmpty();
+			keepsake.forgotten = player.hasInfiniteMaterials() && keepsake.item.getOrDefault(DataComponents.BEES, Bees.EMPTY).bees().isEmpty();
 		}
 	}
 
@@ -207,6 +213,12 @@ public final class LittleKeepsakes {
 		if (state.getBlock() instanceof ChiseledBookShelfBlock) {
 			return useShelf(player, hand, hit, region, state);
 		}
+		if (state.getBlock() instanceof ShelfBlock) {
+			return LittleShelves.use(player, hand, hit, region, state);
+		}
+		if (state.getBlock() instanceof CopperGolemStatueBlock) {
+			return pose(player, hand, region, state);
+		}
 		return state.getBlock() instanceof BeehiveBlock && useHive(player, hand, region, state);
 	}
 
@@ -217,7 +229,7 @@ public final class LittleKeepsakes {
 		return pixels.write();
 	}
 
-	private static void sound(Level level, PixelRegion region, SoundEvent sound, float pitch) {
+	static void sound(Level level, PixelRegion region, SoundEvent sound, float pitch) {
 		Vec3 at = region.box().getCenter();
 		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, pitch);
 	}
@@ -243,7 +255,7 @@ public final class LittleKeepsakes {
 				return true;
 			}
 			ItemStack put = held.consumeAndReturn(1, player);
-			WrittenBookItem.resolveBookComponents(put, reader.createCommandSourceStack(), reader);
+			WrittenBookContent.resolveForItem(put, ResolutionContext.create(reader.createCommandSourceStack()), reader.registryAccess());
 			keepsake.item = put;
 			keepsake.page = 0;
 			pixels.keepsakes().changed();
@@ -335,7 +347,7 @@ public final class LittleKeepsakes {
 		}
 		keepsake.page = to;
 		pixels.keepsakes().changed();
-		sound(level, region, SoundEvents.BOOK_PAGE_TURN, 1.0F);
+		sound(level, region, SoundEvents.BOOK_PAGE_TURN.value(), 1.0F);
 		ServerLevel hidden = Circuits.ready(level, region.pos(), region.corner());
 		if (hidden != null) {
 			BlockPos at = Hidden.of(level.dimension(), region.pos(), region.corner());
@@ -418,7 +430,7 @@ public final class LittleKeepsakes {
 			ItemStack out = inside.removeItem(slot, 1);
 			inside.setChanged();
 			if (!player.getInventory().add(out)) {
-				player.drop(out, false);
+				player.drop(out, false, Prediction.SERVER_ONLY);
 			}
 			sound(level, region, enchanted ? SoundEvents.CHISELED_BOOKSHELF_PICKUP_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_PICKUP, 1.0F);
 		}
@@ -437,6 +449,29 @@ public final class LittleKeepsakes {
 		}
 	}
 
+	// Copper golem statues
+
+	/** Anything but what scrapes or waxes it makes a statue stand differently. */
+	private static boolean pose(Player player, InteractionHand hand, PixelRegion region, BlockState state) {
+		ItemStack held = TinyItem.grow(player.getItemInHand(hand));
+		if (held.is(ItemTags.AXES) || state.getBlock() instanceof WeatheringCopper && held.is(Items.HONEYCOMB)) {
+			return false;
+		}
+		if (!(player.level() instanceof ServerLevel level) || !(level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
+			return true;
+		}
+		CopperGolemStatueBlock.Pose next = state.getValue(CopperGolemStatueBlock.POSE).getNextPose();
+		if (set(level, region, state.setValue(CopperGolemStatueBlock.POSE, next))) {
+			ItemStack statue = pixels.keepsakes().at(region.corner(), pixels.grid().get(region.corner())).item;
+			statue.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(CopperGolemStatueBlock.POSE, next));
+			pixels.keepsakes().changed();
+			sound(level, region, SoundEvents.COPPER_GOLEM_BECOME_STATUE, 1.0F);
+			Circuits.hear(level, region.box().getCenter(), GameEvent.BLOCK_CHANGE, GameEvent.Context.of(player));
+			Circuits.contentsChanged(pixels, region.corner());
+		}
+		return true;
+	}
+
 	// Hives
 
 	/**
@@ -449,7 +484,7 @@ public final class LittleKeepsakes {
 			return false;
 		}
 		boolean bottle = TinyItem.grow(held).is(Items.GLASS_BOTTLE);
-		if (!bottle && !held.canPerformAction(ToolActions.SHEARS_HARVEST)) {
+		if (!bottle && !TinyItem.grow(held).canPerformAction(ToolActions.SHEARS_HARVEST)) {
 			return false;
 		}
 		if (!(player.level() instanceof ServerLevel level) || !(level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels)) {
@@ -463,9 +498,10 @@ public final class LittleKeepsakes {
 			player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, TinyItem.shrink(new ItemStack(Items.HONEY_BOTTLE))));
 		} else {
 			PixelActions.dropTiny(level, region.box().getCenter(), new ItemStack(Items.HONEYCOMB, 3));
-			held.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+			held.hurtAndBreak(1, player, hand.asEquipmentSlot());
 		}
-		pixels.keepsakes().at(region.corner(), state).item.remove(DataComponents.BLOCK_STATE);
+		ItemStack hive = pixels.keepsakes().at(region.corner(), state).item;
+		hive.set(DataComponents.BLOCK_STATE, hive.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY).with(BeehiveBlock.HONEY_LEVEL, 0));
 		pixels.keepsakes().changed();
 		Circuits.contentsChanged(pixels, region.corner());
 		return true;
@@ -473,9 +509,9 @@ public final class LittleKeepsakes {
 
 	// Redstone
 
-	/** What a comparator reads from the one at this pixel, or null when this is none of them. */
+	/** What a comparator that looks this way reads from the one at this pixel, or null when this is none of them. */
 	@Nullable
-	static Integer signal(PixelBlockEntity pixels, int index) {
+	static Integer signal(PixelBlockEntity pixels, int index, Direction way) {
 		if (!pixels.grid().pixel(index).isBuilt()) {
 			return null;
 		}
@@ -491,6 +527,13 @@ public final class LittleKeepsakes {
 			int pages = pages(keepsake.item);
 			float read = pages > 1 ? keepsake.page / (pages - 1.0F) : 1.0F;
 			return (int) (read * 14.0F) + 1;
+		}
+		if (state.getBlock() instanceof CopperGolemStatueBlock) {
+			return state.getValue(CopperGolemStatueBlock.POSE).ordinal() + 1;
+		}
+		if (state.getBlock() instanceof ShelfBlock) {
+			// Only from behind.
+			return state.getValue(ShelfBlock.FACING) == way ? LittleShelves.signal(pixels.container(index)) : 0;
 		}
 		return hasNoScreen(state) ? LittleDecor.signal(pixels.getLevel(), pixels.container(index)) : null;
 	}

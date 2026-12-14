@@ -10,12 +10,11 @@ import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
@@ -26,7 +25,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -34,7 +32,7 @@ import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.listener.Priority;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.pixel.PixelGrid;
@@ -64,31 +62,33 @@ public final class Carrying {
 
 	static void register() {
 		ShoulderTravel.register();
-		MinecraftForge.EVENT_BUS.addListener(Carrying::onUseEntity);
-		MinecraftForge.EVENT_BUS.addListener(Carrying::onUseBlock);
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer rider && rider.getVehicle() instanceof Player carrier
+		PlayerInteractEvent.EntityInteractSpecific.BUS.addListener(Carrying::onUseEntity);
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(Carrying::onUseBlock);
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer rider && rider.getVehicle() instanceof Player carrier
 				&& (!canCarry(carrier, rider) || TinySize.isChanging(rider))) {
 				rider.stopRiding();
 			}
 		});
 		// A fall is passed on to passengers, and what is a small hop for the carrier would kill someone tiny.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (LivingFallEvent event) -> {
+		LivingFallEvent.BUS.addListener(Priority.HIGH, event -> {
 			if (event.getEntity() instanceof Player && event.getEntity().getVehicle() instanceof Player) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// The shoulder of the very biggest sticks out past the part of them that bumps into things.
-		MinecraftForge.EVENT_BUS.addListener((LivingAttackEvent event) -> {
+		LivingAttackEvent.BUS.addListener(event -> {
 			if (event.getSource().is(DamageTypes.IN_WALL) && event.getEntity().getVehicle() instanceof Player carrier && GiantSize.isColossal(carrier)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// Before the game saves someone leaving: it would remove whoever they were sitting on along with them.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> letGo(event.getEntity()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> letGo(event.getEntity()));
 		// A server that stops saves everybody before they leave, and who was saved up there would fall when they come back.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(Carrying::letGo));
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent event) -> {
+		ServerStoppingEvent.BUS.addListener(event -> event.getServer().getPlayerList().getPlayers().forEach(Carrying::letGo));
+		LivingDeathEvent.BUS.addListener(Priority.LOWEST, event -> {
 			if (event.getEntity() instanceof Player player) {
 				letGo(player);
 			}
@@ -124,25 +124,25 @@ public final class Carrying {
 				// While they still lie in it, or their bed would stay taken.
 				rider.stopSleepInBed(true, true);
 			}
-			rider.startRiding(carrier, true);
+			rider.startRiding(carrier, true, true);
 			carrier.level().playSound(null, carrier, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5F, 1.4F);
 		}
 	}
 
-	private static void onUseEntity(PlayerInteractEvent.EntityInteract event) {
+	private static boolean onUseEntity(PlayerInteractEvent.EntityInteractSpecific event) {
 		Player player = event.getEntity();
 		if (player.isSpectator() || !(event.getTarget() instanceof Player target)) {
-			return;
+			return false;
 		}
 		if (!isSmallNextTo(target, player)) {
 			if (event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty() && canHopOn(player, target)) {
 				if (player instanceof ServerPlayer rider) {
 					mount(rider, target);
 				}
-				event.setCanceled(true);
 				event.setCancellationResult(InteractionResult.SUCCESS);
+				return true;
 			}
-			return;
+			return false;
 		}
 		if (Webs.isStuck(target)) {
 			// Freeing someone comes first. A second click picks them up.
@@ -154,30 +154,30 @@ public final class Carrying {
 				mount(rider, player);
 			}
 		} else {
-			return;
+			return false;
 		}
-		event.setCanceled(true);
 		event.setCancellationResult(InteractionResult.SUCCESS);
+		return true;
 	}
 
-	private static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
+	private static boolean onUseBlock(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
 		if (event.getHand() != InteractionHand.MAIN_HAND || !player.isSecondaryUseActive() || !player.getMainHandItem().isEmpty()
 			|| !(player.getFirstPassenger() instanceof Player rider)) {
-			return;
+			return false;
 		}
 		if (rider instanceof ServerPlayer serverRider) {
 			putDown(serverRider, player, event.getHitVec());
 		}
-		event.setCanceled(true);
 		event.setCancellationResult(InteractionResult.SUCCESS);
+		return true;
 	}
 
 	/** Sets a rider down on the spot that was clicked, or on the floor under it. Without one they stay where they are. */
 	private static void putDown(ServerPlayer rider, Player carrier, BlockHitResult hit) {
 		Vec3 spot = hit.getLocation();
 		if (hit.getDirection() != Direction.UP) {
-			spot = spot.add(Vec3.atLowerCornerOf(hit.getDirection().getNormal()).scale(rider.getBbWidth()));
+			spot = spot.add(Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i()).scale(rider.getBbWidth()));
 			if (hit.getDirection() == Direction.DOWN) {
 				spot = spot.add(0.0, -rider.getBbHeight(), 0.0);
 			}
@@ -264,7 +264,7 @@ public final class Carrying {
 	/** Not on the very edge, where there is room for both feet. */
 	private static double nearest(double to, double from, double until, Player rider) {
 		double foot = Math.min(rider.getBbWidth(), until - from) / 2.0;
-		return Mth.clamp(to, from + foot, until - foot);
+		return Math.max(from + foot, Math.min(to, until - foot));
 	}
 
 	/** Whether there is room to stand, and no wall on the way there. */
@@ -281,13 +281,13 @@ public final class Carrying {
 		AABB body = rider.getDimensions(rider.getPose()).makeBoundingBox(spot);
 		Level level = rider.level();
 		BlockState under = level.getBlockState(BlockPos.containing(spot.x, spot.y - 1.0E-3, spot.z));
-		int worst = EntityType.PLAYER.isBlockDangerous(under) || TinySize.isTiny(rider) && Solids.burns(under) ? HURTS : DRY;
+		int worst = EntityTypes.PLAYER.isBlockDangerous(under) || TinySize.isTiny(rider) && Solids.burns(under) ? HURTS : DRY;
 		worst = Math.max(worst, danger(level, body.deflate(1.0E-6)));
 		if (TinySize.isTiny(rider)) {
 			// To them little lava is just as deep, and little magma just as hot.
 			double size = PixelGrid.SIZE;
 			PixelLevel pixels = new PixelLevel(level);
-			if (EntityType.PLAYER.isBlockDangerous(pixels.getBlockState(BlockPos.containing(spot.x * size, spot.y * size - 0.1, spot.z * size)))) {
+			if (EntityTypes.PLAYER.isBlockDangerous(pixels.getBlockState(BlockPos.containing(spot.x * size, spot.y * size - 0.1, spot.z * size)))) {
 				return HURTS;
 			}
 			worst = Math.max(worst, danger(pixels, new AABB(body.getMinPosition().scale(size), body.getMaxPosition().scale(size)).deflate(1.0E-4)));
@@ -299,7 +299,7 @@ public final class Carrying {
 		int worst = DRY;
 		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(body.getMinPosition()), BlockPos.containing(body.getMaxPosition()))) {
 			BlockState state = level.getBlockState(pos);
-			if (EntityType.PLAYER.isBlockDangerous(state)) {
+			if (EntityTypes.PLAYER.isBlockDangerous(state)) {
 				return HURTS;
 			}
 			worst = state.getFluidState().isEmpty() ? worst : WET;

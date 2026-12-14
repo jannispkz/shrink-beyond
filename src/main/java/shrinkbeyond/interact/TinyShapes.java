@@ -15,7 +15,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.PixelGrid;
@@ -45,7 +44,7 @@ public final class TinyShapes {
 
 	public static void register() {
 		// Rules may pick their blocks by tag, and tags change with the world and its data packs.
-		MinecraftForge.EVENT_BUS.addListener((TagsUpdatedEvent event) -> FOUND.clear());
+		TagsUpdatedEvent.BUS.addListener(event -> FOUND.clear());
 	}
 
 	/** Only the shape changes. The first rule that picks a block wins. */

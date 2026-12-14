@@ -1,14 +1,15 @@
 package shrinkbeyond.pixel;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -17,17 +18,17 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
@@ -36,7 +37,7 @@ import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -47,6 +48,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
@@ -77,7 +79,7 @@ import shrinkbeyond.size.TinySize;
  * to know, because that cannot look at block entities: how bright it is and which sides nothing can shine through.
  */
 public class PixelBlock extends BaseEntityBlock {
-	public static final MapCodec<PixelBlock> CODEC = simpleCodec(PixelBlock::new);
+
 	public static final IntegerProperty LIGHT = BlockStateProperties.LEVEL;
 	private static final Map<Direction, BooleanProperty> SOLID_SIDES = PipeBlock.PROPERTY_BY_DIRECTION;
 
@@ -112,10 +114,6 @@ public class PixelBlock extends BaseEntityBlock {
 		return state;
 	}
 
-	@Override
-	protected MapCodec<? extends BaseEntityBlock> codec() {
-		return CODEC;
-	}
 
 	@Override
 	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
@@ -125,7 +123,7 @@ public class PixelBlock extends BaseEntityBlock {
 	@Nullable
 	@Override
 	public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-		return level.isClientSide
+		return level.isClientSide()
 			? createTickerHelper(type, Pixels.BLOCK_ENTITY.get(), (world, pos, current, pixels) -> LittleAmbience.campfires(world, pos, pixels.grid()))
 			: createTickerHelper(type, Pixels.BLOCK_ENTITY.get(), (world, pos, current, pixels) -> pixels.tick((ServerLevel) world));
 	}
@@ -138,13 +136,6 @@ public class PixelBlock extends BaseEntityBlock {
 		}
 	}
 
-	@Override
-	protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-		if (!state.is(newState.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
-			pixels.spill(true);
-		}
-		super.onRemove(state, level, pos, newState, moved);
-	}
 
 	// A dug block goes on behaving like what it is made of
 
@@ -177,13 +168,9 @@ public class PixelBlock extends BaseEntityBlock {
 	 * and steel does so too, and leaves the block where it is.
 	 */
 	@Override
-	public void onCaughtFire(BlockState state, Level level, BlockPos pos, @Nullable Direction side, @Nullable LivingEntity igniter) {
-		if (!level.isClientSide && isDugTnt(level, pos)) {
-			settingOff(level, pos, () -> {
-				Pixels.material(level, pos).onCaughtFire(level, pos, side, igniter);
-				return level.removeBlock(pos, false);
-			});
-		}
+	public boolean onCaughtFire(BlockState state, Level level, BlockPos pos, @Nullable Direction side, @Nullable LivingEntity igniter) {
+		return !level.isClientSide() && isDugTnt(level, pos) && settingOff(level, pos, () ->
+			Pixels.material(level, pos).onCaughtFire(level, pos, side, igniter) && level.removeBlock(pos, false));
 	}
 
 	/** Fire is about to take whatever is here. */
@@ -200,7 +187,9 @@ public class PixelBlock extends BaseEntityBlock {
 
 	/** Something next to it changed. */
 	@Override
-	protected BlockState updateShape(BlockState state, Direction side, BlockState neighbour, LevelAccessor level, BlockPos pos, BlockPos from) {
+	protected BlockState updateShape(
+		BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction side, BlockPos from, BlockState neighbour, RandomSource random
+	) {
 		if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) {
 			pixels.disturb(1 << side.ordinal());
 			if (Circuits.pours(neighbour)) {
@@ -230,7 +219,7 @@ public class PixelBlock extends BaseEntityBlock {
 		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || harden(level, pos, pixels.grid())) {
 			return;
 		}
-		if (pixels.grid().falls() && pos.getY() >= level.getMinBuildHeight() && FallingBlock.isFree(level.getBlockState(pos.below()))) {
+		if (pixels.grid().falls() && pos.getY() >= level.getMinY() && FallingBlock.isFree(level.getBlockState(pos.below()))) {
 			FallingPixels.fall(level, pos, pixels);
 		} else {
 			pixels.countLeaves(level);
@@ -257,21 +246,21 @@ public class PixelBlock extends BaseEntityBlock {
 
 	/** Dug TNT goes off with redstone, as whole TNT does. */
 	private static void ignitePowered(Level level, BlockPos pos) {
-		if (!level.isClientSide && isDugTnt(level, pos) && level.hasNeighborSignal(pos)) {
+		if (!level.isClientSide() && isDugTnt(level, pos) && level.hasNeighborSignal(pos)) {
 			level.getBlockState(pos).onCaughtFire(level, pos, null, null);
 		}
 	}
 
 	@Override
-	protected ItemInteractionResult useItemOn(
+	protected InteractionResult useItemOn(
 		ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit
 	) {
-		ItemInteractionResult little = LittleUses.use(stack, player, hand, hit);
+		InteractionResult little = LittleUses.use(stack, player, hand, hit);
 		if (little != null) {
 			return little;
 		}
 		if (TinyHands.linkCompass(stack, player, pos)) {
-			return ItemInteractionResult.sidedSuccess(level.isClientSide);
+			return InteractionResult.SUCCESS;
 		}
 		return isDugTnt(level, pos)
 			? settingOff(level, pos, () -> Blocks.TNT.defaultBlockState().useItemOn(stack, level, player, hand, hit))
@@ -285,7 +274,7 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	public void onBlockExploded(BlockState state, Level level, BlockPos pos, Explosion explosion) {
+	public void onBlockExploded(BlockState state, ServerLevel level, BlockPos pos, Explosion explosion) {
 		if (!isDugTnt(level, pos)) {
 			super.onBlockExploded(state, level, pos, explosion);
 			return;
@@ -316,8 +305,8 @@ public class PixelBlock extends BaseEntityBlock {
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
 			Pixel pixel = grid.pixel(i);
 			if (!pixel.isBuilt() && pixel.state().getBlock() instanceof ConcretePowderBlock powder) {
-				ResourceLocation set = BuiltInRegistries.BLOCK.getKey(powder).withPath(path -> path.replace("_concrete_powder", "_concrete"));
-				Block concrete = BuiltInRegistries.BLOCK.get(set);
+				Identifier set = BuiltInRegistries.BLOCK.getKey(powder).withPath(path -> path.replace("_concrete_powder", "_concrete"));
+				Block concrete = BuiltInRegistries.BLOCK.getValue(set);
 				// A powder from another mod may be called something else.
 				any |= concrete != powder && concrete != Blocks.AIR && editor.set(i, concrete.defaultBlockState());
 			}
@@ -362,7 +351,7 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	protected VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+	protected VoxelShape getOcclusionShape(BlockState state) {
 		int key = 0;
 		for (Direction side : Direction.values()) {
 			if (state.getValue(SOLID_SIDES.get(side))) {
@@ -398,12 +387,12 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+	protected boolean propagatesSkylightDown(BlockState state) {
 		return false;
 	}
 
 	@Override
-	protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+	protected int getLightDampening(BlockState state) {
 		return 1;
 	}
 
@@ -439,20 +428,29 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moved) {
+	protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, @Nullable Orientation from, boolean moved) {
 		Circuits.listen(level, pos);
 		ignitePowered(level, pos);
 	}
 
 	@Override
-	protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+	protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effects, boolean precise) {
 		PixelContact.inside(level, pos, entity);
 		if (level instanceof ServerLevel server) {
 			Circuits.touch(server, pos, entity);
 		}
 		BlockState flame = TinySize.fitsInTinyPlaces(entity) ? TinyFlames.in(level, entity.getBoundingBox().intersect(new AABB(pos))) : null;
 		if (flame != null) {
-			flame.entityInside(level, pos, entity);
+			flame.entityInside(level, pos, entity, effects, precise);
+		}
+		if (TinySize.fitsInTinyPlaces(entity)) {
+			// Water puts out a fire, lava burns.
+			AABB part = entity.getBoundingBox().deflate(0.001 * TinySize.TINY_SCALE).intersect(new AABB(pos));
+			for (Block liquid : new Block[] {Blocks.WATER, Blocks.LAVA}) {
+				if (TinyWater.depth(level, part, liquid) >= 0.0) {
+					liquid.defaultBlockState().getFluidState().entityInside(level, pos, entity, effects);
+				}
+			}
 		}
 	}
 
@@ -469,18 +467,12 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float distance) {
+	public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, double distance) {
 		if (!PixelContact.fallOn(level, pos, entity, distance)) {
 			super.fallOn(level, state, pos, entity, distance);
 		}
 	}
 
-	@Override
-	public void updateEntityAfterFallOn(BlockGetter level, Entity entity) {
-		if (!PixelContact.bounce(level, entity)) {
-			super.updateEntityAfterFallOn(level, entity);
-		}
-	}
 
 	/** The only block events here are little bells ringing. */
 	@Override
@@ -490,25 +482,30 @@ public class PixelBlock extends BaseEntityBlock {
 
 	@Override
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-		return LittleBlocks.use(player, hit) ? InteractionResult.sidedSuccess(level.isClientSide) : InteractionResult.PASS;
+		return LittleBlocks.use(player, hit) ? InteractionResult.SUCCESS : InteractionResult.PASS;
 	}
 
 	/** Sounds like the pixel under a tiny player's feet, and otherwise like what the block is mostly made of. */
 	@Override
-	public SoundType getSoundType(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+	public BlockSoundSet getSounds(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+		return this.getSoundsAsHolder(state, level, pos, entity).map(Holder::value).orElse(BlockSoundSet.EMPTY);
+	}
+
+	@Override
+	public Optional<Holder<BlockSoundSet>> getSoundsAsHolder(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
 		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || pixels.grid().count() == 0) {
-			return super.getSoundType(state, level, pos, entity);
+			return super.getSoundsAsHolder(state, level, pos, entity);
 		}
 		if (entity != null && TinySize.isTiny(entity)) {
 			BlockPos under = BlockPos.containing(entity.position().scale(PixelGrid.SIZE).subtract(0.0, 0.5, 0.0));
 			if (PixelLevel.blockOf(under).equals(pos)) {
 				BlockState pixel = pixels.grid().get(under.getX() & 15, under.getY() & 15, under.getZ() & 15);
 				if (!pixel.isAir()) {
-					return pixel.getSoundType();
+					return pixel.getSoundsAsHolder(level);
 				}
 			}
 		}
-		return pixels.grid().mainMaterial().getSoundType();
+		return pixels.grid().mainMaterial().getSoundsAsHolder(level);
 	}
 
 	/** Little ladders and vines can be climbed by whoever has their feet in them. */
@@ -539,16 +536,16 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+	protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
 		BlockState material = Pixels.mainMaterial(level, pos, state);
 		return material == state ? ItemStack.EMPTY : new ItemStack(material.getBlock());
 	}
 
 	@Override
-	protected void spawnDestroyParticles(Level level, Player player, BlockPos pos, BlockState state) {
+	public void spawnDestroyByEntityParticles(Level level, @Nullable Entity entity, BlockPos pos, BlockState state) {
 		BlockState material = Pixels.mainMaterial(level, pos, state);
 		if (material != state && !material.isAir()) {
-			super.spawnDestroyParticles(level, player, pos, material);
+			super.spawnDestroyByEntityParticles(level, entity, pos, material);
 		}
 	}
 
@@ -561,13 +558,14 @@ public class PixelBlock extends BaseEntityBlock {
 	}
 
 	@Override
-	public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, @Nullable BlockEntity entity, ItemStack tool) {
+	public void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, @Nullable BlockEntity entity, ItemStack tool) {
 		player.awardStat(Stats.BLOCK_MINED.get(this));
 		player.causeFoodExhaustion(0.005F);
-		if (player instanceof ServerPlayer serverPlayer && entity instanceof PixelBlockEntity pixels) {
-			PixelActions.breakAll(serverPlayer, pos, pixels.grid(), pixels.details(), tool);
+		if (entity instanceof PixelBlockEntity pixels) {
+			PixelActions.breakAll(player, pos, pixels.grid(), pixels.details(), tool);
 		}
 	}
+
 	@Override
 	protected void onProjectileHit(Level level, BlockState state, BlockHitResult hit, Projectile projectile) {
 		if (isDugTnt(level, hit.getBlockPos())) {

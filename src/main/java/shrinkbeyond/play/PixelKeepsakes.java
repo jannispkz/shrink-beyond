@@ -3,34 +3,38 @@ package shrinkbeyond.play;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CopperGolemStatueBlock;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.PotDecorations;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Saving;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelRegion;
 
 /**
- * What the little banners, heads, pots, hives and lecterns in one block of pixels keep, by the pixel they are. For a
+ * What the little banners, heads, pots, hives, statues and lecterns in one block of pixels keep, by the pixel they are. For a
  * lectern that is the book on it, for the others it is the item they are, with its patterns, name and the like.
  */
 public final class PixelKeepsakes {
 	private static final String KEY = "keepsakes";
 
 	static final class Keepsake {
-		final Block block;
+		private Block block;
 		/** A normal sized one of the block, or the tiny book on a lectern. */
 		ItemStack item;
 		/** The page a lectern is open at. */
@@ -42,6 +46,15 @@ public final class PixelKeepsakes {
 		private Keepsake(Block block, ItemStack item) {
 			this.block = block;
 			this.item = item;
+		}
+
+		/** Whether this is still what is there. A statue that weathers, or is scraped or waxed, is another block but the same one. */
+		private boolean stays(BlockState state) {
+			if (this.block instanceof CopperGolemStatueBlock && state.getBlock() instanceof CopperGolemStatueBlock && !state.is(this.block)) {
+				this.block = state.getBlock();
+				this.item = this.item.transmuteCopy(this.block);
+			}
+			return state.is(this.block);
 		}
 	}
 
@@ -56,7 +69,7 @@ public final class PixelKeepsakes {
 	@Nullable
 	Keepsake at(int index, BlockState state) {
 		Keepsake keepsake = this.keepsakes.get(index);
-		if (keepsake != null && state.is(keepsake.block)) {
+		if (keepsake != null && keepsake.stays(state)) {
 			return keepsake;
 		}
 		if (!LittleKeepsakes.keeps(state)) {
@@ -93,14 +106,15 @@ public final class PixelKeepsakes {
 	public void spill(boolean all, Level level, BlockPos pos, PixelGrid grid) {
 		this.keepsakes.entrySet().removeIf(entry -> {
 			Keepsake keepsake = entry.getValue();
-			if (!all && grid.get(entry.getKey()).is(keepsake.block)) {
+			if (!all && keepsake.stays(grid.get(entry.getKey()))) {
 				return false;
 			}
 			PixelRegion pixel = new PixelRegion(pos, entry.getKey(), 1);
 			if (keepsake.shattered) {
 				PotDecorations sides = keepsake.item.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY);
-				for (Item side : sides.ordered()) {
-					TinyDrops.scatter(level, pixel, List.of(TinyItem.shrink(new ItemStack(side))));
+				for (Optional<ItemStackTemplate> side : List.of(sides.back(), sides.left(), sides.right(), sides.front())) {
+					// What it was not told about is a brick.
+					TinyDrops.scatter(level, pixel, List.of(TinyItem.shrink(side.map(ItemStackTemplate::create).orElseGet(() -> new ItemStack(Items.BRICK)))));
 				}
 			} else if (!keepsake.forgotten && !keepsake.item.isEmpty()) {
 				TinyDrops.scatter(level, pixel, List.of(TinyItem.shrink(keepsake.item)));
@@ -113,13 +127,13 @@ public final class PixelKeepsakes {
 		this.keepsakes.clear();
 	}
 
-	public void save(CompoundTag tag, HolderLookup.Provider registries) {
+	public void save(CompoundTag tag, HolderGetter.Provider registries) {
 		ListTag list = new ListTag();
 		this.keepsakes.forEach((index, keepsake) -> {
 			CompoundTag saved = new CompoundTag();
 			saved.putInt("at", index);
 			saved.putString("block", BuiltInRegistries.BLOCK.getKey(keepsake.block).toString());
-			saved.put("item", keepsake.item.saveOptional(registries));
+			saved.put("item", Saving.item(registries, keepsake.item));
 			saved.putInt("page", keepsake.page);
 			list.add(saved);
 		});
@@ -128,21 +142,21 @@ public final class PixelKeepsakes {
 		}
 	}
 
-	public void load(CompoundTag tag, HolderLookup.Provider registries) {
+	public void load(CompoundTag tag, HolderGetter.Provider registries) {
 		this.keepsakes.clear();
-		for (Tag entry : tag.getList(KEY, Tag.TAG_COMPOUND)) {
+		for (Tag entry : tag.getListOrEmpty(KEY)) {
 			CompoundTag saved = (CompoundTag) entry;
 			Keepsake keepsake = new Keepsake(
-				BuiltInRegistries.BLOCK.get(ResourceLocation.parse(saved.getString("block"))),
-				ItemStack.parseOptional(registries, saved.getCompound("item"))
+				BuiltInRegistries.BLOCK.getValue(Identifier.parse(saved.getStringOr("block", ""))),
+				Saving.item(registries, saved.getCompoundOrEmpty("item"))
 			);
-			keepsake.page = saved.getInt("page");
-			this.keepsakes.put(saved.getInt("at"), keepsake);
+			keepsake.page = saved.getIntOr("page", 0);
+			this.keepsakes.put(saved.getIntOr("at", 0), keepsake);
 		}
 	}
 
-	/** Players only need to see banners, heads and pots. What is written in a book comes with its screen. */
+	/** Players only need to see banners, heads, pots and statues. What is written in a book comes with its screen. */
 	public void forClient(CompoundTag tag) {
-		tag.getList(KEY, Tag.TAG_COMPOUND).removeIf(saved -> ((CompoundTag) saved).getString("block").endsWith("lectern"));
+		tag.getListOrEmpty(KEY).removeIf(saved -> ((CompoundTag) saved).getStringOr("block", "").endsWith("lectern"));
 	}
 }

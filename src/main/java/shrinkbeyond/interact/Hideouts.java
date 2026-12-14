@@ -9,10 +9,10 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.EmptyBlockGetter;
@@ -46,12 +46,11 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
@@ -72,9 +71,9 @@ public final class Hideouts {
 	private static final DeferredRegister<EntityType<?>> TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, ShrinkBeyond.ID);
 
 	public static final RegistryObject<EntityType<Hideout>> HIDEOUT = TYPES.register("hideout", () -> EntityType.Builder.<Hideout>of(Hideout::new, MobCategory.MISC)
-		.sized(0.05F, 0.05F).noSummon().fireImmune().clientTrackingRange(8).updateInterval(20).build("hideout"));
+		.sized(0.05F, 0.05F).noSummon().fireImmune().clientTrackingRange(8).updateInterval(20).build(TYPES.key("hideout")));
 	public static final RegistryObject<EntityType<InnerLadder>> LADDER = TYPES.register("inner_ladder", () -> EntityType.Builder.<InnerLadder>of(InnerLadder::new, MobCategory.MISC)
-		.sized(1.0F / 16.0F, 1.0F / 16.0F).fireImmune().clientTrackingRange(5).updateInterval(Integer.MAX_VALUE).build("inner_ladder"));
+		.sized(1.0F / 16.0F, 1.0F / 16.0F).fireImmune().clientTrackingRange(5).updateInterval(Integer.MAX_VALUE).build(TYPES.key("inner_ladder")));
 
 	/** Where everyone tiny last stood outside one of these. Kept with those who leave the game inside one. */
 	private static final Map<UUID, Stood> STOOD = new HashMap<>();
@@ -88,8 +87,8 @@ public final class Hideouts {
 	private Hideouts() {
 	}
 
-	public static void register(IEventBus bus) {
-		TYPES.register(bus);
+	public static void register(BusGroup group) {
+		TYPES.register(group);
 		// Tiny players look and reach through the compost, to the walls they put their ladders on.
 		TinyShapes.gaps(state -> state.getBlock() instanceof ComposterBlock, state -> TinyShapes.carve(TinyShapes.box(2, 2, 2, 14, 16, 14)));
 		Hoppers.register();
@@ -97,9 +96,9 @@ public final class Hideouts {
 		TinyShapes.gaps(Hideouts::isHidingPlace, Hideouts::hollow);
 
 		// Before anything else gets to do something with the click.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, Hideouts::onUseBlock);
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player) {
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(Priority.HIGH, Hideouts::onUseBlock);
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player) {
 				BlockPos in = around(player);
 				if (in != null && !letOut(player, in)) {
 					welcome(player, in);
@@ -108,22 +107,22 @@ public final class Hideouts {
 				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> saveStood(event.getEntity()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> saveStood(event.getEntity()));
 		// A server that stops saves everybody first, and not all of them leave the usual way after that.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(Hideouts::saveStood));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+		ServerStoppingEvent.BUS.addListener(event -> event.getServer().getPlayerList().getPlayers().forEach(Hideouts::saveStood));
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {
 			CompoundTag data = event.getEntity().getPersistentData();
-			if (data.contains(STOOD_TAG, Tag.TAG_COMPOUND)) {
-				CompoundTag tag = data.getCompound(STOOD_TAG);
+			if (data.contains(STOOD_TAG)) {
+				CompoundTag tag = data.getCompoundOrEmpty(STOOD_TAG);
 				data.remove(STOOD_TAG);
 				STOOD.put(event.getEntity().getUUID(), new Stood(
-					event.getEntity().level().dimension(), new Vec3(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z"))
+					event.getEntity().level().dimension(), new Vec3(tag.getDoubleOr("X", 0.0), tag.getDoubleOr("Y", 0.0), tag.getDoubleOr("Z", 0.0))
 				));
 			}
 		});
 
 		if (FMLEnvironment.dist == Dist.CLIENT) {
-			HideoutView.register(bus);
+			HideoutView.register();
 		}
 	}
 
@@ -168,6 +167,11 @@ public final class Hideouts {
 			|| block instanceof CrafterBlock;
 	}
 
+	/** Whether the game draws this one anew every time, with its lid and all, and not as a part of the land. */
+	public static boolean isDrawnAlone(BlockState state) {
+		return isHidingPlace(state) && !(state.getBlock() instanceof BarrelBlock) && !(state.getBlock() instanceof CrafterBlock);
+	}
+
 	/** The empty space in one of these, in pixels. The two halves of a double chest are open towards each other. */
 	public static AABB inside(BlockState state) {
 		if (state.getBlock() instanceof DecoratedPotBlock) {
@@ -190,7 +194,7 @@ public final class Hideouts {
 		return Shapes.join(outside, TinyShapes.box(room.minX, room.minY, room.minZ, room.maxX, room.maxY, room.maxZ), BooleanOp.ONLY_FIRST);
 	}
 
-	private static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
+	private static boolean onUseBlock(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
 		Level level = event.getLevel();
 		boolean knock = player.isSecondaryUseActive() && event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty();
@@ -198,29 +202,29 @@ public final class Hideouts {
 		// Through a hole you can use what you reach. But nothing opens from this side, and no click takes you anywhere.
 		if (in != null && (isSame(level, in, event.getPos()) || knock && isHidingPlace(level.getBlockState(event.getPos())))) {
 			// You can still have a snack.
-			event.setCanceled(true);
 			event.setCancellationResult(InteractionResult.PASS);
-			return;
+			return true;
 		}
 		BlockPos pos = event.getPos();
 		BlockState state = level.getBlockState(pos);
 		if (player.isSpectator() || !isHidingPlace(state)) {
-			return;
+			return false;
 		}
 
 		if (TinySize.isTiny(player) && knock) {
-			if (!level.isClientSide) {
+			if (!level.isClientSide()) {
 				enter(player, pos);
 			}
-			event.setCanceled(true);
-			event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
-		} else if (!level.isClientSide && opens(player, level, pos, state)) {
+			event.setCancellationResult(InteractionResult.SUCCESS);
+			return true;
+		} else if (!level.isClientSide() && opens(player, level, pos, state)) {
 			// To see what is really in there once the lid is up.
 			view(level, pos);
 			if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
 				view(level, pos.relative(ChestBlock.getConnectedDirection(state)));
 			}
 		}
+		return false;
 	}
 
 	/** Whether this click opens the block, which sneaking with something in your hands does not. */
@@ -248,7 +252,7 @@ public final class Hideouts {
 		}
 		move(player, floor);
 		player.clearFire();
-		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.5F, level.random.nextFloat() * 0.1F + 0.9F);
+		level.playSound(null, pos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.5F, level.getRandom().nextFloat() * 0.1F + 0.9F);
 		welcome(player, pos);
 		return true;
 	}
@@ -367,8 +371,8 @@ public final class Hideouts {
 	@Nullable
 	static Hideout view(Level level, BlockPos pos) {
 		Hideout view = level.getEntitiesOfClass(Hideout.class, new AABB(pos).deflate(0.1)).stream().findFirst().orElse(null);
-		if (view == null && !level.isClientSide) {
-			view = HIDEOUT.get().create(level);
+		if (view == null && !level.isClientSide()) {
+			view = HIDEOUT.get().create(level, EntitySpawnReason.TRIGGERED);
 			if (view != null) {
 				view.setPos(Vec3.atCenterOf(pos));
 				level.addFreshEntity(view);
@@ -422,7 +426,7 @@ public final class Hideouts {
 	/** Makes sure there is something to see in there, and that it knows who is looking. */
 	private static void welcome(Player player, BlockPos pos) {
 		Level level = player.level();
-		if (level.isClientSide) {
+		if (level.isClientSide()) {
 			return;
 		}
 		Hideout view = view(level, pos);

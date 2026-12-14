@@ -8,7 +8,7 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -26,9 +26,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.FallingBlock;
-import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.IcicleBlock;
+import net.minecraft.world.level.block.SpeleothemBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.SulfurSpikeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
@@ -74,19 +77,21 @@ public final class LittleFalling {
 
 	/** Whether this little block may fall, so whoever has some has to look again when something changes. */
 	public static boolean isLoose(Pixel pixel) {
-		return pixel.isBuilt() && (pixel.state().getBlock() instanceof FallingBlock || pixel.state().getBlock() instanceof PointedDripstoneBlock);
+		return pixel.isBuilt() && (pixel.state().getBlock() instanceof FallingBlock || pixel.state().getBlock() instanceof SpeleothemBlock);
 	}
 
 	/** Stalactites are not just taken away when they lose their hold, they fall. */
 	static boolean isStalactite(BlockState state) {
-		return state.getBlock() instanceof PointedDripstoneBlock && state.getValue(PointedDripstoneBlock.TIP_DIRECTION) == Direction.DOWN;
+		return state.getBlock() instanceof SpeleothemBlock && state.getValue(SpeleothemBlock.TIP_DIRECTION) == Direction.DOWN;
 	}
 
-	/** Which way a little pointed dripstone put down by hand points: down from a ceiling, when it can hang there. */
+	/** Which way little dripstone, an icicle or a spike put down by hand points: down from a ceiling, when it can hang there. */
 	static BlockState pointed(BlockState state, Direction face, PixelLevel pixels, BlockPos at) {
 		Direction wanted = face == Direction.DOWN ? Direction.DOWN : Direction.UP;
-		BlockState turned = state.setValue(PointedDripstoneBlock.TIP_DIRECTION, wanted);
-		return turned.canSurvive(pixels, at) ? turned : state.setValue(PointedDripstoneBlock.TIP_DIRECTION, wanted.getOpposite());
+		BlockState turned = state.setValue(SpeleothemBlock.TIP_DIRECTION, wanted);
+		BlockState put = turned.canSurvive(pixels, at) ? turned : state.setValue(SpeleothemBlock.TIP_DIRECTION, wanted.getOpposite());
+		// The first icicle of several is drawn a little different.
+		return put.trySetValue(BlockStateProperties.ATTACHED, !pixels.getBlockState(at.relative(put.getValue(SpeleothemBlock.TIP_DIRECTION).getOpposite())).is(put.getBlock()));
 	}
 
 	/** Moves everything loose in this block of pixels one down. */
@@ -113,7 +118,7 @@ public final class LittleFalling {
 				continue;
 			}
 			BlockState state = pixel.state();
-			if (state.getBlock() instanceof PointedDripstoneBlock) {
+			if (state.getBlock() instanceof SpeleothemBlock) {
 				if (!isStalactite(state)) {
 					if (!state.canSurvive(pixels, from)) {
 						pixels.set(from, Pixel.AIR);
@@ -169,7 +174,7 @@ public final class LittleFalling {
 	) {
 		BlockState state = pixel.state();
 		BlockPos to = from.below();
-		if (to.getY() < pixels.getMinBuildHeight()) {
+		if (to.getY() < pixels.getMinY()) {
 			pixels.set(from, Pixel.AIR);
 			left.add(from);
 			falls.remove(from);
@@ -236,7 +241,7 @@ public final class LittleFalling {
 			broken.put(to, state);
 			return;
 		}
-		pixels.set(to, state.hasProperty(PointedDripstoneBlock.WATERLOGGED) ? Pixel.built(state.setValue(PointedDripstoneBlock.WATERLOGGED, false)) : pixel);
+		pixels.set(to, state.hasProperty(SpeleothemBlock.WATERLOGGED) ? Pixel.built(state.setValue(SpeleothemBlock.WATERLOGGED, false)) : pixel);
 		falls.put(to.immutable(), new Fall(fallen.distance + from.getY() - to.getY(), fallen.length));
 	}
 
@@ -331,11 +336,12 @@ public final class LittleFalling {
 				.forEach(hit -> hit.hurt(source, damage));
 		}
 		if (stalactite) {
-			sound(level, middle, SoundEvents.POINTED_DRIPSTONE_LAND);
+			sound(level, middle, state.getBlock() instanceof IcicleBlock ? SoundEvents.ICICLE_LAND
+				: state.getBlock() instanceof SulfurSpikeBlock ? SoundEvents.SULFUR_SPIKE_LAND : SoundEvents.POINTED_DRIPSTONE_LAND);
 			return;
 		}
 		SoundEvent landed = SoundEvents.ANVIL_LAND;
-		if (damage > 0.0F && level.random.nextFloat() < 0.05F + far * 0.05F) {
+		if (damage > 0.0F && level.getRandom().nextFloat() < 0.05F + far * 0.05F) {
 			BlockState worse = AnvilBlock.damage(state);
 			PixelLevel pixels = new PixelLevel(level);
 			pixels.set(at, worse == null ? Pixel.AIR : Pixel.built(worse));
@@ -346,7 +352,7 @@ public final class LittleFalling {
 	}
 
 	private static void sound(ServerLevel level, Vec3 at, SoundEvent sound) {
-		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, sound == SoundEvents.ANVIL_LAND ? 0.3F : 1.0F, level.random.nextFloat() * 0.1F + 0.9F);
+		TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, sound == SoundEvents.ANVIL_LAND ? 0.3F : 1.0F, level.getRandom().nextFloat() * 0.1F + 0.9F);
 	}
 
 	private static void drop(ServerLevel level, BlockPos at, BlockState state) {
@@ -364,8 +370,8 @@ public final class LittleFalling {
 	/** What this powder sets to in water, or null when a mod calls it something else. */
 	@Nullable
 	static BlockState concrete(ConcretePowderBlock powder) {
-		ResourceLocation name = BuiltInRegistries.BLOCK.getKey(powder).withPath(path -> path.replace("_concrete_powder", "_concrete"));
-		Block concrete = BuiltInRegistries.BLOCK.get(name);
+		Identifier name = BuiltInRegistries.BLOCK.getKey(powder).withPath(path -> path.replace("_concrete_powder", "_concrete"));
+		Block concrete = BuiltInRegistries.BLOCK.getValue(name);
 		return concrete != powder && concrete != Blocks.AIR ? concrete.defaultBlockState() : null;
 	}
 }

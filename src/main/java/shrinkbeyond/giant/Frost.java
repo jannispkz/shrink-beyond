@@ -5,10 +5,8 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderGetter;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
@@ -21,16 +19,17 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import shrinkbeyond.WorldData;
 
 /**
  * Without the sun it freezes, also where it never snows: water turns to ice from the edges, and snow settles on
  * everything. What froze that way melts again once the sun is back, so nothing stays changed.
  */
-public final class Frost extends SavedData {
+public final class Frost extends WorldData {
 	private static final int MELT_PER_TICK = 40;
-	private static final String NAME = "shrinkbeyond_frost";
-	private static final SavedData.Factory<Frost> FACTORY = new SavedData.Factory<>(Frost::new, Frost::load, null);
+	private static final String NAME = "frost";
+	private static final SavedDataType<Frost> TYPE = type(NAME, Frost::new, Frost::load);
 
 	/** What was where snow and ice are now. */
 	private final Map<BlockPos, BlockState> frozen = new LinkedHashMap<>();
@@ -47,7 +46,7 @@ public final class Frost extends SavedData {
 			return false;
 		}
 		BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
-		if (!level.getBiome(top).value().warmEnoughToRain(top)) {
+		if (!level.getBiome(top).value().warmEnoughToRain(top, level.getSeaLevel())) {
 			return false;
 		}
 		BlockPos below = top.below();
@@ -60,7 +59,7 @@ public final class Frost extends SavedData {
 			&& !(level.isWaterAt(below.west()) && level.isWaterAt(below.east()) && level.isWaterAt(below.north()) && level.isWaterAt(below.south()))) {
 			freeze(level, below, Blocks.ICE.defaultBlockState());
 		}
-		if (level.getLevelData().isRaining() && level.getBlockState(top).isAir() && level.getBrightness(LightLayer.BLOCK, top) < 10
+		if (level.getWeatherData().isRaining() && level.getBlockState(top).isAir() && level.getBrightness(LightLayer.BLOCK, top) < 10
 			&& Blocks.SNOW.defaultBlockState().canSurvive(level, top)) {
 			freeze(level, top, Blocks.SNOW.defaultBlockState());
 		}
@@ -68,7 +67,7 @@ public final class Frost extends SavedData {
 	}
 
 	private static void freeze(ServerLevel level, BlockPos pos, BlockState into) {
-		Frost frost = level.getDataStorage().computeIfAbsent(FACTORY, NAME);
+		Frost frost = level.getDataStorage().computeIfAbsent(TYPE);
 		frost.frozen.put(pos.immutable(), level.getBlockState(pos));
 		frost.setDirty();
 		level.setBlockAndUpdate(pos, into);
@@ -79,7 +78,7 @@ public final class Frost extends SavedData {
 		if (SkyBodies.isGone(true)) {
 			return;
 		}
-		Frost frost = level.getDataStorage().get(FACTORY, NAME);
+		Frost frost = level.getDataStorage().get(TYPE);
 		if (frost == null || frost.frozen.isEmpty()) {
 			return;
 		}
@@ -104,18 +103,17 @@ public final class Frost extends SavedData {
 		frost.setDirty();
 	}
 
-	private static Frost load(CompoundTag tag, HolderLookup.Provider registries) {
+	private static Frost load(CompoundTag tag) {
 		Frost frost = new Frost();
-		HolderGetter<Block> blocks = registries.lookupOrThrow(Registries.BLOCK);
-		for (Tag entry : tag.getList("frozen", Tag.TAG_COMPOUND)) {
+		for (Tag entry : tag.getListOrEmpty("frozen")) {
 			CompoundTag saved = (CompoundTag) entry;
-			frost.frozen.put(BlockPos.of(saved.getLong("pos")), NbtUtils.readBlockState(blocks, saved.getCompound("before")));
+			frost.frozen.put(BlockPos.of(saved.getLongOr("pos", 0L)), NbtUtils.readBlockState(BuiltInRegistries.BLOCK, saved.getCompoundOrEmpty("before")));
 		}
 		return frost;
 	}
 
 	@Override
-	public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+	protected CompoundTag save(CompoundTag tag) {
 		ListTag list = new ListTag();
 		this.frozen.forEach((pos, before) -> {
 			CompoundTag saved = new CompoundTag();

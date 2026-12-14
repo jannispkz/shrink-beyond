@@ -1,22 +1,27 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.OldMinecartBehavior;
+import net.minecraft.world.item.DyeColor;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.Snowball;
-import net.minecraft.world.entity.vehicle.Minecart;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -41,7 +46,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.RailShape;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleArrow;
@@ -59,7 +64,7 @@ import shrinkbeyond.play.LittleFire;
 import shrinkbeyond.play.TinyItem;
 
 /** Little water that flows, the other little minecarts, and what dispensers shoot. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class FlowTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -143,7 +148,7 @@ public class FlowTests {
 
 	// Water
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleWaterRunsAndDriesUp(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, water());
@@ -162,7 +167,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleWaterFallsIntoTheBlockBelow(GameTestHelper helper) {
 		floor(helper);
 		set(helper, BLOCK.above(), 8, 3, 8, Pixel.built(water()));
@@ -171,7 +176,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleWaterWashesCropsAway(GameTestHelper helper) {
 		floor(helper);
 		set(helper, BLOCK.below(), 6, 15, 8, Pixel.built(Blocks.FARMLAND.defaultBlockState()));
@@ -188,7 +193,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigWaterRunsIntoAHoleDugNextToIt(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.STONE);
@@ -206,7 +211,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigWaterRunsIntoAHoleThatWasThereBefore(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.STONE);
@@ -222,7 +227,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void bigWaterWithPlantsInItRunsIntoAHole(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.STONE);
@@ -251,7 +256,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aShallowStreamOnlyRunsInBelowItsSurface(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.STONE);
@@ -278,7 +283,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleLavaStaysHotAboveAShallowStream(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.STONE);
@@ -308,7 +313,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleSpongeSoaksUpAPoolThatWasAlreadyThere(GameTestHelper helper) {
 		floor(helper);
 		PixelLevel pixels = new PixelLevel(helper.getLevel());
@@ -332,7 +337,7 @@ public class FlowTests {
 	}
 
 	/** The blocks it falls through are only looked after one by one. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleTntFallsToAFloorFarBelow(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 6; x < 11; x++) {
@@ -362,7 +367,7 @@ public class FlowTests {
 		helper.assertTrue(pixels.write(), "could not build");
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aStreamCarriesTinyPlayers(GameTestHelper helper) {
 		floor(helper);
 		channel(helper);
@@ -379,7 +384,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aStreamCarriesTinyThings(GameTestHelper helper) {
 		floor(helper);
 		channel(helper);
@@ -400,7 +405,7 @@ public class FlowTests {
 
 	// Carts
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleHoppersLoadAndUnloadCarts(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, rail());
@@ -425,7 +430,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aComparatorReadsACartOnADetectorRail(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, Blocks.DETECTOR_RAIL.defaultBlockState().setValue(DetectorRailBlock.SHAPE, RailShape.NORTH_SOUTH));
@@ -444,7 +449,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aCartWithAHopperPicksThingsUpAndSpillsThem(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, rail());
@@ -458,21 +463,25 @@ public class FlowTests {
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(cart[0].container().countItem(tiny(Items.STICK, 1).getItem()), 1, "stick in the cart"))
 			.thenExecute(() -> {
-				cart[0].destroy(helper.getLevel().damageSources().generic());
+				cart[0].hurtServer(helper.getLevel(), helper.getLevel().damageSources().generic(), 100.0F);
 				helper.assertValueEqual(all(helper, ItemEntity.class).size(), 2, "the cart and the stick");
 			})
 			.thenSucceed();
 	}
 
+	private static OldMinecartBehavior track(AbstractMinecart cart) {
+		return (OldMinecartBehavior) cart.getBehavior();
+	}
+
 	/** Drawn on every kind of little track, a little cart sits and leans just like a big one on big track. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleCartsLeanWithTheTrack(GameTestHelper helper) {
 		floor(helper);
 		BlockPos block = new BlockPos(1, 2, 1);
 		// A rail going up leans on the block beside it.
 		Direction.Plane.HORIZONTAL.forEach(side -> helper.setBlock(block.relative(side), Blocks.STONE));
-		Minecart big = EntityType.MINECART.create(helper.getLevel());
-		LittleCart little = Littles.CART.get().create(helper.getLevel());
+		Minecart big = EntityTypes.MINECART.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+		LittleCart little = Littles.CART.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		Vec3 bigCorner = Vec3.atLowerCornerOf(helper.absolutePos(block));
 		Vec3 littleCorner = Vec3.atLowerCornerOf(first(helper, BLOCK).offset(4, 0, 8)).scale(1.0 / 16);
 		for (RailShape shape : RailShape.values()) {
@@ -480,24 +489,24 @@ public class FlowTests {
 			helper.setBlock(block, rail);
 			helper.assertValueEqual(helper.getBlockState(block), rail, "big rail");
 			build(helper, 4, rail);
-			Vec3 in = new Vec3(0.6, shape.isAscending() ? 0.6 : 0.1, 0.7);
+			Vec3 in = new Vec3(0.6, shape.isSlope() ? 0.6 : 0.1, 0.7);
 			Vec3 onBig = bigCorner.add(in);
 			Vec3 onLittle = littleCorner.add(in.scale(1.0 / 16));
 			for (double further : new double[] {-0.3, 0.0, 0.3}) {
-				Vec3 bigTrack = big.getPosOffs(onBig.x, onBig.y, onBig.z, further);
-				Vec3 littleTrack = little.getPosOffs(onLittle.x, onLittle.y, onLittle.z, further);
+				Vec3 bigTrack = track(big).getPosOffs(onBig.x, onBig.y, onBig.z, further);
+				Vec3 littleTrack = track(little).getPosOffs(onLittle.x, onLittle.y, onLittle.z, further);
 				helper.assertTrue(bigTrack != null == (littleTrack != null), shape + " is only there for one of them");
 				if (bigTrack != null) {
 					double apart = bigTrack.subtract(onBig).distanceTo(littleTrack.subtract(onLittle));
 					helper.assertTrue(apart < 1.0E-6, shape + " is off by " + apart);
 				}
 			}
-			helper.assertTrue(little.getPos(onLittle.x, onLittle.y, onLittle.z) != null, "no track on " + shape);
+			helper.assertTrue(track(little).getPos(onLittle.x, onLittle.y, onLittle.z) != null, "no track on " + shape);
 		}
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void anActivatorRailThrowsRidersOff(GameTestHelper helper) {
 		floor(helper);
 		set(helper, BLOCK, 4, 0, 9, Pixel.built(Blocks.REDSTONE_BLOCK.defaultBlockState()));
@@ -513,7 +522,29 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
+	public static void whoSitsInALittleCartCanGetItGoing(GameTestHelper helper) {
+		floor(helper);
+		for (int x = 2; x <= 12; x++) {
+			build(helper, x, rail());
+		}
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 6.0), Items.AIR);
+		LittleCart[] cart = new LittleCart[1];
+		double[] from = new double[1];
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> {
+				cart[0] = cart(helper, 4, 0, LittleCart.Kind.PLAIN);
+				from[0] = cart[0].getX();
+				helper.assertTrue(player.startRiding(cart[0]), "could not get in");
+				player.setYRot(-90.0F);
+				player.setLastClientInput(new Input(true, false, false, false, false, false, false));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(cart[0].getX() > from[0] + 1.0 / PixelGrid.SIZE, "still at " + cart[0].getX() + ", from " + from[0]))
+			.thenSucceed();
+	}
+
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void anActivatorRailSetsOffACartOfTnt(GameTestHelper helper) {
 		floor(helper);
 		set(helper, BLOCK, 4, 0, 9, Pixel.built(Blocks.REDSTONE_BLOCK.defaultBlockState()));
@@ -532,7 +563,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aCartWithAFurnaceDrivesWhenStoked(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 3; x <= 13; x++) {
@@ -546,7 +577,7 @@ public class FlowTests {
 			.thenExecute(() -> {
 				LittleCart cart = cart(helper, 4, 0, LittleCart.Kind.FURNACE);
 				start[0] = cart.getX();
-				cart.interact(player, InteractionHand.MAIN_HAND);
+				cart.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 				helper.assertTrue(player.getMainHandItem().isEmpty(), "coal not taken");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(
@@ -557,7 +588,7 @@ public class FlowTests {
 
 	// Dispensers
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleDispensersShootSnowballsAndEggs(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -576,7 +607,7 @@ public class FlowTests {
 		helper.setBlock(BLOCK.west(), Blocks.REDSTONE_BLOCK);
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aNormalSnowballFliesNormalSize(GameTestHelper helper) {
 		bigDispenser(helper, new ItemStack(Items.SNOWBALL));
 		helper.startSequence()
@@ -585,7 +616,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinySnowballStaysTinyFromABigDispenser(GameTestHelper helper) {
 		bigDispenser(helper, tiny(Items.SNOWBALL, 1));
 		helper.startSequence()
@@ -597,7 +628,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinyArrowFliesFromABigDispenser(GameTestHelper helper) {
 		bigDispenser(helper, tiny(Items.ARROW, 1));
 		helper.startSequence()
@@ -605,7 +636,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleSplashPotionWorksOnTinyPlayers(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -617,12 +648,12 @@ public class FlowTests {
 		helper.startSequence()
 			.thenIdle(5)
 			.thenExecute(() -> shoot(helper, potion))
-			.thenWaitUntil(() -> helper.assertTrue(player.hasEffect(MobEffects.MOVEMENT_SPEED), "nothing happened"))
+			.thenWaitUntil(() -> helper.assertTrue(player.hasEffect(MobEffects.SPEED), "nothing happened"))
 			.thenExecute(() -> helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED))
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinyBottleOfWaterPutsOutWhatIsLittle(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -649,7 +680,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleDispenserDressesTinyPlayers(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -669,18 +700,18 @@ public class FlowTests {
 			})
 			.thenIdle(10)
 			// Nobody can wear a carpet, so it comes out as a thing.
-			.thenExecute(() -> shoot(helper, tiny(Items.RED_CARPET, 1)))
+			.thenExecute(() -> shoot(helper, tiny(Items.CARPET.pick(DyeColor.RED), 1)))
 			.thenWaitUntil(() -> helper.assertTrue(inside(helper, 4).isEmpty(), "carpet still inside"))
 			.thenExecute(() -> {
 				helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
-				long lying = all(helper, ItemEntity.class).stream().filter(there -> TinyItem.grow(there.getItem()).is(Items.RED_CARPET)).count();
-				long carried = player.getInventory().items.stream().filter(there -> TinyItem.grow(there).is(Items.RED_CARPET)).count();
+				long lying = all(helper, ItemEntity.class).stream().filter(there -> TinyItem.grow(there.getItem()).is(Items.CARPET.pick(DyeColor.RED))).count();
+				long carried = player.getInventory().getNonEquipmentItems().stream().filter(there -> TinyItem.grow(there).is(Items.CARPET.pick(DyeColor.RED))).count();
 				helper.assertValueEqual(lying + carried, 1L, "carpets");
 			})
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleDispenserGivesNoShieldToAnArmourStandWithoutArms(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -703,7 +734,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleFireChargeLightsTnt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -715,7 +746,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleArrowSetsOffALittleTarget(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -728,7 +759,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleWindChargeFlicksALever(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -742,7 +773,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleDispenserSetsDownCartsAndTnt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, dispenser());
@@ -768,7 +799,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleDispenserLightsTntAndFeedsPlants(GameTestHelper helper) {
 		floor(helper);
 		set(helper, BLOCK.below(), 5, 15, 8, Pixel.built(Blocks.FARMLAND.defaultBlockState()));
@@ -788,7 +819,7 @@ public class FlowTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersThrowTinySnowballs(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 4.5, 0, 8.5), Items.AIR);
@@ -801,7 +832,7 @@ public class FlowTests {
 
 	// Other worlds
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleRedstoneWorksInAnotherWorld(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos block = new BlockPos(8, 200, 8);

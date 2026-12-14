@@ -1,6 +1,13 @@
 package shrinkbeyond.play;
 
-import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.minecraft.core.component.DataComponentPatch;
+import shrinkbeyond.OldWorlds;
+import net.minecraft.util.Unit;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import java.util.Optional;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
@@ -12,37 +19,35 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.ElytraItem;
-import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.PlaceOnWaterBlockItem;
+import net.minecraft.world.item.PlaceOnFluidBlockItem;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.UseAnim;
-import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.ToolAction;
+import net.minecraftforge.common.ToolActions;
 import net.minecraftforge.event.GrindstoneEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -52,6 +57,7 @@ import shrinkbeyond.car.ToyCarItem;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import shrinkbeyond.little.LittleThrown;
+import shrinkbeyond.little.OutOfDispensers;
 import shrinkbeyond.little.TinyHands;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
@@ -72,35 +78,65 @@ public final class TinyItem extends Item {
 			.build()
 	);
 
+	/** What was special about this one thing, of what a tiny thing does not show. Nearly always there is nothing. */
+	private static final RegistryObject<DataComponentType<DataComponentPatch>> KEPT = COMPONENTS.register(
+		"kept", () -> DataComponentType.<DataComponentPatch>builder()
+			.persistent(DataComponentPatch.CODEC)
+			.networkSynchronized(DataComponentPatch.STREAM_CODEC)
+			.build()
+	);
+
+	/** On one that comes from a world of an older version of the game. See {@link OldWorlds}. */
+	private static final RegistryObject<DataComponentType<Unit>> AGED = COMPONENTS.register(
+		OldWorlds.AGED, () -> DataComponentType.<Unit>builder().persistent(Unit.CODEC).networkSynchronized(Unit.STREAM_CODEC).build()
+	);
+
+	/** What comes with the kind of thing it is, and is nothing special about one of them. */
+	private static final Set<DataComponentType<?>> OF_ITS_KIND = Set.of(
+		DataComponents.MAX_STACK_SIZE, DataComponents.MAX_DAMAGE, DataComponents.TOOL, DataComponents.FOOD, DataComponents.CONSUMABLE, DataComponents.RARITY,
+		DataComponents.JUKEBOX_PLAYABLE, DataComponents.DAMAGE_RESISTANT, DataComponents.USE_REMAINDER
+	);
+
+	/**
+	 * What makes a thing good for something in the big world, like coal for a furnace, dye for a sheep or bread for a
+	 * villager. The big world looks only at this, not at what item it is, and would take tiny things for the real ones.
+	 */
+	private static final Set<DataComponentType<?>> ONLY_BIG = Set.of(
+		DataComponents.ITEM_NAME, DataComponents.ITEM_MODEL, DataComponents.COOKING_FUEL, DataComponents.BREWING_FUEL, DataComponents.COMPOSTABLE,
+		DataComponents.VILLAGER_FOOD, DataComponents.DYE, DataComponents.BLOCK_TRANSFORMER, DataComponents.DISPENSE_BEHAVIOR, DataComponents.USE_REMAINDER,
+		DataComponents.ENCHANTABLE, DataComponents.PROVIDES_TRIM_MATERIAL, DataComponents.PROVIDES_BANNER_PATTERNS, DataComponents.PROVIDES_POTTERY_PATTERN
+	);
+
 	/** How much of its damage a tiny weapon does in normal sized hands. */
 	private static final float WEAK = 1.0F / 16.0F;
 
 	private TinyItem() {
-		super(new Properties());
+		super(new Properties().setId(ITEMS.key("tiny")).dispensed(OutOfDispensers.TINY));
 	}
 
-	public static void register(IEventBus bus) {
-		ITEMS.register(bus);
-		COMPONENTS.register(bus);
+	public static void register(BusGroup group) {
+		ITEMS.register(group);
+		COMPONENTS.register(group);
 		TinyGear.register();
 		Hits.register();
-		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) -> {
+		LivingHurtEvent.BUS.addListener(event -> {
 			if (event.getSource().getDirectEntity() instanceof Player player && isTooBigFor(player)) {
 				event.setAmount(event.getAmount() * WEAK);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.BreakSpeed event) -> {
+		PlayerEvent.BreakSpeed.BUS.addListener(event -> {
 			if (isTooBigFor(event.getEntity())) {
 				event.setNewSpeed(Math.min(event.getNewSpeed(), 1.0F));
 			}
 		});
 		// Every tiny thing is the same item, so the game would grind two different tools into one.
-		MinecraftForge.EVENT_BUS.addListener((GrindstoneEvent.OnPlaceItem event) -> {
+		GrindstoneEvent.OnPlaceItem.BUS.addListener(event -> {
 			if (areDifferent(event.getTopItem(), event.getBottomItem())) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.HarvestCheck event) -> {
+		PlayerEvent.HarvestCheck.BUS.addListener(event -> {
 			if (isTooBigFor(event.getEntity()) && event.getTargetBlock().requiresCorrectToolForDrops()) {
 				event.setCanHarvest(false);
 			}
@@ -131,10 +167,31 @@ public final class TinyItem extends Item {
 			return stack;
 		}
 		ItemStack tiny = new ItemStack(ITEM.get(), stack.getCount());
+		Equippable worn = stack.get(DataComponents.EQUIPPABLE);
+		// What animals wear does not come in their size.
+		boolean forAnimals = worn != null && (worn.slot() == EquipmentSlot.BODY || worn.slot() == EquipmentSlot.SADDLE);
 		// This includes everything that makes a tool a tool and food food.
-		tiny.applyComponents(stack.getComponents());
-		tiny.set(CONTENT.get(), stack.getItemHolder());
+		tiny.applyComponents(stack.getComponents().filter(type -> !isOnlyBig(type, forAnimals)));
+		DataComponentPatch kept = stack.getComponentsPatch().forget(type -> !isOnlyBig(type, forAnimals));
+		if (!kept.isEmpty()) {
+			tiny.set(KEPT.get(), kept);
+		}
+		tiny.set(CONTENT.get(), stack.typeHolder());
 		return tiny;
+	}
+
+	/** These components, but for one from an older version what it would have now if it had been made in this one. */
+	public static DataComponentPatch renewed(DataComponentPatch components) {
+		if (components.isEmpty() || components.get(DataComponentMap.EMPTY, AGED.get()) == null) {
+			return components;
+		}
+		Holder<Item> content = components.get(DataComponentMap.EMPTY, CONTENT.get());
+		DataComponentPatch special = components.forget(type -> type == AGED.get() || type == CONTENT.get() || OF_ITS_KIND.contains(type));
+		return content == null ? special : shrink(new ItemStack(content, 1, special)).getComponentsPatch();
+	}
+
+	private static boolean isOnlyBig(DataComponentType<?> type, boolean forAnimals) {
+		return ONLY_BIG.contains(type) || forAnimals && type == DataComponents.EQUIPPABLE;
 	}
 
 	/** The normal sized version of these items. Everything else stays as it is. */
@@ -145,8 +202,18 @@ public final class TinyItem extends Item {
 			return stack.getItem() instanceof TinyItem ? ItemStack.EMPTY : stack;
 		}
 		ItemStack normal = new ItemStack(content, stack.getCount());
-		normal.applyComponents(stack.getComponentsPatch().forget(type -> type == CONTENT.get()));
+		normal.applyComponents(stack.getComponentsPatch().forget(type -> type == CONTENT.get() || type == KEPT.get()));
+		DataComponentPatch kept = stack.get(KEPT.get());
+		if (kept != null) {
+			normal.applyComponents(kept);
+		}
 		return normal;
+	}
+
+	/** What crafting or burning one of these leaves behind, such as the bucket of a bucket of lava, as small as it was. */
+	public static ItemStack remainder(ItemStack stack) {
+		ItemStackTemplate left = grow(stack).getCraftingRemainder();
+		return left == null ? ItemStack.EMPTY : shrink(left.create());
 	}
 
 	/** Whether this, at any size, goes into something that can be carried around with what is in it. */
@@ -161,9 +228,9 @@ public final class TinyItem extends Item {
 
 	/** What a potion does, what is in a box, who wrote a book and so on. */
 	@Override
-	public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+	public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> lines, TooltipFlag flag) {
 		if (isTiny(stack)) {
-			grow(stack).getItem().appendHoverText(grow(stack), context, lines, flag);
+			grow(stack).getItem().appendHoverText(grow(stack), context, display, lines, flag);
 		}
 	}
 
@@ -181,58 +248,56 @@ public final class TinyItem extends Item {
 			return car.useOn(context);
 		}
 		if (context.getPlayer() instanceof ServerPlayer player && blockOf(held) != null && !held.has(DataComponents.FOOD)) {
-			player.displayClientMessage(Component.translatable(TinySize.usesTinyThings(player) ? "message.shrinkbeyond.not_yet" : "message.shrinkbeyond.too_small_to_place"), true);
+			player.sendOverlayMessage(Component.translatable(TinySize.usesTinyThings(player) ? "message.shrinkbeyond.not_yet" : "message.shrinkbeyond.too_small_to_place"));
 		}
 		InteractionResult travel = TinyHands.useOn(context);
 		return travel != null ? travel : InteractionResult.PASS;
 	}
 
 	@Override
-	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+	public InteractionResult use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
 		if (!TinySize.usesTinyThings(player)) {
-			return InteractionResultHolder.pass(stack);
+			return InteractionResult.PASS;
 		}
 		Item content = grow(stack).getItem();
-		// A shield an axe knocked down, or another chorus fruit, has to wait as long as a normal one, see TinyGearPlayerMixin.
-		if (player.getCooldowns().isOnCooldown(content)) {
-			return InteractionResultHolder.fail(stack);
+		// A shield an axe knocked down, or another chorus fruit, has to wait as long as a normal one, see TinyCooldownMixin.
+		if (player.getCooldowns().isOnCooldown(stack)) {
+			return InteractionResult.FAIL;
 		}
 		if (content instanceof ShieldItem) {
 			player.startUsingItem(hand);
-			return InteractionResultHolder.consume(stack);
+			return InteractionResult.CONSUME.heldItemTransformedTo(stack);
 		}
 		// Looking into deep water there is no block to click, so the bucket or bottle is filled from here.
 		if ((content == Items.BUCKET || content == Items.GLASS_BOTTLE) && TinySize.isTiny(player) && !player.isSpectator() && Gardening.scoop(player, hand)) {
-			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+			return InteractionResult.SUCCESS.heldItemTransformedTo(player.getItemInHand(hand));
 		}
-		if (content instanceof PlaceOnWaterBlockItem && PixelActions.setAfloat(player, hand)) {
-			return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+		if (content instanceof PlaceOnFluidBlockItem && PixelActions.setAfloat(player, hand)) {
+			return InteractionResult.SUCCESS.heldItemTransformedTo(player.getItemInHand(hand));
 		}
 		if (LittleThrown.isThrowable(content) && TinySize.usesTinyThings(player) && !TinySize.isSpeck(player)) {
-			TinyVoices.little(level, null, player.position(), SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.5F, 0.4F / (level.random.nextFloat() * 0.4F + 0.8F));
-			if (!level.isClientSide) {
+			TinyVoices.little(level, null, player.position(), content == Items.ICE_BALL ? SoundEvents.ICE_BALL_THROW : SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.5F, 0.4F / (level.getRandom().nextFloat() * 0.4F + 0.8F));
+			if (!level.isClientSide()) {
 				LittleThrown.throwBy(player, grow(stack));
 			}
 			stack.consume(1, player);
-			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+			return InteractionResult.SUCCESS.heldItemTransformedTo(stack);
 		}
-		InteractionResultHolder<ItemStack> travel = TinyHands.use(level, player, hand);
+		InteractionResult travel = TinyHands.use(level, player, hand);
 		if (travel != null) {
 			return travel;
 		}
 		// Potions, milk and honey go down even on a full stomach.
-		if (getUseAnimation(stack) == UseAnim.DRINK) {
+		if (getUseAnimation(stack) == ItemUseAnimation.DRINK) {
 			player.startUsingItem(hand);
-			return InteractionResultHolder.consume(stack);
+			return InteractionResult.CONSUME.heldItemTransformedTo(stack);
 		}
-		return content instanceof ArmorItem armour
-			? armour.swapWithEquipmentSlot(this, level, player, hand)
-			: super.use(level, player, hand);
+		return super.use(level, player, hand);
 	}
 
 	@Override
-	public UseAnim getUseAnimation(ItemStack stack) {
+	public ItemUseAnimation getUseAnimation(ItemStack stack) {
 		return grow(stack).getUseAnimation();
 	}
 
@@ -242,8 +307,8 @@ public final class TinyItem extends Item {
 	}
 
 	@Override
-	public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int left) {
-		TinyHands.release(stack, level, user, left);
+	public boolean releaseUsing(ItemStack stack, Level level, LivingEntity user, int left) {
+		return TinyHands.release(stack, level, user, left);
 	}
 
 	@Override
@@ -256,23 +321,14 @@ public final class TinyItem extends Item {
 		return grow(stack).useOnRelease();
 	}
 
-	@Override
-	public boolean canElytraFly(ItemStack stack, LivingEntity wearer) {
-		return TinyHands.canGlide(stack, wearer);
-	}
-
-	@Override
-	public boolean elytraFlightTick(ItemStack stack, LivingEntity wearer, int ticks) {
-		return grow(stack).getItem().elytraFlightTick(stack, wearer, ticks);
-	}
 
 	/** A map in the pockets keeps drawing itself, and a compass notices that its lodestone is gone. */
 	@Override
-	public void inventoryTick(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
+	public void inventoryTick(ItemStack stack, ServerLevel level, Entity holder, @Nullable EquipmentSlot slot) {
 		if (stack.has(DataComponents.MAP_ID)) {
-			TinyHands.carry(stack, level, holder, slot, selected);
+			TinyHands.carry(stack, level, holder, slot);
 		} else if (stack.has(DataComponents.LODESTONE_TRACKER)) {
-			grow(stack).getItem().inventoryTick(stack, level, holder, slot, selected);
+			grow(stack).getItem().inventoryTick(stack, level, holder, slot);
 		}
 	}
 
@@ -286,13 +342,13 @@ public final class TinyItem extends Item {
 	@Override
 	public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity eater) {
 		// Only food and drink are gone once used. A spyglass lowered after a long look is still there.
-		UseAnim anim = getUseAnimation(stack);
-		if (anim != UseAnim.EAT && anim != UseAnim.DRINK) {
+		ItemUseAnimation anim = getUseAnimation(stack);
+		if (anim != ItemUseAnimation.EAT && anim != ItemUseAnimation.DRINK) {
 			return grow(stack).getItem().finishUsingItem(stack, level, eater);
 		}
 		ItemStack one = grow(stack).copyWithCount(1);
 		Item content = one.getItem();
-		ItemStack left = content.finishUsingItem(one, level, eater);
+		ItemStack left = one.finishUsingItem(level, eater);
 		stack.consume(1, eater);
 		if (left.isEmpty() || left.is(content)) {
 			return stack;
@@ -302,7 +358,7 @@ public final class TinyItem extends Item {
 			return empty;
 		}
 		if (eater instanceof Player player && !player.hasInfiniteMaterials()) {
-			player.getInventory().placeItemBackInInventory(empty);
+			player.getInventory().placeItemBackInInventory(empty, Prediction.SERVER_ONLY);
 		}
 		return stack;
 	}
@@ -314,10 +370,8 @@ public final class TinyItem extends Item {
 	}
 
 	/** Mended with more of the same, as long as that is tiny too. */
-	@Override
-	public boolean isValidRepairItem(ItemStack stack, ItemStack material) {
-		ItemStack normal = grow(stack);
-		return isTiny(material) && normal.getItem().isValidRepairItem(normal, grow(material));
+	public static boolean isMendedWith(ItemStack stack, ItemStack material) {
+		return isTiny(material) && grow(stack).isValidRepairItem(grow(material));
 	}
 
 	/** What is in a box or bundle falls out when it burns or blows up. */
@@ -327,8 +381,8 @@ public final class TinyItem extends Item {
 	}
 
 	@Override
-	public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
-		return grow(stack).getItem().hurtEnemy(stack, target, attacker);
+	public void hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
+		grow(stack).getItem().hurtEnemy(stack, target, attacker);
 	}
 
 	@Override
@@ -350,37 +404,18 @@ public final class TinyItem extends Item {
 		return target.getBoundingBox().inflate(scale, 0.25 * scale, scale);
 	}
 
-	/** Tiny axes knock tiny shields aside, as big ones do with big ones. */
-	@Override
-	public boolean canDisableShield(ItemStack stack, ItemStack shield, LivingEntity entity, LivingEntity attacker) {
-		return isTiny(shield) && grow(stack).canDisableShield(grow(shield), entity, attacker);
-	}
 
 	@Override
 	public boolean canPerformAction(ItemStack stack, ToolAction action) {
-		return grow(stack).canPerformAction(action);
+		// Whoever is big would shear whole sheep and hives with it. What the tiny do with theirs is in HandAnimals and HandTools.
+		return action != ToolActions.SHEARS_HARVEST && grow(stack).canPerformAction(action);
 	}
 
-	@Override
-	public ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
-		return grow(stack).getDefaultAttributeModifiers();
-	}
-
-	/**
-	 * Armour, wings, pumpkins, heads and shields are worn where the normal ones are. Not what animals wear: the game takes
-	 * this answer without asking whether somebody has such a slot, and what an armour stand was given would be gone.
-	 */
-	@Nullable
-	@Override
-	public EquipmentSlot getEquipmentSlot(ItemStack stack) {
-		Equipable worn = isTiny(stack) ? Equipable.get(grow(stack)) : null;
-		return worn != null && worn.getEquipmentSlot() != EquipmentSlot.BODY ? worn.getEquipmentSlot() : null;
-	}
 
 	/** Endermen do not mind being looked at through a tiny pumpkin by someone tiny. */
 	@Override
-	public boolean isEnderMask(ItemStack stack, Player player, EnderMan enderman) {
-		return TinyGear.counts(stack, Items.CARVED_PUMPKIN, player);
+	public boolean isMonsterDisguise(ItemStack stack, Player player, Monster monster) {
+		return TinySize.usesTinyThings(player) && grow(stack).isMonsterDisguise(player, monster);
 	}
 
 	/** Tiny leather boots walk on powder snow like any others. */
@@ -404,7 +439,7 @@ public final class TinyItem extends Item {
 	public static void takeOffArmour(ServerPlayer player) {
 		for (EquipmentSlot slot : EquipmentSlot.values()) {
 			if (slot.isArmor() && isTiny(player.getItemBySlot(slot))) {
-				player.getInventory().placeItemBackInInventory(player.getItemBySlot(slot).copyAndClear());
+				player.getInventory().placeItemBackInInventory(player.getItemBySlot(slot).copyAndClear(), Prediction.SERVER_ONLY);
 			}
 		}
 	}

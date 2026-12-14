@@ -46,7 +46,7 @@ final class TinyAnvil extends AnvilMenu {
 	@Override
 	protected void onTake(Player player, ItemStack stack) {
 		super.onTake(player, stack);
-		if (player.level().isClientSide) {
+		if (player.level().isClientSide()) {
 			return;
 		}
 		PixelLevel pixels = new PixelLevel(player.level());

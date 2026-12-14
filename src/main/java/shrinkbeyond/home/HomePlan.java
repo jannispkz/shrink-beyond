@@ -2,11 +2,11 @@ package shrinkbeyond.home;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CandleBlock;
@@ -96,9 +96,9 @@ final class HomePlan {
 
 	/** @param head which way the head of it points, which is at this place */
 	void bed(int x, int y, int z, Direction head, Block bed) {
-		BlockState half = bed.defaultBlockState().setValue(BedBlock.FACING, head);
-		this.put(x, y, z, half.setValue(BedBlock.PART, BedPart.HEAD));
-		this.put(x - head.getStepX(), y, z - head.getStepZ(), half.setValue(BedBlock.PART, BedPart.FOOT));
+		BlockState half = bed.defaultBlockState().setValue(AbstractBedBlock.FACING, head);
+		this.put(x, y, z, half.setValue(AbstractBedBlock.PART, BedPart.HEAD));
+		this.put(x - head.getStepX(), y, z - head.getStepZ(), half.setValue(AbstractBedBlock.PART, BedPart.FOOT));
 	}
 
 	/** @param away which way someone on it looks away from the wall */
@@ -116,7 +116,7 @@ final class HomePlan {
 	void hang(int x, int y, int z) {
 		int ceiling = this.ceiling(x, y, z);
 		for (int up = y + 1; up < ceiling; up++) {
-			this.put(x, up, z, Blocks.CHAIN);
+			this.put(x, up, z, Blocks.IRON_CHAIN);
 		}
 		this.put(x, y, z, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
 	}

@@ -5,14 +5,12 @@ import java.util.List;
 import java.util.Optional;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
-import net.minecraft.BlockUtil;
+import net.minecraft.util.BlockUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -21,9 +19,10 @@ import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.portal.PortalShape;
-import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import shrinkbeyond.WorldData;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
@@ -58,7 +57,7 @@ public final class LittlePortals implements Portal {
 			return false;
 		}
 		Optional<PortalShape> frame = PortalShape.findEmptyPortalShape(pixels, at, Direction.Axis.X);
-		frame.ifPresent(PortalShape::createPortalBlocks);
+		frame.ifPresent(shape -> shape.createPortalBlocks(pixels));
 		return frame.isPresent();
 	}
 
@@ -91,7 +90,7 @@ public final class LittlePortals implements Portal {
 
 	@Nullable
 	@Override
-	public DimensionTransition getPortalDestination(ServerLevel level, Entity entity, BlockPos at) {
+	public TeleportTransition getPortalDestination(ServerLevel level, Entity entity, BlockPos at) {
 		ServerLevel other = level.getServer().getLevel(level.dimension() == Level.NETHER ? Level.OVERWORLD : Level.NETHER);
 		if (other == null) {
 			return null;
@@ -114,10 +113,10 @@ public final class LittlePortals implements Portal {
 		double middle = opening.axis1Size / 2.0;
 		Vec3 spot = Vec3.atLowerCornerOf(opening.minCorner).add(way == Direction.Axis.X ? middle : 0.5, 0.0, way == Direction.Axis.X ? 0.5 : middle);
 		Vec3 movement = entity.getDeltaMovement();
-		return new DimensionTransition(
+		return new TeleportTransition(
 			other, spot.scale(1.0 / PixelGrid.SIZE), way == axis ? movement : new Vec3(movement.z, movement.y, -movement.x),
 			entity.getYRot() + (way == axis ? 0.0F : 90.0F), entity.getXRot(),
-			DimensionTransition.PLAY_PORTAL_SOUND.then(arrived -> arrived.placePortalTicket(PixelLevel.blockOf(portal)))
+			TeleportTransition.PLAY_PORTAL_SOUND.then(arrived -> arrived.placePortalTicket(PixelLevel.blockOf(portal)))
 		);
 	}
 
@@ -190,7 +189,7 @@ public final class LittlePortals implements Portal {
 	/** The nearest free block on solid ground, or null. */
 	@Nullable
 	private static BlockPos ground(ServerLevel level, BlockPos near) {
-		int roof = level.getMinBuildHeight() + Math.min(level.getHeight(), level.getLogicalHeight()) - 1;
+		int roof = level.getMinY() + Math.min(level.getHeight(), level.getLogicalHeight()) - 1;
 		BlockPos best = null;
 		double nearest = Double.MAX_VALUE;
 		for (BlockPos column : BlockPos.spiralAround(near, BUILDS_WITHIN, Direction.EAST, Direction.SOUTH)) {
@@ -198,7 +197,7 @@ public final class LittlePortals implements Portal {
 				continue;
 			}
 			int top = Math.min(roof, level.getChunk(column).getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ()) + 1);
-			for (int y = top; y > level.getMinBuildHeight(); y--) {
+			for (int y = top; y > level.getMinY(); y--) {
 				BlockPos pos = column.atY(y);
 				double distance = pos.distSqr(near);
 				if (distance < nearest && isFree(level, pos)) {
@@ -219,9 +218,9 @@ public final class LittlePortals implements Portal {
 	/** Where the game puts a portal that has no ground to stand on: not down in the lava, and not up in the roof. */
 	@Nullable
 	private static BlockPos ledge(ServerLevel level, PixelLevel pixels, BlockPos near) {
-		int lowest = Math.max(level.getMinBuildHeight() + 1, 70);
-		int highest = level.getMinBuildHeight() + Math.min(level.getHeight(), level.getLogicalHeight()) - 10;
-		for (int y = Mth.clamp(near.getY(), lowest, Math.max(lowest, highest)); y <= highest; y++) {
+		int lowest = Math.max(level.getMinY() + 1, 70);
+		int highest = level.getMinY() + Math.min(level.getHeight(), level.getLogicalHeight()) - 10;
+		for (int y = Math.clamp(near.getY(), lowest, Math.max(lowest, highest)); y <= highest; y++) {
 			if (pixels.canChange(first(near.atY(y)))) {
 				return near.atY(y);
 			}
@@ -230,27 +229,27 @@ public final class LittlePortals implements Portal {
 	}
 
 	/** The blocks with little portals in them. Some may be gone by now. */
-	private static final class Known extends SavedData {
-		private static final String NAME = "shrinkbeyond_portals";
+	private static final class Known extends WorldData {
+		private static final String NAME = "portals";
 		private static final String BLOCKS = "blocks";
-		private static final SavedData.Factory<Known> FACTORY = new SavedData.Factory<>(Known::new, Known::load, null);
+		private static final SavedDataType<Known> TYPE = type(NAME, Known::new, Known::load);
 
 		private final LongSet blocks = new LongOpenHashSet();
 
 		private static Known of(ServerLevel level) {
-			return level.getDataStorage().computeIfAbsent(FACTORY, NAME);
+			return level.getDataStorage().computeIfAbsent(TYPE);
 		}
 
-		private static Known load(CompoundTag tag, HolderLookup.Provider registries) {
+		private static Known load(CompoundTag tag) {
 			Known known = new Known();
-			for (long pos : tag.getLongArray(BLOCKS)) {
+			for (long pos : tag.getLongArray(BLOCKS).orElse(new long[0])) {
 				known.blocks.add(pos);
 			}
 			return known;
 		}
 
 		@Override
-		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		protected CompoundTag save(CompoundTag tag) {
 			tag.putLongArray(BLOCKS, this.blocks.toLongArray());
 			return tag;
 		}

@@ -1,7 +1,9 @@
 package shrinkbeyond.microbe;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
@@ -23,8 +25,8 @@ public class BallBacteria extends Microbe {
 	}
 
 	@Override
-	protected void customServerAiStep() {
-		super.customServerAiStep();
+	protected void customServerAiStep(ServerLevel level) {
+		super.customServerAiStep(level);
 		double size = this.getAttributeBaseValue(Attributes.SCALE);
 		if (size < 1.0 && this.tickCount % 10 == 0) {
 			this.getAttribute(Attributes.SCALE).setBaseValue(Math.min(1.0, size + 0.02));
@@ -38,13 +40,13 @@ public class BallBacteria extends Microbe {
 	}
 
 	private void split() {
-		BallBacteria other = Microbes.BALLS.get().create(this.level());
+		BallBacteria other = Microbes.BALLS.get().create(this.level(), EntitySpawnReason.BREEDING);
 		if (other == null) {
 			return;
 		}
 		float angle = this.random.nextFloat() * Mth.TWO_PI;
 		Vec3 push = new Vec3(Mth.cos(angle), 0.2, Mth.sin(angle)).scale(0.12);
-		other.moveTo(this.getX(), this.getY(), this.getZ(), this.random.nextFloat() * 360.0F, 0.0F);
+		other.snapTo(this.getX(), this.getY(), this.getZ(), this.random.nextFloat() * 360.0F, 0.0F);
 		for (BallBacteria half : new BallBacteria[] {this, other}) {
 			half.getAttribute(Attributes.SCALE).setBaseValue(NEWBORN_SIZE);
 		}

@@ -1,11 +1,14 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import static shrinkbeyond.dev.Testing.EMPTY;
 
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -13,20 +16,21 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Husk;
-import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.zombie.Husk;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
+import shrinkbeyond.Rules;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelLevel;
@@ -37,7 +41,7 @@ import shrinkbeyond.wild.Rides;
 import shrinkbeyond.wild.TinyMonsters;
 
 /** Small spiders, hiding from monsters, and the animals that carry tiny players. Each has a batch of its own. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class WildTests {
 	/** A dark box with three by three blocks of room in it, three high. */
 	private static void cellar(GameTestHelper helper) {
@@ -75,7 +79,7 @@ public class WildTests {
 		return spider;
 	}
 
-	@GameTest(template = EMPTY, batch = "spiderbite", timeoutTicks = 400)
+	@GameTest(structure = EMPTY, environment = "spiderbite", maxTicks = 400)
 	public static void aTinySpiderComesAfterTheTinyInTheDark(GameTestHelper helper) {
 		cellar(helper);
 		ServerPlayer player = join(helper, Testing.tiny(helper, new Vec3(1.5, 2, 1.5), Items.AIR));
@@ -92,7 +96,7 @@ public class WildTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "spiderclimb", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "spiderclimb", maxTicks = 600)
 	public static void aTinySpiderClimbsUpToThem(GameTestHelper helper) {
 		cellar(helper);
 		helper.setBlock(new BlockPos(1, 2, 1), Blocks.STONE);
@@ -109,12 +113,12 @@ public class WildTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinySpiderIsWorthATinyOrb(GameTestHelper helper) {
 		floor(helper);
 		Spider spider = spider(helper, new Vec3(2.5, 2, 2.5));
 		ServerPlayer player = Testing.tiny(helper, new Vec3(1.5, 2, 1.5), Items.AIR);
-		spider.hurt(player.damageSources().playerAttack(player), 1000.0F);
+		spider.hurtServer(helper.getLevel(), player.damageSources().playerAttack(player), 1000.0F);
 		helper.succeedWhen(() -> {
 			List<ExperienceOrb> orbs = helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, new AABB(helper.absolutePos(new BlockPos(2, 2, 2))).inflate(2.0));
 			helper.assertTrue(orbs.size() == 1 && TinyOrbs.is(orbs.getFirst()), "one tiny orb, not " + orbs);
@@ -124,7 +128,7 @@ public class WildTests {
 		});
 	}
 
-	@GameTest(template = EMPTY, batch = "spidercalm", timeoutTicks = 400)
+	@GameTest(structure = EMPTY, environment = "spidercalm", maxTicks = 400)
 	public static void aTinySpiderMindsItsOwnBusinessInTheLight(GameTestHelper helper) {
 		cellar(helper);
 		helper.setBlock(new BlockPos(1, 1, 2), Blocks.GLOWSTONE);
@@ -137,7 +141,7 @@ public class WildTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "spidersout", timeoutTicks = 200)
+	@GameTest(structure = EMPTY, environment = "spidersout", maxTicks = 200)
 	public static void tinySpidersComeOutInTheDark(GameTestHelper helper) {
 		cellar(helper);
 		ServerLevel level = helper.getLevel();
@@ -145,7 +149,7 @@ public class WildTests {
 		helper.startSequence()
 			.thenIdle(20)
 			.thenExecute(() -> {
-				level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(true, level.getServer());
+				level.getGameRules().set(GameRules.SPAWN_MOBS, true, level.getServer());
 				Spider spider = null;
 				for (int i = 0; i < 200 && spider == null; i++) {
 					spider = TinyMonsters.comeOut(player);
@@ -160,11 +164,11 @@ public class WildTests {
 				int all = level.getEntitiesOfClass(Spider.class, player.getBoundingBox().inflate(6.0)).size();
 				helper.assertTrue(all == level.getDifficulty().getId(), "no more than a few, " + all);
 				level.getEntitiesOfClass(Spider.class, player.getBoundingBox().inflate(6.0)).forEach(Entity::discard);
-				level.getGameRules().getRule(TinyMonsters.RULE).set(false, level.getServer());
+				level.getGameRules().set(Rules.TINY_MONSTERS.get(), false, level.getServer());
 				for (int i = 0; i < 200; i++) {
 					helper.assertTrue(TinyMonsters.comeOut(player) == null, "none with the rule off");
 				}
-				level.getGameRules().getRule(TinyMonsters.RULE).set(true, level.getServer());
+				level.getGameRules().set(Rules.TINY_MONSTERS.get(), true, level.getServer());
 				// One little torch keeps them all away.
 				PixelLevel pixels = new PixelLevel(level);
 				pixels.set(BlockPos.containing(helper.absoluteVec(new Vec3(1.1, 2, 1.1)).scale(16.0)), Pixel.built(Blocks.TORCH.defaultBlockState()));
@@ -175,13 +179,13 @@ public class WildTests {
 				for (int i = 0; i < 500; i++) {
 					helper.assertTrue(TinyMonsters.comeOut(player) == null, "none by torchlight");
 				}
-				level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, level.getServer());
+				level.getGameRules().set(GameRules.SPAWN_MOBS, false, level.getServer());
 				leave(helper, player);
 			})
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "spiderdrops")
+	@GameTest(structure = EMPTY, environment = "spiderdrops")
 	public static void aTinySpiderLeavesTinyThings(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
@@ -197,7 +201,7 @@ public class WildTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = "spidersteps")
+	@GameTest(structure = EMPTY, environment = "spidersteps")
 	public static void bigFeetAreTheEndOfATinySpider(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer big = join(helper, Testing.survivor(helper, new Vec3(1.5, 2, 2.5), Items.AIR));
@@ -238,18 +242,18 @@ public class WildTests {
 	private static long heard(ServerPlayer player) {
 		var messages = ((EmbeddedChannel) player.connection.getConnection().channel()).outboundMessages();
 		long spiders = messages.stream()
-			.filter(message -> message instanceof ClientboundSoundPacket packet && packet.getSound().value().getLocation().getPath().contains("spider.ambient"))
+			.filter(message -> message instanceof ClientboundSoundPacket packet && packet.getSound().value().location().getPath().contains("spider.ambient"))
 			.count();
 		messages.clear();
 		return spiders;
 	}
 
-	@GameTest(template = EMPTY, batch = "hiding", timeoutTicks = 400)
+	@GameTest(structure = EMPTY, environment = "hiding", maxTicks = 400)
 	public static void monstersLoseTheTinyInTheGrass(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(new BlockPos(3, 1, 2), Blocks.GRASS_BLOCK);
 		helper.setBlock(new BlockPos(3, 2, 2), Blocks.SHORT_GRASS);
-		Husk husk = helper.spawn(EntityType.HUSK, new BlockPos(0, 2, 2));
+		Husk husk = helper.spawn(EntityTypes.HUSK, new BlockPos(0, 2, 2));
 		husk.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
 		ServerPlayer player = join(helper, Testing.tiny(helper, new Vec3(2.2, 2, 2.5), Items.AIR));
 		helper.startSequence()
@@ -272,7 +276,7 @@ public class WildTests {
 	}
 
 	private static void click(ServerPlayer player, Entity target) {
-		player.interactOn(target, InteractionHand.MAIN_HAND);
+		player.interactOn(target, InteractionHand.MAIN_HAND, Vec3.ZERO);
 	}
 
 	/** Feeds one until it is won over, rides it, and gets down again. */
@@ -302,12 +306,14 @@ public class WildTests {
 		click(player, animal);
 		helper.assertTrue(player.getVehicle() == animal && animal.getControllingPassenger() == player, "up and steering");
 		Vec3 start = animal.position();
+		// A rabbit's head sticks out of the box that says how big it is.
+		double top = animal instanceof Rabbit ? 0.15 : 0.03;
 		helper.startSequence()
 			.thenExecuteFor(100, () -> {
 				helper.assertTrue(player.getVehicle() == animal && animal.isAlive(), "still on it");
 				helper.assertTrue(animal.position().subtract(start).horizontalDistance() < 0.1, "it goes nowhere by itself, " + animal.position().subtract(start));
 				animal.positionRider(player);
-				helper.assertTrue(player.getY() > animal.getY() + 0.3 && player.getY() < animal.getBoundingBox().maxY, "on its back, " + (player.getY() - animal.getY()));
+				helper.assertTrue(player.getY() > animal.getY() + 0.3 && player.getY() < animal.getBoundingBox().maxY + top, "on its back, " + (player.getY() - animal.getY()));
 			})
 			.thenExecute(() -> {
 				player.stopRiding();
@@ -317,25 +323,25 @@ public class WildTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "riderabbit", timeoutTicks = 200)
+	@GameTest(structure = EMPTY, environment = "riderabbit", maxTicks = 200)
 	public static void aRabbitCarriesItsTinyFriend(GameTestHelper helper) {
-		ride(helper, EntityType.RABBIT, Items.CARROT);
+		ride(helper, EntityTypes.RABBIT, Items.CARROT);
 	}
 
-	@GameTest(template = EMPTY, batch = "ridechicken", timeoutTicks = 200)
+	@GameTest(structure = EMPTY, environment = "ridechicken", maxTicks = 200)
 	public static void aChickenCarriesItsTinyFriend(GameTestHelper helper) {
-		ride(helper, EntityType.CHICKEN, Items.WHEAT_SEEDS);
+		ride(helper, EntityTypes.CHICKEN, Items.WHEAT_SEEDS);
 	}
 
-	@GameTest(template = EMPTY, batch = "ridebee", timeoutTicks = 200)
+	@GameTest(structure = EMPTY, environment = "ridebee", maxTicks = 200)
 	public static void aBeeCarriesItsTinyFriend(GameTestHelper helper) {
-		ride(helper, EntityType.BEE, Items.POPPY);
+		ride(helper, EntityTypes.BEE, Items.POPPY);
 	}
 
-	@GameTest(template = EMPTY, batch = "ridebreed")
+	@GameTest(structure = EMPTY, environment = "ridebreed")
 	public static void friendsCanStillBeFedToBreed(GameTestHelper helper) {
 		floor(helper);
-		Animal rabbit = helper.spawn(EntityType.RABBIT, new BlockPos(2, 2, 2));
+		Animal rabbit = helper.spawn(EntityTypes.RABBIT, new BlockPos(2, 2, 2));
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.5, 2, 2.1), Items.AIR);
 		Rides.befriend(rabbit, player);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CARROT, 4));

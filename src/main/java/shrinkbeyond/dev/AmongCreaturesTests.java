@@ -7,7 +7,9 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -16,17 +18,17 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.animal.Chicken;
-import net.minecraft.world.entity.animal.Ocelot;
-import net.minecraft.world.entity.monster.EnderMan;
-import net.minecraft.world.entity.monster.Skeleton;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.feline.Ocelot;
+import net.minecraft.world.entity.monster.Enderman;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -40,7 +42,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.car.ToyCars;
@@ -59,7 +61,7 @@ import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /** What creatures and the things around them make of a tiny player. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class AmongCreaturesTests {
 	/** The air above the floor. */
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -96,10 +98,10 @@ public class AmongCreaturesTests {
 
 	// Piglins
 
-	@GameTest(template = EMPTY, batch = "piglins", timeoutTicks = 200)
+	@GameTest(structure = EMPTY, environment = "piglins", maxTicks = 200)
 	public static void piglinsMindTinyGoldDiggers(GameTestHelper helper) {
 		floor(helper);
-		Piglin piglin = helper.spawn(EntityType.PIGLIN, new BlockPos(1, 2, 2));
+		Piglin piglin = helper.spawn(EntityTypes.PIGLIN, new BlockPos(1, 2, 2));
 		piglin.setImmuneToZombification(true);
 		piglin.setNoAi(true);
 		ServerPlayer player = tiny(helper, 8, 16, 8);
@@ -123,22 +125,22 @@ public class AmongCreaturesTests {
 
 	// Ocelots
 
-	@GameTest(template = EMPTY, batch = "ocelot", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "ocelot", maxTicks = 600)
 	public static void aWildOcelotPouncesOnTheTiny(GameTestHelper helper) {
 		pounce(helper, false);
 	}
 
-	@GameTest(template = EMPTY, batch = "trustingocelot", timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = "trustingocelot", maxTicks = 600)
 	public static void aTrustingOcelotLeavesTheTinyBe(GameTestHelper helper) {
 		pounce(helper, true);
 	}
 
 	private static void pounce(GameTestHelper helper, boolean trusting) {
 		floor(helper);
-		Ocelot ocelot = helper.spawn(EntityType.OCELOT, new BlockPos(0, 2, 0));
-		CompoundTag tag = ocelot.saveWithoutId(new CompoundTag());
+		Ocelot ocelot = helper.spawn(EntityTypes.OCELOT, new BlockPos(0, 2, 0));
+		CompoundTag tag = Testing.saved(ocelot);
 		tag.putBoolean("Trusting", trusting);
-		ocelot.load(tag);
+		ocelot.load(Testing.read(helper, tag));
 		ServerPlayer player = Testing.tiny(helper, new Vec3(3.5, 2, 3.5), Items.AIR);
 		helper.getLevel().addNewPlayer(player);
 		for (int tick = 0; tick < 80; tick++) {
@@ -164,7 +166,7 @@ public class AmongCreaturesTests {
 
 	// Cobwebs
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void weavingGetsTheTinyThroughWebs(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.COBWEB);
@@ -174,7 +176,7 @@ public class AmongCreaturesTests {
 				player.addEffect(new MobEffectInstance(MobEffects.WEAVING, 200));
 			}
 			helper.assertValueEqual(Webs.isStuck(player), !weaving, "stuck with weaving " + weaving);
-			Blocks.COBWEB.defaultBlockState().entityInside(helper.getLevel(), helper.absolutePos(BLOCK), player);
+			Blocks.COBWEB.defaultBlockState().entityInside(helper.getLevel(), helper.absolutePos(BLOCK), player, InsideBlockEffectApplier.NOOP, true);
 			double before = player.getX();
 			player.move(MoverType.SELF, new Vec3(0.02, 0.0, 0.0));
 			double moved = player.getX() - before;
@@ -185,7 +187,7 @@ public class AmongCreaturesTests {
 
 	// Pumpkins and heads
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void onlyTinyPumpkinsAndHeadsFitTheTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = tiny(helper, 8, 0, 8);
@@ -194,39 +196,39 @@ public class AmongCreaturesTests {
 		helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "still wearing the big pumpkin");
 		for (ItemStack big : new ItemStack[] {new ItemStack(Items.CARVED_PUMPKIN), new ItemStack(Items.ZOMBIE_HEAD)}) {
 			player.inventoryMenu.setCarried(big);
-			player.inventoryMenu.clicked(HELMET_SLOT, 0, ClickType.PICKUP, player);
+			player.inventoryMenu.clicked(HELMET_SLOT, 0, ContainerInput.PICKUP, player);
 			helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "put on " + big);
 		}
 		player.inventoryMenu.setCarried(TinyItem.shrink(new ItemStack(Items.CARVED_PUMPKIN)));
-		player.inventoryMenu.clicked(HELMET_SLOT, 0, ClickType.PICKUP, player);
+		player.inventoryMenu.clicked(HELMET_SLOT, 0, ContainerInput.PICKUP, player);
 		helper.assertTrue(TinyItem.isTiny(player.getItemBySlot(EquipmentSlot.HEAD)), "the tiny pumpkin does not go on");
 		player.doTick();
 		helper.assertTrue(TinyItem.isTiny(player.getItemBySlot(EquipmentSlot.HEAD)), "the tiny pumpkin came off");
-		EnderMan enderman = EntityType.ENDERMAN.create(helper.getLevel());
-		helper.assertTrue(ForgeHooks.shouldSuppressEnderManAnger(enderman, player, player.getItemBySlot(EquipmentSlot.HEAD)), "endermen see through it");
+		Enderman enderman = EntityTypes.ENDERMAN.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+		helper.assertFalse(ForgeHooks.isNotDisguised(enderman).test(player), "endermen see through it");
 
-		Skeleton skeleton = EntityType.SKELETON.create(helper.getLevel());
+		Skeleton skeleton = EntityTypes.SKELETON.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
-		double bare = player.getVisibilityPercent(skeleton);
+		double bare = player.getVisibilityPercent(helper.getLevel(), skeleton);
 		player.setItemSlot(EquipmentSlot.HEAD, TinyItem.shrink(new ItemStack(Items.SKELETON_SKULL)));
-		helper.assertTrue(Math.abs(player.getVisibilityPercent(skeleton) - bare / 2.0) < 1.0E-9, "a skull should halve what a skeleton sees");
+		helper.assertTrue(Math.abs(player.getVisibilityPercent(helper.getLevel(), skeleton) - bare / 2.0) < 1.0E-9, "a skull should halve what a skeleton sees");
 		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 2.0, 1.5), Items.AIR);
 		big.setItemSlot(EquipmentSlot.HEAD, TinyItem.shrink(new ItemStack(Items.SKELETON_SKULL)));
-		helper.assertValueEqual(big.getVisibilityPercent(skeleton), 1.0, "a tiny skull on someone big");
+		helper.assertValueEqual(big.getVisibilityPercent(helper.getLevel(), skeleton), 1.0, "a tiny skull on someone big");
 		helper.succeed();
 	}
 
 	// Sculk
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void nothingHearsTinyFootsteps(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.SCULK_SENSOR);
 		SculkSensorBlockEntity sensor = (SculkSensorBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
-		Warden warden = EntityType.WARDEN.create(helper.getLevel());
+		Warden warden = EntityTypes.WARDEN.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		ServerPlayer small = tiny(helper, 40, 0, 8);
 		ServerPlayer big = Testing.survivor(helper, new Vec3(4.5, 2.0, 2.5), Items.AIR);
-		Chicken chick = EntityType.CHICKEN.create(helper.getLevel());
+		Chicken chick = EntityTypes.CHICKEN.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		TinyAnimals.shrink(chick);
 		for (var user : new VibrationSystem.User[] {sensor.getVibrationUser(), warden.getVibrationUser()}) {
 			for (var event : List.of(GameEvent.STEP, GameEvent.HIT_GROUND, GameEvent.SWIM)) {
@@ -241,7 +243,7 @@ public class AmongCreaturesTests {
 
 	// Farmland
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void onlyLittleFarmlandGivesWayUnderTinyFeet(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(new BlockPos(1, 1, 1), Blocks.FARMLAND);
@@ -285,7 +287,7 @@ public class AmongCreaturesTests {
 		}
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 900)
+	@GameTest(structure = EMPTY, maxTicks = 900)
 	public static void tinyFrostWalkerFreezesAtItsOwnSize(GameTestHelper helper) {
 		floor(helper);
 		// Two big pools in the floor, a block apart.
@@ -323,7 +325,7 @@ public class AmongCreaturesTests {
 	}
 
 	/** Next to something the hidden world runs, a lone frozen drop lasts as long as anywhere else. */
-	@GameTest(template = EMPTY, timeoutTicks = 900)
+	@GameTest(structure = EMPTY, maxTicks = 900)
 	public static void aFrozenDropByALittleMachineLasts(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 0; x < 16; x++) {
@@ -349,14 +351,14 @@ public class AmongCreaturesTests {
 				BlockPos there = Hidden.of(helper.getLevel().dimension(), helper.absolutePos(BLOCK), PixelGrid.index(9, 0, 8));
 				helper.assertTrue(hidden.getBlockState(there).is(Blocks.FROSTED_ICE), "not by a machine, but " + hidden.getBlockState(there));
 				for (int i = 0; i < 20; i++) {
-					hidden.getBlockState(there).tick(hidden, there, hidden.random);
+					hidden.getBlockState(there).tick(hidden, there, hidden.getRandom());
 				}
 			})
 			.thenExecuteFor(40, () -> helper.assertTrue(read(helper, 9, 0, 8).is(Blocks.FROSTED_ICE), "melted at once, " + read(helper, 9, 0, 8)))
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyFrostWalkerLeavesWaterOnClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 6; x < 9; x++) {
@@ -375,18 +377,18 @@ public class AmongCreaturesTests {
 	// Riding
 
 	private static Chicken chick(GameTestHelper helper, Vec3 at) {
-		Chicken chick = helper.spawnWithNoFreeWill(EntityType.CHICKEN, at);
+		Chicken chick = helper.spawnWithNoFreeWill(EntityTypes.CHICKEN, at);
 		TinyAnimals.shrink(chick);
 		return chick;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyAnimalsGetIntoLittleBoats(GameTestHelper helper) {
 		floor(helper);
-		LittleBoat boat = Littles.BOAT.get().create(helper.getLevel());
+		LittleBoat boat = Littles.BOAT.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		boat.setPos(helper.absoluteVec(new Vec3(2.5, 2.0, 2.5)));
 		helper.getLevel().addFreshEntity(boat);
-		Chicken big = helper.spawnWithNoFreeWill(EntityType.CHICKEN, new Vec3(4.5, 2.0, 4.5));
+		Chicken big = helper.spawnWithNoFreeWill(EntityTypes.CHICKEN, new Vec3(4.5, 2.0, 4.5));
 		helper.assertFalse(big.startRiding(boat), "a big chicken fits");
 		Chicken chick = chick(helper, new Vec3(2.5, 2.0, 2.5));
 		helper.startSequence()
@@ -400,10 +402,10 @@ public class AmongCreaturesTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aRollingLittleCartScoopsUpTinyAnimals(GameTestHelper helper) {
 		floor(helper);
-		LittleCart cart = Littles.CART.get().create(helper.getLevel());
+		LittleCart cart = Littles.CART.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		cart.setPos(helper.absoluteVec(new Vec3(2.5, 2.0, 2.5)));
 		Chicken chick = chick(helper, new Vec3(2.5, 2.0, 2.5));
 		cart.tick();
@@ -420,17 +422,17 @@ public class AmongCreaturesTests {
 
 	// The toy car
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theToyCarAndItsGloveCompartment(GameTestHelper helper) {
 		floor(helper);
-		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel());
+		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		car.setPos(helper.absoluteVec(new Vec3(2.5, 2.0, 2.5)));
 		helper.getLevel().addFreshEntity(car);
 		ServerPlayer driver = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
 		ServerPlayer friend = Testing.survivor(helper, new Vec3(2.5, 2.0, 1.5), Items.AIR);
 
 		driver.setShiftKeyDown(true);
-		car.interact(driver, InteractionHand.MAIN_HAND);
+		car.interact(driver, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		driver.setShiftKeyDown(false);
 		helper.assertTrue(driver.containerMenu != driver.inventoryMenu && driver.containerMenu.stillValid(driver), "the glove compartment should open");
 		TinySize.setScale(driver, 1.0);
@@ -440,9 +442,9 @@ public class AmongCreaturesTests {
 		helper.assertFalse(driver.containerMenu.stillValid(driver), "open from far away");
 		driver.setPos(driver.position().add(-2.0, 0.0, 0.0));
 
-		car.interact(driver, InteractionHand.MAIN_HAND);
+		car.interact(driver, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(driver.getVehicle() == car, "not driving");
-		car.interact(friend, InteractionHand.MAIN_HAND);
+		car.interact(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(car.isAlive() && driver.getVehicle() == car, "picked up from under the driver");
 		car.hurt(helper.getLevel().damageSources().playerAttack(friend), 1.0F);
 		helper.assertTrue(car.isAlive() && driver.getVehicle() == car, "hit out from under the driver");
@@ -452,7 +454,7 @@ public class AmongCreaturesTests {
 		car.hurt(helper.getLevel().damageSources().thrown(car, friend), 0.0F);
 		helper.assertTrue(car.isAlive(), "a snowball broke it");
 
-		car.interact(friend, InteractionHand.MAIN_HAND);
+		car.interact(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(car.isRemoved(), "an empty car should be picked up");
 		helper.assertFalse(driver.containerMenu.stillValid(driver), "still open without a car");
 		helper.succeed();

@@ -1,12 +1,13 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
@@ -23,16 +24,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
@@ -44,7 +45,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Beds of two pixels: placing, digging, sleeping, coming back at them and blowing up. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class BedTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -79,10 +80,10 @@ public class BedTests {
 
 	/** How many tiny red beds lie around or are carried. */
 	private static int beds(GameTestHelper helper, ServerPlayer player) {
-		ItemStack wanted = TinyItem.shrink(new ItemStack(Items.RED_BED));
+		ItemStack wanted = TinyItem.shrink(new ItemStack(Items.BED.pick(DyeColor.RED)));
 		int lying = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.5)).stream()
 			.map(ItemEntity::getItem).filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
-		return lying + player.getInventory().items.stream()
+		return lying + player.getInventory().getNonEquipmentItems().stream()
 			.filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
 	}
 
@@ -92,7 +93,7 @@ public class BedTests {
 
 	/** A bed with its foot at pixel 8 along the middle of the block and its head beyond it, away from the player. */
 	private static void place(GameTestHelper helper, ServerPlayer player, int z) {
-		Testing.hold(player, Items.RED_BED, 1);
+		Testing.hold(player, Items.BED.pick(DyeColor.RED), 1);
 		Testing.rightClick(player, Testing.hit(helper, BLOCK.below(), Direction.UP, 4.5, 16, z + 0.5));
 	}
 
@@ -106,13 +107,13 @@ public class BedTests {
 	}
 
 	private static void time(ServerLevel level, long time) {
-		level.setDayTime(time);
+		Testing.setTime(level, time);
 		level.updateSkyBrightness();
 	}
 
 	/** Runs something with this player in the world, putting the time of day back afterwards. */
 	private static void inWorld(ServerLevel level, ServerPlayer player, Runnable test) {
-		long before = level.getDayTime();
+		long before = level.getOverworldClockTime();
 		level.addNewPlayer(player);
 		try {
 			test.run();
@@ -122,22 +123,22 @@ public class BedTests {
 		}
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleBedIsOneBedInTwoPixels(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
 		place(helper, player, 8);
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "bed still in hand");
-		helper.assertValueEqual(at(helper, 8).getValue(BedBlock.PART), BedPart.FOOT, "foot");
-		helper.assertValueEqual(at(helper, 9).getValue(BedBlock.PART), BedPart.HEAD, "head");
-		helper.assertValueEqual(at(helper, 9).getValue(BedBlock.FACING), Direction.SOUTH, "head away from the player");
+		helper.assertValueEqual(at(helper, 8).getValue(AbstractBedBlock.PART), BedPart.FOOT, "foot");
+		helper.assertValueEqual(at(helper, 9).getValue(AbstractBedBlock.PART), BedPart.HEAD, "head");
+		helper.assertValueEqual(at(helper, 9).getValue(AbstractBedBlock.FACING), Direction.SOUTH, "head away from the player");
 
 		dig(helper, player, 9);
 		helper.assertTrue(at(helper, 8).isAir() && at(helper, 9).isAir(), "half a bed left");
 		helper.assertValueEqual(beds(helper, player), 1, "beds after digging the head");
 		PixelActions.undo(player);
 		helper.assertValueEqual(beds(helper, player), 0, "beds after undoing");
-		helper.assertTrue(at(helper, 8).is(Blocks.RED_BED) && at(helper, 9).is(Blocks.RED_BED), "not put back whole");
+		helper.assertTrue(at(helper, 8).is(Blocks.BED.pick(DyeColor.RED)) && at(helper, 9).is(Blocks.BED.pick(DyeColor.RED)), "not put back whole");
 
 		ServerPlayer other = player(helper);
 		dig(helper, other, 8);
@@ -146,7 +147,7 @@ public class BedTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void sleepingInALittleBedMakesItHome(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
@@ -158,12 +159,12 @@ public class BedTests {
 			time(level, 6000);
 			click(helper, player, 8);
 			helper.assertFalse(player.isSleeping(), "no sleeping by day");
-			helper.assertValueEqual(player.getRespawnPosition(), block, "home by day, as with a big bed");
+			helper.assertValueEqual(Testing.home(player), block, "home by day, as with a big bed");
 
 			time(level, 18000);
 			click(helper, player, 8);
 			helper.assertTrue(player.isSleeping(), "should sleep at night");
-			helper.assertTrue(at(helper, 9).getValue(BedBlock.OCCUPIED) && at(helper, 8).getValue(BedBlock.OCCUPIED), "not occupied");
+			helper.assertTrue(at(helper, 9).getValue(AbstractBedBlock.OCCUPIED) && at(helper, 8).getValue(AbstractBedBlock.OCCUPIED), "not occupied");
 			Vec3 lying = player.position().subtract(Vec3.atLowerCornerOf(block)).scale(16);
 			helper.assertTrue(Math.abs(lying.x - 4.5) < 0.01 && lying.y > 0.4 && lying.y < 1 && lying.z > 7.5 && lying.z < 9, "not on the bed but at " + lying);
 			helper.assertValueEqual(player.getBedOrientation(), Direction.SOUTH, "head towards the head of the bed");
@@ -175,8 +176,8 @@ public class BedTests {
 			helper.assertFalse(other.isSleeping(), "two in one little bed");
 
 			player.stopSleepInBed(true, true);
-			helper.assertFalse(at(helper, 9).getValue(BedBlock.OCCUPIED), "still occupied after getting up");
-			helper.assertFalse(at(helper, 8).getValue(BedBlock.OCCUPIED), "foot still occupied");
+			helper.assertFalse(at(helper, 9).getValue(AbstractBedBlock.OCCUPIED), "still occupied after getting up");
+			helper.assertFalse(at(helper, 8).getValue(AbstractBedBlock.OCCUPIED), "foot still occupied");
 
 			click(helper, player, 9);
 			helper.assertTrue(player.isSleeping(), "again");
@@ -184,15 +185,15 @@ public class BedTests {
 			player.doTick();
 			helper.assertFalse(player.isSleeping(), "sleeping in a bed that is gone");
 		});
-		helper.assertTrue(player.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING).missingRespawnBlock(), "home without a bed");
+		helper.assertTrue(player.findRespawnPositionAndUseSpawnBlock(true, TeleportTransition.DO_NOTHING).missingRespawnBlock(), "home without a bed");
 		place(helper, player(helper), 8);
-		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
+		TeleportTransition back = player.findRespawnPositionAndUseSpawnBlock(true, TeleportTransition.DO_NOTHING);
 		helper.assertFalse(back.missingRespawnBlock(), "not coming back at the bed");
-		helper.assertTrue(back.pos().distanceTo(Vec3.atCenterOf(block)) < 3.0, "back too far off: " + back.pos());
+		helper.assertTrue(back.position().distanceTo(Vec3.atCenterOf(block)) < 3.0, "back too far off: " + back.position());
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleBedInANicheIsSleptInLyingDown(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
@@ -220,7 +221,7 @@ public class BedTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleBedIsFreeWhenNobodyLiesInIt(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
@@ -231,10 +232,10 @@ public class BedTests {
 			click(helper, player, 8);
 			helper.assertTrue(player.isSleeping(), "should sleep at night");
 			ServerPlayer friend = Testing.survivor(helper, new Vec3(2.5, 2.0, 1.5), Items.AIR);
-			friend.interactOn(player, InteractionHand.MAIN_HAND);
+			friend.interactOn(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 			helper.assertTrue(player.getVehicle() == friend, "not picked up");
 			helper.assertFalse(player.isSleeping(), "asleep on a shoulder");
-			helper.assertFalse(at(helper, 9).getValue(BedBlock.OCCUPIED), "occupied after being carried off");
+			helper.assertFalse(at(helper, 9).getValue(AbstractBedBlock.OCCUPIED), "occupied after being carried off");
 			player.stopRiding();
 
 			Testing.move(helper, player, Testing.pixel(BLOCK, 4.5, 0, 6.0));
@@ -246,7 +247,7 @@ public class BedTests {
 			helper.assertFalse(player.isSleeping(), "sleeping in a bed that is gone");
 			Testing.move(helper, player, Testing.pixel(BLOCK, 12.5, 0, 12.5));
 			PixelActions.undo(digger);
-			helper.assertTrue(at(helper, 9).is(Blocks.RED_BED), "the bed did not come back");
+			helper.assertTrue(at(helper, 9).is(Blocks.BED.pick(DyeColor.RED)), "the bed did not come back");
 			Testing.move(helper, player, Testing.pixel(BLOCK, 4.5, 0, 6.0));
 			click(helper, player, 8);
 			helper.assertTrue(player.isSleeping(), "nobody can sleep in a bed that was dug and undone");
@@ -254,19 +255,19 @@ public class BedTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void gettingUpFreesTheRightBed(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
-		BlockState bed = Blocks.RED_BED.defaultBlockState();
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState();
 		// Head, foot and the way it points: one beside the first the other way around, and one with its foot against that of the first.
 		int[][] heads = {{4, 9}, {5, 8}, {4, 6}};
 		Direction[] ways = {Direction.SOUTH, Direction.NORTH, Direction.NORTH};
 		PixelLevel pixels = new PixelLevel(level);
 		for (int i = 0; i < 3; i++) {
 			BlockPos head = first(helper.absolutePos(BLOCK)).offset(heads[i][0], 0, heads[i][1]);
-			pixels.set(head, Pixel.built(bed.setValue(BedBlock.FACING, ways[i]).setValue(BedBlock.PART, BedPart.HEAD)));
-			pixels.set(head.relative(ways[i].getOpposite()), Pixel.built(bed.setValue(BedBlock.FACING, ways[i])));
+			pixels.set(head, Pixel.built(bed.setValue(AbstractBedBlock.FACING, ways[i]).setValue(AbstractBedBlock.PART, BedPart.HEAD)));
+			pixels.set(head.relative(ways[i].getOpposite()), Pixel.built(bed.setValue(AbstractBedBlock.FACING, ways[i])));
 		}
 		helper.assertTrue(pixels.write(), "could not build");
 		ServerPlayer player = player(helper);
@@ -280,25 +281,25 @@ public class BedTests {
 				helper.assertValueEqual(player.getBedOrientation(), ways[i], "the way they lie in bed " + i);
 				player.stopSleepInBed(true, true);
 				for (int j = 0; j < 3; j++) {
-					helper.assertFalse(at(helper, BLOCK, heads[j][0], 0, heads[j][1]).getValue(BedBlock.OCCUPIED), "bed " + j + " occupied after sleeping in " + i);
+					helper.assertFalse(at(helper, BLOCK, heads[j][0], 0, heads[j][1]).getValue(AbstractBedBlock.OCCUPIED), "bed " + j + " occupied after sleeping in " + i);
 				}
 			}
 		});
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBedBesideItIsNotTheirs(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
-		BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(AbstractBedBlock.FACING, Direction.SOUTH);
 		PixelLevel pixels = new PixelLevel(level);
 		for (int x = 4; x < 6; x++) {
 			pixels.set(first(helper.absolutePos(BLOCK)).offset(x, 0, 8), Pixel.built(bed));
-			pixels.set(first(helper.absolutePos(BLOCK)).offset(x, 0, 9), Pixel.built(bed.setValue(BedBlock.PART, BedPart.HEAD)));
+			pixels.set(first(helper.absolutePos(BLOCK)).offset(x, 0, 9), Pixel.built(bed.setValue(AbstractBedBlock.PART, BedPart.HEAD)));
 		}
 		pixels.write();
-		helper.assertTrue(at(helper, BLOCK, 5, 0, 9).is(Blocks.RED_BED) && at(helper, 8).is(Blocks.RED_BED), "could not build");
+		helper.assertTrue(at(helper, BLOCK, 5, 0, 9).is(Blocks.BED.pick(DyeColor.RED)) && at(helper, 8).is(Blocks.BED.pick(DyeColor.RED)), "could not build");
 		ServerPlayer player = player(helper);
 		inWorld(level, player, () -> {
 			time(level, 18000);
@@ -313,7 +314,7 @@ public class BedTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void noSleepingWithSomethingOnTheLittleBed(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -328,25 +329,25 @@ public class BedTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleBedAcrossTwoBlocksStays(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
 		Testing.move(helper, player, Testing.pixel(BLOCK, 4.5, 0, 13.0));
 		place(helper, player, 15);
 		BlockPos next = BLOCK.south();
-		helper.assertTrue(at(helper, next, 4, 0, 0).is(Blocks.RED_BED), "no head in the next block");
+		helper.assertTrue(at(helper, next, 4, 0, 0).is(Blocks.BED.pick(DyeColor.RED)), "no head in the next block");
 		helper.startSequence()
 			.thenIdle(40)
 			.thenExecute(() -> {
-				helper.assertTrue(at(helper, 15).is(Blocks.RED_BED), "foot gone");
-				helper.assertTrue(at(helper, next, 4, 0, 0).is(Blocks.RED_BED), "head gone");
+				helper.assertTrue(at(helper, 15).is(Blocks.BED.pick(DyeColor.RED)), "foot gone");
+				helper.assertTrue(at(helper, next, 4, 0, 0).is(Blocks.BED.pick(DyeColor.RED)), "head gone");
 				helper.assertValueEqual(beds(helper, player), 0, "beds dropped");
 			})
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittlePistonBreaksALittleBedOnce(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -355,13 +356,13 @@ public class BedTests {
 		helper.startSequence()
 			.thenIdle(10)
 			.thenExecute(() -> build(helper, 2, 0, 9, Blocks.REDSTONE_BLOCK.defaultBlockState()))
-			.thenWaitUntil(() -> helper.assertTrue(!at(helper, 8).is(Blocks.RED_BED) && !at(helper, 9).is(Blocks.RED_BED), "still there"))
+			.thenWaitUntil(() -> helper.assertTrue(!at(helper, 8).is(Blocks.BED.pick(DyeColor.RED)) && !at(helper, 9).is(Blocks.BED.pick(DyeColor.RED)), "still there"))
 			.thenIdle(20)
 			.thenExecute(() -> helper.assertValueEqual(beds(helper, player), 1, "beds"))
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 600)
+	@GameTest(structure = EMPTY, maxTicks = 600)
 	public static void aLittleBedBlowsUpInTheNether(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos block = new BlockPos(helper.absolutePos(BLOCK).getX(), 64, helper.absolutePos(BLOCK).getZ());
@@ -370,9 +371,9 @@ public class BedTests {
 			nether.setBlockAndUpdate(around, Blocks.AIR.defaultBlockState());
 		}
 		PixelLevel pixels = new PixelLevel(nether);
-		BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(AbstractBedBlock.FACING, Direction.SOUTH);
 		pixels.set(first(block).offset(8, 4, 8), Pixel.built(bed));
-		pixels.set(first(block).offset(8, 4, 9), Pixel.built(bed.setValue(BedBlock.PART, BedPart.HEAD)));
+		pixels.set(first(block).offset(8, 4, 9), Pixel.built(bed.setValue(AbstractBedBlock.PART, BedPart.HEAD)));
 		for (int x = 4; x < 13; x++) {
 			for (int z = 6; z < 13; z++) {
 				pixels.set(first(block).offset(x, 3, z), Pixel.built(Blocks.OAK_PLANKS.defaultBlockState()));
@@ -386,6 +387,7 @@ public class BedTests {
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		new EmbeddedChannel(connection);
 		player.connection = new ServerGamePacketListenerImpl(nether.getServer(), connection, player, cookie);
+		Testing.ready(player);
 		player.setGameMode(GameType.SURVIVAL);
 		TinySize.setScale(player, TinySize.TINY_SCALE);
 		player.refreshDimensions();
@@ -396,14 +398,14 @@ public class BedTests {
 		helper.startSequence()
 			.thenWaitUntil(() -> {
 				PixelGrid now = Pixels.read(nether, block);
-				helper.assertTrue(IntStream.range(0, PixelGrid.VOLUME).noneMatch(i -> now.get(i).is(Blocks.RED_BED)), "bed still there");
+				helper.assertTrue(IntStream.range(0, PixelGrid.VOLUME).noneMatch(i -> now.get(i).is(Blocks.BED.pick(DyeColor.RED))), "bed still there");
 				helper.assertTrue(now.count(Blocks.OAK_PLANKS.defaultBlockState()) < planks, "nothing little blew up");
 			})
 			.thenExecute(() -> {
 				helper.assertFalse(player.isSleeping(), "slept in the nether");
-				Item bedItem = TinyItem.shrink(new ItemStack(Items.RED_BED)).getItem();
+				Item bedItem = TinyItem.shrink(new ItemStack(Items.BED.pick(DyeColor.RED))).getItem();
 				helper.assertTrue(nether.getEntitiesOfClass(ItemEntity.class, new AABB(block).inflate(2.0)).stream()
-					.noneMatch(item -> item.getItem().is(bedItem) && TinyItem.grow(item.getItem()).is(Items.RED_BED)), "the bed was dropped");
+					.noneMatch(item -> item.getItem().is(bedItem) && TinyItem.grow(item.getItem()).is(Items.BED.pick(DyeColor.RED))), "the bed was dropped");
 				nether.setChunkForced(block.getX() >> 4, block.getZ() >> 4, false);
 			})
 			.thenSucceed();

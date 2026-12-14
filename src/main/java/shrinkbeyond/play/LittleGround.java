@@ -9,7 +9,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
-import net.minecraft.world.level.block.SnowyDirtBlock;
+import net.minecraft.world.level.block.SnowyBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LightEngine;
 import shrinkbeyond.pixel.Pixel;
@@ -83,7 +83,7 @@ public final class LittleGround {
 				BlockState spreading = state.getBlock().defaultBlockState();
 				if (there.state().is(Blocks.DIRT) && canBeGrass(level, pixels, target, spreading)
 					&& !pixels.getFluidState(target.above()).is(FluidTags.WATER)) {
-					BlockState grown = spreading.setValue(SnowyDirtBlock.SNOWY, pixels.pixel(target.above()).state().is(Blocks.SNOW));
+					BlockState grown = spreading.setValue(SnowyBlock.SNOWY, pixels.pixel(target.above()).state().is(Blocks.SNOW));
 					changes.put(target.immutable(), like(there, grown));
 				}
 			}
@@ -110,7 +110,7 @@ public final class LittleGround {
 		if (!pixels.canChange(above)) {
 			BlockPos block = PixelLevel.blockOf(above);
 			BlockState big = level.getBlockState(block);
-			return big.getFluidState().getAmount() < 8 && !big.isSolidRender(level, block);
+			return big.getFluidState().getAmount() < 8 && !big.isSolidRender();
 		}
 		Pixel pixel = pixels.pixel(above);
 		BlockState state = pixel.state();
@@ -122,6 +122,6 @@ public final class LittleGround {
 			return !state.canOcclude();
 		}
 		return state.getFluidState().getAmount() < 8
-			&& LightEngine.getLightBlockInto(pixels, grass, at, state, above, Direction.UP, state.getLightBlock(pixels, above)) < pixels.getMaxLightLevel();
+			&& LightEngine.getLightDampeningInto(grass, state, Direction.UP, state.getLightDampening()) < LightEngine.MAX_LEVEL;
 	}
 }

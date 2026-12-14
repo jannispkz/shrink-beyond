@@ -1,16 +1,13 @@
 package shrinkbeyond.circuit;
 
 import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
@@ -28,23 +25,21 @@ public final class HiddenChunks {
 	}
 
 	public static ProtoChunk empty(ServerLevel level, ChunkPos pos) {
-		Registry<Biome> biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
+		PalettedContainerFactory containers = level.palettedContainerFactory();
 		// They are the same all the way up, and nothing ever writes in them.
 		PalettedContainerRO<Holder<Biome>> everywhere = new PalettedContainer<>(
-			biomes.asHolderIdMap(), biomes.getHolderOrThrow(Biomes.THE_VOID), PalettedContainer.Strategy.SECTION_BIOMES
+			level.registryAccess().getOrThrow(Biomes.THE_VOID), containers.biomeStrategy()
 		);
 		LevelChunkSection[] sections = new LevelChunkSection[level.getSectionsCount()];
 		for (int i = 0; i < sections.length; i++) {
-			sections[i] = new LevelChunkSection(
-				new PalettedContainer<>(Block.BLOCK_STATE_REGISTRY, Blocks.AIR.defaultBlockState(), PalettedContainer.Strategy.SECTION_STATES), everywhere
-			);
+			sections[i] = new LevelChunkSection(containers.createForBlockStates(), everywhere);
 		}
 		ProtoChunk chunk = new ProtoChunk(
-			pos, UpgradeData.EMPTY, sections, new ProtoChunkTicks<>(), new ProtoChunkTicks<>(), level, biomes, null
+			pos, UpgradeData.EMPTY, sections, new ProtoChunkTicks<>(), new ProtoChunkTicks<>(), level, containers, null
 		);
 		Heightmap.primeHeightmaps(chunk, ChunkStatus.FULL.heightmapsAfter());
 		chunk.setPersistedStatus(ChunkStatus.FULL);
-		chunk.setUnsaved(false);
+		chunk.tryMarkSaved();
 		return chunk;
 	}
 

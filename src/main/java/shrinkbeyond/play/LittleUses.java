@@ -9,7 +9,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.Item;
@@ -53,7 +53,7 @@ public final class LittleUses {
 
 	/** Uses what is held on the pixel that is clicked, or returns null when that does nothing here. */
 	@Nullable
-	public static ItemInteractionResult use(ItemStack held, Player player, InteractionHand hand, BlockHitResult hit) {
+	public static InteractionResult use(ItemStack held, Player player, InteractionHand hand, BlockHitResult hit) {
 		PixelRegion region = PixelRegion.lookedAt(hit, 1);
 		if (held.isEmpty() || !TinyItem.isTiny(held) && !player.hasInfiniteMaterials() || !PixelActions.canWorkOn(player, region)) {
 			return null;
@@ -65,10 +65,10 @@ public final class LittleUses {
 		BlockState state = pixel.state();
 		Item item = TinyItem.grow(held).getItem();
 		if (state.is(Blocks.LODESTONE) && item == Items.COMPASS) {
-			if (!player.level().isClientSide) {
+			if (!player.level().isClientSide()) {
 				TinyHands.bind(player, held, region.pos());
 			}
-			return ItemInteractionResult.sidedSuccess(player.level().isClientSide);
+			return InteractionResult.SUCCESS;
 		}
 		if (state.getBlock() instanceof AbstractBannerBlock && item == Items.FILLED_MAP) {
 			return mark(held, player, region);
@@ -96,34 +96,34 @@ public final class LittleUses {
 	}
 
 	/** A little banner shows up on a map like a big one, see MapBannerMixin. */
-	private static ItemInteractionResult mark(ItemStack held, Player player, PixelRegion region) {
+	private static InteractionResult mark(ItemStack held, Player player, PixelRegion region) {
 		Level level = player.level();
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			MapItemSavedData map = MapItem.getSavedData(held, level);
 			if (map != null && !map.toggleBanner(level, region.pos())) {
-				return ItemInteractionResult.FAIL;
+				return InteractionResult.FAIL;
 			}
 		}
-		return ItemInteractionResult.sidedSuccess(level.isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
-	private static ItemInteractionResult decorate(ItemStack held, Player player, PixelRegion region, CandleBlock candle) {
+	private static InteractionResult decorate(ItemStack held, Player player, PixelRegion region, CandleBlock candle) {
 		Level level = player.level();
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			PixelLevel pixels = new PixelLevel(level);
 			pixels.set(region.first(), Pixel.built(CandleCakeBlock.byCandle(candle)));
 			if (!pixels.write()) {
-				return ItemInteractionResult.CONSUME;
+				return InteractionResult.CONSUME;
 			}
 			held.consume(1, player);
 			Vec3 at = region.box().getCenter();
 			TinyVoices.little(level, null, at, SoundEvents.CAKE_ADD_CANDLE, SoundSource.BLOCKS, 1.0F, 1.0F);
 		}
-		return ItemInteractionResult.sidedSuccess(level.isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	@Nullable
-	private static ItemInteractionResult cook(ItemStack held, Player player, PixelRegion region, BlockState state) {
+	private static InteractionResult cook(ItemStack held, Player player, PixelRegion region, BlockState state) {
 		Level level = player.level();
 		if (!LittleCampfire.cooks(level, held)) {
 			return null;
@@ -131,13 +131,13 @@ public final class LittleUses {
 		if (level instanceof ServerLevel server && level.getBlockEntity(region.pos()) instanceof PixelBlockEntity pixels
 			&& pixels.stations().at(region.corner(), state) instanceof LittleCampfire campfire && campfire.lay(server, region, TinyItem.shrink(held.copy()))) {
 			held.consume(1, player);
-			return ItemInteractionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
-		return ItemInteractionResult.CONSUME;
+		return InteractionResult.CONSUME;
 	}
 
 	@Nullable
-	private static ItemInteractionResult compost(ItemStack held, Player player, PixelRegion region, BlockState state) {
+	private static InteractionResult compost(ItemStack held, Player player, PixelRegion region, BlockState state) {
 		// A ready one is emptied first, whatever you hold.
 		if (state.getValue(ComposterBlock.LEVEL) == ComposterBlock.READY || !LittleComposter.takes(held)) {
 			return null;
@@ -145,19 +145,19 @@ public final class LittleUses {
 		if (player.level() instanceof ServerLevel server) {
 			boolean room = state.getValue(ComposterBlock.LEVEL) < ComposterBlock.READY - 1;
 			if (room && !LittleComposter.canBe(server, region, state, state.getValue(ComposterBlock.LEVEL) + 1)) {
-				return ItemInteractionResult.CONSUME;
+				return InteractionResult.CONSUME;
 			}
 			LittleComposter.fill(server, region, state, held);
 			if (room) {
 				held.consume(1, player);
 			}
 		}
-		return ItemInteractionResult.sidedSuccess(player.level().isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	/** Buckets and bottles in and out, and dye and patterns washed off, as with a big cauldron. */
 	@Nullable
-	private static ItemInteractionResult cauldron(ItemStack held, Player player, InteractionHand hand, PixelRegion region, BlockState state) {
+	private static InteractionResult cauldron(ItemStack held, Player player, InteractionHand hand, PixelRegion region, BlockState state) {
 		ItemStack normal = TinyItem.grow(held);
 		Item item = normal.getItem();
 		boolean water = state.is(Blocks.WATER_CAULDRON);
@@ -181,7 +181,7 @@ public final class LittleUses {
 		} else if (item == Items.POWDER_SNOW_BUCKET) {
 			after = filled(Blocks.POWDER_SNOW_CAULDRON.defaultBlockState());
 			back = new ItemStack(Items.BUCKET);
-			sound = SoundEvents.BUCKET_EMPTY_POWDER_SNOW;
+			sound = SoundEvents.BUCKET_EMPTY_POWDER_SNOW.value();
 		} else if (item == Items.BUCKET && (water && full || state.is(Blocks.LAVA_CAULDRON) || state.is(Blocks.POWDER_SNOW_CAULDRON) && full)) {
 			after = Blocks.CAULDRON.defaultBlockState();
 			back = new ItemStack(water ? Items.WATER_BUCKET : full ? Items.POWDER_SNOW_BUCKET : Items.LAVA_BUCKET);
@@ -194,7 +194,7 @@ public final class LittleUses {
 			after = water ? state.cycle(LayeredCauldronBlock.LEVEL) : Blocks.WATER_CAULDRON.defaultBlockState();
 			back = new ItemStack(Items.GLASS_BOTTLE);
 			sound = SoundEvents.BOTTLE_EMPTY;
-		} else if (water && normal.is(ItemTags.DYEABLE) && normal.has(DataComponents.DYED_COLOR)) {
+		} else if (water && normal.is(ItemTags.CAULDRON_CAN_REMOVE_DYE) && normal.has(DataComponents.DYED_COLOR)) {
 			after = lowered(state);
 			back = null;
 		} else if (water && item instanceof BannerItem && !patterns.layers().isEmpty()) {
@@ -210,13 +210,13 @@ public final class LittleUses {
 		}
 
 		Level level = player.level();
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			// Nothing is swapped when there is no room for one more kind of thing in the block.
 			PixelLevel pixels = new PixelLevel(level);
 			pixels.set(region.first(), Pixel.built(after));
 			pixels.updateNeighbours();
 			if (!pixels.write()) {
-				return ItemInteractionResult.CONSUME;
+				return InteractionResult.CONSUME;
 			}
 			if (back == null) {
 				held.remove(DataComponents.DYED_COLOR);
@@ -228,7 +228,7 @@ public final class LittleUses {
 				TinyVoices.little(level, null, at, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 			}
 		}
-		return ItemInteractionResult.sidedSuccess(level.isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	private static BlockState filled(BlockState cauldron) {

@@ -31,7 +31,7 @@ abstract class CircuitFireMixin {
 	/** What burns away in the hidden world must not drop its piece, as it would when anything else takes it. */
 	@Inject(method = "checkBurnOut", at = @At(
 		value = "INVOKE",
-		target = "Lnet/minecraft/world/level/block/state/BlockState;onCaughtFire(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/world/entity/LivingEntity;)V"
+		target = "Lnet/minecraft/world/level/block/state/BlockState;onCaughtFire(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/world/entity/LivingEntity;)Z"
 	))
 	private void shrinkbeyond$remember(Level level, BlockPos pos, int chance, RandomSource random, int age, Direction face, CallbackInfo info) {
 		if (Circuits.isHidden(level)) {

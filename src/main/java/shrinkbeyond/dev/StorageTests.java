@@ -4,7 +4,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,13 +12,14 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ShulkerBoxSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ComparatorBlock;
@@ -28,7 +29,7 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -41,7 +42,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** Little chests, barrels, shulker boxes and ender chests, and that nothing in them is ever lost or made twice. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class StorageTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -101,13 +102,13 @@ public class StorageTests {
 		ItemStack wanted = tiny(item, 1);
 		int lying = items(helper).stream().map(ItemEntity::getItem)
 			.filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
-		return lying + player.getInventory().items.stream()
+		return lying + player.getInventory().getNonEquipmentItems().stream()
 			.filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
 	}
 
 	/** Every shulker box there is as an item, lying around or carried. */
 	private static List<ItemStack> boxes(GameTestHelper helper, ServerPlayer player) {
-		return java.util.stream.Stream.concat(items(helper).stream().map(ItemEntity::getItem), player.getInventory().items.stream())
+		return java.util.stream.Stream.concat(items(helper).stream().map(ItemEntity::getItem), player.getInventory().getNonEquipmentItems().stream())
 			.filter(stack -> TinyItem.grow(stack).is(Items.SHULKER_BOX))
 			.toList();
 	}
@@ -144,14 +145,14 @@ public class StorageTests {
 		ItemStack box = boxes.getFirst();
 		helper.assertTrue(TinyItem.isTiny(box) && box.getCount() == 1, "not one tiny box: " + box);
 		ItemContainerContents contents = box.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
-		helper.assertValueEqual(contents.nonEmptyStream().mapToInt(ItemStack::getCount).sum(), 5, "diamonds in the box");
+		helper.assertValueEqual(contents.nonEmptyItemCopyStream().mapToInt(ItemStack::getCount).sum(), 5, "diamonds in the box");
 		helper.assertValueEqual(box.getHoverName().getString().contains("Hoard"), true, "name kept");
 		helper.assertValueEqual(found(helper, player, Items.DIAMOND), 0, "diamonds outside the box");
 	}
 
 	// Chests and barrels
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPlayersKeepThingsInALittleChest(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -165,8 +166,8 @@ public class StorageTests {
 		player.getInventory().setItem(10, tiny(Items.STICK, 7));
 		player.getInventory().setItem(11, new ItemStack(Items.APPLE, 3));
 		// Shift click: the first row of the inventory is after the chest.
-		player.containerMenu.clicked(27 + 1, 0, ClickType.QUICK_MOVE, player);
-		player.containerMenu.clicked(27 + 2, 0, ClickType.QUICK_MOVE, player);
+		player.containerMenu.clicked(27 + 1, 0, ContainerInput.QUICK_MOVE, player);
+		player.containerMenu.clicked(27 + 2, 0, ContainerInput.QUICK_MOVE, player);
 		helper.assertValueEqual(inside(helper, 4).getItem(0).getCount(), 7, "sticks in the chest");
 		helper.assertValueEqual(player.getInventory().getItem(11).getCount(), 3, "big apples stayed with the player");
 		player.closeContainer();
@@ -182,7 +183,7 @@ public class StorageTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void twoLittleChestsAreADoubleOne(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -205,7 +206,37 @@ public class StorageTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
+	public static void littleCopperChestsKeepTheirThingsWhenTheyChange(GameTestHelper helper) {
+		floor(helper);
+		ServerPlayer player = player(helper);
+		place(helper, player, tiny(Blocks.COPPER_CHEST.waxed().exposed().asItem(), 1), 4);
+		inside(helper, 4).setItem(0, tiny(Items.DIAMOND, 3));
+		// A weathered one joins it. Both are as little weathered as the first and not waxed any more.
+		place(helper, player, tiny(Blocks.COPPER_CHEST.weathering().weathered().asItem(), 1), 5);
+		Block exposed = Blocks.COPPER_CHEST.weathering().exposed();
+		for (int x = 4; x < 6; x++) {
+			helper.assertTrue(at(helper, x).is(exposed) && at(helper, x).getValue(ChestBlock.TYPE) == (x == 4 ? ChestType.LEFT : ChestType.RIGHT), "joined as " + at(helper, 4) + " and " + at(helper, 5));
+		}
+		inside(helper, 5).setItem(0, tiny(Items.STICK, 2));
+		// Scraping one half does it to both.
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.IRON_AXE, 1));
+		player.setShiftKeyDown(true);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 4.5, 0.8, 8.5));
+		player.setShiftKeyDown(false);
+		for (int x = 4; x < 6; x++) {
+			helper.assertTrue(at(helper, x).is(Blocks.COPPER_CHEST.weathering().unaffected()), "not scraped: " + at(helper, x));
+		}
+		helper.assertValueEqual(inside(helper, 4).getItem(0).getCount(), 3, "diamonds in it");
+		helper.assertValueEqual(inside(helper, 5).getItem(0).getCount(), 2, "sticks in it");
+		player.getInventory().clearContent();
+		helper.assertValueEqual(found(helper, player, Items.DIAMOND) + found(helper, player, Items.STICK), 0, "things that fell out");
+		click(helper, player, 4);
+		helper.assertTrue(player.containerMenu instanceof ChestMenu menu && menu.getRowCount() == 6, "not six rows");
+		helper.succeed();
+	}
+
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aCoveredChestStaysShutButABarrelOpens(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -226,7 +257,7 @@ public class StorageTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void whatBreaksABlockOfPixelsSpillsLittleChests(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -250,7 +281,7 @@ public class StorageTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aFallingBlockTakesItsLittleChestAlong(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -281,7 +312,7 @@ public class StorageTests {
 
 	// Shulker boxes
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinyShulkerBoxKeepsWhatIsInIt(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -307,7 +338,7 @@ public class StorageTests {
 	}
 
 	/** Its lid needs room, also when a big block is in the way of it. */
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aTinyShulkerBoxStaysShutUnderABigFurnace(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -324,7 +355,7 @@ public class StorageTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void onlyAnEmptyBigShulkerBoxGoesDownLittle(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -336,7 +367,7 @@ public class StorageTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittlePistonKnocksOutOneFullShulkerBox(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -353,7 +384,7 @@ public class StorageTests {
 
 	// Machines
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleHopperFillsBothHalvesOfADoubleChest(GameTestHelper helper) {
 		floor(helper);
 		BlockState chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH);
@@ -369,7 +400,7 @@ public class StorageTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleComparatorReadsAChest(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.BARREL.defaultBlockState());
@@ -385,7 +416,7 @@ public class StorageTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleTrappedChestGivesPowerWhileOpen(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);
@@ -403,7 +434,7 @@ public class StorageTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleEnderChestIsYourEnderChest(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper);

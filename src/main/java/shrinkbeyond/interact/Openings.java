@@ -2,6 +2,7 @@ package shrinkbeyond.interact;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
@@ -12,7 +13,7 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import org.jetbrains.annotations.Nullable;
 
 /** Blocks you can already see through, like leaves and fences, where tiny players fit through the gaps. */
@@ -24,7 +25,7 @@ public final class Openings {
 		TinyShapes.box(0, 5, 7, 2, 16, 9), TinyShapes.box(14, 5, 7, 16, 16, 9), TinyShapes.box(6, 6, 7, 10, 15, 9),
 		TinyShapes.box(2, 6, 7, 6, 9, 9), TinyShapes.box(2, 12, 7, 6, 15, 9), TinyShapes.box(10, 6, 7, 14, 9, 9), TinyShapes.box(10, 12, 7, 14, 15, 9)
 	);
-	/** The holes of the iron bars texture, top row first. */
+	/** The holes in the texture of metal bars, top row first. */
 	private static final String[] BARS = {
 		"##..###..###..##",
 		"##..###..###..##",
@@ -47,11 +48,11 @@ public final class Openings {
 	private Openings() {
 	}
 
-	public static void register(IEventBus bus) {
+	public static void register(BusGroup group) {
 		TinyShapes.gaps(state -> state.getBlock() instanceof FenceBlock, Openings::fence);
 		// An open gate is already no obstacle at all.
 		TinyShapes.gaps(state -> state.getBlock() instanceof FenceGateBlock && !state.getValue(FenceGateBlock.OPEN), Openings::gate);
-		TinyShapes.gaps(state -> state.is(Blocks.IRON_BARS), Openings::bars);
+		TinyShapes.gaps(state -> state.is(BlockTags.BARS), Openings::bars);
 		TinyShapes.gaps(Windows::isHoledDoor, Windows::door);
 		TinyShapes.gaps(Windows::isHoledTrapdoor, Windows::trapdoor);
 	}

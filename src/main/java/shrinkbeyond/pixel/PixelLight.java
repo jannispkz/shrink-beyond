@@ -12,7 +12,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.PipeBlock;
@@ -70,7 +70,7 @@ public final class PixelLight {
 
 	/** The light in a block and in the first pixels around it, or null when the game knows all there is to know about it. */
 	@Nullable
-	public static PixelLight around(BlockAndTintGetter level, BlockPos pos) {
+	public static PixelLight around(BlockAndLightGetter level, BlockPos pos) {
 		PixelLight found = new PixelLight(look(level, pos));
 		for (int block = 0; block < 27; block++) {
 			BlockPos at = next(pos, block);
@@ -124,7 +124,7 @@ public final class PixelLight {
 	 *
 	 * @param most what the game has for the whole block
 	 */
-	private byte[] daylight(BlockAndTintGetter level, BlockPos pos, int most) {
+	private byte[] daylight(BlockAndLightGetter level, BlockPos pos, int most) {
 		byte[] light = new byte[WIDE * WIDE * WIDE];
 		IntArrayList[] shining = lists();
 		int[] given = new int[27];
@@ -197,7 +197,7 @@ public final class PixelLight {
 
 	/** The pixels in a block. For one without, whether it is solid. */
 	private static Object lookAt(BlockGetter level, BlockPos pos) {
-		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid() : (Object) level.getBlockState(pos).isSolidRender(level, pos);
+		return level.getBlockEntity(pos) instanceof PixelBlockEntity pixels ? pixels.grid() : (Object) level.getBlockState(pos).isSolidRender();
 	}
 
 	/** What the lamps in one block give to it and to all the ones around it. */
@@ -312,7 +312,7 @@ public final class PixelLight {
 	 * What there would be without any little lamps. That is not written down anywhere. But light gets brighter on the way
 	 * to where it comes from, so a spot brighter than the little lamps around could make it shows that there is more.
 	 */
-	private static int fromElsewhere(BlockAndTintGetter level, BlockPos pos, int all) {
+	private static int fromElsewhere(BlockAndLightGetter level, BlockPos pos, int all) {
 		Map<BlockPos, Integer> far = new HashMap<>();
 		List<BlockPos> lamps = new ArrayList<>();
 		ArrayDeque<BlockPos> next = new ArrayDeque<>();
@@ -355,6 +355,6 @@ public final class PixelLight {
 		if (state.getBlock() instanceof PixelBlock) {
 			return !state.getValue(PipeBlock.PROPERTY_BY_DIRECTION.get(side));
 		}
-		return state.getLightEmission() > 0 || state.getLightBlock(level, pos) < BRIGHTEST;
+		return state.getLightEmission() > 0 || state.getLightDampening() < BRIGHTEST;
 	}
 }

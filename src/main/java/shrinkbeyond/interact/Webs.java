@@ -15,13 +15,13 @@ import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.client.BodiesClient;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
@@ -64,7 +64,7 @@ public final class Webs {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener(Webs::onUseBlock);
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(Webs::onUseBlock);
 	}
 
 	public static boolean isStuck(Player player) {
@@ -74,7 +74,7 @@ public final class Webs {
 	}
 
 	public static boolean isFree(Player player) {
-		long left = player.getPersistentData().getLong(FREE_UNTIL) - player.level().getGameTime();
+		long left = player.getPersistentData().getLongOr(FREE_UNTIL, 0L) - player.level().getGameTime();
 		// The clock in a player's own game gets corrected now and then. Far more than that is left over from another world.
 		return left > 0 && left <= FREE_TICKS * 2;
 	}
@@ -87,7 +87,7 @@ public final class Webs {
 	public static void free(ServerPlayer player) {
 		loosen(player, FREE_TICKS);
 		CHANNEL.send(new Freed(FREE_TICKS), PacketDistributor.PLAYER.with(player));
-		TinyVoices.little(player.level(), null, player.position(), SoundEvents.COBWEB_BREAK, SoundSource.PLAYERS, 1.0F, 0.8F);
+		TinyVoices.little(player.level(), null, player.position(), Sounds.of(SoundEvents.COBWEB.breakSound()), SoundSource.PLAYERS, 1.0F, 0.8F);
 	}
 
 	public static void sendWriggled() {
@@ -102,22 +102,22 @@ public final class Webs {
 	}
 
 	/** Big friends can click the web itself, which is a lot easier than hitting someone a pixel wide. */
-	private static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
+	private static boolean onUseBlock(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
 		if (event.getHand() != InteractionHand.MAIN_HAND || player.isSpectator() || !player.getMainHandItem().isEmpty()
 			|| !(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof WebBlock)) {
-			return;
+			return false;
 		}
 		var stuck = event.getLevel().getEntitiesOfClass(Player.class, new AABB(event.getPos()), other -> other != player && isStuck(other));
 		if (stuck.isEmpty()) {
-			return;
+			return false;
 		}
 		for (Player other : stuck) {
 			if (other instanceof ServerPlayer friend) {
 				free(friend);
 			}
 		}
-		event.setCanceled(true);
 		event.setCancellationResult(InteractionResult.SUCCESS);
+		return true;
 	}
 }

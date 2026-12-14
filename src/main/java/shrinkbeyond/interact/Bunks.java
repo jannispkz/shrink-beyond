@@ -3,7 +3,7 @@ package shrinkbeyond.interact;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -12,6 +12,8 @@ import net.minecraft.stats.Stats;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.attribute.BedRule;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -22,12 +24,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.SleepingLocationCheckEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.common.util.Result;
+import net.minecraftforge.eventbus.api.listener.Priority;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.size.TinySize;
 
@@ -43,17 +44,18 @@ public final class Bunks {
 
 	static void register() {
 		// Before building, which would otherwise get the click when holding a little block.
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, (PlayerInteractEvent.RightClickBlock event) -> {
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(Priority.HIGH, event -> {
 			if (onUse(event.getEntity(), event.getHand(), event.getPos())) {
-				event.setCanceled(true);
 				event.setCancellationResult(InteractionResult.SUCCESS);
+				return true;
 			}
+			return false;
 		});
-		MinecraftForge.EVENT_BUS.addListener((SleepingLocationCheckEvent event) -> {
+		SleepingLocationCheckEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof Player player && isBunk(player, event.getSleepingLocation())) {
 				int slot = slotOf(player, event.getSleepingLocation());
 				if (slot >= 0 && isEmpty(player.level().getBlockState(event.getSleepingLocation()), slot)) {
-					event.setResult(Event.Result.ALLOW);
+					event.setResult(Result.ALLOW);
 				}
 			}
 		});
@@ -142,8 +144,8 @@ public final class Bunks {
 	private static void sleep(ServerPlayer player, BlockPos pos, int slot) {
 		Player.BedSleepingProblem problem = problem(player, pos);
 		if (problem != null) {
-			if (problem.getMessage() != null) {
-				player.displayClientMessage(problem.getMessage(), true);
+			if (problem.message() != null) {
+				player.sendOverlayMessage(problem.message());
 			}
 			return;
 		}
@@ -151,7 +153,7 @@ public final class Bunks {
 			&& other.getSleepingPos().filter(pos::equals).isPresent()
 			&& slotOf(other, pos) == slot);
 		if (taken) {
-			player.displayClientMessage(Component.translatable("block.minecraft.bed.occupied"), true);
+			player.sendOverlayMessage(Component.translatable("block.minecraft.bed.occupied"));
 			return;
 		}
 		// Feet towards the way in, so waking eyes look out.
@@ -160,10 +162,10 @@ public final class Bunks {
 		player.startSleeping(pos);
 		player.awardStat(Stats.SLEEP_IN_BED);
 		CriteriaTriggers.SLEPT_IN_BED.trigger(player);
-		if (!player.serverLevel().canSleepThroughNights()) {
-			player.displayClientMessage(Component.translatable("sleep.not_possible"), true);
+		if (!player.level().canSleepThroughNights()) {
+			player.sendOverlayMessage(Component.translatable("sleep.not_possible"));
 		}
-		player.serverLevel().updateSleepingPlayerList();
+		player.level().updateSleepingPlayerList();
 	}
 
 	/** Why this player cannot sleep now, or null when they can. */
@@ -173,14 +175,13 @@ public final class Bunks {
 		if (problem != null) {
 			return problem;
 		}
-		if (!player.level().dimensionType().natural()) {
-			return Player.BedSleepingProblem.NOT_POSSIBLE_HERE;
-		}
-		if (!ForgeEventFactory.onSleepingTimeCheck(player, Optional.of(pos))) {
-			return Player.BedSleepingProblem.NOT_POSSIBLE_NOW;
+		BedRule rule = player.level().environmentAttributes().getValue(EnvironmentAttributes.BED_RULE, pos);
+		// Where beds blow up, nobody sleeps on a shelf either.
+		if (rule.destroyOnUse() || !ForgeEventFactory.onSleepingTimeCheck(player, Optional.of(pos), rule)) {
+			return rule.asProblem();
 		}
 		boolean monsters = !player.isCreative() && !player.level().getEntitiesOfClass(
-			Monster.class, new AABB(pos).inflate(7.5, 4.5, 7.5), monster -> monster.isPreventingPlayerRest(player)
+			Monster.class, new AABB(pos).inflate(7.5, 4.5, 7.5), monster -> monster.isPreventingPlayerRest(player.level(), player)
 		).isEmpty();
 		return monsters ? Player.BedSleepingProblem.NOT_SAFE : null;
 	}

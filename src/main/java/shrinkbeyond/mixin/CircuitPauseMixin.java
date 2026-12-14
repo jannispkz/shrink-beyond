@@ -22,7 +22,7 @@ abstract class CircuitPauseMixin {
 	/** Little TNT that burns there waits as well. */
 	@Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$standStill(Entity entity, CallbackInfo info) {
-		if (Circuits.isPaused((ServerLevel) (Object) this, entity.chunkPosition().toLong())) {
+		if (Circuits.isPaused((ServerLevel) (Object) this, entity.chunkPosition().pack())) {
 			info.cancel();
 		}
 	}

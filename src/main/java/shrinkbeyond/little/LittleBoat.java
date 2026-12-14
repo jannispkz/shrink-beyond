@@ -1,22 +1,33 @@
 package shrinkbeyond.little;
 
 import java.util.List;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
+import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.boat.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -36,8 +47,36 @@ import shrinkbeyond.size.TinySize;
 public class LittleBoat extends Boat {
 	private static final double SCALE = TinySize.TINY_SCALE;
 
+	/** The boat this is a tiny one of, which is also what it is made of. */
+	private static final EntityDataAccessor<Integer> WOOD = SynchedEntityData.defineId(LittleBoat.class, EntityDataSerializers.INT);
+
 	public LittleBoat(EntityType<? extends LittleBoat> type, Level level) {
-		super(type, level);
+		this(type, level, new Wood());
+	}
+
+	private LittleBoat(EntityType<? extends LittleBoat> type, Level level, Wood wood) {
+		super(type, level, wood);
+		wood.boat = this;
+	}
+
+	/** The game wants to know what a boat drops before there is a boat to ask. */
+	private static final class Wood implements Supplier<Item> {
+		private LittleBoat boat;
+
+		@Override
+		public Item get() {
+			return this.boat.wood();
+		}
+	}
+
+	@Override
+	protected void defineSynchedData(SynchedEntityData.Builder data) {
+		super.defineSynchedData(data);
+		data.define(WOOD, Item.getId(Items.OAK_BOAT));
+	}
+
+	public Item wood() {
+		return Item.byId(this.entityData.get(WOOD));
 	}
 
 	/** Sets a tiny boat down where the player looks, on water or on the ground. */
@@ -53,7 +92,7 @@ public class LittleBoat extends Boat {
 		if (!level.noCollision(boat, boat.getBoundingBox())) {
 			return false;
 		}
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			level.addFreshEntity(boat);
 		}
 		return true;
@@ -61,13 +100,18 @@ public class LittleBoat extends Boat {
 
 	/** Takes the wood of this item, or returns false when it is no plain boat. */
 	private boolean become(Item item) {
-		for (Boat.Type type : Boat.Type.values()) {
-			this.setVariant(type);
-			if (this.getDropItem() == item) {
-				return true;
-			}
+		ItemStack boat = new ItemStack(item);
+		if (!boat.is(ItemTags.BOATS) || boat.is(ItemTags.CHEST_BOATS)) {
+			return false;
 		}
-		return false;
+		this.entityData.set(WOOD, Item.getId(item));
+		return true;
+	}
+
+	/** A raft is flat, so whoever is on it sits higher. */
+	@Override
+	protected double rideHeight(EntityDimensions size) {
+		return this.wood() == Items.BAMBOO_RAFT ? size.height() * 0.8888889 : super.rideHeight(size);
 	}
 
 	/** The first water or surface along the way the player looks, within reach. */
@@ -108,7 +152,7 @@ public class LittleBoat extends Boat {
 
 	@Override
 	public void tick() {
-		if (!this.level().isClientSide) {
+		if (!this.level().isClientSide()) {
 			for (Entity rider : List.copyOf(this.getPassengers())) {
 				if (!hasSeatFor(rider)) {
 					rider.stopRiding();
@@ -117,7 +161,7 @@ public class LittleBoat extends Boat {
 		}
 		super.tick();
 		// Running water takes it along.
-		if (this.isControlledByLocalInstance()) {
+		if (this.isLocalInstanceAuthoritative()) {
 			this.setDeltaMovement(this.getDeltaMovement().add(TinyWater.current(this.level(), this.getBoundingBox()).scale(0.014 * SCALE)));
 		}
 	}
@@ -148,20 +192,13 @@ public class LittleBoat extends Boat {
 		super.push(x * SCALE, y * SCALE, z * SCALE);
 	}
 
-	/** A fall of a few of its own lengths is a few blocks to the game, which would break it to full size planks. */
-	@Override
-	protected void checkFallDamage(double fallen, boolean onGround, BlockState state, BlockPos pos) {
-		this.resetFallDistance();
-		super.checkFallDamage(fallen, onGround, state, pos);
-	}
-
 	@Override
 	protected boolean canAddPassenger(Entity rider) {
 		return hasSeatFor(rider) && super.canAddPassenger(rider);
 	}
 
 	@Override
-	protected Vec3 getPassengerAttachmentPoint(Entity rider, net.minecraft.world.entity.EntityDimensions size, float scale) {
+	protected Vec3 getPassengerAttachmentPoint(Entity rider, EntityDimensions size, float scale) {
 		// The seats are as far forward and back as the boat is long.
 		Vec3 seat = super.getPassengerAttachmentPoint(rider, size, scale);
 		return new Vec3(seat.x * SCALE, seat.y, seat.z * SCALE);
@@ -174,9 +211,9 @@ public class LittleBoat extends Boat {
 	}
 
 	@Override
-	public void destroy(Item item) {
-		this.kill();
-		if (this.level() instanceof ServerLevel level && level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
+	public void destroy(ServerLevel level, Item item) {
+		this.kill(level);
+		if (level.getGameRules().get(GameRules.ENTITY_DROPS)) {
 			ItemStack left = new ItemStack(item);
 			left.set(DataComponents.CUSTOM_NAME, this.getCustomName());
 			PixelActions.dropTiny(level, this.position(), left);
@@ -184,7 +221,19 @@ public class LittleBoat extends Boat {
 	}
 
 	@Override
-	public ItemStack getPickResult() {
-		return TinyItem.shrink(new ItemStack(this.getDropItem()));
+	protected void addAdditionalSaveData(ValueOutput output) {
+		super.addAdditionalSaveData(output);
+		output.store("Wood", BuiltInRegistries.ITEM.byNameCodec(), this.wood());
+	}
+
+	@Override
+	protected void readAdditionalSaveData(ValueInput input) {
+		super.readAdditionalSaveData(input);
+		Item wood = input.read("Wood", BuiltInRegistries.ITEM.byNameCodec()).orElseGet(() -> {
+			// Worlds from before rafts had their own kind of boat only say which wood it was.
+			String type = input.getStringOr("Type", "oak");
+			return BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(type + (type.equals("bamboo") ? "_raft" : "_boat")));
+		});
+		this.become(wood);
 	}
 }

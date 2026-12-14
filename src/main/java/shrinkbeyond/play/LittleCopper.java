@@ -7,9 +7,11 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelBlockEntity;
@@ -46,6 +48,10 @@ public final class LittleCopper {
 			if (!weathers(pixel.state())) {
 				continue;
 			}
+			if (pixel.state().getBlock() instanceof ChestBlock && LittleStores.viewers(level, pos, i) > 0) {
+				// Not while somebody has it open.
+				continue;
+			}
 			if (!pixel.isBuilt()) {
 				dug.add(pixel);
 			} else if (random.nextFloat() < CHANCE) {
@@ -78,10 +84,14 @@ public final class LittleCopper {
 		return material.isAir() ? level.getBlockState(pos) : material;
 	}
 
-	/** Waxed copper and fully weathered copper stay as they are. The top of a door goes along with the bottom. */
+	/**
+	 * Waxed copper and fully weathered copper stay as they are. The top of a door goes along with the bottom, and the
+	 * right half of a double chest with the left.
+	 */
 	private static boolean weathers(BlockState state) {
 		return state.getBlock() instanceof WeatheringCopper && WeatheringCopper.getNext(state.getBlock()).isPresent()
-			&& !(state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER);
+			&& !(state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER)
+			&& !(state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT);
 	}
 
 	/**
@@ -93,7 +103,7 @@ public final class LittleCopper {
 		int age = copper.getAge().ordinal();
 		int same = 0;
 		int older = 0;
-		for (BlockPos other : BlockPos.withinManhattan(at, REACH, REACH, REACH)) {
+		for (BlockPos other : BlockPos.withinManhattan(at, REACH)) {
 			if (other.distManhattan(at) > REACH) {
 				break;
 			}

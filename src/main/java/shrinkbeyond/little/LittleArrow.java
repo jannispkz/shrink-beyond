@@ -1,7 +1,8 @@
 package shrinkbeyond.little;
 
+import java.util.Collection;
+import java.util.List;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -9,16 +10,19 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.play.TinyDrops;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
@@ -77,21 +81,21 @@ public class LittleArrow extends Arrow {
 		}
 	}
 
-	/** Tiny crossbows count too. */
-	@Override
-	public boolean shotFromCrossbow() {
-		ItemStack weapon = this.getWeaponItem();
-		return weapon != null && TinyItem.grow(weapon).is(Items.CROSSBOW);
-	}
-
 	public boolean isSpectral() {
 		return this.entityData.get(SPECTRAL);
 	}
 
 	/** Looks for who is in the way by itself, closer than the game does. */
+	@Nullable
 	@Override
 	protected EntityHitResult findHitEntity(Vec3 from, Vec3 to) {
 		return Littles.entityInPath(this, from, to, this::canHitEntity);
+	}
+
+	@Override
+	protected Collection<EntityHitResult> findHitEntities(Vec3 from, Vec3 to) {
+		EntityHitResult first = this.findHitEntity(from, to);
+		return first == null ? List.of() : List.of(first);
 	}
 
 	@Override
@@ -132,14 +136,14 @@ public class LittleArrow extends Arrow {
 	}
 
 	@Override
-	public void addAdditionalSaveData(CompoundTag tag) {
+	public void addAdditionalSaveData(ValueOutput tag) {
 		super.addAdditionalSaveData(tag);
 		tag.putBoolean("Far", this.entityData.get(FAR));
 	}
 
 	@Override
-	public void readAdditionalSaveData(CompoundTag tag) {
+	public void readAdditionalSaveData(ValueInput tag) {
 		super.readAdditionalSaveData(tag);
-		this.entityData.set(FAR, tag.getBoolean("Far"));
+		this.entityData.set(FAR, tag.getBooleanOr("Far", false));
 	}
 }

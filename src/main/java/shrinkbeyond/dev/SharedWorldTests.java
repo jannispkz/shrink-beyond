@@ -1,5 +1,7 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.world.item.DyeColor;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -9,13 +11,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.level.storage.LevelData;
+import net.minecraftforge.common.util.Result;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
@@ -30,11 +34,11 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.inventory.ClickAction;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -59,14 +63,13 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
 import shrinkbeyond.ShrinkBeyond;
@@ -98,7 +101,7 @@ import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /** What friends build, drop and own stays theirs, and nothing is lost or made out of nothing. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class SharedWorldTests {
 	private static final String EMPTY = "shrinkbeyond:empty";
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -182,9 +185,9 @@ public class SharedWorldTests {
 	private static void claimed(GameTestHelper helper, BlockPos block, Runnable test) {
 		if (!listening) {
 			listening = true;
-			MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
+			BlockEvent.BreakEvent.BUS.addListener(event -> {
 				if (CLAIMS.contains(event.getPos())) {
-					event.setCanceled(true);
+					event.setResult(Result.DENY);
 				}
 			});
 		}
@@ -198,7 +201,7 @@ public class SharedWorldTests {
 	}
 
 	private static Chicken chicken(GameTestHelper helper, double x, double y, double z) {
-		Chicken chicken = helper.spawnWithNoFreeWill(EntityType.CHICKEN, Testing.pixel(BLOCK, x, y, z));
+		Chicken chicken = helper.spawnWithNoFreeWill(EntityTypes.CHICKEN, Testing.pixel(BLOCK, x, y, z));
 		TinyAnimals.shrink(chicken);
 		chicken.setPos(helper.absoluteVec(Testing.pixel(BLOCK, x, y, z)));
 		return chicken;
@@ -210,7 +213,7 @@ public class SharedWorldTests {
 
 	// Building
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aWideBrushLeavesTheChestBesideItAlone(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 4.5);
@@ -226,7 +229,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void undoLeavesWhatAFriendDropped(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 6; x <= 7; x++) {
@@ -251,7 +254,7 @@ public class SharedWorldTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void silkTouchKeepsWhatIsBuiltOnASlab(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.STONE_SLAB);
@@ -275,22 +278,22 @@ public class SharedWorldTests {
 
 	// Other people's land
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void halfABedOnClaimedLandStays(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 13.0, 8.5);
 		player.setYRot(-90.0F);
-		onFloor(helper, player, tiny(Items.RED_BED, 1), 15.5, 8.5);
+		onFloor(helper, player, tiny(Items.BED.pick(DyeColor.RED), 1), 15.5, 8.5);
 		BlockPos next = BLOCK.east();
-		helper.assertTrue(at(helper, 15, 0, 8).is(Blocks.RED_BED) && at(helper, next, 0, 0, 8).is(Blocks.RED_BED), "no bed across the border");
+		helper.assertTrue(at(helper, 15, 0, 8).is(Blocks.BED.pick(DyeColor.RED)) && at(helper, next, 0, 0, 8).is(Blocks.BED.pick(DyeColor.RED)), "no bed across the border");
 		ServerPlayer stranger = player(helper, 13.0, 8.5);
 		claimed(helper, next, () -> helper.assertFalse(PixelActions.remove(stranger, region(helper, 15, 0, 8)), "dug half of it"));
-		helper.assertTrue(at(helper, 15, 0, 8).is(Blocks.RED_BED) && at(helper, next, 0, 0, 8).is(Blocks.RED_BED), "bed gone");
+		helper.assertTrue(at(helper, 15, 0, 8).is(Blocks.BED.pick(DyeColor.RED)) && at(helper, next, 0, 0, 8).is(Blocks.BED.pick(DyeColor.RED)), "bed gone");
 		helper.assertTrue(PixelActions.remove(stranger, region(helper, 15, 0, 8)), "should come off otherwise");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void anAnchorDoesNotBlowUpOnClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, 2));
@@ -301,7 +304,7 @@ public class SharedWorldTests {
 		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(at(helper, 8, 0, 8).isAir(), "does not blow up at all")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void whoMayNotBuildMayNotWrite(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 6.5, 4.5);
@@ -309,19 +312,19 @@ public class SharedWorldTests {
 		LittleSigns.write(player, region(helper, 6, 0, 8), true, List.of("Keep", "out", "", ""));
 		ServerPlayer visitor = player(helper, 6.5, 4.5);
 		visitor.setGameMode(GameType.ADVENTURE);
-		for (ItemStack held : new ItemStack[] {tiny(Items.HONEYCOMB, 1), tiny(Items.RED_DYE, 1), ItemStack.EMPTY}) {
+		for (ItemStack held : new ItemStack[] {tiny(Items.HONEYCOMB, 1), tiny(Items.DYE.pick(DyeColor.RED), 1), ItemStack.EMPTY}) {
 			visitor.setItemInHand(InteractionHand.MAIN_HAND, held);
 			Testing.rightClick(visitor, Testing.hit(helper, BLOCK, Direction.NORTH, 6.5, 0.5, 8.5));
 		}
 		LittleSigns.write(visitor, region(helper, 6, 0, 8), true, List.of("Come", "in", "", ""));
 		LittleSigns.Writing writing = pixels(helper).writing(PixelGrid.index(6, 0, 8));
 		helper.assertFalse(writing.waxed(), "waxed it");
-		helper.assertValueEqual(writing.front().getMessage(0, false).getString(), "Keep", "first line");
+		helper.assertValueEqual(writing.front().getMessages(false).get(0).getString(), "Keep", "first line");
 		helper.assertFalse(writing.front().getColor() == net.minecraft.world.item.DyeColor.RED, "dyed it");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aSignOnClaimedLandKeepsWhatHoldsIt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 15, 2, 8, Blocks.OAK_PLANKS.defaultBlockState());
@@ -335,7 +338,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoLeavesASignOnClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		BlockPos next = BLOCK.east();
@@ -357,7 +360,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoGivesBackWhatAFriendPutOnIt(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 6.5);
@@ -375,7 +378,7 @@ public class SharedWorldTests {
 	}
 
 	/** What is put into the old one after that would be nowhere. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void whatIsBrokenAndPutBackWhileOpenShuts(GameTestHelper helper) {
 		floor(helper);
 		for (Block block : new Block[] {Blocks.CHEST, Blocks.BARREL, Blocks.DISPENSER, Blocks.HOPPER, Blocks.CRAFTER, Blocks.FURNACE, Blocks.SMOKER, Blocks.BREWING_STAND}) {
@@ -394,7 +397,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void undoNeedsWhatHeldIt(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.OAK_PLANKS.defaultBlockState());
@@ -409,7 +412,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aGolemTakesNothingFromClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		BlockPos next = BLOCK.east();
@@ -429,7 +432,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aGolemLeavesWhatHangsOnItOnClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		BlockPos next = BLOCK.east();
@@ -451,7 +454,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void halfABedOnClaimedLandDoesNotBlowUp(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos block = new BlockPos(helper.absolutePos(BLOCK).getX(), 140, helper.absolutePos(BLOCK).getZ());
@@ -463,7 +466,7 @@ public class SharedWorldTests {
 			nether.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
 		}
 		BlockPos head = new BlockPos(block.getX() * 16, block.getY() * 16, block.getZ() * 16 + 8);
-		BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
 		PixelLevel pixels = new PixelLevel(nether);
 		pixels.set(head, Pixel.built(bed.setValue(BlockStateProperties.BED_PART, BedPart.HEAD)));
 		pixels.set(head.west(), Pixel.built(bed));
@@ -477,7 +480,7 @@ public class SharedWorldTests {
 		} finally {
 			CLAIMS.remove(foot);
 		}
-		helper.assertTrue(new PixelLevel(nether).pixel(head).state().is(Blocks.RED_BED), "blew up with the foot on claimed land");
+		helper.assertTrue(new PixelLevel(nether).pixel(head).state().is(Blocks.BED.pick(DyeColor.RED)), "blew up with the foot on claimed land");
 		Testing.rightClick(stranger, click);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(new PixelLevel(nether).pixel(head).isAir(), "does not blow up at all"))
@@ -495,6 +498,7 @@ public class SharedWorldTests {
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		new EmbeddedChannel(connection);
 		player.connection = new ServerGamePacketListenerImpl(level.getServer(), connection, player, cookie);
+		Testing.ready(player);
 		player.setGameMode(GameType.SURVIVAL);
 		TinySize.setScale(player, TinySize.TINY_SCALE);
 		player.refreshDimensions();
@@ -504,30 +508,30 @@ public class SharedWorldTests {
 
 	// Homes
 
-	private static DimensionTransition comeBack(ServerPlayer player) {
+	private static TeleportTransition comeBack(ServerPlayer player) {
 		player.setHealth(0.0F);
-		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
+		TeleportTransition back = player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.DO_NOTHING);
 		player.setHealth(20.0F);
 		return back;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void everyoneHasTheirOwnBedInABlock(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer[] players = {player(helper, 2.5, 6.0), player(helper, 13.5, 6.0)};
 		int[] beds = {2, 13};
 		for (int i = 0; i < 2; i++) {
-			onFloor(helper, players[i], tiny(Items.RED_BED, 1), beds[i] + 0.5, 8.5);
-			helper.assertTrue(at(helper, beds[i], 0, 9).is(Blocks.RED_BED), "no bed");
+			onFloor(helper, players[i], tiny(Items.BED.pick(DyeColor.RED), 1), beds[i] + 0.5, 8.5);
+			helper.assertTrue(at(helper, beds[i], 0, 9).is(Blocks.BED.pick(DyeColor.RED)), "no bed");
 		}
 		for (int i = 0; i < 2; i++) {
 			players[i].setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 			Testing.rightClick(players[i], Testing.hit(helper, BLOCK, Direction.UP, beds[i] + 0.5, 0.55, 8.5));
-			helper.assertValueEqual(players[i].getRespawnPosition(), helper.absolutePos(BLOCK), "home");
+			helper.assertValueEqual(Testing.home(players[i]), helper.absolutePos(BLOCK), "home");
 		}
 		for (int i = 0; i < 2; i++) {
 			Vec3 bed = helper.absoluteVec(Testing.pixel(BLOCK, beds[i] + 0.5, 0, 9.0));
-			Vec3 back = comeBack(players[i]).pos();
+			Vec3 back = comeBack(players[i]).position();
 			helper.assertTrue(back.distanceTo(bed) < 3.0 / 16, "player " + i + " came back " + back.distanceTo(bed) * 16 + " pixels from their bed");
 		}
 		PixelActions.remove(players[0], region(helper, 2, 0, 8));
@@ -536,18 +540,18 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bigPlayersFromTheEndEndUpTinyWithoutRoom(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 5.5, 4.0);
-		onFloor(helper, player, tiny(Items.RED_BED, 1), 5.5, 6.5);
+		onFloor(helper, player, tiny(Items.BED.pick(DyeColor.RED), 1), 5.5, 6.5);
 		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 5.5, 0.55, 6.5));
 		TinySize.setScale(player, 1.0);
 		player.refreshDimensions();
 		// The game asks like this for every way out of the End but the first.
-		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
-		back.postDimensionTransition().onTransition(player);
+		TeleportTransition back = player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.DO_NOTHING);
+		back.postTeleportTransition().onTransition(player);
 		helper.assertFalse(TinySize.isTiny(player), "there is room to stay big");
 
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(4, 5, 4))) {
@@ -555,19 +559,19 @@ public class SharedWorldTests {
 				helper.setBlock(pos, Blocks.STONE);
 			}
 		}
-		back = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
-		player.setPos(back.pos());
-		back.postDimensionTransition().onTransition(player);
+		back = player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.DO_NOTHING);
+		player.setPos(back.position());
+		back.postTeleportTransition().onTransition(player);
 		helper.assertTrue(TinySize.isTiny(player), "big inside a little house");
 		helper.assertTrue(helper.getLevel().noCollision(player, player.getBoundingBox().deflate(1.0E-6)), "inside something");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aGiantFromTheEndIsOnlyTinyInALittleHouse(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 5.5, 4.0);
-		onFloor(helper, player, tiny(Items.RED_BED, 1), 5.5, 6.5);
+		onFloor(helper, player, tiny(Items.BED.pick(DyeColor.RED), 1), 5.5, 6.5);
 		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 5.5, 0.55, 6.5));
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(4, 5, 4))) {
@@ -578,16 +582,16 @@ public class SharedWorldTests {
 		TinySize.setScale(player, 1.0);
 		GiantSize.setScale(player, GiantSize.BIG);
 		player.refreshDimensions();
-		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
-		player.setPos(back.pos());
-		back.postDimensionTransition().onTransition(player);
+		TeleportTransition back = player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.DO_NOTHING);
+		player.setPos(back.position());
+		back.postTeleportTransition().onTransition(player);
 		helper.assertFalse(GiantSize.isGiant(player), "still a giant as well");
 		helper.assertTrue(Math.abs(player.getScale() - TinySize.TINY_SCALE) < 1.0E-6, "size " + player.getScale());
 		helper.assertTrue(helper.getLevel().noCollision(player, player.getBoundingBox().deflate(1.0E-6)), "inside something");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bigPlayersStayBigByALittleAnchorWithRoom(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos block = new BlockPos(helper.absolutePos(BLOCK).getX(), 160, helper.absolutePos(BLOCK).getZ());
@@ -599,18 +603,18 @@ public class SharedWorldTests {
 		pixels.set(anchor, Pixel.built(Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, 1)));
 		helper.assertTrue(pixels.write(), "could not build");
 		ServerPlayer player = elsewhere(nether, new Vec3(block.getX() + 0.5, block.getY(), block.getZ() + 0.3));
-		player.setRespawnPosition(Level.NETHER, block, 0.0F, false, false);
+		player.setRespawnPosition(new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(Level.NETHER, block, 0.0F, 0.0F), false), false);
 		TinySize.setScale(player, 1.0);
 		player.refreshDimensions();
-		DimensionTransition back = player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.DO_NOTHING);
-		back.postDimensionTransition().onTransition(player);
+		TeleportTransition back = player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.DO_NOTHING);
+		back.postTeleportTransition().onTransition(player);
 		helper.assertFalse(back.missingRespawnBlock(), "no way home");
 		helper.assertFalse(TinySize.isTiny(player), "there is room to stay big");
 		helper.assertValueEqual(new PixelLevel(nether).pixel(anchor).state().getValue(RespawnAnchorBlock.CHARGE), 1, "charge, as nobody died");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aRoofOverAChewerStopsTheMeal(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 8.5);
@@ -634,7 +638,7 @@ public class SharedWorldTests {
 
 	// Machines
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void loneTntGoesOffAndDoublesNothing(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 4; x <= 12; x++) {
@@ -661,7 +665,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aCrushedPieceComesOffOnce(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 4, 0, 8, Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST));
@@ -678,7 +682,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void pipesFillAComposterOneByOne(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 14, 8, Blocks.STONE.defaultBlockState());
@@ -689,7 +693,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aLittleHopperGetsTheBoneMeal(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.HOPPER.defaultBlockState());
@@ -701,7 +705,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aPipeLosesNothingInACartThatIsGone(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 0, 8, Blocks.RAIL.defaultBlockState());
@@ -709,7 +713,7 @@ public class SharedWorldTests {
 		LittleCart cart = helper.getLevel().getEntitiesOfClass(LittleCart.class, new AABB(helper.absolutePos(BLOCK))).getFirst();
 		IItemHandler pipe = pixels(helper).getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.WEST).orElseThrow(IllegalStateException::new);
 		helper.assertTrue(pipe.insertItem(0, tiny(Items.DIAMOND, 2), false).isEmpty(), "does not go in");
-		cart.destroy(helper.getLevel().damageSources().generic());
+		cart.hurtServer(helper.getLevel(), helper.getLevel().damageSources().generic(), 100.0F);
 		helper.assertValueEqual(pipe.insertItem(0, tiny(Items.DIAMOND, 3), false).getCount(), 3, "given back");
 		helper.assertTrue(pipe.extractItem(0, 1, false).isEmpty(), "something is still in it");
 		helper.assertValueEqual(count(helper, Items.DIAMOND), 2, "diamonds that fell out");
@@ -717,7 +721,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleDispenserWetsAndDriesStairs(GameTestHelper helper) {
 		floor(helper);
 		BlockState dispenser = Blocks.DISPENSER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST);
@@ -733,7 +737,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aCrafterGivesAComposterOnlyOneThing(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 2, 8, Blocks.CRAFTER.defaultBlockState().setValue(BlockStateProperties.ORIENTATION, FrontAndTop.DOWN_SOUTH));
@@ -747,7 +751,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aWholeStackSpreadsOverALittleCrafter(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 15, 8, Blocks.CRAFTER.defaultBlockState());
@@ -762,7 +766,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleTntLeavesBedrockAndChestsAlone(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(4, 1, 4))) {
 			helper.setBlock(pos, Blocks.BEDROCK);
@@ -790,7 +794,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 800)
+	@GameTest(structure = EMPTY, maxTicks = 800)
 	public static void littleLavaRunsFurtherInTheNether(GameTestHelper helper) {
 		ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 		BlockPos block = new BlockPos(40, 200, 40);
@@ -826,7 +830,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void littleLavaStopsShortInTheOverworld(GameTestHelper helper) {
 		floor(helper);
 		for (int x = 0; x < 16; x++) {
@@ -843,7 +847,7 @@ public class SharedWorldTests {
 
 	// Items
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBurntToyCarSpillsWhatIsInIt(GameTestHelper helper) {
 		floor(helper);
 		for (boolean small : new boolean[] {false, true}) {
@@ -860,10 +864,10 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void nothingIsLostAboveTheTopOfTheWorld(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		BlockPos top = helper.absolutePos(BLOCK).atY(level.getMaxBuildHeight() - 1);
+		BlockPos top = helper.absolutePos(BLOCK).atY(level.getMaxY());
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.OAK_PLANKS.defaultBlockState());
 		level.setBlockAndUpdate(top, Blocks.STONE.defaultBlockState());
@@ -879,7 +883,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyTippedArrowStaysTinyWithoutItsPotion(GameTestHelper helper) {
 		floor(helper);
 		for (boolean small : new boolean[] {true, false}) {
@@ -897,7 +901,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void noBlastBreaksATinyNetherStar(GameTestHelper helper) {
 		floor(helper);
 		Vec3 at = helper.absoluteVec(Vec3.atCenterOf(BLOCK));
@@ -910,19 +914,37 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyAxeKnocksATinyShieldAside(GameTestHelper helper) {
 		floor(helper);
-		ServerPlayer player = player(helper, 8.5, 6.5);
-		ServerPlayer other = player(helper, 8.5, 8.5);
-		ItemStack axe = tiny(Items.IRON_AXE, 1);
-		helper.assertTrue(axe.canDisableShield(tiny(Items.SHIELD, 1), player, other), "tiny shield");
-		helper.assertFalse(axe.canDisableShield(new ItemStack(Items.SHIELD), player, other), "big shield");
-		helper.assertFalse(tiny(Items.IRON_SWORD, 1).canDisableShield(tiny(Items.SHIELD, 1), player, other), "sword");
+		helper.assertTrue(knocksAside(helper, Items.IRON_AXE, player(helper, 8.5, 8.5), tiny(Items.SHIELD, 1)), "tiny shield");
+		helper.assertFalse(knocksAside(helper, Items.IRON_AXE, Testing.survivor(helper, new Vec3(2.5, 2.0, 2.8), Items.AIR), new ItemStack(Items.SHIELD)), "big shield");
+		helper.assertFalse(knocksAside(helper, Items.IRON_SWORD, player(helper, 8.5, 8.5), tiny(Items.SHIELD, 1)), "sword");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 400)
+	/** Whether somebody loses hold of their shield when this tiny weapon hits it. */
+	private static boolean knocksAside(GameTestHelper helper, Item weapon, ServerPlayer other, ItemStack shield) {
+		ServerPlayer player = player(helper, 8.5, 6.5);
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(weapon, 1));
+		// Newcomers cannot be hurt for the first three seconds.
+		for (int tick = 0; tick < 80; tick++) {
+			other.tick();
+		}
+		other.setItemInHand(InteractionHand.MAIN_HAND, shield);
+		other.lookAt(EntityAnchorArgument.Anchor.EYES, player.position());
+		other.startUsingItem(InteractionHand.MAIN_HAND);
+		for (int tick = 0; tick < 10; tick++) {
+			other.doTick();
+		}
+		helper.assertTrue(other.isBlocking(), "the shield is not up");
+		Testing.pvp(helper.getLevel(), true);
+		player.attack(other);
+		Testing.pvp(helper.getLevel(), false);
+		return other.getCooldowns().isOnCooldown(shield);
+	}
+
+	@GameTest(structure = EMPTY, maxTicks = 400)
 	public static void theWaterOfATinySpongeFillsTheBucket(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.FURNACE.defaultBlockState());
@@ -936,20 +958,20 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyToyCarStaysTiny(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 4.5);
 		onFloor(helper, player, tiny(ToyCars.ITEM.get(), 1), 8.5, 8.5);
 		ToyCar car = helper.getLevel().getEntitiesOfClass(ToyCar.class, new AABB(helper.absolutePos(BLOCK)).inflate(1.0)).getFirst();
 		ServerPlayer big = Testing.survivor(helper, new Vec3(0.5, 2.0, 0.5), Items.AIR);
-		big.interactOn(car, InteractionHand.MAIN_HAND);
-		ItemStack taken = big.getInventory().items.stream().filter(stack -> !stack.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
+		big.interactOn(car, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		ItemStack taken = big.getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
 		helper.assertTrue(TinyItem.isTiny(taken) && TinyItem.grow(taken).is(ToyCars.ITEM.get()), "picked up " + taken);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aWallKeepsTinySparksOut(GameTestHelper helper) {
 		floor(helper);
 		ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
@@ -975,7 +997,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void tinyPotionsFromBigDispensersHit(GameTestHelper helper) {
 		floor(helper);
 		Chicken chicken = chicken(helper, 8.5, 0, 8.5);
@@ -984,25 +1006,25 @@ public class SharedWorldTests {
 		for (int i = 0; i < 4; i++) {
 			LittleThrown.shoot(helper.getLevel(), above.add(0.0, i * 0.2, 0.0), new Vec3(0.0, -1.0, 0.0), potion, true);
 		}
-		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(chicken.hasEffect(MobEffects.MOVEMENT_SPEED), "missed")).thenSucceed();
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(chicken.hasEffect(MobEffects.SPEED), "missed")).thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyChorusFruitHasToWaitToo(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 8.5);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.CHORUS_FRUIT, 2));
-		player.getCooldowns().addCooldown(Items.CHORUS_FRUIT, 20);
+		player.getCooldowns().addCooldown(new ItemStack(Items.CHORUS_FRUIT), 20);
 		player.gameMode.useItem(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
 		helper.assertFalse(player.isUsingItem(), "another one right away");
-		player.getCooldowns().removeCooldown(Items.CHORUS_FRUIT);
+		player.getCooldowns().removeCooldown(player.getCooldowns().getCooldownGroup(new ItemStack(Items.CHORUS_FRUIT)));
 		player.gameMode.useItem(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
 		helper.assertTrue(player.isUsingItem(), "should eat it later");
 		player.stopUsingItem();
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleArmourStandIsSeenFromAfar(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = player(helper, 8.5, 4.5);
@@ -1014,11 +1036,11 @@ public class SharedWorldTests {
 	}
 
 	/** A server that stops must get to the end of the chunks to put away, also when one of them is still loading. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aChunkThatStillLoadsDoesNotKeepTheServerFromStopping(GameTestHelper helper) {
 		ChunkMap chunks = helper.getLevel().getChunkSource().chunkMap;
 		CircuitChunkMapAccessor access = (CircuitChunkMapAccessor) chunks;
-		long pos = new ChunkPos(helper.absolutePos(BLOCK)).toLong();
+		long pos = ChunkPos.containing(helper.absolutePos(BLOCK)).pack();
 		GenerationChunkHolder loading = chunks.acquireGeneration(pos);
 		access.shrinkbeyond$scheduleUnload(pos, (ChunkHolder) loading);
 		long giveUp = Util.getMillis() + 2000;
@@ -1029,7 +1051,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aPathOrFieldDropsWhatHungOnTheDirt(GameTestHelper helper) {
 		floor(helper);
 		BlockPos next = BLOCK.east();
@@ -1052,7 +1074,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDoorWithHalfOfItOnClaimedLandStays(GameTestHelper helper) {
 		floor(helper);
 		BlockState door = Blocks.OAK_DOOR.defaultBlockState();
@@ -1072,29 +1094,29 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theLastSliceLeavesWhatStandsOnItOnClaimedLand(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 14, 8, Blocks.OAK_PLANKS.defaultBlockState());
 		build(helper, 8, 15, 8, Blocks.CAKE.defaultBlockState().setValue(BlockStateProperties.BITES, 6));
-		set(helper, BLOCK.above(), 8, 0, 8, Pixel.built(Blocks.RED_CARPET.defaultBlockState()));
+		set(helper, BLOCK.above(), 8, 0, 8, Pixel.built(Blocks.CARPET.pick(DyeColor.RED).defaultBlockState()));
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8.5, 14, 6.5), Items.AIR);
 		player.getFoodData().setFoodLevel(10);
 		claimed(helper, BLOCK.above(), () -> Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8.2, 15.3, 8)));
-		helper.assertTrue(at(helper, BLOCK.above(), 8, 0, 8).is(Blocks.RED_CARPET) && at(helper, 8, 15, 8).is(Blocks.CAKE), "carpet or cake gone");
+		helper.assertTrue(at(helper, BLOCK.above(), 8, 0, 8).is(Blocks.CARPET.pick(DyeColor.RED)) && at(helper, 8, 15, 8).is(Blocks.CAKE), "carpet or cake gone");
 		helper.assertValueEqual(player.getFoodData().getFoodLevel(), 10, "food from a cake that stays");
 		// The cake itself is for everyone.
 		claimed(helper, BLOCK, () -> Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8.2, 15.3, 8)));
 		helper.assertTrue(at(helper, BLOCK.above(), 8, 0, 8).isAir() && at(helper, 8, 15, 8).isAir(), "should be eaten otherwise");
 		helper.assertValueEqual(player.getFoodData().getFoodLevel(), 12, "food");
-		helper.assertValueEqual(count(helper, Items.RED_CARPET), 1, "carpets on the floor");
+		helper.assertValueEqual(count(helper, Items.CARPET.pick(DyeColor.RED)), 1, "carpets on the floor");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aGiantLeavesABedWithHalfOfItOnClaimedLand(GameTestHelper helper) {
 		floor(helper);
-		BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
 		helper.setBlock(BLOCK, bed);
 		helper.setBlock(BLOCK.east(), bed.setValue(BlockStateProperties.BED_PART, BedPart.HEAD));
 		ServerPlayer stranger = Testing.survivor(helper, new Vec3(2.5, 2.0, 1.5), Items.AIR);
@@ -1116,7 +1138,7 @@ public class SharedWorldTests {
 		helper.assertTrue(pixels.write(), "could not fill the block");
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aComposterThatCannotBeEmptiedGivesNothing(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 1, 8, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, ComposterBlock.READY));
@@ -1137,13 +1159,13 @@ public class SharedWorldTests {
 	}
 
 	/** A pipe asks first what it would get, and a hopper adds that to what it has. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aComposterThatCannotBeEmptiedPromisesNothing(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, ComposterBlock.READY));
 		crowd(helper, 254);
 		helper.setBlock(BLOCK.below(), Blocks.HOPPER);
-		HopperBlockEntity hopper = helper.getBlockEntity(BLOCK.below());
+		HopperBlockEntity hopper = helper.getBlockEntity(BLOCK.below(), HopperBlockEntity.class);
 		hopper.setItem(0, tiny(Items.BONE_MEAL, 1));
 		for (int i = 0; i < 3; i++) {
 			HopperBlockEntity.suckInItems(helper.getLevel(), hopper);
@@ -1158,7 +1180,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aComposterThatCannotBeFilledTakesNothing(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 15, 8, Blocks.COMPOSTER.defaultBlockState());
@@ -1178,7 +1200,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLecternThatCannotShowItTakesNoBook(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.LECTERN.defaultBlockState());
@@ -1195,7 +1217,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anAnchorThatCannotBeChargedTakesNoGlowstone(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.RESPAWN_ANCHOR.defaultBlockState());
@@ -1213,7 +1235,7 @@ public class SharedWorldTests {
 	}
 
 	/** A block takes 255 kinds of things. The water has to stay in the bucket when there is no room for another. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBucketStaysFullWhenNothingMoreFitsInTheBlock(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.CAULDRON.defaultBlockState());
@@ -1232,7 +1254,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = TIMEOUT)
+	@GameTest(structure = EMPTY, maxTicks = TIMEOUT)
 	public static void aWetSignComesOffFallingSand(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 3, 8, Blocks.OAK_PLANKS.defaultBlockState());
@@ -1247,7 +1269,7 @@ public class SharedWorldTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTorchComesOffATrapdoorThatOpens(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(BlockStateProperties.HALF, Half.TOP));
@@ -1259,7 +1281,7 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleDripleafStandsInDeepWater(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 8, 0, 8, Blocks.CLAY.defaultBlockState());
@@ -1276,19 +1298,19 @@ public class SharedWorldTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aBundleLeavesTinyBoxesWhereTheyAre(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 8.5, 8.5);
 		for (Item box : new Item[] {Items.SHULKER_BOX, ToyCars.ITEM.get()}) {
 			SimpleContainer chest = new SimpleContainer(tiny(box, 1));
 			ItemStack bundle = new ItemStack(Items.BUNDLE);
-			bundle.overrideStackedOnOther(new Slot(chest, 0, 0, 0), ClickAction.SECONDARY, player);
+			bundle.overrideStackedOnOther(new Slot(chest, 0, 0, 0, Slot.Section.CONTAINER), ClickAction.SECONDARY, player);
 			helper.assertFalse(chest.getItem(0).isEmpty(), box + " is gone");
 		}
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 400)
+	@GameTest(structure = EMPTY, maxTicks = 400)
 	public static void aPipeBringsTheBucketForTheSponge(GameTestHelper helper) {
 		floor(helper);
 		build(helper, 0, 0, 8, Blocks.FURNACE.defaultBlockState());

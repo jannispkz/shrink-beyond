@@ -15,6 +15,8 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.InterpolationHandler;
+import net.minecraft.world.entity.LinearInterpolationHandler;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -69,7 +71,7 @@ public class LittleHook extends FishingHook {
 		hook.lure = (int) (EnchantmentHelper.getFishingTimeReduction(level, rod, player) * 20.0F);
 		hook.setOwner(player);
 		Vec3 way = player.getViewVector(1.0F);
-		hook.moveTo(player.getX() + way.x * 0.3 * SCALE, player.getEyeY(), player.getZ() + way.z * 0.3 * SCALE, player.getYRot(), player.getXRot());
+		hook.snapTo(player.getX() + way.x * 0.3 * SCALE, player.getEyeY(), player.getZ() + way.z * 0.3 * SCALE, player.getYRot(), player.getXRot());
 		hook.setDeltaMovement(way.scale(1.1 * SCALE));
 		level.addFreshEntity(hook);
 	}
@@ -82,8 +84,8 @@ public class LittleHook extends FishingHook {
 
 	/** The big one ignores where the server says it is, as it works that out itself. */
 	@Override
-	public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
-		this.setPos(x, y, z);
+	protected InterpolationHandler createInterpolationHandler() {
+		return LinearInterpolationHandler.create(this, 1);
 	}
 
 	@Override
@@ -130,6 +132,7 @@ public class LittleHook extends FishingHook {
 			this.fish(level);
 		}
 		this.move(MoverType.SELF, movement);
+		this.applyEffectsFromBlocks();
 		this.setDeltaMovement(this.onGround() || this.horizontalCollision ? Vec3.ZERO : movement.scale(0.92));
 	}
 
@@ -244,7 +247,7 @@ public class LittleHook extends FishingHook {
 			// A line this thin only drags what is tiny.
 			double strength = TinySize.fitsInTinyPlaces(this.hooked) ? 0.1 : 0.1 * SCALE;
 			this.hooked.setDeltaMovement(this.hooked.getDeltaMovement().add(player.position().subtract(this.position()).scale(strength)));
-			this.hooked.hurtMarked = true;
+			this.hooked.syncVelocity = true;
 			wear = this.hooked instanceof ItemEntity ? 3 : 5;
 		} else if (this.nibble > 0) {
 			LootParams params = new LootParams.Builder(level)
@@ -255,8 +258,8 @@ public class LittleHook extends FishingHook {
 				.withLuck(this.luck + player.getLuck())
 				.create(LootContextParamSets.FISHING);
 			List<ItemStack> caught = level.getServer().reloadableRegistries().getLootTable(BuiltInLootTables.FISHING).getRandomItems(params);
-			ItemFishedEvent event = ForgeEventFactory.onPlayerFishedItem(caught, this.onGround() ? 2 : 1, this);
-			if (event.isCanceled()) {
+			ItemFishedEvent event = new ItemFishedEvent(caught, this.onGround() ? 2 : 1, this);
+			if (ItemFishedEvent.BUS.post(event)) {
 				this.discard();
 				return event.getRodDamage();
 			}

@@ -2,15 +2,17 @@ package shrinkbeyond.dev;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Chicken;
-import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Ravager;
 import net.minecraft.world.entity.projectile.FishingHook;
@@ -21,17 +23,19 @@ import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.TurtleEggBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.size.Soaked;
+import shrinkbeyond.size.Soaked;
 
 /** Knocks, pulls and shoves, for giants and for the tiny. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class ShoveTests {
 	private static final String EMPTY = Testing.EMPTY;
 
@@ -83,7 +87,7 @@ public class ShoveTests {
 		return thrown / thrownUp(helper, light);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void blastsHardlyThrowGiants(GameTestHelper helper) {
 		double big = left(helper, 4.0);
 		double biggest = left(helper, 64.0);
@@ -95,7 +99,7 @@ public class ShoveTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void smallBodiesDoNotBudgeGiants(GameTestHelper helper) {
 		ServerPlayer friend = normal(helper, new Vec3(3.0, 2, 2.5));
 		ServerPlayer plain = normal(helper, new Vec3(2.5, 2, 2.5));
@@ -105,7 +109,7 @@ public class ShoveTests {
 		double on = pushedBy(big, friend) / usual;
 		helper.assertTrue(Math.abs(on - 1.0 / 16.0) < 0.01, "a friend hardly moves a giant, " + on);
 		ServerPlayer huge = giant(helper, new Vec3(2.5, 2, 2.5), 64.0);
-		Chicken chicken = helper.spawnWithNoFreeWill(EntityType.CHICKEN, new BlockPos(3, 2, 2));
+		Chicken chicken = helper.spawnWithNoFreeWill(EntityTypes.CHICKEN, new BlockPos(3, 2, 2));
 		chicken.setPos(helper.absoluteVec(new Vec3(3.0, 2, 2.5)));
 		helper.assertTrue(pushedBy(huge, chicken) < usual * 0.001, "a chicken does not move the biggest");
 		// The giant still shoves the small.
@@ -125,7 +129,7 @@ public class ShoveTests {
 		return pushed.getDeltaMovement().horizontalDistance();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aCrowdDoesNotCrushGiants(GameTestHelper helper) {
 		ServerPlayer big = giant(helper, new Vec3(2.5, 2, 2.5), 4.0);
 		ServerPlayer small = normal(helper, new Vec3(2.5, 2, 2.5));
@@ -140,7 +144,7 @@ public class ShoveTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bubblesAndCactusLeaveGiantsAlone(GameTestHelper helper) {
 		ServerPlayer big = giant(helper, new Vec3(2.5, 2, 2.5), 4.0);
 		ServerPlayer small = normal(helper, new Vec3(2.5, 2, 2.5));
@@ -148,7 +152,7 @@ public class ShoveTests {
 			settle(player);
 			player.setHealth(20.0F);
 			player.setDeltaMovement(Vec3.ZERO);
-			player.onAboveBubbleCol(false);
+			player.onAboveBubbleColumn(false, player.blockPosition());
 			player.onInsideBubbleColumn(false);
 		}
 		helper.assertValueEqual(big.getDeltaMovement().y, 0.0, "a column does not lift a giant");
@@ -158,10 +162,10 @@ public class ShoveTests {
 		helper.setBlock(cactus.below(), Blocks.SAND);
 		helper.setBlock(cactus, Blocks.CACTUS);
 		BlockPos at = helper.absolutePos(cactus);
-		big.invulnerableTime = 0;
-		small.invulnerableTime = 0;
-		helper.getLevel().getBlockState(at).entityInside(helper.getLevel(), at, big);
-		helper.getLevel().getBlockState(at).entityInside(helper.getLevel(), at, small);
+		big.damageCooldownTime = 0;
+		small.damageCooldownTime = 0;
+		helper.getLevel().getBlockState(at).entityInside(helper.getLevel(), at, big, InsideBlockEffectApplier.NOOP, true);
+		helper.getLevel().getBlockState(at).entityInside(helper.getLevel(), at, small, InsideBlockEffectApplier.NOOP, true);
 		helper.assertValueEqual(big.getHealth(), 20.0F, "cactus does not prick a giant");
 		helper.assertTrue(small.getHealth() < 20.0F, "it does prick others");
 		helper.succeed();
@@ -180,14 +184,10 @@ public class ShoveTests {
 
 	/** A riptide trident only works in water or rain, and nothing ticks these players into noticing either. */
 	private static void wet(ServerPlayer player) {
-		try {
-			ObfuscationReflectionHelper.findField(Entity.class, "wasTouchingWater").setBoolean(player, true);
-		} catch (IllegalAccessException e) {
-			throw new IllegalStateException(e);
-		}
+		((Soaked) player).shrinkbeyond$setSoaked(true);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void giantsDashFurtherWithRiptide(GameTestHelper helper) {
 		Vec3 at = new Vec3(2.5, 2, 2.5);
 		double usual = dash(helper, normal(helper, at));
@@ -197,11 +197,11 @@ public class ShoveTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void carefulGiantsSpareFieldsAndEggs(GameTestHelper helper) {
 		BlockPos field = new BlockPos(1, 2, 1);
 		BlockPos eggs = new BlockPos(3, 2, 3);
-		BlockState tilled = Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7);
+		BlockState tilled = Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE, 7);
 		helper.setBlock(field, tilled);
 		helper.setBlock(eggs.below(), Blocks.SAND);
 		helper.setBlock(eggs, Blocks.TURTLE_EGG.defaultBlockState().setValue(TurtleEggBlock.EGGS, 4));
@@ -230,9 +230,9 @@ public class ShoveTests {
 		state.getBlock().fallOn(helper.getLevel(), state, at, player, 3.0F);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aGolemTossesTheTinyByTheirSize(GameTestHelper helper) {
-		IronGolem golem = helper.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(1, 2, 1));
+		IronGolem golem = helper.spawnWithNoFreeWill(EntityTypes.IRON_GOLEM, new BlockPos(1, 2, 1));
 		double usual = tossed(golem, normal(helper, new Vec3(3.5, 2, 3.5)));
 		double small = tossed(golem, Testing.tiny(helper, new Vec3(3.5, 2, 3.5), Items.AIR));
 		helper.assertTrue(usual > 0.4, "a golem tosses someone normal up, " + usual);
@@ -246,11 +246,11 @@ public class ShoveTests {
 		player.setHealth(20.0F);
 		player.setOnGround(true);
 		player.setDeltaMovement(Vec3.ZERO);
-		golem.doHurtTarget(player);
+		golem.doHurtTarget(player.level(), player);
 		return player.getDeltaMovement().y;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aNormalRodDoesNotFlingTheTiny(GameTestHelper helper) {
 		ServerPlayer angler = normal(helper, new Vec3(2.5, 2, 2.5));
 		double usual = reeledIn(helper, angler, normal(helper, new Vec3(2.5, 2, 2.5)));
@@ -271,10 +271,10 @@ public class ShoveTests {
 	}
 
 	/** The roar, the wings and the boom push with the game's plain push, which already fits the tiny. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void shovesFitTheTinyAndHardlyMoveGiants(GameTestHelper helper) {
-		Ravager ravager = helper.spawnWithNoFreeWill(EntityType.RAVAGER, new BlockPos(1, 2, 1));
-		EnderDragon dragon = EntityType.ENDER_DRAGON.create(helper.getLevel());
+		Ravager ravager = helper.spawnWithNoFreeWill(EntityTypes.RAVAGER, new BlockPos(1, 2, 1));
+		EnderDragon dragon = EntityTypes.ENDER_DRAGON.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		Vec3 at = new Vec3(4.5, 2, 4.5);
 		ServerPlayer small = Testing.tiny(helper, at, Items.AIR);
 		ServerPlayer plain = normal(helper, at);

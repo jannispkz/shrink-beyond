@@ -1,18 +1,20 @@
 package shrinkbeyond.dev;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.effect.MobEffectInstance;
 import java.util.List;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.minecraft.core.Holder;
 import java.lang.reflect.Method;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -34,7 +36,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.car.ToyCars;
@@ -49,7 +51,7 @@ import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
 
 /** Tiny things that should work the way the normal ones do. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class SurvivalTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos FLOOR = new BlockPos(2, 2, 2);
@@ -62,7 +64,7 @@ public class SurvivalTests {
 
 	/** Clicks a face of one pixel in the space above the floor. */
 	private static void click(GameTestHelper helper, ServerPlayer player, int x, int y, int z, Direction face) {
-		Vec3 at = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
+		Vec3 at = new Vec3(x + 0.5, y + 0.5, z + 0.5).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.5));
 		Testing.rightClick(player, Testing.hit(helper, FLOOR.above(), face, at.x, at.y, at.z));
 	}
 
@@ -79,7 +81,7 @@ public class SurvivalTests {
 		return TinyItem.shrink(new ItemStack(item, count));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinySprintIsNotExtraFast(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setSprinting(true);
@@ -87,13 +89,13 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bigPlayersThrowTinyThingsAsFarAsOthers(GameTestHelper helper) {
 		for (int z = 0; z < 5; z++) {
 			helper.setBlock(new BlockPos(2, 1, z), Blocks.STONE);
 		}
 		ServerPlayer big = Testing.survivor(helper, new Vec3(2.5, 2.0, 0.5), Items.AIR);
-		ItemEntity item = big.drop(tiny(Items.IRON_INGOT, 1), false, true);
+		ItemEntity item = big.drop(tiny(Items.IRON_INGOT, 1), true, Prediction.SERVER_ONLY);
 		for (int tick = 0; tick < 100; tick++) {
 			item.tick();
 		}
@@ -102,7 +104,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyThingsWaitForWhoeverDied(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.getInventory().setItem(0, tiny(Items.IRON_INGOT, 3));
@@ -117,7 +119,7 @@ public class SurvivalTests {
 	}
 
 	// Long enough for a giant tested next door to tread on it, so it runs apart from them.
-	@GameTest(template = EMPTY, timeoutTicks = 400, batch = "slow")
+	@GameTest(structure = EMPTY, maxTicks = 400, environment = "slow")
 	public static void tinyFurnaceSmelts(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		putOnFloor(helper, player, tiny(Items.FURNACE, 1));
@@ -150,12 +152,12 @@ public class SurvivalTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void hitsAndBumpsMoveTinyPlayersALittle(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setDeltaMovement(Vec3.ZERO);
 		player.setOnGround(true);
-		player.knockback(0.4, 1.0, 0.0);
+		player.knockback(0.4, 1.0, 0.0, player.damageSources().generic(), 1.0F);
 		helper.assertTrue(player.getDeltaMovement().y < 0.03 && player.getDeltaMovement().horizontalDistance() < 0.03, "knocked back " + player.getDeltaMovement());
 		player.setDeltaMovement(Vec3.ZERO);
 		player.push(0.05, 0.0, 0.0);
@@ -163,7 +165,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void noRunningDustInTheAir(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setSprinting(true);
@@ -174,7 +176,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPlayersDrinkTinyDrinks(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.MILK_BUCKET, 1));
@@ -189,12 +191,12 @@ public class SurvivalTests {
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS)));
 		player.getMainHandItem().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
 		left = player.getMainHandItem().finishUsingItem(helper.getLevel(), player);
-		helper.assertTrue(player.hasEffect(MobEffects.MOVEMENT_SPEED), "the potion did nothing");
+		helper.assertTrue(player.hasEffect(MobEffects.SPEED), "the potion did nothing");
 		helper.assertTrue(TinyItem.isTiny(left) && TinyItem.grow(left).is(Items.GLASS_BOTTLE), "a tiny bottle is left, not " + left);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void differentTinyToolsStayApart(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		ItemStack worn = tiny(Items.DIAMOND_PICKAXE, 1);
@@ -233,7 +235,7 @@ public class SurvivalTests {
 	}
 
 	/** It keeps about three in ten of the wear away from armour, at any size, and three in four from tools. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void unbreakingDoesForTinyArmourWhatItDoesForArmour(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		ItemStack chestplate = new ItemStack(Items.IRON_CHESTPLATE);
@@ -249,7 +251,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyArmourWearsAndShieldsBlock(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.setItemSlot(EquipmentSlot.CHEST, tiny(Items.IRON_CHESTPLATE, 1));
@@ -262,7 +264,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyStewLeavesATinyBowl(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.getFoodData().setFoodLevel(5);
@@ -273,7 +275,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleCandlesGoTogether(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		putOnFloor(helper, player, tiny(Items.CANDLE, 3));
@@ -285,7 +287,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleTorchesCanBePointedAt(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		putOnFloor(helper, player, tiny(Items.TORCH, 1));
@@ -297,7 +299,7 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyToyCarsDrive(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		putOnFloor(helper, player, tiny(ToyCars.ITEM.get(), 1));
@@ -305,21 +307,21 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void fallsNeverHurtTheTiny(GameTestHelper helper) {
 		helper.setBlock(FLOOR, Blocks.STONE);
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = Testing.ready(helper.makeMockServerPlayerInLevel());
 		Testing.move(helper, player, Vec3.atBottomCenterOf(FLOOR.above()));
-		helper.assertTrue(!ForgeEventFactory.onLivingFall(player, 30.0F, 1.0F).isCanceled(), "a big fall hurts");
+		helper.assertTrue(ForgeEventFactory.onLivingFall(player, 30.0F, 1.0F) != null, "a big fall hurts");
 		TinySize.setScale(player, TinySize.TINY_SCALE);
 		player.refreshDimensions();
-		helper.assertTrue(ForgeEventFactory.onLivingFall(player, 30.0F, 1.0F).isCanceled(), "a tiny fall does not");
+		helper.assertTrue(ForgeEventFactory.onLivingFall(player, 30.0F, 1.0F) == null, "a tiny fall does not");
 
 		// Growing back on the way down only counts what comes after.
 		player.fallDistance = 30.0F;
 		helper.assertTrue(TinySize.grow(player), "room to grow");
 		helper.runAfterDelay(15, () -> {
-			helper.assertValueEqual(player.fallDistance, 0.0F, "fallen after growing");
+			helper.assertValueEqual((float) player.fallDistance, 0.0F, "fallen after growing");
 			helper.getLevel().getServer().getPlayerList().remove(player);
 			helper.succeed();
 		});
@@ -333,7 +335,7 @@ public class SurvivalTests {
 		}
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyMushroomsChangeYourSize(GameTestHelper helper) {
 		for (double scale : new double[] {TinySize.TINY_SCALE, TinySize.SPECK_SCALE}) {
 			for (var mushroom : new net.minecraft.world.item.Item[] {Items.BROWN_MUSHROOM, Items.RED_MUSHROOM}) {
@@ -355,19 +357,19 @@ public class SurvivalTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyMushroomWithNoRoomIsHandedBackTiny(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		helper.setBlock(FLOOR.above(2), Blocks.STONE);
 		Testing.hold(player, Items.BROWN_MUSHROOM, 1);
 		eat(player);
-		var held = player.getInventory().items.stream().filter(stack -> !stack.isEmpty()).toList();
+		var held = player.getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).toList();
 		helper.assertTrue(!TinySize.isChanging(player), "grew into the ceiling");
 		helper.assertTrue(held.size() == 1 && TinyItem.isTiny(held.get(0)) && held.get(0).getCount() == 1, "got back " + held);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void sneakingPlacesATinyMushroom(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		helper.setBlock(FLOOR, Blocks.PODZOL);
@@ -397,7 +399,7 @@ public class SurvivalTests {
 		return taken;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void pickingUpReachesAsFarAsYourSize(GameTestHelper helper) {
 		List<String> wrong = new java.util.ArrayList<>();
 		for (double scale : new double[] {1.0, TinySize.TINY_SCALE, TinySize.SPECK_SCALE}) {
@@ -436,7 +438,7 @@ public class SurvivalTests {
 		return orb.getDeltaMovement().x;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void experienceNoticesYouFromAsFarAsYourSize(GameTestHelper helper) {
 		List<String> wrong = new java.util.ArrayList<>();
 		for (double scale : new double[] {1.0, TinySize.TINY_SCALE, TinySize.SPECK_SCALE}) {
@@ -464,9 +466,10 @@ public class SurvivalTests {
 	/** Drops a splash potion from a block up, this far east of a player, and returns the health they have left. */
 	private static float splash(GameTestHelper helper, ServerPlayer player, Holder<Potion> brew, double beside, ServerPlayer thrower) {
 		player.setHealth(player.getMaxHealth());
-		player.invulnerableTime = 0;
-		ThrownPotion bottle = new ThrownPotion(helper.getLevel(), player.getX() + beside, player.getY() + 1.0, player.getZ());
-		bottle.setItem(PotionContents.createItemStack(Items.SPLASH_POTION, brew));
+		player.damageCooldownTime = 0;
+		AbstractThrownPotion bottle = new ThrownSplashPotion(
+			helper.getLevel(), player.getX() + beside, player.getY() + 1.0, player.getZ(), PotionContents.createItemStack(Items.SPLASH_POTION, brew)
+		);
 		bottle.setOwner(thrower);
 		bottle.setDeltaMovement(0.0, -0.5, 0.0);
 		for (int tick = 0; tick < 20 && !bottle.isRemoved(); tick++) {
@@ -476,7 +479,7 @@ public class SurvivalTests {
 		return player.getHealth();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void bottlesHurtTheTiny(GameTestHelper helper) {
 		helper.setBlock(FLOOR.east(), Blocks.STONE);
 		helper.setBlock(FLOOR.east(2), Blocks.STONE);

@@ -1,22 +1,21 @@
 package shrinkbeyond.client;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.Input;
+import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.RenderLivingEvent;
-import net.minecraftforge.common.MinecraftForge;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.Trip;
 import shrinkbeyond.giant.Orbit;
@@ -65,27 +64,26 @@ public final class TravelView {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.Clone event) -> {
+		ClientPlayerNetworkEvent.Clone.BUS.addListener(event -> {
 			if (isWaiting()) {
 				keepBelongings(event.getOldPlayer(), event.getNewPlayer());
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((MovementInputUpdateEvent event) -> {
+		MovementInputUpdateEvent.BUS.addListener(event -> {
 			if (isWaiting()) {
-				Input input = event.getInput();
-				input.forwardImpulse = 0.0F;
-				input.leftImpulse = 0.0F;
-				input.jumping = false;
+				ClientInput input = event.getInput();
+				Input keys = input.keyPresses;
+				input.moveVector = Vec2.ZERO;
+				input.keyPresses = new Input(false, false, false, false, false, keys.shift(), keys.sprint());
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((RenderLivingEvent.Pre<?, ?> event) -> {
-			Entity entity = event.getEntity();
-			Minecraft client = Minecraft.getInstance();
-			// The giants in the old pictures are not part of the new world.
-			if (before != null && !Giants.isDrawing() && entity != client.player && entity.position().distanceTo(client.gameRenderer.getMainCamera().getPosition()) > reach() * 0.6F) {
-				event.setCanceled(true);
-			}
-		});
+	}
+
+	/** The creatures of the new world that the old pictures still hide would be drawn in front of them. */
+	public static boolean hides(Entity entity) {
+		Minecraft client = client();
+		return before != null && !Panorama.isPhotographing() && entity != client.player
+			&& entity.position().distanceTo(client.gameRenderer.mainCamera().position()) > reach() * 0.6F;
 	}
 
 	/** Whether the new world is not there yet. */
@@ -180,7 +178,7 @@ public final class TravelView {
 		// Nobody should fall while they cannot see anything yet.
 		client.player.setDeltaMovement(Vec3.ZERO);
 		if (spot != null) {
-			client.player.moveTo(spot);
+			client.player.snapTo(spot);
 		}
 		readyTicks = spot != null && isWorldReady(client) ? readyTicks + 1 : 0;
 		if (readyTicks > 2 || now - startedAt > LONGEST_WAIT) {
@@ -208,7 +206,7 @@ public final class TravelView {
 		int chunks = fromAbove ? NEEDED_CHUNKS * 3 : NEEDED_CHUNKS;
 		for (int x = -chunks; x <= chunks; x++) {
 			for (int z = -chunks; z <= chunks; z++) {
-				if (!client.level.getChunkSource().hasChunk(client.player.chunkPosition().x + x, client.player.chunkPosition().z + z)) {
+				if (!client.level.getChunkSource().hasChunk(client.player.chunkPosition().x() + x, client.player.chunkPosition().z() + z)) {
 					return false;
 				}
 			}
@@ -219,7 +217,7 @@ public final class TravelView {
 			for (int pitch : NEEDED_ANGLES) {
 				Vec3 direction = Vec3.directionFromRotation(client.player.getXRot() + pitch, client.player.getYRot() + yaw);
 				BlockHitResult hit = client.level.clip(new ClipContext(eyes, eyes.add(direction.scale(range)), ClipContext.Block.VISUAL, ClipContext.Fluid.ANY, client.player));
-				if (hit.getType() != HitResult.Type.MISS && !client.levelRenderer.isSectionCompiled(hit.getBlockPos())) {
+				if (hit.getType() != HitResult.Type.MISS && !client.levelRenderer.isSectionCompiledAndVisible(hit.getBlockPos(), 0L)) {
 					return false;
 				}
 			}
@@ -229,7 +227,7 @@ public final class TravelView {
 
 	/** How much of the new world has grown, from 0 to 1. */
 	static float progress() {
-		return before == null ? 1.0F : arrivedAt == 0 ? 0.0F : Mth.clamp((float) (Util.getMillis() - arrivedAt) / growing(), 0.0F, 1.0F);
+		return before == null ? 1.0F : arrivedAt == 0 ? 0.0F : Math.clamp((float) (Util.getMillis() - arrivedAt) / growing(), 0.0F, 1.0F);
 	}
 
 	private static long growing() {
@@ -239,7 +237,7 @@ public final class TravelView {
 	/** Beyond this many blocks, the old surroundings hide the new ones. */
 	static float reach() {
 		float near = client().player.getEyeHeight() * 0.5F;
-		float far = client().gameRenderer.getRenderDistance() * 2.5F;
+		float far = (client().options.getEffectiveRenderDistance() * 16.0F) * 2.5F;
 		return near * (float) Math.pow(far / near, Math.min(1.0F, progress() / 0.6F));
 	}
 
@@ -269,9 +267,9 @@ public final class TravelView {
 		return isSkyHidden() || Panorama.isPhotographing();
 	}
 
-	static void drawSky(Matrix4f view) {
-		if (before != null) {
-			before.draw(view, 1.0F, 1.0F - (float) Mth.smoothstep(Mth.clamp((progress() - 0.4F) / 0.6F, 0.0F, 1.0F)));
+	static void drawSky() {
+		if (before != null && !Panorama.isPhotographing()) {
+			before.draw(1.0F, 1.0F - (float) Mth.smoothstep((float) Math.clamp((progress() - 0.4F) / 0.6F, 0.0F, 1.0F)));
 		}
 	}
 
@@ -280,7 +278,7 @@ public final class TravelView {
 		if (before == null) {
 			return 0.0;
 		}
-		double time = arrivedAt == 0 ? 0.0 : Mth.clamp((double) (Util.getMillis() - arrivedAt - SINKING_AFTER) / SINKING, 0.0, 1.0);
-		return height * (1.0 - Mth.smoothstep(time));
+		double time = arrivedAt == 0 ? 0.0 : Math.clamp((double) (Util.getMillis() - arrivedAt - SINKING_AFTER) / SINKING, 0.0, 1.0);
+		return height * (1.0 - Mth.smoothstep((float) time));
 	}
 }

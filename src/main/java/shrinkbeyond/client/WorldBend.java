@@ -1,9 +1,9 @@
 package shrinkbeyond.client;
 
-import net.minecraft.Util;
+import java.util.Set;
+import net.minecraft.util.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -14,13 +14,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.FrustumIntersection;
-import org.joml.Matrix3f;
-import org.joml.Quaternionf;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL20;
 import shrinkbeyond.giant.Bend;
 import shrinkbeyond.giant.GiantSize;
-import shrinkbeyond.mixin.client.ShadersAccessor;
 
 /**
  * Curves the world away from a giant. The shaders that draw things in the world move every point, culling and the
@@ -28,9 +23,11 @@ import shrinkbeyond.mixin.client.ShadersAccessor;
  */
 public final class WorldBend {
 	private static final String MAIN = "void main()";
+	private static final Set<String> WORLD = Set.of(
+		"block.vsh", "clouds.vsh", "debug_point.vsh", "entity.vsh", "glint.vsh", "item.vsh", "particle.vsh", "terrain.vsh", "text.vsh", "world_border.vsh"
+	);
 	private static final String FUNCTION = """
-		uniform float shrinkbeyond_curve;
-		uniform vec3 shrinkbeyond_middle;
+		#include <minecraft:globals.glsl>
 
 		// Around a bent world the fog only counts how far to the side something is, not how far down.
 		vec3 shrinkbeyond_level(vec3 point) {
@@ -50,16 +47,9 @@ public final class WorldBend {
 		}
 
 		""";
-	private static final String CLOUDS = "rendertype_clouds";
-	/** The game hands the clouds over turned towards the camera already, so they are turned back first. */
-	private static final String CLOUD_SPOT = "vec4 pos = ModelViewMat * vec4(Position, 1.0);";
-	private static final String BENT_CLOUD_SPOT = CLOUD_SPOT + """
-
-		    vec3 shrinkbeyond_flat = transpose(shrinkbeyond_view) * pos.xyz;
-		    pos = vec4(shrinkbeyond_view * shrinkbeyond_bend(shrinkbeyond_flat), 1.0);
-		""";
-	private static final String CLOUD_COLOUR = "vertexColor = Color;";
-	/** The sheet of clouds is square and not very big, so around a bent world it thins out before its edge shows. */
+	private static final String CLOUD_SPOT = "* CellSize) + CloudOffset;";
+	private static final String CLOUD_COLOUR = "* CloudColor;";
+	/** The sheet of clouds reaches far, and around a bent world it thins out before it would wrap around to the other side. */
 	private static final String FADED_CLOUD_COLOUR = CLOUD_COLOUR + """
 
 		    if (shrinkbeyond_curve > 0.0) {
@@ -71,7 +61,6 @@ public final class WorldBend {
 	/** How quickly the bend follows a change. */
 	private static final double SETTLES_IN = 150.0;
 
-	private static final float[] VIEW = new float[9];
 	private static double curve;
 	/** The spot on the ground the world curves away from. */
 	private static Vec3 middle = Vec3.ZERO;
@@ -82,35 +71,31 @@ public final class WorldBend {
 	private WorldBend() {
 	}
 
-	/** Whether this shader draws things that are somewhere in the world. */
-	private static boolean isWorldShader(String name) {
-		return name.equals("particle")
-			|| name.startsWith("rendertype_") && !name.startsWith("rendertype_gui") && !name.equals("rendertype_clouds");
+	/** Whether this file places the points of things that are somewhere in the world. */
+	static boolean isWorldShader(String path) {
+		String name = path.substring(path.lastIndexOf('/') + 1);
+		return path.startsWith("shaders/core/") && name.endsWith(".vsh") && (name.startsWith("rendertype_") || WORLD.contains(name));
 	}
 
 	/** Adds the bend to the half of a shader that places points. */
-	public static String patch(String name, String source) {
-		if (name.equals(CLOUDS) && source.contains(MAIN) && source.contains(CLOUD_SPOT)) {
-			return source.replace(CLOUD_SPOT, BENT_CLOUD_SPOT)
-				.replace(CLOUD_COLOUR, FADED_CLOUD_COLOUR)
-				.replace(MAIN, "uniform mat3 shrinkbeyond_view;\n" + FUNCTION + MAIN);
-		}
-		if (!isWorldShader(name) || !source.contains(MAIN)) {
+	public static String patch(String path, String source) {
+		if (!isWorldShader(path) || !source.contains(MAIN)) {
 			return source;
 		}
-		String bent = source
-			.replace("ModelViewMat * vec4(Position, 1.0)", "ModelViewMat * vec4(shrinkbeyond_bend(Position), 1.0)")
-			.replace("ModelViewMat * vec4(pos, 1.0)", "ModelViewMat * vec4(shrinkbeyond_bend(pos), 1.0)")
-			.replace("ModelViewMat * vec4(Position + Normal, 1.0)", "ModelViewMat * vec4(shrinkbeyond_bend(Position + Normal), 1.0)")
-			.replace("fog_distance(pos, FogShape)", "fog_distance(shrinkbeyond_level(pos), FogShape)")
-			.replace("fog_distance(Position, FogShape)", "fog_distance(shrinkbeyond_level(Position), FogShape)");
+		String bent = path.endsWith("/clouds.vsh")
+			? source.replace(CLOUD_SPOT, CLOUD_SPOT + "\n    vec3 shrinkbeyond_flat = pos;\n    pos = shrinkbeyond_bend(pos);").replace(CLOUD_COLOUR, FADED_CLOUD_COLOUR)
+			: source
+				.replace("ModelViewMat * vec4(Position, 1.0)", "ModelViewMat * vec4(shrinkbeyond_bend(Position), 1.0)")
+				.replace("ModelViewMat * vec4(pos, 1.0)", "ModelViewMat * vec4(shrinkbeyond_bend(pos), 1.0)")
+				.replace("ModelViewMat * vec4(Position + Normal, 1.0)", "ModelViewMat * vec4(shrinkbeyond_bend(Position + Normal), 1.0)")
+				.replace("_distance(pos)", "_distance(shrinkbeyond_level(pos))")
+				.replace("_distance(Position)", "_distance(shrinkbeyond_level(Position))");
 		return bent.equals(source) ? source : bent.replace(MAIN, FUNCTION + MAIN);
 	}
 
 	/** Called before the world is drawn. */
-	static void begin(Camera camera) {
-		Entity entity = camera.getEntity();
-		float partialTick = camera.getPartialTickTime();
+	static void begin(Camera camera, float partialTick) {
+		Entity entity = camera.entity();
 		Vec3 feet = entity.getPosition(partialTick);
 		long now = Util.getMillis();
 		double step = Math.min(1.0, (now - lastFrame) / SETTLES_IN);
@@ -120,7 +105,7 @@ public final class WorldBend {
 		if (wanted != target) {
 			target = wanted;
 			// Other parts of the world are in view now.
-			Minecraft.getInstance().levelRenderer.needsUpdate();
+			Minecraft.getInstance().levelRenderer.sectionOcclusionGraph().invalidate();
 		}
 		// Whoever arrives from another world sees this one the way it is from the first moment.
 		if (curve == 0.0 || TravelView.isActive()) {
@@ -135,8 +120,16 @@ public final class WorldBend {
 		double floor = entity.onGround() ? feet.y : Math.min(ground, feet.y);
 		ground += (floor - ground) * step;
 		middle = new Vec3(feet.x, ground, feet.z);
-		new Matrix3f().rotation(camera.rotation().conjugate(new Quaternionf())).get(VIEW);
-		upload(curve, middle.subtract(camera.getPosition()));
+	}
+
+	/** How much it bends, which is one over the radius of the ball. */
+	static double curve() {
+		return curve;
+	}
+
+	/** The spot it bends away from, as seen from the camera. */
+	static Vec3 middle(Vec3 camera) {
+		return middle.subtract(camera);
 	}
 
 	/** How far to the side of the giant this spot is. */
@@ -159,35 +152,9 @@ public final class WorldBend {
 		return 1.0 / curve;
 	}
 
-	/** Called when the world is done, because the same shaders also draw the screens. */
-	static void end() {
-		if (curve > 0.0) {
-			upload(0.0, Vec3.ZERO);
-		}
-	}
-
 	static void reset() {
-		end();
 		curve = 0.0;
 		target = 0.0;
-	}
-
-	private static void upload(double curve, Vec3 middle) {
-		int current = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-		for (ShaderInstance shader : ((ShadersAccessor) Minecraft.getInstance().gameRenderer).shrinkbeyond$getShaders().values()) {
-			boolean clouds = shader.getName().equals(CLOUDS);
-			if (!clouds && !isWorldShader(shader.getName())) {
-				continue;
-			}
-			int program = shader.getId();
-			GL20.glUseProgram(program);
-			if (clouds) {
-				GL20.glUniformMatrix3fv(GL20.glGetUniformLocation(program, "shrinkbeyond_view"), false, VIEW);
-			}
-			GL20.glUniform1f(GL20.glGetUniformLocation(program, "shrinkbeyond_curve"), (float) curve);
-			GL20.glUniform3f(GL20.glGetUniformLocation(program, "shrinkbeyond_middle"), (float) middle.x, (float) middle.y, (float) middle.z);
-		}
-		GL20.glUseProgram(current);
 	}
 
 	/** Whether a box that looked out of view is in view after bending it. */
@@ -224,7 +191,7 @@ public final class WorldBend {
 	/** What the player looks at while the world is bent, or null when it is not. */
 	@Nullable
 	public static HitResult pick(Entity entity, double range, float partialTick, boolean fluids) {
-		if (curve <= 0.0 || !entity.level().isClientSide || entity != Minecraft.getInstance().getCameraEntity()) {
+		if (curve <= 0.0 || !entity.level().isClientSide() || entity != Minecraft.getInstance().getCameraEntity()) {
 			return null;
 		}
 		Vec3 eye = entity.getEyePosition(partialTick);
@@ -242,7 +209,7 @@ public final class WorldBend {
 			}
 			from = to;
 		}
-		return BlockHitResult.miss(from, Direction.getNearest(view.x, view.y, view.z), BlockPos.containing(from));
+		return BlockHitResult.miss(from, Direction.getApproximateNearest(view.x, view.y, view.z), BlockPos.containing(from));
 	}
 
 	/**
@@ -272,6 +239,6 @@ public final class WorldBend {
 		if (at.closerThan(eye, range)) {
 			return hit;
 		}
-		return BlockHitResult.miss(at, Direction.getNearest(at.x - eye.x, at.y - eye.y, at.z - eye.z), BlockPos.containing(at));
+		return BlockHitResult.miss(at, Direction.getApproximateNearest(at.x - eye.x, at.y - eye.y, at.z - eye.z), BlockPos.containing(at));
 	}
 }

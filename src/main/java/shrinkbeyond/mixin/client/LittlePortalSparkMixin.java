@@ -2,7 +2,7 @@ package shrinkbeyond.mixin.client;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.PortalParticle;
-import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -14,12 +14,12 @@ import shrinkbeyond.size.TinySize;
 
 /** The sparks of a portal come back to where they were made, from up to a block away. Those of a little one from a pixel. */
 @Mixin(PortalParticle.class)
-abstract class LittlePortalSparkMixin extends TextureSheetParticle {
+abstract class LittlePortalSparkMixin extends SingleQuadParticle {
 	@Unique
 	private Vec3 shrinkbeyond$start;
 
 	private LittlePortalSparkMixin(ClientLevel level, double x, double y, double z) {
-		super(level, x, y, z);
+		super(level, x, y, z, null);
 	}
 
 	@Inject(method = "tick", at = @At("HEAD"))

@@ -23,7 +23,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
@@ -36,7 +36,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Working;
@@ -60,13 +59,13 @@ public final class Materials {
 	 * Blocks that are made of an item: storage blocks and things made of iron. Silk touch changes nothing about these, or
 	 * every pixel of a storage block would be nine of what it is made of. Ores give what the game itself gives for them.
 	 */
-	private static final Map<Block, Item> ITEMS = Map.ofEntries(
+	private static final Map<Block, Item> ITEMS = new HashMap<>(Map.ofEntries(
 		Map.entry(Blocks.IRON_BLOCK, Items.IRON_INGOT),
 		Map.entry(Blocks.RAW_IRON_BLOCK, Items.RAW_IRON),
 		Map.entry(Blocks.GOLD_BLOCK, Items.GOLD_INGOT),
 		Map.entry(Blocks.RAW_GOLD_BLOCK, Items.RAW_GOLD),
-		Map.entry(Blocks.COPPER_BLOCK, Items.COPPER_INGOT),
-		Map.entry(Blocks.WAXED_COPPER_BLOCK, Items.COPPER_INGOT),
+		Map.entry(Blocks.COPPER_BLOCK.weathering().unaffected(), Items.COPPER_INGOT),
+		Map.entry(Blocks.COPPER_BLOCK.waxed().unaffected(), Items.COPPER_INGOT),
 		Map.entry(Blocks.RAW_COPPER_BLOCK, Items.RAW_COPPER),
 		Map.entry(Blocks.NETHERITE_BLOCK, Items.NETHERITE_INGOT),
 		Map.entry(Blocks.DIAMOND_BLOCK, Items.DIAMOND),
@@ -77,13 +76,18 @@ public final class Materials {
 		Map.entry(Blocks.HAY_BLOCK, Items.WHEAT),
 		Map.entry(Blocks.BONE_BLOCK, Items.BONE_MEAL),
 		Map.entry(Blocks.SLIME_BLOCK, Items.SLIME_BALL),
+		Map.entry(Blocks.RESIN_BLOCK, Items.RESIN_CLUMP),
 		Map.entry(Blocks.DRIED_KELP_BLOCK, Items.DRIED_KELP),
 		Map.entry(Blocks.ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.CHIPPED_ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.DAMAGED_ANVIL, Items.IRON_INGOT),
 		Map.entry(Blocks.IRON_BARS, Items.IRON_INGOT),
 		Map.entry(Blocks.CAULDRON, Items.IRON_INGOT)
-	);
+	));
+
+	static {
+		Blocks.COPPER_BARS.forEach(bars -> ITEMS.put(bars, Items.COPPER_INGOT));
+	}
 
 	/** Which block stairs, slabs and the like are cut from. */
 	private static final class Cut {
@@ -106,21 +110,21 @@ public final class Materials {
 
 	static void register() {
 		// Which planks a log is made of comes from the recipes, which change with the world and its data packs.
-		MinecraftForge.EVENT_BUS.addListener((TagsUpdatedEvent event) -> MADE_OF.clear());
+		TagsUpdatedEvent.BUS.addListener(event -> MADE_OF.clear());
 	}
 
 	/** Adds the tiny piece one natural pixel of this material gives to what a player is about to get. */
 	static void gather(ServerPlayer player, ItemStack held, BlockPos pos, BlockState material, Map<Item, Long> parts) {
 		ItemStack tool = TinyItem.grow(held);
-		Item item = pieceOf(player.serverLevel(), pos, material, player, tool);
+		Item item = pieceOf(player.level(), pos, material, player, tool);
 		if (item != null) {
 			// Fortune does nothing for storage blocks and other things made of an item, as at normal size.
 			double times = ITEMS.containsKey(material.getBlock())
 				? 1.0
-				: Fortune.times(player.serverLevel(), pos, madeOf(player.serverLevel(), material), player, tool, item);
+				: Fortune.times(player.level(), pos, madeOf(player.level(), material), player, tool, item);
 			parts.merge(item, Math.round(PIECE * times), Long::sum);
 		}
-		experience(player.serverLevel(), pos, material, tool, parts);
+		experience(player.level(), pos, material, tool, parts);
 	}
 
 	/** Mining ore teaches as much as it does at normal size, shared over its flecks. Silk touch gets none. */
@@ -128,7 +132,7 @@ public final class Materials {
 		var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
 		int fortune = EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.FORTUNE), tool);
 		int silkTouch = EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.SILK_TOUCH), tool);
-		int whole = material.getExpDrop(level, level.random, pos, fortune, silkTouch);
+		int whole = material.getExpDrop(level, level.getRandom(), pos, fortune, silkTouch);
 		if (whole > 0) {
 			int pixels = Ores.has(material) ? Ores.scatter(material, pos).cardinality() : PixelGrid.VOLUME;
 			parts.merge(EXPERIENCE, Math.round((double) PIECE * whole / Math.max(1, pixels)), Long::sum);
@@ -161,7 +165,7 @@ public final class Materials {
 			return 2;
 		}
 		// Six ingots make sixteen, and four blocks with two bricks make six fences.
-		return block == Blocks.IRON_BARS ? 3 : block == Blocks.NETHER_BRICK_FENCE ? 2 : 1;
+		return block.defaultBlockState().is(BlockTags.BARS) ? 3 : block == Blocks.NETHER_BRICK_FENCE ? 2 : 1;
 	}
 
 	/** Adds the tiny piece of one pixel that is known to give this item. */
@@ -187,8 +191,8 @@ public final class Materials {
 	@Nullable
 	private static Block craftedFrom(ServerLevel level, Block block) {
 		CraftingInput input = CraftingInput.of(1, 1, List.of(new ItemStack(block)));
-		return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level)
-			.map(recipe -> recipe.value().assemble(input, level.registryAccess()).getItem())
+		return level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level)
+			.map(recipe -> recipe.value().assemble(input).getItem())
 			.map(item -> item instanceof BlockItem result ? result.getBlock() : null)
 			.orElse(null);
 	}
@@ -219,7 +223,7 @@ public final class Materials {
 		// digging it would hand out buckets of it.
 		// A shulker box falls out by itself, with what is in it, see LittleContainer.
 		// Of a bed only the head gives it back, as at normal size.
-		upperHalf |= state.getBlock() instanceof BedBlock && state.getValue(BedBlock.PART) == BedPart.FOOT;
+		upperHalf |= state.getBlock() instanceof AbstractBedBlock && state.getValue(AbstractBedBlock.PART) == BedPart.FOOT;
 		if (upperHalf || state.getBlock() instanceof CakeBlock || state.is(Blocks.POWDER_SNOW) || state.getBlock() instanceof ShulkerBoxBlock) {
 			return List.of();
 		}
@@ -242,7 +246,7 @@ public final class Materials {
 		List<ItemStack> whole = new ArrayList<>();
 		parts.forEach((item, more) -> {
 			String id = BuiltInRegistries.ITEM.getKey(item).toString();
-			long before = left.getLong(id);
+			long before = left.getLongOr(id, 0L);
 			int pieces = (int) Math.max(0, (before + more) / PIECE);
 			long after = before + more - pieces * PIECE;
 			left.putLong(id, after);
@@ -250,7 +254,7 @@ public final class Materials {
 			change.put(item, item == EXPERIENCE ? (Long) more : (Long) (after - before));
 			if (item == EXPERIENCE) {
 				if (pieces > 0) {
-					TinyOrbs.award(player.serverLevel(), player.position(), pieces);
+					TinyOrbs.award(player.level(), player.position(), pieces);
 				}
 			} else if (pieces > 0) {
 				ItemStack stack = TinyItem.shrink(new ItemStack(item));
@@ -266,16 +270,16 @@ public final class Materials {
 		CompoundTag left = leftOver(player);
 		change.forEach((item, amount) -> {
 			String id = BuiltInRegistries.ITEM.getKey(item).toString();
-			left.putLong(id, left.getLong(id) - amount);
+			left.putLong(id, left.getLongOr(id, 0L) - amount);
 		});
 	}
 
 	/** Kept with the player, also when they die. */
 	private static CompoundTag leftOver(ServerPlayer player) {
 		CompoundTag data = player.getPersistentData();
-		CompoundTag kept = data.getCompound(ServerPlayer.PERSISTED_NBT_TAG);
+		CompoundTag kept = data.getCompoundOrEmpty(ServerPlayer.PERSISTED_NBT_TAG);
 		data.put(ServerPlayer.PERSISTED_NBT_TAG, kept);
-		CompoundTag left = kept.getCompound(SAVED);
+		CompoundTag left = kept.getCompoundOrEmpty(SAVED);
 		kept.put(SAVED, left);
 		return left;
 	}

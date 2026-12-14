@@ -8,13 +8,14 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -23,7 +24,7 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.giant.GiantSize;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
@@ -34,14 +35,13 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.ProjectileImpactEvent;
@@ -68,7 +68,7 @@ public final class TinySize {
 	/** How much of the usual distance a tiny player is noticed from. */
 	public static final double NOTICED = 0.1;
 
-	static final ResourceLocation MODIFIER = ShrinkBeyond.id("tiny");
+	static final Identifier MODIFIER = ShrinkBeyond.id("tiny");
 	private static final int CHANGE_TICKS = 10;
 	private static final float BOTTLE_DAMAGE = 4.0F;
 
@@ -100,29 +100,30 @@ public final class TinySize {
 	public static void register() {
 		((SmallestValue) Attributes.SCALE.value()).shrinkbeyond$setMinValue(SPECK_SCALE);
 		TinyAnimals.register();
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tickChanges(event.getServer()));
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> finishChanging(event.getEntity()));
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> tickChanges(event.server()));
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> finishChanging(event.getEntity()));
 		// A server that stops saves everybody first, and not all of them leave the usual way after that.
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> event.getServer().getPlayerList().getPlayers().forEach(TinySize::finishChanging));
+		ServerStoppingEvent.BUS.addListener(event -> event.getServer().getPlayerList().getPlayers().forEach(TinySize::finishChanging));
 		// Leaving the End makes a new player object without modifiers, which would reset the size.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.Clone event) -> {
+		PlayerEvent.Clone.BUS.addListener(event -> {
 			if (!event.isWasDeath() && isTiny(event.getOriginal())) {
 				setScale(event.getEntity(), scaleOf(event.getOriginal()));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((ProjectileImpactEvent event) -> {
-			if (event.getProjectile() instanceof ThrownPotion bottle && !bottle.level().isClientSide) {
+		ProjectileImpactEvent.BUS.addListener(event -> {
+			if (event.getProjectile() instanceof AbstractThrownPotion bottle && !bottle.level().isClientSide()) {
 				breakOnTheTiny(bottle, event.getRayTraceResult());
 			}
 		});
 		// The air slows someone this small long before they are fast enough to get hurt.
-		MinecraftForge.EVENT_BUS.addListener((LivingFallEvent event) -> {
+		LivingFallEvent.BUS.addListener(event -> {
 			if (isTiny(event.getEntity()) || TinyAnimals.is(event.getEntity())) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// A hit throws a tiny player as far for their size as anyone else, not across the room.
-		MinecraftForge.EVENT_BUS.addListener((LivingKnockBackEvent event) -> {
+		LivingKnockBackEvent.BUS.addListener(event -> {
 			LivingEntity struck = event.getEntity();
 			double strength = event.getStrength() * scaleOf(struck);
 			// The game does not say who knocks, but it noted who has just hit.
@@ -132,19 +133,20 @@ public final class TinySize {
 			event.setStrength((float) strength);
 		});
 		// Someone tiny barely hurts what is far bigger than them.
-		MinecraftForge.EVENT_BUS.addListener((LivingHurtEvent event) ->
-			event.setAmount((float) (event.getAmount() * force(event.getSource().getDirectEntity(), event.getEntity()))));
+		LivingHurtEvent.BUS.addListener(event -> {
+			event.setAmount((float) (event.getAmount() * force(event.getSource().getDirectEntity(), event.getEntity())));
+		});
 		// Arrows and thrown things start just under the eyes, and that much lower than a tiny player's eyes is the floor.
-		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+		EntityJoinLevelEvent.BUS.addListener(event -> {
 			if (!event.loadedFromDisk() && event.getEntity() instanceof Projectile thrown && thrown.getOwner() instanceof Player player && isTiny(player)
 				&& Math.abs(thrown.getY() - (player.getEyeY() - 0.1F)) < 1.0E-4) {
 				thrown.setPos(thrown.getX(), player.getEyeY() - 0.1F * scaleOf(player), thrown.getZ());
 			}
 		});
 		// Tiny players were saved with no fall damage at all before.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> setModifier(event.getEntity(), Attributes.FALL_DAMAGE_MULTIPLIER, 0.0));
+		PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> setModifier(event.getEntity(), Attributes.FALL_DAMAGE_MULTIPLIER, 0.0));
 		// Monsters only notice a tiny player from up close. Running away from them is impossible at that size.
-		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingVisibilityEvent event) -> {
+		LivingEvent.LivingVisibilityEvent.BUS.addListener(event -> {
 			if (isTiny(event.getEntity())) {
 				event.modifyVisibility(NOTICED);
 			}
@@ -159,19 +161,22 @@ public final class TinySize {
 		if (attacker == null || !isTiny(attacker) && !TinyAnimals.is(attacker) || GiantSize.isGiant(struck)) {
 			return 1.0;
 		}
-		return Math.min(1.0, EntityType.PLAYER.getHeight() * scaleOf(attacker) / struck.getDimensions(Pose.STANDING).height());
+		return Math.min(1.0, EntityTypes.PLAYER.getHeight() * scaleOf(attacker) / struck.getDimensions(Pose.STANDING).height());
 	}
 
 	/** A bottle is a lot of glass to have come down on someone tiny. Their own throws are left alone. */
-	private static void breakOnTheTiny(ThrownPotion bottle, HitResult hit) {
+	private static void breakOnTheTiny(AbstractThrownPotion bottle, HitResult hit) {
 		Entity struck = hit instanceof EntityHitResult found ? found.getEntity() : null;
 		AABB glass = AABB.ofSize(hit.getLocation(), bottle.getBbWidth(), bottle.getBbHeight(), bottle.getBbWidth());
-		for (Player player : bottle.level().players()) {
+		if (!(bottle.level() instanceof ServerLevel level)) {
+			return;
+		}
+		for (Player player : level.players()) {
 			if (isTiny(player) && player != bottle.getOwner() && (player == struck || player.getBoundingBox().intersects(glass))) {
-				int safeFor = player.invulnerableTime;
-				if (player.hurt(bottle.damageSources().thrown(bottle, bottle.getOwner()), BOTTLE_DAMAGE)) {
+				int safeFor = player.damageCooldownTime;
+				if (player.hurtServer(level, bottle.damageSources().thrown(bottle, bottle.getOwner()), BOTTLE_DAMAGE)) {
 					// Otherwise what is in the bottle could not hurt them as well.
-					player.invulnerableTime = safeFor;
+					player.damageCooldownTime = safeFor;
 				}
 			}
 		}
@@ -323,7 +328,7 @@ public final class TinySize {
 			to < from ? SoundEvents.PUFFER_FISH_BLOW_OUT : SoundEvents.PUFFER_FISH_BLOW_UP,
 			SoundSource.PLAYERS, 1.0F, to < from ? 1.6F : 0.8F
 		);
-		player.serverLevel().sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + 0.1 * from, player.getZ(), 12, 0.4 * from, 0.05 * from, 0.4 * from, 0.02);
+		player.level().sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + 0.1 * from, player.getZ(), 12, 0.4 * from, 0.05 * from, 0.4 * from, 0.02);
 	}
 
 	/** Whoever leaves in the middle of it comes back at the size they were on their way to. */

@@ -3,21 +3,27 @@ package shrinkbeyond.play;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.pixel.Pixel;
 import shrinkbeyond.pixel.PixelGrid;
@@ -33,6 +39,16 @@ public final class PixelStations {
 
 	public PixelStations(Runnable changed) {
 		this.changed = changed;
+	}
+
+	/** What the game's data asks about to tell how long something burns or brews in a station. */
+	static LootContext context(ServerLevel level, PixelRegion pixel, BlockState state, Container inside) {
+		return new LootContext.Builder(new LootParams.Builder(level)
+			.withParameter(LootContextParams.BLOCK_STATE, state)
+			.withParameter(LootContextParams.BLOCK_ENTITY, level.getBlockEntity(pixel.pos()))
+			.withParameter(LootContextParams.CONTAINER, inside)
+			.withParameter(LootContextParams.ORIGIN, pixel.box().getCenter())
+			.create(LootContextParamSets.CONTAINER_PROCESS)).create(Optional.empty());
 	}
 
 	@Nullable
@@ -98,7 +114,7 @@ public final class PixelStations {
 		this.stations.clear();
 	}
 
-	public void save(CompoundTag tag, HolderLookup.Provider registries) {
+	public void save(CompoundTag tag, HolderGetter.Provider registries) {
 		ListTag list = new ListTag();
 		this.stations.forEach((index, station) -> {
 			CompoundTag saved = station.save(registries);
@@ -111,14 +127,14 @@ public final class PixelStations {
 		}
 	}
 
-	public void load(CompoundTag tag, HolderLookup.Provider registries) {
+	public void load(CompoundTag tag, HolderGetter.Provider registries) {
 		this.stations.clear();
-		for (Tag entry : tag.getList(KEY, Tag.TAG_COMPOUND)) {
+		for (Tag entry : tag.getListOrEmpty(KEY)) {
 			CompoundTag saved = (CompoundTag) entry;
-			LittleStation station = this.create(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(saved.getString("block"))));
+			LittleStation station = this.create(BuiltInRegistries.BLOCK.getValue(Identifier.parse(saved.getStringOr("block", ""))));
 			if (station != null) {
 				station.load(saved, registries);
-				this.stations.put(saved.getInt("at"), station);
+				this.stations.put(saved.getIntOr("at", 0), station);
 			}
 		}
 	}
@@ -139,7 +155,7 @@ public final class PixelStations {
 
 	/** Takes out of what is sent to players everything they have no use for: they only see what cooks. */
 	public void forClient(CompoundTag tag) {
-		ListTag list = tag.getList(KEY, Tag.TAG_COMPOUND);
-		list.removeIf(saved -> !((CompoundTag) saved).getString("block").endsWith("campfire"));
+		ListTag list = tag.getListOrEmpty(KEY);
+		list.removeIf(saved -> !((CompoundTag) saved).getStringOr("block", "").endsWith("campfire"));
 	}
 }

@@ -15,6 +15,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.Sounds;
 
 /**
  * Ice does not carry the bigger giants. A sheet of it with water underneath gives way under their weight, and ahead of
@@ -39,7 +40,7 @@ final class ThinIce {
 	 * @return whether it gave way under their feet
 	 */
 	static boolean crack(ServerPlayer giant, Vec3 way) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		double scale = GiantSize.scaleOf(giant);
 		int floor = Mth.floor(giant.getY() + 0.01);
 		// Wading through it, the sheet is at their shins or higher.
@@ -57,7 +58,7 @@ final class ThinIce {
 				double x = column + 0.5 - giant.getX();
 				double z = row + 0.5 - giant.getZ();
 				double margin = way.x * x + way.z * z > 0.0 ? AHEAD : AROUND;
-				double edge = Mth.clamp(1.2 + 2.0 * CRACKS.getValue(column * 0.3, row * 0.3) + CRACKS.getValue(column * 0.9 + 40.0, row * 0.9), 0.0, RAGGED);
+				double edge = Math.clamp(1.2 + 2.0 * CRACKS.get(column * 0.3, row * 0.3) + CRACKS.get(column * 0.9 + 40.0, row * 0.9), 0.0, RAGGED);
 				if (Math.max(Math.abs(x), Math.abs(z)) - 0.5 > half + margin + edge) {
 					continue;
 				}
@@ -85,7 +86,7 @@ final class ThinIce {
 							break;
 						}
 						BlockState state = level.getBlockState(pos);
-						if (level.random.nextInt(15) == 0) {
+						if (level.getRandom().nextInt(15) == 0) {
 							level.levelEvent(2001, pos, Block.getId(state));
 						}
 						level.setBlock(pos, Blocks.WATER.defaultBlockState(), Block.UPDATE_ALL);
@@ -97,7 +98,7 @@ final class ThinIce {
 		}
 		if (gone) {
 			// Loud enough to reach their own ears, far above.
-			level.playSound(null, giant.getX(), giant.getY(), giant.getZ(), SoundEvents.GLASS_BREAK, SoundSource.BLOCKS,
+			level.playSound(null, giant.getX(), giant.getY(), giant.getZ(), Sounds.of(SoundEvents.GLASS.breakSound()), SoundSource.BLOCKS,
 				(float) Math.max(4.0, scale / 6.0), 0.5F);
 		}
 		return underneath;

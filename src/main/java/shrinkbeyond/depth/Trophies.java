@@ -1,5 +1,6 @@
 package shrinkbeyond.depth;
 
+import net.minecraft.util.Prediction;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,24 +40,24 @@ public final class Trophies {
 	/** What stays with a player when they die. Older worlds counted outside of it, which is moved over here. */
 	static CompoundTag kept(ServerPlayer player) {
 		CompoundTag data = player.getPersistentData();
-		CompoundTag kept = data.getCompound(ServerPlayer.PERSISTED_NBT_TAG);
+		CompoundTag kept = data.getCompoundOrEmpty(ServerPlayer.PERSISTED_NBT_TAG);
 		data.put(ServerPlayer.PERSISTED_NBT_TAG, kept);
 		if (data.contains(COUNT)) {
-			kept.putInt(COUNT, Math.max(kept.getInt(COUNT), data.getInt(COUNT)));
+			kept.putInt(COUNT, Math.max(kept.getIntOr(COUNT, 0), data.getIntOr(COUNT, 0)));
 			data.remove(COUNT);
 		}
 		return kept;
 	}
 
 	public static void win(ServerPlayer player) {
-		int now = player.server.getTickCount();
+		int now = player.level().getServer().getTickCount();
 		if (Depth.of(player.level()) != Depth.INSIDE || now - LAST.getOrDefault(player.getUUID(), -SHORTEST_WAIT) < SHORTEST_WAIT) {
 			return;
 		}
 		LAST.put(player.getUUID(), now);
-		int count = kept(player).getInt(COUNT) + 1;
+		int count = kept(player).getIntOr(COUNT, 0) + 1;
 		kept(player).putInt(COUNT, count);
-		player.getInventory().placeItemBackInInventory(item(count - 1));
+		player.getInventory().placeItemBackInInventory(item(count - 1), Prediction.SERVER_ONLY);
 		player.level().playSound(null, player.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.7F, 1.0F);
 		Network.sendTo(player, new Network.Trophy(count));
 	}

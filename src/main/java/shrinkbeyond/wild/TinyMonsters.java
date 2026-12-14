@@ -11,20 +11,22 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
+import shrinkbeyond.Rules;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
@@ -34,10 +36,6 @@ import shrinkbeyond.size.TinySize;
  * tiny, with every distance the game uses for that made tiny.
  */
 public final class TinyMonsters {
-	/** Turn this off and nothing small comes out in the dark. */
-	public static final GameRules.Key<GameRules.BooleanValue> RULE = GameRules.register(
-		"tinyMonsters", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true)
-	);
 
 	/** How far from someone tiny they come out: no closer than normal monsters do to anyone, made tiny. */
 	private static final double NEAREST = 1.5;
@@ -57,21 +55,21 @@ public final class TinyMonsters {
 
 	public static void register() {
 		// The normal ways of a spider are about whole blocks, and lost on a tiny one.
-		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-			if (!event.getLevel().isClientSide && isSpider(event.getEntity())) {
+		EntityJoinLevelEvent.BUS.addListener(event -> {
+			if (!event.getLevel().isClientSide() && isSpider(event.getEntity())) {
 				SpiderWays.teach((Spider) event.getEntity());
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((LivingEvent.LivingTickEvent event) -> {
+		LivingEvent.LivingTickEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof Spider spider && spider.tickCount % TICKS == 0 && spider.level() instanceof ServerLevel level && isSpider(spider)) {
 				leave(level, spider);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && (player.tickCount + player.getId()) % TICKS == 0 && player.getRandom().nextInt(SECONDS) == 0) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && (player.tickCount + player.getId()) % TICKS == 0 && player.getRandom().nextInt(SECONDS) == 0) {
 				comeOut(player);
 			}
-			if (event.player instanceof ServerPlayer player && !TinySize.isTiny(player)) {
+			if (event.player() instanceof ServerPlayer player && !TinySize.isTiny(player)) {
 				stepOnThem(player);
 			}
 		});
@@ -90,9 +88,9 @@ public final class TinyMonsters {
 	/** Lets one out somewhere around this player, when it is dark enough and there are not too many already. */
 	@Nullable
 	public static Spider comeOut(ServerPlayer player) {
-		ServerLevel level = player.serverLevel();
-		if (!isPrey(player) || level.getDifficulty() == Difficulty.PEACEFUL || !level.getGameRules().getBoolean(RULE)
-			|| !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)
+		ServerLevel level = player.level();
+		if (!isPrey(player) || level.getDifficulty() == Difficulty.PEACEFUL || !level.getGameRules().get(Rules.TINY_MONSTERS.get())
+			|| !level.getGameRules().get(GameRules.SPAWN_MOBS)
 			|| level.getEntitiesOfClass(Spider.class, player.getBoundingBox().inflate(CROWD), TinyMonsters::isSpider).size() >= level.getDifficulty().getId()) {
 			return null;
 		}
@@ -104,7 +102,7 @@ public final class TinyMonsters {
 			Vec3 from = player.position().add(Math.cos(way) * far, Mth.nextDouble(random, 0.02, HEIGHT), Math.sin(way) * far);
 			Vec3 floor = floor(level, spider, from);
 			if (floor != null && isPlaceFor(level, floor, random)) {
-				spider.moveTo(floor.x, floor.y, floor.z, random.nextFloat() * 360.0F, 0.0F);
+				spider.snapTo(floor.x, floor.y, floor.z, random.nextFloat() * 360.0F, 0.0F);
 				return level.addFreshEntity(spider) ? spider : null;
 			}
 		}
@@ -114,7 +112,7 @@ public final class TinyMonsters {
 	/** A tiny spider that is not anywhere yet. */
 	@Nullable
 	public static Spider create(ServerLevel level) {
-		Spider spider = EntityType.SPIDER.create(level);
+		Spider spider = EntityTypes.SPIDER.create(level, EntitySpawnReason.NATURAL);
 		if (spider != null) {
 			TinyAnimals.shrink(spider);
 		}
@@ -139,7 +137,8 @@ public final class TinyMonsters {
 	/** Where the game has spiders at all, as dark as it wants it for them, and not in front of anyone's feet. */
 	private static boolean isPlaceFor(ServerLevel level, Vec3 spot, RandomSource random) {
 		BlockPos pos = BlockPos.containing(spot.x, spot.y + 0.01, spot.z);
-		return level.getBiome(pos).value().getMobSettings().getMobs(MobCategory.MONSTER).unwrap().stream().anyMatch(kind -> kind.type == EntityType.SPIDER)
+		return level.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos).getMobsToSpawn(MobCategory.MONSTER).unwrap().stream()
+				.anyMatch(kind -> kind.value().type() == EntityTypes.SPIDER)
 			&& level.getFluidState(pos).isEmpty()
 			&& !Hideouts.isHidingPlace(level.getBlockState(pos))
 			&& Monster.isDarkEnoughToSpawn(level, pos, random)
@@ -154,7 +153,7 @@ public final class TinyMonsters {
 		AABB body = player.getBoundingBox();
 		double foot = player.getBbWidth() * 0.35;
 		AABB feet = new AABB(player.getX() - foot, body.minY - 0.05, player.getZ() - foot, player.getX() + foot, body.minY + 0.1, player.getZ() + foot);
-		for (Spider spider : player.serverLevel().getEntitiesOfClass(Spider.class, feet, spider -> isSpider(spider) && spider.isAlive())) {
+		for (Spider spider : player.level().getEntitiesOfClass(Spider.class, feet, spider -> isSpider(spider) && spider.isAlive())) {
 			spider.hurt(player.damageSources().playerAttack(player), 1000.0F);
 			player.level().playSound(null, spider.getX(), spider.getY(), spider.getZ(), SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.3F, 1.2F);
 		}
@@ -165,7 +164,7 @@ public final class TinyMonsters {
 		if (spider.hasCustomName()) {
 			return;
 		}
-		if (!level.getGameRules().getBoolean(RULE)) {
+		if (!level.getGameRules().get(Rules.TINY_MONSTERS.get())) {
 			spider.discard();
 		} else if (!spider.isPersistenceRequired() && !spider.isPassenger() && spider.getRandom().nextInt(10) == 0 && near(level, spider, FORGOTTEN).isEmpty()) {
 			spider.discard();

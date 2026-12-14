@@ -25,6 +25,7 @@ import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.Tags;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 
@@ -59,14 +60,14 @@ public final class Plowing {
 			|| !Stomping.isBreaking(giant) || Company.isCareful(giant) || !(way.lengthSqr() > 0.5) || Earthworks.isPlowing(giant)) {
 			return;
 		}
-		int now = giant.server.getTickCount();
+		int now = giant.level().getServer().getTickCount();
 		Integer last = LAST.get(giant.getUUID());
 		if (last != null && now >= last && now - last < PAUSE) {
 			return;
 		}
 		LAST.put(giant.getUUID(), now);
 
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		double scale = GiantSize.scaleOf(giant);
 		double feet = giant.getY();
 		int floor = Mth.floor(feet + 0.01);
@@ -101,12 +102,12 @@ public final class Plowing {
 		for (int[] spot : within) {
 			int column = spot[0];
 			int row = spot[1];
-			double coarse = BUMPS.getValue(column * 0.13 / rough, row * 0.13 / rough);
-			double fine = BUMPS.getValue(column * 0.45 / rough + 40.0, row * 0.45 / rough);
+			double coarse = BUMPS.get(column * 0.13 / rough, row * 0.13 / rough);
+			double fine = BUMPS.get(column * 0.45 / rough + 40.0, row * 0.45 / rough);
 			double x1 = column + 0.5 - at;
 			double z1 = row + 0.5 - over;
 			double along = x1 * way.x + z1 * way.z;
-			double edge = Mth.clamp(2.0 + 3.5 * coarse + 1.5 * fine, 0.0, RAGGED) * rough;
+			double edge = Math.clamp(2.0 + 3.5 * coarse + 1.5 * fine, 0.0, RAGGED) * rough;
 			// How far to the side of the broken edge this column is.
 			double past = Math.max(0.0, Math.abs(x1 * way.z - z1 * way.x) - CORNER - wide - edge);
 			// Ahead the break is uneven but never slanted: what is left there has to stay too tall to step onto.
@@ -152,20 +153,20 @@ public final class Plowing {
 		Earthworks.start(giant, true, columns);
 		if (gone[0]) {
 			// Loud enough to reach their own ears, far above.
-			level.playSound(null, giant.getX() + way.x * half, feet + 1.0, giant.getZ() + way.z * half, SoundEvents.STONE_BREAK,
+			level.playSound(null, giant.getX() + way.x * half, feet + 1.0, giant.getZ() + way.z * half, Sounds.of(SoundEvents.STONE.breakSound()),
 				SoundSource.BLOCKS, (float) Math.max(4.0, scale / 6.0), 0.5F);
 		}
 	}
 
 	private static void remove(ServerPlayer giant, BlockPos pos, BlockState state) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		if (state.is(Tags.Blocks.ORES) || state.hasBlockEntity() && !(state.getBlock() instanceof PixelBlock)) {
 			// Nobody loses what was in the ground, or in a chest.
 			level.destroyBlock(pos, true, giant);
 			return;
 		}
 		// No flying rubble here. It would land in the way, and the path would go on top of it.
-		if (level.random.nextInt(40) == 0) {
+		if (level.getRandom().nextInt(40) == 0) {
 			level.levelEvent(2001, pos, Block.getId(state));
 		}
 		level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
@@ -173,9 +174,9 @@ public final class Plowing {
 
 	/** Some of what is left lies loose, so that the break does not look cut. Nothing gets higher or lower. */
 	private static void crumble(ServerPlayer giant, BlockPos pos) {
-		ServerLevel level = giant.serverLevel();
+		ServerLevel level = giant.level();
 		BlockState state = level.getBlockState(pos);
-		int roll = level.random.nextInt(10);
+		int roll = level.getRandom().nextInt(10);
 		if (roll >= 4) {
 			return;
 		}

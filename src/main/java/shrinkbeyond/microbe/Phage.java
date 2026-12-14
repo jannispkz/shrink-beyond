@@ -1,7 +1,9 @@
 package shrinkbeyond.microbe;
 
 import java.util.Comparator;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -28,7 +30,7 @@ public class Phage extends Microbe {
 				.stream().min(Comparator.comparingDouble(this::distanceToSqr)).orElse(null);
 		}
 		if (++this.hungryFor > STARVES_AFTER) {
-			this.kill();
+			this.kill((ServerLevel) this.level());
 		}
 		if (this.prey == null) {
 			return this.wander();
@@ -49,9 +51,9 @@ public class Phage extends Microbe {
 		victim.hurt(this.damageSources().mobAttack(this), 1.0F);
 		if (!victim.isAlive() && this.level().getEntitiesOfClass(Phage.class, this.getBoundingBox().inflate(32.0)).size() < MOST_NEARBY) {
 			for (int i = 0; i < 2; i++) {
-				Phage young = Microbes.PHAGE.get().create(this.level());
+				Phage young = Microbes.PHAGE.get().create(this.level(), EntitySpawnReason.BREEDING);
 				if (young != null) {
-					young.moveTo(victim.getX(), victim.getY(), victim.getZ(), this.random.nextFloat() * 360.0F, 0.0F);
+					young.snapTo(victim.getX(), victim.getY(), victim.getZ(), this.random.nextFloat() * 360.0F, 0.0F);
 					young.setDeltaMovement(this.random.nextGaussian() * 0.2, 0.2, this.random.nextGaussian() * 0.2);
 					this.level().addFreshEntity(young);
 				}

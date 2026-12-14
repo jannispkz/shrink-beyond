@@ -6,7 +6,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -60,7 +60,7 @@ public final class GlobeMap {
 	 * where the giant jumped. The direction has to be one block long.
 	 */
 	public static void project(double x, double y, double z, float[] spot) {
-		double out = 0.5 * Math.acos(Mth.clamp(y, -1.0, 1.0)) / Math.PI;
+		double out = 0.5 * Math.acos(Math.clamp(y, -1.0, 1.0)) / Math.PI;
 		double side = Math.sqrt(x * x + z * z);
 		spot[0] = (float) (0.5 + (side < 1.0E-9 ? 0.0 : out * x / side));
 		spot[1] = (float) (0.5 + (side < 1.0E-9 ? out : out * z / side));
@@ -172,7 +172,7 @@ public final class GlobeMap {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, y, z);
 		BlockState state = chunk.getBlockState(pos);
 		MapColor map = state.getMapColor(level, pos);
-		while (map == MapColor.NONE && pos.getY() > level.getMinBuildHeight()) {
+		while (map == MapColor.NONE && pos.getY() > level.getMinY()) {
 			state = chunk.getBlockState(pos.move(0, -1, 0));
 			map = state.getMapColor(level, pos);
 		}
@@ -186,7 +186,7 @@ public final class GlobeMap {
 		int step = north == null ? 0 : pos.getY() - north.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z - 1 & 15) + 1;
 		double relief = step > 0 ? 1.0 : step < 0 ? 0.74 : FLAT;
 		// Higher spots are a bit brighter as well.
-		relief *= 1.0 + 0.12 * Mth.clamp((pos.getY() - level.getSeaLevel()) / 40.0, -1.0, 1.0);
+		relief *= 1.0 + 0.12 * Math.clamp((pos.getY() - level.getSeaLevel()) / 40.0, -1.0, 1.0);
 		if (state.is(BlockTags.LEAVES)) {
 			return brighten(foliage(biome.value()), LEAVES / FLAT * relief);
 		}
@@ -195,7 +195,7 @@ public final class GlobeMap {
 
 	/** What the kind of land at this spot looks like from far up. */
 	private static int land(ServerLevel level, int x, int z) {
-		Holder<Biome> biome = level.getUncachedNoiseBiome(x >> 2, level.getSeaLevel() >> 2, z >> 2);
+		Holder<Biome> biome = level.getUncachedBiome(x, level.getSeaLevel(), z);
 		boolean cold = biome.value().getBaseTemperature() < 0.15F;
 		if (biome.is(BiomeTags.IS_OCEAN) || biome.is(BiomeTags.IS_RIVER)) {
 			return cold ? ICE : brighten(biome.value().getWaterColor(), biome.is(BiomeTags.IS_DEEP_OCEAN) ? DEEP_WATER : biome.is(BiomeTags.IS_OCEAN) ? DEEP_WATER + 0.04 : SHALLOW_WATER - 0.07);
@@ -220,20 +220,20 @@ public final class GlobeMap {
 
 	// The game reads these from a picture that a server does not have, so they are worked out here.
 	private static int grass(Biome biome) {
-		return biome.getModifiedSpecialEffects().getGrassColorOverride().orElseGet(() -> climate(biome, 0xBFB755, 0x47CD33, 0x80B497));
+		return biome.getModifiedSpecialEffects().grassColorOverride().orElseGet(() -> climate(biome, 0xBFB755, 0x47CD33, 0x80B497));
 	}
 
 	private static int foliage(Biome biome) {
-		return biome.getModifiedSpecialEffects().getFoliageColorOverride().orElseGet(() -> climate(biome, 0xAEA42A, 0x1ABF00, 0x60A17B));
+		return biome.getModifiedSpecialEffects().foliageColorOverride().orElseGet(() -> climate(biome, 0xAEA42A, 0x1ABF00, 0x60A17B));
 	}
 
 	private static int climate(Biome biome, int hotAndDry, int hotAndWet, int cold) {
-		float heat = Mth.clamp(biome.getBaseTemperature(), 0.0F, 1.0F);
-		float wet = Mth.clamp(biome.getModifiedClimateSettings().downfall(), 0.0F, 1.0F) * heat;
+		float heat = Math.clamp(biome.getBaseTemperature(), 0.0F, 1.0F);
+		float wet = Math.clamp(biome.getModifiedClimateSettings().downfall(), 0.0F, 1.0F) * heat;
 		int colour = 0;
 		for (int shift = 0; shift <= 16; shift += 8) {
 			float channel = (heat - wet) * (hotAndDry >> shift & 255) + wet * (hotAndWet >> shift & 255) + (1.0F - heat) * (cold >> shift & 255);
-			colour |= Mth.clamp((int) channel, 0, 255) << shift;
+			colour |= Math.clamp((int) channel, 0, 255) << shift;
 		}
 		return colour;
 	}
@@ -241,7 +241,7 @@ public final class GlobeMap {
 	private static int brighten(int colour, double times) {
 		int result = 0;
 		for (int shift = 0; shift <= 16; shift += 8) {
-			result |= Mth.clamp((int) ((colour >> shift & 255) * times), 0, 255) << shift;
+			result |= Math.clamp((int) ((colour >> shift & 255) * times), 0, 255) << shift;
 		}
 		return result;
 	}

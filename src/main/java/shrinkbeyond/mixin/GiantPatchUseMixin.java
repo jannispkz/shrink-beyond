@@ -15,7 +15,7 @@ abstract class GiantPatchUseMixin {
 	@Inject(method = "useOn", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$workAPatch(UseOnContext context, CallbackInfoReturnable<InteractionResult> info) {
 		ItemStack stack = (ItemStack) (Object) this;
-		if (!context.getLevel().isClientSide && GiantPatch.isExpected(stack)) {
+		if (!context.getLevel().isClientSide() && GiantPatch.isExpected(stack)) {
 			info.setReturnValue(GiantPatch.use(stack, context));
 		}
 	}

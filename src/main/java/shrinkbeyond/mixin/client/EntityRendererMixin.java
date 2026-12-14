@@ -1,21 +1,27 @@
 package shrinkbeyond.mixin.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shrinkbeyond.client.Drawn;
 import shrinkbeyond.client.InnerLight;
 import shrinkbeyond.client.RoomLight;
 import shrinkbeyond.client.ShellLight;
 import shrinkbeyond.giant.GiantLooks;
+import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
@@ -25,7 +31,14 @@ import shrinkbeyond.size.TinyOrbs;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(EntityRenderer.class)
-abstract class EntityRendererMixin<T extends Entity> {
+abstract class EntityRendererMixin<T extends Entity, S extends EntityRenderState> {
+	private static final String NAMES = "extractNameTags(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FDD)V";
+
+	@Inject(method = "extractRenderState", at = @At("HEAD"))
+	private void shrinkbeyond$rememberWho(T entity, S state, float partialTick, CallbackInfo info) {
+		Drawn.remember(state, entity);
+	}
+
 	@Redirect(method = "shouldRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;shouldRender(DDD)Z"))
 	private boolean shrinkbeyond$seeSmallThingsFromUpThere(Entity entity, double x, double y, double z) {
 		Vec3 eye = GiantLooks.nearerEye(new Vec3(x, y, z), entity.position(), Minecraft.getInstance().getCameraEntity());
@@ -33,10 +46,39 @@ abstract class EntityRendererMixin<T extends Entity> {
 	}
 
 	@Inject(method = "getShadowRadius", at = @At("RETURN"), cancellable = true)
-	private void shrinkbeyond$tinyShadow(T entity, CallbackInfoReturnable<Float> info) {
-		if (entity instanceof ItemEntity item && TinyItem.isTiny(item.getItem()) || TinyOrbs.is(entity)) {
+	private void shrinkbeyond$tinyShadow(S state, CallbackInfoReturnable<Float> info) {
+		if (Drawn.of(state) instanceof ItemEntity item && TinyItem.isTiny(item.getItem()) || TinyOrbs.is(Drawn.of(state))) {
 			info.setReturnValue((float) (info.getReturnValue() * TinySize.TINY_SCALE));
 		}
+	}
+
+	/** The biggest giants look far bigger than the part of them that bumps into the world. */
+	@Inject(method = "getBoundingBoxForCulling", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$wholeGiant(T entity, float partialTick, CallbackInfoReturnable<AABB> info) {
+		if (GiantSize.isColossal(entity)) {
+			double scale = GiantSize.scaleOf(entity);
+			info.setReturnValue(new AABB(entity.position(), entity.position()).inflate(scale * 0.6, 0.0, scale * 0.6).expandTowards(0.0, scale * 2.0, 0.0));
+		}
+	}
+
+	/** A name floating over the chest would give away who hides in it. */
+	@Inject(method = NAMES, at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$keepTheSecret(T entity, S state, float partialTick, double names, double scores, CallbackInfo info) {
+		if (Hideouts.isHidden(entity)) {
+			info.cancel();
+		}
+	}
+
+	/**
+	 * The game stops showing a name, and the shadow under someone, a fixed way off. The name of a giant, the score under it
+	 * and their shadow show from further.
+	 */
+	@Redirect(
+		method = NAMES,
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;distanceToSqr(Lnet/minecraft/world/entity/Entity;)D")
+	)
+	private double shrinkbeyond$seeGiantsFromFar(EntityRenderDispatcher dispatcher, Entity entity) {
+		return GiantLooks.asIfCloser(dispatcher.distanceToSqr(entity), entity);
 	}
 
 	/** Whatever is inside a hollow block, and a tiny player's hand, would be pitch black or lit like it is outside. */

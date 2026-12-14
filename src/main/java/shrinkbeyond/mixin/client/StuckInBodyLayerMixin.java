@@ -1,22 +1,24 @@
 package shrinkbeyond.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.ArrowLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.layers.StuckInBodyLayer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import org.joml.Vector3f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import shrinkbeyond.client.Drawn;
 import shrinkbeyond.client.GiantArrows;
 import shrinkbeyond.giant.StuckArrows;
 
@@ -24,36 +26,52 @@ import shrinkbeyond.giant.StuckArrows;
 @Mixin(StuckInBodyLayer.class)
 abstract class StuckInBodyLayerMixin {
 	@Shadow
-	protected abstract int numStuck(LivingEntity entity);
+	@Final
+	private StuckInBodyLayer.PlacementStyle placementStyle;
 
 	@Shadow
-	protected abstract void renderStuckItem(PoseStack pose, MultiBufferSource buffers, int light, Entity entity, float x, float y, float z, float partialTick);
+	protected abstract int numStuck(AvatarRenderState state);
+
+	@Shadow
+	protected abstract void submitStuckItem(PoseStack pose, SubmitNodeCollector drawing, int light, float x, float y, float z, int outline);
+
+	@Shadow
+	private static float snapToFace(float value) {
+		throw new AssertionError();
+	}
 
 	@Inject(
-		method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V",
+		method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V",
 		at = @At("HEAD"),
 		cancellable = true
 	)
 	private void shrinkbeyond$keepTheirSize(
-		PoseStack pose, MultiBufferSource buffers, int light, LivingEntity entity, float limbSwing, float limbSwingAmount, float partialTick,
-		float age, float headYaw, float headPitch, CallbackInfo info
+		PoseStack pose, SubmitNodeCollector drawing, int light, AvatarRenderState state, float headYaw, float headPitch, CallbackInfo info
 	) {
-		if (entity.getScale() <= 1.0F && !GiantArrows.hasSpots(entity)) {
+		Entity entity = Drawn.of(state);
+		if (entity == null || state.scale <= 1.0F && !GiantArrows.hasSpots(entity)) {
 			return;
 		}
 		info.cancel();
-		PlayerModel<?> model = (PlayerModel<?>) ((RenderLayer<?, ?>) (Object) this).getParentModel();
+		PlayerModel model = (PlayerModel) ((RenderLayer<?, ?>) (Object) this).getParentModel();
 		boolean arrows = (Object) this instanceof ArrowLayer;
-		float size = 1.0F / Math.max(1.0F, entity.getScale());
-		RandomSource random = RandomSource.create(entity.getId());
-		int stuck = this.numStuck(entity);
+		float size = 1.0F / Math.max(1.0F, state.scale);
+		RandomSource random = RandomSource.createThreadLocalInstance(state.id);
+		int stuck = this.numStuck(state);
 		for (int i = 0; i < stuck; i++) {
 			// The same dice as the game, so that the ones nobody knows the spot of stay where it would put them.
-			ModelPart part = model.getRandomModelPart(random);
+			ModelPart part = model.getRandomBodyPart(random);
 			ModelPart.Cube box = part.getRandomCube(random);
 			float x = random.nextFloat();
 			float y = random.nextFloat();
 			float z = random.nextFloat();
+			if (this.placementStyle == StuckInBodyLayer.PlacementStyle.ON_SURFACE) {
+				switch (random.nextInt(3)) {
+					case 0 -> x = snapToFace(x);
+					case 1 -> y = snapToFace(y);
+					default -> z = snapToFace(z);
+				}
+			}
 
 			pose.pushPose();
 			StuckArrows.Spot spot = arrows ? GiantArrows.spot(entity, i) : null;
@@ -66,7 +84,7 @@ abstract class StuckInBodyLayerMixin {
 				way = new Vector3f(1.0F - 2.0F * x, 1.0F - 2.0F * y, 1.0F - 2.0F * z);
 			}
 			pose.scale(size, size, size);
-			this.renderStuckItem(pose, buffers, light, entity, way.x, way.y, way.z, partialTick);
+			this.submitStuckItem(pose, drawing, light, way.x, way.y, way.z, state.outlineColor);
 			pose.popPose();
 		}
 	}

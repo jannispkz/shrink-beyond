@@ -1,6 +1,5 @@
 package shrinkbeyond.depth.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -13,16 +12,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Something golden or silver on a wooden base. */
 public class TrophyBlock extends HorizontalDirectionalBlock {
-	private static final MapCodec<TrophyBlock> CODEC = simpleCodec(TrophyBlock::new);
 	private static final VoxelShape SHAPE = Block.box(3.0, 0.0, 3.0, 13.0, 14.0, 13.0);
 
 	public TrophyBlock(Properties properties) {
 		super(properties);
-	}
-
-	@Override
-	protected MapCodec<TrophyBlock> codec() {
-		return CODEC;
 	}
 
 	@Override

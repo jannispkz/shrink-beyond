@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -14,12 +14,12 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -40,10 +40,10 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.LevelEvent;
+import shrinkbeyond.Rules;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
@@ -85,18 +85,19 @@ public final class LittleHomes {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((ChunkEvent.Load event) -> {
-			if (event.isNewChunk() && event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD
-				&& level.getServer().getWorldData().worldGenOptions().generateStructures()) {
+		ChunkEvent.Load.BUS.addListener(event -> {
+			// Land from an older version counts as new too, as the game goes over it once more. It got its homes back then.
+			if (event.isNewChunk() && !event.getChunk().isOldNoiseGeneration() && event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD
+				&& level.getServer().getWorldGenSettings().options().generateStructures()) {
 				FRESH.add(event.getChunk().getPos());
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.LevelTickEvent.Post event) -> {
-			if (event.level instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
+		TickEvent.LevelTickEvent.Post.BUS.addListener(event -> {
+			if (event.level() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
 				look(level);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((LevelEvent.Unload event) -> {
+		LevelEvent.Unload.BUS.addListener(event -> {
 			if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
 				FRESH.clear();
 			}
@@ -109,7 +110,7 @@ public final class LittleHomes {
 			if (pos == null) {
 				return;
 			}
-			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x(), pos.z());
 			if (chunk != null) {
 				settle(level, chunk);
 			}
@@ -120,7 +121,7 @@ public final class LittleHomes {
 	private static void settle(ServerLevel level, LevelChunk chunk) {
 		ChunkPos pos = chunk.getPos();
 		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
-		random.setLargeFeatureWithSalt(level.getSeed(), pos.x, pos.z, SALT);
+		random.setLargeFeatureWithSalt(level.getSeed(), pos.x(), pos.z(), SALT);
 		boolean inTree = random.nextInt(TREES) == 0;
 		boolean byFlower = random.nextInt(FLOWERS) == 0;
 		boolean inWall = random.nextInt(WALLS) == 0;
@@ -195,11 +196,11 @@ public final class LittleHomes {
 		if (container != null) {
 			stock(level, random, container, block, abandoned ? 2 : 1);
 		}
-		if (abandoned && level.getDifficulty() != Difficulty.PEACEFUL && level.getGameRules().getBoolean(TinyMonsters.RULE)) {
+		if (abandoned && level.getDifficulty() != Difficulty.PEACEFUL && level.getGameRules().get(Rules.TINY_MONSTERS.get())) {
 			BlockPos corner = plan.roomForSpider(random);
 			Spider spider = corner == null ? null : TinyMonsters.create(level);
 			if (spider != null) {
-				spider.moveTo(Vec3.atBottomCenterOf(corner).add(0.0, 0.01, 0.0).scale(1.0 / 16.0));
+				spider.snapTo(Vec3.atBottomCenterOf(corner).add(0.0, 0.01, 0.0).scale(1.0 / 16.0));
 				spider.setPersistenceRequired();
 				level.addFreshEntity(spider);
 			}
@@ -234,7 +235,7 @@ public final class LittleHomes {
 			while (isTrunk(level.getBlockState(foot.below()))) {
 				foot = foot.below();
 			}
-			if (isTrunk(level.getBlockState(foot)) && top.getY() - foot.getY() >= 2 && level.getBlockState(foot.below()).is(BlockTags.DIRT)) {
+			if (isTrunk(level.getBlockState(foot)) && top.getY() - foot.getY() >= 2 && level.getBlockState(foot.below()).is(BlockTags.SUBSTRATE_OVERWORLD)) {
 				for (Direction side : Direction.Plane.HORIZONTAL) {
 					BlockPos front = foot.relative(side);
 					if (isOpen(level.getBlockState(front)) && level.getBlockState(front.above()).isAir() && level.getBlockState(front.below()).isFaceSturdy(level, front.below(), Direction.UP)) {
@@ -267,10 +268,10 @@ public final class LittleHomes {
 
 	/** The houses of a village that reach into this chunk. */
 	private static List<BoundingBox> houses(ServerLevel level, LevelChunk chunk) {
-		var structures = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+		var structures = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
 		List<BoundingBox> houses = new ArrayList<>();
 		for (StructureStart start : level.structureManager().startsForStructure(
-			chunk.getPos(), (Structure structure) -> structures.wrapAsHolder(structure).is(StructureTags.VILLAGE)
+			chunk.getPos().x(), chunk.getPos().z(), (Structure structure) -> structures.wrapAsHolder(structure).is(StructureTags.VILLAGE)
 		)) {
 			for (StructurePiece piece : start.getPieces()) {
 				if (piece instanceof PoolElementStructurePiece part && part.getElement().toString().contains("/houses/")) {
@@ -293,13 +294,13 @@ public final class LittleHomes {
 		List<Place> places = new ArrayList<>();
 		for (BoundingBox house : houses(level, chunk)) {
 			for (BlockPos pos : BlockPos.betweenClosed(house.minX(), house.minY(), house.minZ(), house.maxX(), Math.min(house.maxY(), house.minY() + 3), house.maxZ())) {
-				if (!isWall(level, pos) || !isWall(level, pos.above()) || !level.getBlockState(pos.below()).isSolidRender(level, pos.below())) {
+				if (!isWall(level, pos) || !isWall(level, pos.above()) || !level.getBlockState(pos.below()).isSolidRender()) {
 					continue;
 				}
 				for (Direction side : Direction.Plane.HORIZONTAL) {
 					BlockPos front = pos.relative(side);
 					BlockPos back = pos.relative(side.getOpposite());
-					if (outside ? isYard(level, front, side) : isRoom(level, chunk.getPos(), front) && (level.getBlockState(back).isSolidRender(level, back) || level.canSeeSky(back))) {
+					if (outside ? isYard(level, front, side) : isRoom(level, chunk.getPos(), front) && (level.getBlockState(back).isSolidRender() || level.canSeeSky(back))) {
 						places.add(new Place(pos.immutable(), side));
 					}
 				}
@@ -312,12 +313,12 @@ public final class LittleHomes {
 	private static boolean isRoom(ServerLevel level, ChunkPos chunk, BlockPos pos) {
 		BlockState floor = level.getBlockState(pos.below());
 		return level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir() && !level.canSeeSky(pos)
-			&& floor.isFaceSturdy(level, pos.below(), Direction.UP) && !floor.is(BlockTags.DIRT) && !floor.is(BlockTags.SAND) && !floor.is(Blocks.GRAVEL)
+			&& floor.isFaceSturdy(level, pos.below(), Direction.UP) && !floor.is(BlockTags.SUBSTRATE_OVERWORLD) && !floor.is(BlockTags.SAND) && !floor.is(Blocks.GRAVEL)
 			&& Direction.Plane.HORIZONTAL.stream().filter(side -> {
 				for (int far = 1; far <= WIDEST_ROOM; far++) {
 					BlockPos next = pos.above().relative(side, far);
 					// What is in the next chunk may not be there yet.
-					if (!chunk.equals(new ChunkPos(next)) || !level.getBlockState(next).isAir()) {
+					if (!chunk.equals(ChunkPos.containing(next)) || !level.getBlockState(next).isAir()) {
 						return true;
 					}
 				}
@@ -346,12 +347,12 @@ public final class LittleHomes {
 		for (BoundingBox house : houses(level, chunk)) {
 			for (BlockPos bed : BlockPos.betweenClosed(house.minX(), house.minY(), house.minZ(), house.maxX(), house.maxY(), house.maxZ())) {
 				BlockPos floor = bed.below();
-				if (!(level.getBlockState(bed).getBlock() instanceof BedBlock) || !isWhole(level, floor) || !level.getBlockState(floor.below()).isSolidRender(level, floor.below())) {
+				if (!(level.getBlockState(bed).getBlock() instanceof AbstractBedBlock) || !isWhole(level, floor) || !level.getBlockState(floor.below()).isSolidRender()) {
 					continue;
 				}
 				for (Direction side : Direction.Plane.HORIZONTAL) {
 					BlockPos next = floor.relative(side);
-					if (isRoom(level, chunk.getPos(), next.above()) && Direction.Plane.HORIZONTAL.stream().map(floor::relative).allMatch(beside -> level.getBlockState(beside).isSolidRender(level, beside))) {
+					if (isRoom(level, chunk.getPos(), next.above()) && Direction.Plane.HORIZONTAL.stream().map(floor::relative).allMatch(beside -> level.getBlockState(beside).isSolidRender())) {
 						places.add(new Place(floor.immutable(), side));
 					}
 				}
@@ -361,7 +362,7 @@ public final class LittleHomes {
 	}
 
 	private static boolean isWall(ServerLevel level, BlockPos pos) {
-		return isWhole(level, pos) && !level.getBlockState(pos).is(BlockTags.DIRT);
+		return isWhole(level, pos) && !level.getBlockState(pos).is(BlockTags.SUBSTRATE_OVERWORLD);
 	}
 
 	private static boolean isWhole(ServerLevel level, BlockPos pos) {

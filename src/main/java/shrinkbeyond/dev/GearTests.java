@@ -8,27 +8,27 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundOpenBookPacket;
 import net.minecraft.network.protocol.game.ServerboundEditBookPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Sheep;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.piglin.PiglinAi;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,18 +41,17 @@ import net.minecraft.world.level.block.entity.BrushableBlockEntity;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.PlayLevelSoundEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /** What a tiny player wears, fights with, crafts from the recipe book, and the tiny things that have a use of their own. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GearTests {
 	private static final String EMPTY = Testing.EMPTY;
 	/** Where a player sees their armour, helmet first, in the inventory screen. */
@@ -81,12 +80,12 @@ public class GearTests {
 	}
 
 	private static boolean carries(ServerPlayer player, Item item) {
-		return player.getInventory().items.stream().anyMatch(stack -> stack.is(item));
+		return player.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> stack.is(item));
 	}
 
 	// Gear
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void normalArmourComesOffTheTiny(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
@@ -103,25 +102,25 @@ public class GearTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void normalArmourCannotBePutOnWhileTiny(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		for (Item item : List.of(Items.IRON_HELMET, Items.ELYTRA)) {
 			player.getInventory().setItem(0, new ItemStack(item));
 			use(player);
 			// Shift click
-			player.inventoryMenu.clicked(FIRST_HOTBAR_SLOT, 0, ClickType.QUICK_MOVE, player);
+			player.inventoryMenu.clicked(FIRST_HOTBAR_SLOT, 0, ContainerInput.QUICK_MOVE, player);
 			helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && player.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "put on " + item);
 			// Picked up and put down on its slot
 			player.inventoryMenu.setCarried(new ItemStack(item));
-			player.inventoryMenu.clicked(item == Items.ELYTRA ? CHEST_SLOT : HELMET_SLOT, 0, ClickType.PICKUP, player);
+			player.inventoryMenu.clicked(item == Items.ELYTRA ? CHEST_SLOT : HELMET_SLOT, 0, ContainerInput.PICKUP, player);
 			helper.assertTrue(player.inventoryMenu.getCarried().is(item), "clicked on " + item);
 			player.inventoryMenu.setCarried(ItemStack.EMPTY);
-			helper.assertFalse(player.canTakeItem(new ItemStack(item)), "a dispenser could dress them");
+			helper.assertFalse(player.canEquipWithDispenser(new ItemStack(item)), "a dispenser could dress them");
 			player.getInventory().clearContent();
 		}
 		player.inventoryMenu.setCarried(tiny(Items.IRON_HELMET));
-		player.inventoryMenu.clicked(HELMET_SLOT, 0, ClickType.PICKUP, player);
+		player.inventoryMenu.clicked(HELMET_SLOT, 0, ContainerInput.PICKUP, player);
 		helper.assertTrue(TinyItem.isTiny(player.getItemBySlot(EquipmentSlot.HEAD)), "the tiny helmet does not go on");
 		helper.succeed();
 	}
@@ -130,14 +129,14 @@ public class GearTests {
 	private static final List<Vec3> PUT_ON = new CopyOnWriteArrayList<>();
 
 	static {
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, PlayLevelSoundEvent.AtPosition.class, event -> {
+		PlayLevelSoundEvent.AtPosition.BUS.addListener(Priority.LOWEST, event -> {
 			if (event.getSound() != null && event.getSound().value() == SoundEvents.ARMOR_EQUIP_IRON.value()) {
 				PUT_ON.add(event.getPosition());
 			}
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void puttingOnTinyArmourIsHeard(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.doTick();
@@ -148,16 +147,16 @@ public class GearTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyShieldGoesToTheOtherHandWithAShiftClick(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.getInventory().setItem(0, tiny(Items.SHIELD));
-		player.inventoryMenu.clicked(FIRST_HOTBAR_SLOT, 0, ClickType.QUICK_MOVE, player);
+		player.inventoryMenu.clicked(FIRST_HOTBAR_SLOT, 0, ContainerInput.QUICK_MOVE, player);
 		helper.assertTrue(TinyItem.grow(player.getOffhandItem()).is(Items.SHIELD) && player.getInventory().getItem(0).isEmpty(), "not in the other hand");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void respawningTakesTinyArmourOff(GameTestHelper helper) {
 		// What keepInventory leaves a player with once they are back at normal size.
 		ServerPlayer back = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
@@ -167,13 +166,13 @@ public class GearTests {
 		ForgeEventFactory.firePlayerRespawnEvent(back, false);
 		helper.assertTrue(back.getItemBySlot(EquipmentSlot.CHEST).isEmpty() && back.getItemBySlot(EquipmentSlot.LEGS).isEmpty(), "still wearing tiny things");
 		helper.assertTrue(back.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "the normal helmet came off");
-		helper.assertValueEqual(back.getInventory().items.stream().filter(TinyItem::isTiny).count(), 2L, "tiny things in the pockets");
+		helper.assertValueEqual(back.getInventory().getNonEquipmentItems().stream().filter(TinyItem::isTiny).count(), 2L, "tiny things in the pockets");
 		helper.succeed();
 	}
 
 	/** A cow's health after a tiny player hits it once, fully wound up, with this in their hand. */
 	private static float hit(GameTestHelper helper, ServerPlayer player, ItemStack weapon, boolean smash) {
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new Vec3(2.5, 2.0, 3.0));
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, new Vec3(2.5, 2.0, 3.0));
 		player.setItemInHand(InteractionHand.MAIN_HAND, weapon);
 		Testing.move(helper, player, new Vec3(2.5, 2.0, 2.4));
 		for (int i = 0; i < 40; i++) {
@@ -187,13 +186,13 @@ public class GearTests {
 		return left;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void normalWeaponsHitLikeAnEmptyHand(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		float fist = hit(helper, player, ItemStack.EMPTY, false);
 		ItemStack sword = new ItemStack(Items.NETHERITE_SWORD);
 		sword.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 5);
-		Cow beside = helper.spawnWithNoFreeWill(EntityType.COW, new Vec3(1.7, 2.0, 3.0));
+		Cow beside = helper.spawnWithNoFreeWill(EntityTypes.COW, new Vec3(1.7, 2.0, 3.0));
 		float full = beside.getHealth();
 		helper.assertValueEqual(hit(helper, player, sword.copy(), false), fist, "sword");
 		helper.assertValueEqual(beside.getHealth(), full, "the cow beside it, after a sweep");
@@ -205,7 +204,7 @@ public class GearTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void normalShieldsStayDown(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHIELD));
@@ -217,7 +216,7 @@ public class GearTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void anAxeOnlyStopsTheShield(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		// Nobody can be hurt just after arriving.
@@ -225,7 +224,7 @@ public class GearTests {
 			player.tick();
 		}
 		Testing.move(helper, player, new Vec3(2.5, 2.0, 2.1));
-		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5, 2.0, 2.2));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new Vec3(2.5, 2.0, 2.2));
 		// A blow from someone bigger would go straight past the shield.
 		zombie.getAttribute(Attributes.SCALE).setBaseValue(TinySize.TINY_SCALE);
 		zombie.refreshDimensions();
@@ -236,9 +235,9 @@ public class GearTests {
 			player.doTick();
 		}
 		helper.assertTrue(player.isBlocking(), "not blocking");
-		zombie.doHurtTarget(player);
+		zombie.doHurtTarget(helper.getLevel(), player);
 		helper.assertFalse(player.isUsingItem(), "the axe did not knock the shield down");
-		helper.assertFalse(player.getCooldowns().isOnCooldown(tiny(Items.APPLE).getItem()), "every tiny thing has to wait");
+		helper.assertFalse(player.getCooldowns().isOnCooldown(tiny(Items.APPLE)), "every tiny thing has to wait");
 		use(player);
 		helper.assertFalse(player.isUsingItem(), "the shield came straight back up");
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.BOW));
@@ -258,9 +257,9 @@ public class GearTests {
 		if (normalPlanks > 0) {
 			player.getInventory().setItem(2, new ItemStack(Items.OAK_PLANKS, normalPlanks));
 		}
-		RecipeHolder<?> table = helper.getLevel().getRecipeManager().byKey(ResourceLocation.withDefaultNamespace("crafting_table")).orElseThrow();
-		player.getRecipeBook().add(table);
-		player.inventoryMenu.handlePlacement(false, table, player);
+		RecipeHolder<?> table = helper.getLevel().recipeAccess().byKey(Testing.recipe("crafting_table")).orElseThrow();
+		player.getRecipeBook().add(table.id());
+		player.inventoryMenu.handlePlacement(false, false, table, helper.getLevel(), player.getInventory());
 		return player;
 	}
 
@@ -268,7 +267,7 @@ public class GearTests {
 		return player.getInventory().getItem(slot).getCount();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theRecipeBookKeepsTheSizesApart(GameTestHelper helper) {
 		ServerPlayer both = crafter(helper, 4, 4);
 		helper.assertTrue(TinyItem.isTiny(both.inventoryMenu.getSlot(0).getItem()), "tiny things first");
@@ -293,7 +292,7 @@ public class GearTests {
 			.anyMatch(ClientboundOpenBookPacket.class::isInstance);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyBooksAreReadWrittenAndSigned(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		ItemStack story = new ItemStack(Items.WRITTEN_BOOK);
@@ -319,14 +318,14 @@ public class GearTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, timeoutTicks = 400)
+	@GameTest(structure = EMPTY, maxTicks = 400)
 	public static void tinyBrushesUncover(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		BlockPos sand = new BlockPos(2, 1, 2);
 		// It falls like sand with nothing under it.
 		helper.setBlock(sand.below(), Blocks.STONE);
 		helper.setBlock(sand, Blocks.SUSPICIOUS_SAND);
-		((BrushableBlockEntity) helper.getBlockEntity(sand)).setLootTable(BuiltInLootTables.DESERT_PYRAMID_ARCHAEOLOGY, 1L);
+		helper.getBlockEntity(sand, BrushableBlockEntity.class).setLootTable(BuiltInLootTables.DESERT_PYRAMID_ARCHAEOLOGY, 1L);
 		Testing.move(helper, player, new Vec3(2.5, 2.0, 2.5));
 		player.setXRot(90.0F);
 		player.xRotO = 90.0F;
@@ -340,42 +339,42 @@ public class GearTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyBrushesGetTinyScutes(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
-		Armadillo armadillo = helper.spawnWithNoFreeWill(EntityType.ARMADILLO, new Vec3(2.5, 2.0, 2.8));
+		Armadillo armadillo = helper.spawnWithNoFreeWill(EntityTypes.ARMADILLO, new Vec3(2.5, 2.0, 2.8));
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.BRUSH));
-		player.interactOn(armadillo, InteractionHand.MAIN_HAND);
+		player.interactOn(armadillo, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(new BlockPos(2, 2, 2))).inflate(2.0));
 		helper.assertTrue(drops.size() == 1 && TinyItem.isTiny(drops.get(0).getItem()) && TinyItem.grow(drops.get(0).getItem()).is(Items.ARMADILLO_SCUTE), "got " + drops);
 		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 1, "wear on the brush");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyDyeIsEnoughForATinyAnimal(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
-		Sheep big = helper.spawnWithNoFreeWill(EntityType.SHEEP, new Vec3(1.5, 2.0, 3.0));
-		Sheep small = helper.spawnWithNoFreeWill(EntityType.SHEEP, new Vec3(2.5, 2.0, 3.0));
+		Sheep big = helper.spawnWithNoFreeWill(EntityTypes.SHEEP, new Vec3(1.5, 2.0, 3.0));
+		Sheep small = helper.spawnWithNoFreeWill(EntityTypes.SHEEP, new Vec3(2.5, 2.0, 3.0));
 		big.setColor(DyeColor.WHITE);
 		small.setColor(DyeColor.WHITE);
 		TinyAnimals.shrink(small);
-		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.RED_DYE, 4)));
-		player.interactOn(big, InteractionHand.MAIN_HAND);
+		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(new ItemStack(Items.DYE.pick(DyeColor.RED), 4)));
+		player.interactOn(big, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(big.getColor() == DyeColor.WHITE && player.getMainHandItem().getCount() == 4, "a tiny dye coloured a big sheep");
-		player.interactOn(small, InteractionHand.MAIN_HAND);
+		player.interactOn(small, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(small.getColor() == DyeColor.RED && player.getMainHandItem().getCount() == 3, "the tiny sheep stayed " + small.getColor());
 
-		Wolf wolf = helper.spawnWithNoFreeWill(EntityType.WOLF, new Vec3(3.5, 2.0, 3.0));
+		Wolf wolf = helper.spawnWithNoFreeWill(EntityTypes.WOLF, new Vec3(3.5, 2.0, 3.0));
 		wolf.tame(player);
 		TinyAnimals.shrink(wolf);
-		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.BLUE_DYE));
-		player.interactOn(wolf, InteractionHand.MAIN_HAND);
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.DYE.pick(DyeColor.BLUE)));
+		player.interactOn(wolf, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(wolf.getCollarColor() == DyeColor.BLUE && player.getMainHandItem().isEmpty(), "the collar stayed " + wolf.getCollarColor());
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyTotemsSaveTheTiny(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		for (int i = 0; i < 70; i++) {
@@ -396,13 +395,13 @@ public class GearTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyGoldAndTurtleShellsWork(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
-		helper.assertFalse(PiglinAi.isWearingGold(player), "wearing nothing");
+		helper.assertFalse(PiglinAi.isWearingSafeArmor(player), "wearing nothing");
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.GOLDEN_BOOTS));
 		use(player);
-		helper.assertTrue(PiglinAi.isWearingGold(player), "piglins do not see the tiny gold");
+		helper.assertTrue(PiglinAi.isWearingSafeArmor(player), "piglins do not see the tiny gold");
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.TURTLE_HELMET));
 		use(player);
 		player.doTick();

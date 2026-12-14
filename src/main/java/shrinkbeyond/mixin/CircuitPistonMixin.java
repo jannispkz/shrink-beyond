@@ -29,7 +29,7 @@ abstract class CircuitPistonMixin {
 	private static void shrinkbeyond$dugInto(
 		BlockState state, Level level, BlockPos pos, Direction movement, boolean destroy, Direction facing, CallbackInfoReturnable<Boolean> info
 	) {
-		if (info.getReturnValue() && state.getPistonPushReaction() != PushReaction.DESTROY && Holes.at(level, pos, state) != null) {
+		if (info.getReturnValue() && state.getPistonPushReaction() != PushReaction.POPPED && Holes.at(level, pos, state) != null) {
 			info.setReturnValue(false);
 		}
 	}

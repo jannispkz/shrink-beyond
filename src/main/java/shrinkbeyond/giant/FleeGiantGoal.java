@@ -1,7 +1,6 @@
 package shrinkbeyond.giant;
 
 import java.util.EnumSet;
-import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -9,7 +8,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
-import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -101,7 +100,7 @@ public final class FleeGiantGoal extends Goal {
 	private boolean isScaredOf(@Nullable Player player) {
 		if (player == null || !player.isAlive() || player.isSpectator() || player.level() != this.mob.level()
 			|| !GiantSize.isHuge(player) || Company.isCareful(player)
-			|| this.mob instanceof OwnableEntity pet && player.getUUID().equals(pet.getOwnerUUID())) {
+			|| Company.isPetOf(this.mob, player)) {
 			return false;
 		}
 		double reach = 8.0 + GiantSize.scaleOf(player) * 0.5;

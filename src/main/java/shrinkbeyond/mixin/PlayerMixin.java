@@ -3,8 +3,8 @@ package shrinkbeyond.mixin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,16 +17,10 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shrinkbeyond.pixel.TinyWater;
-import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
 
 @Mixin(Player.class)
 abstract class PlayerMixin {
-	/** Dropped things leave just under the eyes, which for someone tiny is much less than for someone big. */
-	@ModifyConstant(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;", constant = @Constant(doubleValue = 0.3F))
-	private double shrinkbeyond$dropFromTheHand(double below) {
-		return below * TinySize.scaleOf((Player) (Object) this);
-	}
 
 	/** The game picks up anything within a block of you, which is far for someone tiny. */
 	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/AABB;inflate(DDD)Lnet/minecraft/world/phys/AABB;"))
@@ -35,11 +29,6 @@ abstract class PlayerMixin {
 		return body.inflate(x * scale, y * scale, z * scale);
 	}
 
-	/** The view bobs less the slower you walk, and tiny players are always slow. */
-	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;horizontalDistance()D"))
-	private double shrinkbeyond$bobLikeNormal(Vec3 movement) {
-		return movement.horizontalDistance() / TinyMovement.stride((Player) (Object) this);
-	}
 
 	/**
 	 * Running water takes someone tiny along. The game drops very small speeds, so a pull from standing still has to be
@@ -65,12 +54,12 @@ abstract class PlayerMixin {
 
 	/** Whether there is water to swim up into, which may be drops of it. */
 	@Redirect(method = "travel", at = @At(
-		value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"
+		value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;"
 	))
-	private BlockState shrinkbeyond$dropsAbove(Level level, BlockPos pos) {
+	private FluidState shrinkbeyond$dropsAbove(Level level, BlockPos pos) {
 		Player self = (Player) (Object) this;
 		boolean drops = TinySize.isTiny(self) && TinyWater.covers(level, self.position().add(0.0, 0.9 * TinySize.scaleOf(self), 0.0));
-		return drops ? Blocks.WATER.defaultBlockState() : level.getBlockState(pos);
+		return drops ? Fluids.WATER.defaultFluidState() : level.getFluidState(pos);
 	}
 
 	/** Swimming up and down where you look. */

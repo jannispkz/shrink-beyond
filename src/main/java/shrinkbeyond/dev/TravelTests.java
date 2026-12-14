@@ -7,19 +7,20 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
-import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
@@ -38,9 +39,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import net.minecraft.world.entity.AreaEffectCloud;
-import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import shrinkbeyond.ShrinkBeyond;
@@ -55,7 +56,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
 /** Tiny things to shoot, throw and travel with. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class TravelTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final double SCALE = TinySize.TINY_SCALE;
@@ -135,7 +136,7 @@ public class TravelTests {
 
 	// Bows
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyBowsShootTinyArrows(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.BOW, 1));
@@ -167,7 +168,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyArrowsHurtTheTinyAsMuchAsBigOnes(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		ServerPlayer target = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
@@ -177,10 +178,10 @@ public class TravelTests {
 		player.getInventory().setItem(9, tiny(Items.ARROW, 1));
 		hold(player, 25);
 		// The test server does not let players hurt each other by itself.
-		boolean pvp = helper.getLevel().getServer().isPvpAllowed();
-		helper.getLevel().getServer().setPvpAllowed(true);
+		boolean pvp = helper.getLevel().getGameRules().get(GameRules.PVP);
+		Testing.pvp(helper.getLevel(), true);
 		fly(only(helper, LittleArrow.class), 40);
-		helper.getLevel().getServer().setPvpAllowed(pvp);
+		Testing.pvp(helper.getLevel(), pvp);
 		float lost = target.getMaxHealth() - target.getHealth();
 		helper.getLevel().removePlayerImmediately(target, Entity.RemovalReason.DISCARDED);
 		// A plain bow does 11 at the very most. Power V does some 15, a little less when the aim wobbles.
@@ -188,7 +189,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyArrowsOnlyPrickTheBig(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		ServerPlayer target = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.6), Items.AIR);
@@ -205,10 +206,10 @@ public class TravelTests {
 		LittleArrow arrow = only(helper, LittleArrow.class);
 		helper.assertTrue(arrow.isOnFire(), "not a flame arrow");
 		target.setDeltaMovement(Vec3.ZERO);
-		boolean pvp = helper.getLevel().getServer().isPvpAllowed();
-		helper.getLevel().getServer().setPvpAllowed(true);
+		boolean pvp = helper.getLevel().getGameRules().get(GameRules.PVP);
+		Testing.pvp(helper.getLevel(), true);
 		fly(arrow, 40);
-		helper.getLevel().getServer().setPvpAllowed(pvp);
+		Testing.pvp(helper.getLevel(), pvp);
 		float lost = target.getMaxHealth() - target.getHealth();
 		double shoved = target.getDeltaMovement().horizontalDistance();
 		boolean burning = target.getRemainingFireTicks() > 0;
@@ -220,7 +221,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theTinyCannotUseNormalWeapons(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.getInventory().setItem(9, new ItemStack(Items.ARROW, 5));
@@ -239,11 +240,11 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPotionsDoLittleToTheBig(GameTestHelper helper) {
 		floor(helper);
-		Pig standing = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(1.5, 2.0, 3.5));
-		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(3.5, 2.0, 1.5));
+		Pig standing = helper.spawnWithNoFreeWill(EntityTypes.PIG, new Vec3(1.5, 2.0, 3.5));
+		Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, new Vec3(3.5, 2.0, 1.5));
 		float full = pig.getHealth();
 		// Onto a pig's feet, which a splash hurts a little.
 		Vec3 aim = helper.absoluteVec(new Vec3(3.5, 2.2, 1.5));
@@ -266,7 +267,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyCrossbowsLoadAndShoot(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.CROSSBOW, 1));
@@ -281,13 +282,13 @@ public class TravelTests {
 		helper.assertFalse(CrossbowItem.isCharged(player.getMainHandItem()), "still loaded");
 		double speed = only(helper, LittleArrow.class).getDeltaMovement().length();
 		helper.assertTrue(Math.abs(speed - 3.15 * SCALE) < 0.1 * SCALE, "going " + speed);
-		helper.assertTrue(only(helper, LittleArrow.class).shotFromCrossbow(), "not known to be from a crossbow");
-		AdvancementHolder first = helper.getLevel().getServer().getAdvancements().get(ResourceLocation.withDefaultNamespace("adventure/ol_betsy"));
+		helper.assertTrue(CrossbowItem.class.isInstance(TinyItem.grow(only(helper, LittleArrow.class).getWeaponItem()).getItem()), "not known to be from a crossbow");
+		AdvancementHolder first = helper.getLevel().getServer().getAdvancements().get(Identifier.withDefaultNamespace("adventure/ol_betsy"));
 		helper.assertTrue(player.getAdvancements().getOrStartProgress(first).isDone(), "no advancement for the first shot");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyCrossbowsShootTinyRockets(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.CROSSBOW, 1));
@@ -302,7 +303,7 @@ public class TravelTests {
 
 	// Throwing
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPearlsTakeYouThere(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		wake(player);
@@ -320,7 +321,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyWindChargesThrowYouUp(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setXRot(90.0F);
@@ -337,7 +338,7 @@ public class TravelTests {
 
 	// Rockets and gliding
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyRocketsGoUpFromTheGround(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.FIREWORK_ROCKET, 2));
@@ -353,7 +354,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyRocketsPushTinyGliders(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
@@ -362,7 +363,7 @@ public class TravelTests {
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(rocket));
 		use(player);
 		helper.assertTrue(all(helper, FireworkRocketEntity.class).isEmpty(), "only while gliding");
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(3, 2, 2));
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(3, 2, 2));
 		player.startFallFlying();
 		use(player);
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "rocket not used up");
@@ -392,7 +393,7 @@ public class TravelTests {
 		return player.position().subtract(from);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void elytraGlideBySize(GameTestHelper helper) {
 		ServerPlayer big = Testing.survivor(helper, new Vec3(2.5, 5.0, 0.5), Items.AIR);
 		big.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
@@ -404,14 +405,14 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyElytraAreWornAndGlide(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.ELYTRA, 1));
 		use(player);
 		helper.assertTrue(holds(player.getItemBySlot(EquipmentSlot.CHEST), Items.ELYTRA), "not worn: " + player.getItemBySlot(EquipmentSlot.CHEST));
 		glide(helper, player);
-		helper.assertTrue(player.getItemBySlot(EquipmentSlot.CHEST).canElytraFly(player), "stopped gliding");
+		helper.assertTrue(player.isFallFlying(), "stopped gliding");
 		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 5.0, 0.5), Items.AIR);
 		big.setItemSlot(EquipmentSlot.CHEST, tiny(Items.ELYTRA, 1));
 		big.setOnGround(false);
@@ -421,7 +422,7 @@ public class TravelTests {
 
 	// Trident
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyTridentsFlyAndArePickedUp(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.TRIDENT, 1));
@@ -439,11 +440,11 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyTridentsHitWhoeverIsRightInFront(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		for (int pixels = 1; pixels <= 6; pixels++) {
-			Cow cow = new Cow(EntityType.COW, helper.getLevel());
+			Cow cow = new Cow(EntityTypes.COW, helper.getLevel());
 			cow.setNoAi(true);
 			cow.setPos(player.position().add(0.0, 0.0, pixels * SCALE + cow.getBbWidth() / 2.0));
 			helper.getLevel().addFreshEntity(cow);
@@ -458,11 +459,11 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, skyAccess = true)
+	@GameTest(structure = EMPTY, skyAccess = true)
 	public static void channelingWorksOnATinyTrident(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = player(helper);
-		Cow cow = new Cow(EntityType.COW, level);
+		Cow cow = new Cow(EntityTypes.COW, level);
 		cow.setNoAi(true);
 		cow.setPos(player.position().add(0.0, 0.0, 1.0));
 		level.addFreshEntity(cow);
@@ -487,7 +488,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyTridentsComeBackWithLoyalty(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setXRot(-30.0F);
@@ -525,7 +526,7 @@ public class TravelTests {
 		helper.assertTrue(pixels.write(), "could not pour");
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyAnglersLandATinyCatch(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		pool(helper, 2);
@@ -548,7 +549,7 @@ public class TravelTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyBoatsFloatOnPouredWater(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		pool(helper, 3);
@@ -563,9 +564,9 @@ public class TravelTests {
 		helper.assertTrue(height > 1.8 && height < 3.2 && Math.abs(boat.getDeltaMovement().y) < 0.2 * SCALE, "rides at " + height + " pixels");
 
 		ServerPlayer big = Testing.survivor(helper, new Vec3(2.5, 2.0, 2.5), Items.AIR);
-		big.interactOn(boat, InteractionHand.MAIN_HAND);
+		big.interactOn(boat, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(big.isPassenger(), "someone big got in");
-		player.interactOn(boat, InteractionHand.MAIN_HAND);
+		player.interactOn(boat, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(player.getVehicle() == boat, "cannot get in");
 		player.stopRiding();
 		for (int hit = 0; hit < 10 && !boat.isRemoved(); hit++) {
@@ -577,7 +578,7 @@ public class TravelTests {
 
 	// Looking around
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinySpyglassesAndMapsWork(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.SPYGLASS, 1));
@@ -602,37 +603,35 @@ public class TravelTests {
 
 	// Creatures
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyLeadsAndNameTagsWorkOnCreatures(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 2, 3));
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(2, 2, 3));
 		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.LEAD, 1));
-		player.interactOn(cow, InteractionHand.MAIN_HAND);
+		player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(cow.getLeashHolder() == player && player.getMainHandItem().isEmpty(), "not on the lead");
 		double rope = player.getRopeHoldPosition(1.0F).y - player.getY();
 		helper.assertTrue(rope > 0.0 && rope < player.getBbHeight(), "rope held at " + rope);
-		player.interactOn(cow, InteractionHand.MAIN_HAND);
+		player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(!cow.isLeashed() && lies(helper, Items.LEAD), "no tiny lead back");
 
 		all(helper, ItemEntity.class).forEach(Entity::discard);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.LEAD));
-		player.interactOn(cow, InteractionHand.MAIN_HAND);
-		cow.dropLeash(true, true);
+		player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		cow.dropLeash();
 		helper.assertTrue(all(helper, ItemEntity.class).stream().anyMatch(item -> item.getItem().is(Items.LEAD)), "a normal lead stays normal");
 
 		ItemStack tag = new ItemStack(Items.NAME_TAG);
 		tag.set(DataComponents.CUSTOM_NAME, Component.literal("Bess"));
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(tag));
-		player.interactOn(cow, InteractionHand.MAIN_HAND);
+		player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(cow.hasCustomName() && cow.getCustomName().getString().equals("Bess"), "not named");
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "tag not used up");
 
 		// An armour stand is asked first in another way, which takes the click for itself.
-		ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new Vec3(3.5, 2.0, 2.5));
+		ArmorStand stand = helper.spawn(EntityTypes.ARMOR_STAND, new Vec3(3.5, 2.0, 2.5));
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(tag.copy()));
-		if (ForgeHooks.onInteractEntityAt(stand, player, new Vec3(0.0, 1.0, 0.0), InteractionHand.MAIN_HAND) == null) {
-			stand.interactAt(player, new Vec3(0.0, 1.0, 0.0), InteractionHand.MAIN_HAND);
-		}
+		player.interactOn(stand, InteractionHand.MAIN_HAND, new Vec3(0.0, 1.0, 0.0));
 		helper.assertTrue(stand.hasCustomName() && stand.getCustomName().getString().equals("Bess"), "the armour stand is not named");
 		helper.assertTrue(player.getMainHandItem().isEmpty(), "tag for the armour stand not used up");
 		helper.succeed();
@@ -640,10 +639,10 @@ public class TravelTests {
 
 	// Creative
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void theCreativeTabHasTinyThings(GameTestHelper helper) {
 		CreativeModeTabs.tryRebuildTabContents(helper.getLevel().enabledFeatures(), false, helper.getLevel().registryAccess());
-		var shown = BuiltInRegistries.CREATIVE_MODE_TAB.get(ShrinkBeyond.id("tiny")).getDisplayItems();
+		var shown = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(ShrinkBeyond.id("tiny")).getDisplayItems();
 		for (Item item : new Item[] {Items.BOW, Items.ARROW, Items.STONE, Items.SPRUCE_BOAT}) {
 			helper.assertTrue(shown.stream().anyMatch(stack -> holds(stack, item)), "no tiny " + item);
 		}

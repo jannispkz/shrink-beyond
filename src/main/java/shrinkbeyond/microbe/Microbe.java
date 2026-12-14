@@ -1,6 +1,7 @@
 package shrinkbeyond.microbe;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -48,7 +49,7 @@ public abstract class Microbe extends PathfinderMob {
 	}
 
 	@Override
-	protected void customServerAiStep() {
+	protected void customServerAiStep(ServerLevel level) {
 		if (this.isInWater() && !this.isVehicle()) {
 			Vec3 chosen = this.chooseDirection();
 			this.setDeltaMovement(this.getDeltaMovement().add(chosen.scale(this.getAttributeValue(Attributes.MOVEMENT_SPEED) * (1.0 - DRAG))));
@@ -69,7 +70,7 @@ public abstract class Microbe extends PathfinderMob {
 
 	@Override
 	public void travel(Vec3 input) {
-		if (this.isControlledByLocalInstance()) {
+		if (this.isLocalInstanceAuthoritative()) {
 			this.move(MoverType.SELF, this.getDeltaMovement());
 			Vec3 movement = this.getDeltaMovement().scale(DRAG);
 			this.setDeltaMovement(this.isInWater() ? movement : movement.add(0.0, -0.06, 0.0));

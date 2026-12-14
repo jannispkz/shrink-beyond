@@ -2,6 +2,7 @@ package shrinkbeyond.play;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -10,17 +11,17 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ArrowItem;
-import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CarvedPumpkinBlock;
 import net.minecraft.world.level.block.DispenserBlock;
@@ -30,7 +31,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.little.LittleArrow;
@@ -149,7 +149,7 @@ public final class LittleMachines {
 		}
 		int slot = movement == Direction.DOWN ? FURNACE_INPUT : FURNACE_FUEL;
 		// An empty bucket waits there for the water of a sponge.
-		boolean burns = ForgeHooks.getBurnTime(TinyItem.grow(one), RecipeType.SMELTING) > 0;
+		boolean burns = TinyFurnace.burns(TinyItem.grow(one));
 		return slot == FURNACE_FUEL && !burns && (!TinyFurnace.isTinyBucket(one) || !furnace.getItem(slot).isEmpty()) ? -1 : slot;
 	}
 
@@ -276,7 +276,7 @@ public final class LittleMachines {
 
 	/** Redstone set off the little dropper or dispenser at this pixel. */
 	public static void fire(ServerLevel level, PixelRegion region, BlockState state, LittleContainer inside) {
-		int slot = pickSlot(level.random, inside);
+		int slot = pickSlot(level.getRandom(), inside);
 		if (slot < 0) {
 			sound(level, region, SoundEvents.DISPENSER_FAIL, 1.0F, 1.2F);
 			return;
@@ -322,11 +322,11 @@ public final class LittleMachines {
 		if (item instanceof ArrowItem) {
 			LittleArrow.shoot(level, mouth(region, facing), facing, inside.removeItem(slot, 1), false);
 		} else if (LittleThrown.flies(item)) {
-			LittleThrown.shoot(level, mouth(region, facing), Vec3.atLowerCornerOf(facing.getNormal()), TinyItem.grow(inside.removeItem(slot, 1)), false);
+			LittleThrown.shoot(level, mouth(region, facing), Vec3.atLowerCornerOf(facing.getUnitVec3i()), TinyItem.grow(inside.removeItem(slot, 1)), false);
 		} else if ((item == Items.WATER_BUCKET || item == Items.LAVA_BUCKET) && pixels.canChange(front)
 			&& (Gardening.isPourable(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER)
 				|| item == Items.WATER_BUCKET && Gardening.soaks(null, pixels, front))) {
-			if (item == Items.WATER_BUCKET && level.dimensionType().ultraWarm()) {
+			if (item == Items.WATER_BUCKET && level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, region.pos())) {
 				sound(level, region, SoundEvents.FIRE_EXTINGUISH, 0.5F, 2.0F);
 			} else {
 				pixels.set(front, Gardening.filled(pixels.pixel(front), item == Items.LAVA_BUCKET ? Blocks.LAVA : Blocks.WATER));
@@ -388,13 +388,13 @@ public final class LittleMachines {
 	/** Puts tiny armour, a tiny shield and the like on somebody tiny or a little armour stand in front, where they wear nothing yet. */
 	private static boolean dress(ServerLevel level, BlockPos front, ItemStack stack) {
 		ItemStack grown = TinyItem.grow(stack).copyWithCount(1);
-		Equipable worn = Equipable.get(grown);
-		if (worn == null) {
+		Equippable worn = grown.get(DataComponents.EQUIPPABLE);
+		if (worn == null || !worn.dispensable()) {
 			return false;
 		}
-		EquipmentSlot slot = worn.getEquipmentSlot();
+		EquipmentSlot slot = worn.slot();
 		for (LivingEntity there : level.getEntitiesOfClass(LivingEntity.class, PixelRegion.of(front).box(), EntitySelector.NO_SPECTATORS)) {
-			boolean stands = there instanceof ArmorStand stand && LittleStands.isLittle(stand) && (slot.isArmor() || stand.isShowArms());
+			boolean stands = there instanceof ArmorStand stand && LittleStands.isLittle(stand) && (slot.isArmor() || stand.showArms());
 			// A carpet is for llamas.
 			if ((stands || there instanceof ServerPlayer && TinySize.usesTinyThings(there)) && there.isAlive() && there.canUseSlot(slot) && there.getItemBySlot(slot).isEmpty()) {
 				there.setItemSlot(slot, stands ? grown : stack.copyWithCount(1));
@@ -405,7 +405,7 @@ public final class LittleMachines {
 	}
 
 	private static Vec3 mouth(PixelRegion region, Direction facing) {
-		return region.box().getCenter().add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.7 * PIXEL));
+		return region.box().getCenter().add(Vec3.atLowerCornerOf(facing.getUnitVec3i()).scale(0.7 * PIXEL));
 	}
 
 	/** Puts what a crafter made into what holds things in front of it, and spits out the rest. */
@@ -422,7 +422,7 @@ public final class LittleMachines {
 	/** Throws it out in front, as hard as a big one does. How far a tiny thing gets with that is up to TinyDrops. */
 	private static void spit(ServerLevel level, PixelRegion region, Direction facing, ItemStack stack) {
 		Vec3 mouth = mouth(region, facing);
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		double lower = (facing.getAxis().isVertical() ? 0.125 : 0.15625) * PIXEL;
 		ItemEntity item = new ItemEntity(level, mouth.x, mouth.y - lower, mouth.z, stack);
 		double speed = random.nextDouble() * 0.1 + 0.2;

@@ -13,7 +13,7 @@ import shrinkbeyond.circuit.Circuits;
 @Mixin(TripWireBlock.class)
 abstract class CircuitTripWireMixin {
 	@Redirect(
-		method = "checkPressed",
+		method = "checkPressed(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;")
 	)
 	private List<Entity> shrinkbeyond$whoIsReallyThere(Level level, Entity except, AABB box) {

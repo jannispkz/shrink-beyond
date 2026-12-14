@@ -3,7 +3,7 @@ package shrinkbeyond.play;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Saving;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -74,7 +75,7 @@ public record LittleDetails(Block block, @Nullable LittleSigns.Writing writing, 
 	}
 
 	/** Keeps them with the pixels of a block that becomes an item. */
-	static void save(CompoundTag pixels, Map<Integer, LittleDetails> all, PixelGrid grid, HolderLookup.Provider registries) {
+	static void save(CompoundTag pixels, Map<Integer, LittleDetails> all, PixelGrid grid, HolderGetter.Provider registries) {
 		ListTag list = new ListTag();
 		all.forEach((index, details) -> {
 			if (!grid.get(index).is(details.block)) {
@@ -86,7 +87,7 @@ public record LittleDetails(Block block, @Nullable LittleSigns.Writing writing, 
 				tag.put("sign", details.writing.save(registries));
 			}
 			if (details.name != null) {
-				tag.putString("name", Component.Serializer.toJson(details.name, registries));
+				Saving.text(registries, tag, "name", details.name);
 			}
 			tag.putInt("disabled", details.disabled);
 			list.add(tag);
@@ -97,15 +98,15 @@ public record LittleDetails(Block block, @Nullable LittleSigns.Writing writing, 
 	}
 
 	/** Puts back what {@link #save} kept, once the pixels are in the world again. */
-	static void load(CompoundTag saved, PixelBlockEntity pixels, HolderLookup.Provider registries) {
-		for (Tag entry : saved.getList(KEY, Tag.TAG_COMPOUND)) {
+	static void load(CompoundTag saved, PixelBlockEntity pixels, HolderGetter.Provider registries) {
+		for (Tag entry : saved.getListOrEmpty(KEY)) {
 			CompoundTag tag = (CompoundTag) entry;
-			int index = tag.getInt("at");
+			int index = tag.getIntOr("at", 0);
 			new LittleDetails(
 				pixels.grid().get(index).getBlock(),
-				tag.contains("sign") ? LittleSigns.Writing.load(tag.getCompound("sign"), registries) : null,
-				tag.contains("name") ? Component.Serializer.fromJson(tag.getString("name"), registries) : null,
-				tag.getInt("disabled")
+				tag.contains("sign") ? LittleSigns.Writing.load(tag.getCompoundOrEmpty("sign"), registries) : null,
+				Saving.text(registries, tag, "name"),
+				tag.getIntOr("disabled", 0)
 			).putBack(pixels, index);
 		}
 	}

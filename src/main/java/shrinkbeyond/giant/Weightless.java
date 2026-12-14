@@ -6,7 +6,6 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 
@@ -22,19 +21,19 @@ public final class Weightless {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+		EntityJoinLevelEvent.BUS.addListener(event -> {
 			Entity entity = event.getEntity();
 			if (!Orbit.isIn(event.getLevel()) || entity instanceof Player) {
 				return;
 			}
 			entity.setNoGravity(true);
 			// Dropped things go where the player looks, not up and over.
-			if (!event.getLevel().isClientSide && entity instanceof ItemEntity item && item.getOwner() != null && item.getAge() == 0) {
+			if (!event.getLevel().isClientSide() && entity instanceof ItemEntity item && item.getOwner() != null && item.getAge() == 0) {
 				item.setDeltaMovement(item.getDeltaMovement().add(0.0, -TOSS, 0.0));
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.LevelTickEvent.Post event) -> {
-			if (event.level instanceof ServerLevel level && Orbit.isIn(level)) {
+		TickEvent.LevelTickEvent.Post.BUS.addListener(event -> {
+			if (event.level() instanceof ServerLevel level && Orbit.isIn(level)) {
 				level.getAllEntities().forEach(Weightless::keepGoing);
 			}
 		});

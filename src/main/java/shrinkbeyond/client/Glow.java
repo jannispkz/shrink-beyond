@@ -1,15 +1,7 @@
 package shrinkbeyond.client;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.function.Consumer;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
 
 /** Draws simple coloured shapes into the world that shine by themselves. All positions are relative to the camera. */
@@ -19,32 +11,7 @@ final class Glow {
 
 	/** @param light whether to add to the colours behind instead of covering them */
 	static void draw(boolean light, boolean throughWalls, Consumer<BufferBuilder> shapes) {
-		BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-		shapes.accept(buffer);
-		MeshData mesh = buffer.build();
-		if (mesh == null) {
-			return;
-		}
-		RenderSystem.enableBlend();
-		if (light) {
-			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-		} else {
-			RenderSystem.defaultBlendFunc();
-		}
-		if (throughWalls) {
-			RenderSystem.disableDepthTest();
-		} else {
-			RenderSystem.enableDepthTest();
-		}
-		RenderSystem.depthMask(false);
-		RenderSystem.disableCull();
-		RenderSystem.setShader(GameRenderer::getPositionColorShader);
-		BufferUploader.drawWithShader(mesh);
-		RenderSystem.enableCull();
-		RenderSystem.depthMask(true);
-		RenderSystem.enableDepthTest();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableBlend();
+		Brush.draw(light ? Brush.Mix.LIGHT : Brush.Mix.GLASS, throughWalls ? Brush.Place.FRONT : Brush.Place.BEHIND, shapes);
 	}
 
 	/** A flat strip between two points that always faces the camera. */

@@ -2,14 +2,16 @@ package shrinkbeyond.play;
 
 import java.util.List;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.WorldlyContainer;
@@ -23,14 +25,23 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.component.BrewingFuel;
+import net.minecraft.world.item.crafting.BrewingInput;
+import net.minecraft.world.item.crafting.BrewingRecipe;
+import net.minecraft.world.item.crafting.PotionIngredient;
+import net.minecraft.world.item.crafting.RecipeAccess;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipePropertySet;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Saving;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.size.TinyVoices;
@@ -52,16 +63,26 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 	private final Runnable changed;
 	/** Known once it has ticked or been opened, for what hoppers ask about. */
 	@Nullable
-	private PotionBrewing recipes;
+	private RecipeAccess recipes;
+	private final RecipeManager.CachedCheck<BrewingInput, BrewingRecipe> finder = RecipeManager.createCheck(RecipeType.BREWING);
 	private int brewTime;
+	private int brewFor = BREWING_TICKS;
 	private int fuel;
+	private int fuelFor = BREWS_PER_POWDER;
+	/** How much faster than usual it brews with what it runs on. */
+	private float speed = 1.0F;
 	@Nullable
 	private Item brewing;
 
 	private final ContainerData data = new ContainerData() {
 		@Override
 		public int get(int index) {
-			return index == 0 ? TinyBrewing.this.brewTime : TinyBrewing.this.fuel;
+			return switch (index) {
+				case 0 -> TinyBrewing.this.brewTime;
+				case 1 -> TinyBrewing.this.fuel;
+				case 2 -> TinyBrewing.this.brewFor;
+				default -> TinyBrewing.this.fuelFor;
+			};
 		}
 
 		@Override
@@ -70,7 +91,7 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 
 		@Override
 		public int getCount() {
-			return 2;
+			return 4;
 		}
 	};
 
@@ -93,29 +114,30 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 	}
 
 	/** What goes in each slot, which is the same for the screen and for hoppers. */
-	private static boolean fits(PotionBrewing recipes, int slot, ItemStack stack) {
+	private static boolean fits(RecipeAccess recipes, int slot, ItemStack stack) {
 		if (!TinyItem.isTiny(stack)) {
 			return false;
 		}
 		ItemStack normal = TinyItem.grow(stack).copyWithCount(1);
 		if (slot == FUEL) {
-			return normal.is(Items.BLAZE_POWDER);
+			return normal.has(DataComponents.BREWING_FUEL);
 		}
-		return slot == INGREDIENT ? recipes.isIngredient(normal) : recipes.isValidInput(normal);
+		return slot == INGREDIENT ? recipes.propertySet(RecipePropertySet.BREWING_REAGENTS).test(normal) : PotionIngredient.isPotionInput(normal, recipes);
 	}
 
 	/** The brew of the ingredient and this bottle, or empty when they do not mix. */
-	private ItemStack brew(PotionBrewing recipes, ItemStack bottle) {
+	private ItemStack brew(ServerLevel level, ItemStack bottle) {
 		ItemStack ingredient = this.getItem(INGREDIENT);
 		if (!TinyItem.isTiny(ingredient) || bottle.isEmpty()) {
 			return ItemStack.EMPTY;
 		}
-		return TinyItem.shrink(recipes.mix(TinyItem.grow(ingredient), TinyItem.grow(bottle)));
+		BrewingInput input = new BrewingInput(TinyItem.grow(bottle), TinyItem.grow(ingredient));
+		return this.finder.getRecipeFor(input, level).map(recipe -> TinyItem.shrink(recipe.value().assemble(input))).orElse(ItemStack.EMPTY);
 	}
 
-	private boolean canBrew(PotionBrewing recipes) {
+	private boolean canBrew(ServerLevel level) {
 		for (int slot = 0; slot < BOTTLES; slot++) {
-			if (!this.brew(recipes, this.getItem(slot)).isEmpty()) {
+			if (!this.brew(level, this.getItem(slot)).isEmpty()) {
 				return true;
 			}
 		}
@@ -124,15 +146,19 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 
 	@Override
 	public BlockState tick(ServerLevel level, PixelRegion pixel, BlockState state) {
-		this.recipes = level.potionBrewing();
+		this.recipes = level.recipeAccess();
 		ItemStack powder = this.getItem(FUEL);
 		if (this.fuel <= 0 && fits(this.recipes, FUEL, powder)) {
-			this.fuel = BREWS_PER_POWDER;
+			BrewingFuel kind = TinyItem.grow(powder).get(DataComponents.BREWING_FUEL);
+			LootContext context = PixelStations.context(level, pixel, state, this);
+			this.fuel = kind.uses().get(context, 0);
+			this.fuelFor = this.fuel;
+			this.speed = kind.speedMultiplier().get(context, 1.0F);
 			powder.shrink(1);
 			this.setChanged();
 		}
 
-		boolean canBrew = this.canBrew(this.recipes);
+		boolean canBrew = this.canBrew(level);
 		ItemStack ingredient = this.getItem(INGREDIENT);
 		if (this.brewTime > 0) {
 			this.brewTime--;
@@ -144,7 +170,8 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 			this.setChanged();
 		} else if (canBrew && this.fuel > 0) {
 			this.fuel--;
-			this.brewTime = BREWING_TICKS;
+			this.brewTime = Mth.ceil(BREWING_TICKS / (this.speed > 0.0F ? this.speed : 1.0F));
+			this.brewFor = this.brewTime;
 			this.brewing = TinyItem.grow(ingredient).getItem();
 			this.setChanged();
 		}
@@ -161,14 +188,14 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 
 	private void finish(ServerLevel level, PixelRegion pixel) {
 		for (int slot = 0; slot < BOTTLES; slot++) {
-			ItemStack brewed = this.brew(this.recipes, this.getItem(slot));
+			ItemStack brewed = this.brew(level, this.getItem(slot));
 			if (!brewed.isEmpty()) {
 				this.setItem(slot, brewed);
 			}
 		}
 		ItemStack ingredient = this.getItem(INGREDIENT);
 		// Dragon's breath leaves its bottle behind.
-		ItemStack left = TinyItem.shrink(TinyItem.grow(ingredient).getCraftingRemainingItem());
+		ItemStack left = TinyItem.remainder(ingredient);
 		ingredient.shrink(1);
 		if (ingredient.isEmpty()) {
 			this.setItem(INGREDIENT, left);
@@ -185,18 +212,24 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 	}
 
 	@Override
-	public CompoundTag save(HolderLookup.Provider registries) {
-		CompoundTag tag = ContainerHelper.saveAllItems(new CompoundTag(), this.getItems(), registries);
+	public CompoundTag save(HolderGetter.Provider registries) {
+		CompoundTag tag = Saving.items(registries, this.getItems());
 		tag.putInt("brewing", this.brewTime);
+		tag.putInt("brewing_for", this.brewFor);
 		tag.putInt("fuel", this.fuel);
+		tag.putInt("fuel_for", this.fuelFor);
+		tag.putFloat("speed", this.speed);
 		return tag;
 	}
 
 	@Override
-	public void load(CompoundTag tag, HolderLookup.Provider registries) {
-		ContainerHelper.loadAllItems(tag, this.getItems(), registries);
-		this.brewTime = tag.getInt("brewing");
-		this.fuel = tag.getInt("fuel");
+	public void load(CompoundTag tag, HolderGetter.Provider registries) {
+		Saving.items(registries, tag, this.getItems());
+		this.brewTime = tag.getIntOr("brewing", 0);
+		this.brewFor = tag.getIntOr("brewing_for", BREWING_TICKS);
+		this.fuel = tag.getIntOr("fuel", 0);
+		this.fuelFor = tag.getIntOr("fuel_for", BREWS_PER_POWDER);
+		this.speed = tag.getFloatOr("speed", 1.0F);
 		if (this.brewTime > 0) {
 			this.brewing = TinyItem.grow(this.getItem(INGREDIENT)).getItem();
 		}
@@ -227,7 +260,7 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 	}
 
 	void open(Player player, PixelRegion pixel) {
-		this.recipes = player.level().potionBrewing();
+		this.recipes = player.level().recipeAccess();
 		player.openMenu(new SimpleMenuProvider((id, inventory, opener) -> new Menu(id, inventory, this, this.data, pixel), Component.translatable("container.brewing")));
 	}
 
@@ -236,20 +269,30 @@ final class TinyBrewing extends SimpleContainer implements LittleStation, Worldl
 		@Nullable
 		private final PixelRegion pixel;
 		private final Container inside;
-		private final PotionBrewing recipes;
+		private final RecipeAccess recipes;
 
 		Menu(int id, Inventory inventory) {
-			this(id, inventory, new SimpleContainer(5), new SimpleContainerData(2), null);
+			this(id, inventory, new SimpleContainer(5), new SimpleContainerData(4), null);
 		}
 
 		private Menu(int id, Inventory inventory, Container inside, ContainerData data, @Nullable PixelRegion pixel) {
 			super(id, inventory, inside, data);
 			this.pixel = pixel;
 			this.inside = inside;
-			this.recipes = inventory.player.level().potionBrewing();
+			this.recipes = inventory.player.level().recipeAccess();
 			for (int index = 0; index <= FUEL; index++) {
 				Slot old = this.slots.get(index);
-				Slot slot = new Slot(inside, index, old.x, old.y) {
+				Slot slot = new Slot(inside, index, old.x, old.y, old.getSection()) {
+					@Override
+					public Identifier getNoItemIcon() {
+						return old.getNoItemIcon();
+					}
+
+					@Override
+					public Component getNarrationName() {
+						return old.getNarrationName();
+					}
+
 					@Override
 					public boolean mayPlace(ItemStack stack) {
 						return fits(Menu.this.recipes, this.getContainerSlot(), stack);

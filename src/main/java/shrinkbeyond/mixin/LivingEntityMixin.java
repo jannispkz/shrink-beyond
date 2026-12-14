@@ -2,7 +2,6 @@ package shrinkbeyond.mixin;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -17,7 +16,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Pace;
 import shrinkbeyond.interact.Climbing;
-import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyMovement;
 import shrinkbeyond.size.TinySize;
 
@@ -29,28 +27,34 @@ abstract class LivingEntityMixin {
 		return TinySize.scaleOf((Entity) (Object) this);
 	}
 
-	/** Putting on something tiny sounds like putting on the real thing. */
-	@ModifyArg(
-		method = "onEquipItem",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/Equipable;get(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/item/Equipable;"),
-		require = 0
-	)
-	private ItemStack shrinkbeyond$hearTinyArmour(ItemStack stack) {
-		return TinyItem.isTiny(stack) ? TinyItem.grow(stack) : stack;
+	/** Dropped things leave just under the eyes, which for someone tiny is much less than for someone big. */
+	@ModifyConstant(method = "createItemStackToDrop", constant = @Constant(doubleValue = 0.3F))
+	private double shrinkbeyond$dropFromTheHand(double below) {
+		return below * this.shrinkbeyond$scale();
 	}
 
-	/** Levitation lifts, and slow falling slows, as much as they do for someone big. */
-	@ModifyConstant(method = "travel", constant = {@Constant(doubleValue = 0.05), @Constant(doubleValue = 0.01)})
+	/** Levitation lifts as much as it does for someone big. A giant rises as fast as they do everything else. */
+	@ModifyConstant(method = "travelInAir", constant = @Constant(doubleValue = 0.05))
 	private double shrinkbeyond$floatByHeight(double speed) {
-		// A giant rises as fast as they do everything else.
-		double giant = speed == 0.05 ? GiantSize.pace((Entity) (Object) this) : 1.0;
-		return speed * this.shrinkbeyond$scale() * giant;
+		return speed * this.shrinkbeyond$scale() * GiantSize.pace((Entity) (Object) this);
+	}
+
+	/** And slow falling slows as much. */
+	@ModifyConstant(method = "getEffectiveGravity", constant = @Constant(doubleValue = 0.01))
+	private double shrinkbeyond$fallSlowlyByHeight(double speed) {
+		return speed * this.shrinkbeyond$scale();
 	}
 
 	/** The game stops anything slower than this, which would be normal walking speed for a tiny player. */
 	@ModifyConstant(method = "aiStep", constant = @Constant(doubleValue = 0.003))
 	private double shrinkbeyond$allowSlowMovement(double slowest) {
 		return slowest * this.shrinkbeyond$scale();
+	}
+
+	/** The same limit for players, where it is squared. */
+	@ModifyConstant(method = "aiStep", constant = @Constant(doubleValue = 9.0E-6))
+	private double shrinkbeyond$allowSlowWalking(double slowest) {
+		return slowest * Math.pow(this.shrinkbeyond$scale(), 2);
 	}
 
 	/** Sinking in water, and the slow speed at which it stops. */
@@ -60,12 +64,12 @@ abstract class LivingEntityMixin {
 	}
 
 	/** How high an edge can be to hop onto it out of the water. The water of a full block is two pixels below its edge. */
-	@ModifyConstant(method = "travel", constant = @Constant(doubleValue = 0.6F))
+	@ModifyConstant(method = "jumpOutOfFluid", constant = @Constant(doubleValue = 0.6F))
 	private double shrinkbeyond$climbOutOfWater(double height) {
 		return this.shrinkbeyond$scale() < 1.0 ? height * 0.25 : height;
 	}
 
-	@ModifyConstant(method = "travel", constant = @Constant(doubleValue = 0.3F))
+	@ModifyConstant(method = "jumpOutOfFluid", constant = @Constant(doubleValue = 0.3F))
 	private double shrinkbeyond$hopOutOfWater(double speed) {
 		double scale = this.shrinkbeyond$scale();
 		return scale < 1.0 ? speed * Math.max(scale * 2.0, 0.045) : speed;

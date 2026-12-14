@@ -5,20 +5,35 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 
@@ -39,10 +54,20 @@ final class Testing {
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		new EmbeddedChannel(connection);
 		player.connection = new ServerGamePacketListenerImpl(helper.getLevel().getServer(), connection, player, cookie);
+		ready(player);
 		player.setGameMode(GameType.SURVIVAL);
 		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(tool));
 		player.setOnGround(true);
 		player.setPos(helper.absoluteVec(at));
+		return player;
+	}
+
+	/** Done loading, as nothing can happen to them before that, and looking south. The game has everybody look some way or other to begin with. */
+	static ServerPlayer ready(ServerPlayer player) {
+		player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+		player.absSnapRotationTo(0.0F, 0.0F);
+		player.setYHeadRot(0.0F);
+		player.setYBodyRot(0.0F);
 		return player;
 	}
 
@@ -75,7 +100,7 @@ final class Testing {
 
 	/** Whether the player has got this advancement of the game. */
 	static boolean hasAdvancement(ServerPlayer player, String name) {
-		return player.getAdvancements().getOrStartProgress(player.server.getAdvancements().get(ResourceLocation.withDefaultNamespace(name))).isDone();
+		return player.getAdvancements().getOrStartProgress(player.level().getServer().getAdvancements().get(Identifier.withDefaultNamespace(name))).isDone();
 	}
 
 	static void hold(ServerPlayer player, Item item, int count) {
@@ -96,6 +121,40 @@ final class Testing {
 	static int tinyCount(ServerPlayer player, Item item) {
 		pickUp(player);
 		ItemStack wanted = TinyItem.shrink(new ItemStack(item));
-		return player.getInventory().items.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+		return player.getInventory().getNonEquipmentItems().stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+	}
+
+	/** What the game would write down about something alive, without what it is. */
+	static CompoundTag saved(Entity entity) {
+		TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, entity.registryAccess());
+		entity.saveWithoutId(output);
+		return output.buildResult();
+	}
+
+	static ValueInput read(GameTestHelper helper, CompoundTag saved) {
+		return TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), saved);
+	}
+
+	/** Where they come back to, or nothing. */
+	@Nullable
+	static BlockPos home(ServerPlayer player) {
+		return player.getRespawnConfig() == null ? null : player.getRespawnConfig().respawnData().pos();
+	}
+
+	static void setTime(ServerLevel level, long time) {
+		level.getServer().clockManager().setTotalTicks(level.registryAccess().getOrThrow(WorldClocks.OVERWORLD), time);
+	}
+
+	/** Turns fighting between players on or off while something is tried. */
+	static void pvp(ServerLevel level, boolean allowed) {
+		level.getGameRules().set(GameRules.PVP, allowed, level.getServer());
+	}
+
+	static String line(SignText text, int line) {
+		return text.getMessages(false).get(line).getString();
+	}
+
+	static ResourceKey<Recipe<?>> recipe(String name) {
+		return ResourceKey.create(Registries.RECIPE, Identifier.withDefaultNamespace(name));
 	}
 }

@@ -24,7 +24,7 @@ abstract class BlockItemMixin {
 		Player player = context.getPlayer();
 		if (player != null && TinySize.isTiny(player)) {
 			if (player instanceof ServerPlayer && !context.getItemInHand().has(DataComponents.FOOD)) {
-				player.displayClientMessage(Component.translatable("message.shrinkbeyond.too_big_to_place"), true);
+				player.sendOverlayMessage(Component.translatable("message.shrinkbeyond.too_big_to_place"));
 			}
 			return InteractionResult.FAIL;
 		}

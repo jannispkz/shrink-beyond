@@ -2,10 +2,10 @@ package shrinkbeyond.little;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
@@ -18,6 +18,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.pixel.PixelGrid;
@@ -35,8 +37,6 @@ public final class LittleFrame extends ItemFrame {
 	private static final EntityDataAccessor<Boolean> GLOWING = SynchedEntityData.defineId(LittleFrame.class, EntityDataSerializers.BOOLEAN);
 	/** Not "Glowing", which the game reads as an outline that is seen through walls. */
 	private static final String GLOWS = "GlowFrame";
-
-	private boolean drawing;
 
 	public LittleFrame(EntityType<? extends ItemFrame> type, Level level) {
 		super(type, level);
@@ -64,16 +64,6 @@ public final class LittleFrame extends ItemFrame {
 		this.entityData.set(GLOWING, glowing);
 	}
 
-	/** The game tells by its type how to draw a frame, so a glowing one is said to be the big kind while it is drawn. */
-	public void drawing(boolean drawing) {
-		this.drawing = drawing;
-	}
-
-	@Override
-	public EntityType<?> getType() {
-		return this.drawing && this.isGlowing() ? EntityType.GLOW_ITEM_FRAME : super.getType();
-	}
-
 	@Override
 	public void onSyncedDataUpdated(EntityDataAccessor<?> data) {
 		super.onSyncedDataUpdated(data);
@@ -97,32 +87,32 @@ public final class LittleFrame extends ItemFrame {
 	}
 
 	@Override
-	public InteractionResult interact(Player player, InteractionHand hand) {
+	public InteractionResult interact(Player player, InteractionHand hand, Vec3 at) {
 		ItemStack held = player.getItemInHand(hand);
 		if (!this.getItem().isEmpty()) {
-			return super.interact(player, hand);
+			return super.interact(player, hand, at);
 		}
 		// Only tiny things fit.
 		if (!TinyItem.isTiny(held) || this.isRemoved()) {
 			return InteractionResult.PASS;
 		}
-		if (!this.level().isClientSide) {
+		if (!this.level().isClientSide()) {
 			this.setItem(TinyItem.grow(held));
 			this.gameEvent(GameEvent.BLOCK_CHANGE, player);
 			held.consume(1, player);
 		}
-		return InteractionResult.sidedSuccess(this.level().isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	/** Both the frame and what was in it come back tiny. */
 	@Override
-	public ItemEntity spawnAtLocation(ItemStack stack, float up) {
-		return Hangings.inFront(this, super.spawnAtLocation(TinyItem.shrink(stack.copy()), up));
+	public ItemEntity spawnAtLocation(ServerLevel level, ItemStack stack, float up) {
+		return Hangings.inFront(this, super.spawnAtLocation(level, TinyItem.shrink(stack.copy()), up));
 	}
 
 	@Override
 	public ItemStack getPickResult() {
-		return TinyItem.shrink(this.getItem().isEmpty() ? this.getFrameItemStack() : this.getItem().copy());
+		return TinyItem.shrink(super.getPickResult());
 	}
 
 	@Override
@@ -161,16 +151,16 @@ public final class LittleFrame extends ItemFrame {
 	}
 
 	@Override
-	public void addAdditionalSaveData(CompoundTag tag) {
+	public void addAdditionalSaveData(ValueOutput tag) {
 		super.addAdditionalSaveData(tag);
 		tag.putInt(SAVED, this.entityData.get(PIXEL));
 		tag.putBoolean(GLOWS, this.isGlowing());
 	}
 
 	@Override
-	public void readAdditionalSaveData(CompoundTag tag) {
+	public void readAdditionalSaveData(ValueInput tag) {
 		super.readAdditionalSaveData(tag);
-		this.entityData.set(PIXEL, tag.getInt(SAVED) & PixelGrid.VOLUME - 1);
-		this.setGlowing(tag.getBoolean(GLOWS));
+		this.entityData.set(PIXEL, tag.getIntOr(SAVED, 0) & PixelGrid.VOLUME - 1);
+		this.setGlowing(tag.getBooleanOr(GLOWS, false));
 	}
 }

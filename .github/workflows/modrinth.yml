@@ -51,7 +51,7 @@ jobs:
             --arg changelog "$(gh release view "$TAG" --json body --jq .body)" \
             '{
               project_id: $project,
-              name: "Shrink Beyond \($version)",
+              name: "Shrink Beyond \($version | sub("\\+"; " for Minecraft "))",
               version_number: $version,
               changelog: $changelog,
               version_type: "release",

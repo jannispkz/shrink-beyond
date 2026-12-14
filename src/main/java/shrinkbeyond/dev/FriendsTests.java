@@ -7,7 +7,8 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.network.protocol.game.ClientboundAddEntityMotionPacket;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
@@ -19,16 +20,17 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.sensing.TemptingSensor;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.Chicken;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.windcharge.WindCharge;
+import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,7 +41,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.play.TinyItem;
@@ -47,7 +49,7 @@ import shrinkbeyond.size.TinyAnimals;
 import shrinkbeyond.size.TinySize;
 
 /** Tiny players with creatures and friends: being thrown, feeding tiny animals, picking up and being stepped on. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class FriendsTests {
 	/** Apart from the rest: these put players into the world, and giants next door would crush the animals. */
 	private static final String BATCH = "company";
@@ -103,8 +105,8 @@ public class FriendsTests {
 			this.channel.runPendingTasks();
 			Vec3 sum = Vec3.ZERO;
 			for (Object sent = this.channel.readOutbound(); sent != null; sent = this.channel.readOutbound()) {
-				if (sent instanceof ClientboundExplodePacket blast) {
-					sum = sum.add(blast.getKnockbackX(), blast.getKnockbackY(), blast.getKnockbackZ());
+				if (sent instanceof ClientboundAddEntityMotionPacket thrown && thrown.id() == this.player.getId()) {
+					sum = sum.add(thrown.impulse());
 				}
 			}
 			return sum;
@@ -117,6 +119,7 @@ public class FriendsTests {
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
 		EmbeddedChannel channel = new EmbeddedChannel(connection);
 		player.connection = new ServerGamePacketListenerImpl(helper.getLevel().getServer(), connection, player, cookie);
+		Testing.ready(player);
 		player.setGameMode(GameType.SURVIVAL);
 		player.setPos(helper.absoluteVec(new Vec3(2.5, 2, 2.5)));
 		player.setOnGround(true);
@@ -143,7 +146,7 @@ public class FriendsTests {
 		}, from.x, from.y, from.z, 4.0F, false, Level.ExplosionInteraction.NONE);
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void tntThrowsTheTinyNoHigherThanAPiston(GameTestHelper helper) {
 		floor(helper);
 		Listener small = listener(helper, true);
@@ -175,7 +178,7 @@ public class FriendsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void tntThrowsTheBigAsEver(GameTestHelper helper) {
 		floor(helper);
 		Listener normal = listener(helper, false);
@@ -192,7 +195,7 @@ public class FriendsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void aBigWindChargeThrowsTheTinyNoHigherThanAPiston(GameTestHelper helper) {
 		floor(helper);
 		Listener small = listener(helper, true);
@@ -230,56 +233,56 @@ public class FriendsTests {
 			"should hold " + count + " tiny " + item + ", not " + held.getCount() + " " + TinyItem.grow(held));
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void tinyFoodFeedsTinyAnimalsOnly(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = tiny(helper, 2.5, 2.5);
 		Testing.hold(player, Items.WHEAT_SEEDS, 5);
 
-		Chicken big = helper.spawnWithNoFreeWill(EntityType.CHICKEN, MIDDLE);
-		player.interactOn(big, InteractionHand.MAIN_HAND);
+		Chicken big = helper.spawnWithNoFreeWill(EntityTypes.CHICKEN, MIDDLE);
+		player.interactOn(big, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(big.isInLove(), "a big chicken takes no notice");
 		expectHeld(helper, player, Items.WHEAT_SEEDS, 5);
 
-		Chicken grown = small(helper, EntityType.CHICKEN, MIDDLE);
-		player.interactOn(grown, InteractionHand.MAIN_HAND);
+		Chicken grown = small(helper, EntityTypes.CHICKEN, MIDDLE);
+		player.interactOn(grown, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(grown.isInLove(), "a tiny one is ready to breed");
 		expectHeld(helper, player, Items.WHEAT_SEEDS, 4);
-		player.interactOn(grown, InteractionHand.MAIN_HAND);
+		player.interactOn(grown, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		expectHeld(helper, player, Items.WHEAT_SEEDS, 4);
 
-		Chicken chick = small(helper, EntityType.CHICKEN, MIDDLE);
+		Chicken chick = small(helper, EntityTypes.CHICKEN, MIDDLE);
 		chick.setBaby(true);
 		int age = chick.getAge();
-		player.interactOn(chick, InteractionHand.MAIN_HAND);
+		player.interactOn(chick, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(chick.getAge() > age, "a chick grows up sooner");
 		expectHeld(helper, player, Items.WHEAT_SEEDS, 3);
 		List.of(big, grown, chick).forEach(Entity::discard);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void tinyBonesTameAndTinyMeatHeals(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = tiny(helper, 2.5, 2.5);
-		Wolf big = helper.spawnWithNoFreeWill(EntityType.WOLF, MIDDLE);
+		Wolf big = helper.spawnWithNoFreeWill(EntityTypes.WOLF, MIDDLE);
 		Testing.hold(player, Items.BONE, 64);
 		for (int i = 0; i < 10; i++) {
-			player.interactOn(big, InteractionHand.MAIN_HAND);
+			player.interactOn(big, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		}
 		helper.assertFalse(big.isTame(), "a big wolf does not care for a tiny bone");
 		expectHeld(helper, player, Items.BONE, 64);
 
-		Wolf wolf = small(helper, EntityType.WOLF, MIDDLE);
+		Wolf wolf = small(helper, EntityTypes.WOLF, MIDDLE);
 		for (int i = 0; i < 64 && !wolf.isTame(); i++) {
-			player.interactOn(wolf, InteractionHand.MAIN_HAND);
+			player.interactOn(wolf, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		}
-		helper.assertTrue(wolf.isTame() && player.getUUID().equals(wolf.getOwnerUUID()), "tamed");
+		helper.assertTrue(wolf.isTame() && wolf.getOwnerReference() != null && player.getUUID().equals(wolf.getOwnerReference().getUUID()), "tamed");
 		helper.assertTrue(TinyItem.isTiny(player.getMainHandItem()) && player.getMainHandItem().getCount() < 64, "bones used, the rest still tiny");
 
 		wolf.setHealth(5.0F);
 		Testing.hold(player, Items.COOKED_BEEF, 2);
-		player.interactOn(wolf, InteractionHand.MAIN_HAND);
+		player.interactOn(wolf, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(wolf.getHealth() > 5.0F, "healed");
 		expectHeld(helper, player, Items.COOKED_BEEF, 1);
 		big.discard();
@@ -287,21 +290,21 @@ public class FriendsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void onlyTinyAnimalsSmellTinyFood(GameTestHelper helper) {
 		floor(helper);
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = tiny(helper, 2.5, 2.5);
 		Testing.hold(player, Items.WHEAT_SEEDS, 1);
 		level.addNewPlayer(player);
-		Chicken big = helper.spawnWithNoFreeWill(EntityType.CHICKEN, MIDDLE);
-		Chicken little = small(helper, EntityType.CHICKEN, MIDDLE);
+		Chicken big = helper.spawnWithNoFreeWill(EntityTypes.CHICKEN, MIDDLE);
+		Chicken little = small(helper, EntityTypes.CHICKEN, MIDDLE);
 		helper.assertFalse(new TemptGoal(big, 1.0, stack -> stack.is(Items.WHEAT_SEEDS), false).canUse(), "not the big chicken");
 		helper.assertTrue(new TemptGoal(little, 1.0, stack -> stack.is(Items.WHEAT_SEEDS), false).canUse(), "the tiny chicken");
 
 		Testing.hold(player, Items.WHEAT, 1);
 		for (boolean shrink : new boolean[] {false, true}) {
-			Goat goat = helper.spawnWithNoFreeWill(EntityType.GOAT, MIDDLE);
+			Goat goat = helper.spawnWithNoFreeWill(EntityTypes.GOAT, MIDDLE);
 			if (shrink) {
 				TinyAnimals.shrink(goat);
 			}
@@ -319,23 +322,23 @@ public class FriendsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH, timeoutTicks = 600)
+	@GameTest(structure = EMPTY, environment = BATCH, maxTicks = 600)
 	public static void tinyChickensFollowTinyFoodAndBreed(GameTestHelper helper) {
 		pen(helper);
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = tiny(helper, 3.8, 3.8);
 		Testing.hold(player, Items.WHEAT_SEEDS, 2);
 		level.addNewPlayer(player);
-		Chicken first = helper.spawn(EntityType.CHICKEN, new BlockPos(1, 2, 1));
-		Chicken second = helper.spawn(EntityType.CHICKEN, new BlockPos(1, 2, 1));
+		Chicken first = helper.spawn(EntityTypes.CHICKEN, new BlockPos(1, 2, 1));
+		Chicken second = helper.spawn(EntityTypes.CHICKEN, new BlockPos(1, 2, 1));
 		TinyAnimals.shrink(first);
 		TinyAnimals.shrink(second);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertTrue(first.distanceTo(player) < 0.5F && second.distanceTo(player) < 0.5F,
 				"they come to the seeds, at " + first.distanceTo(player) + " and " + second.distanceTo(player)))
 			.thenExecute(() -> {
-				player.interactOn(first, InteractionHand.MAIN_HAND);
-				player.interactOn(second, InteractionHand.MAIN_HAND);
+				player.interactOn(first, InteractionHand.MAIN_HAND, Vec3.ZERO);
+				player.interactOn(second, InteractionHand.MAIN_HAND, Vec3.ZERO);
 				leave(helper, player);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(
@@ -355,7 +358,7 @@ public class FriendsTests {
 		return item;
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void theBigPickUpTinyThingsOnlyCrouching(GameTestHelper helper) {
 		floor(helper);
 		for (double scale : new double[] {1.0, 4.0}) {
@@ -380,12 +383,12 @@ public class FriendsTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void aTinyFriendsThingsStayUntilSomeoneBendsForThem(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer friend = tiny(helper, 2.5, 2.5);
 		Testing.hold(friend, Items.DIAMOND, 3);
-		friend.kill();
+		friend.kill(helper.getLevel());
 		List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(MIDDLE)).inflate(2.0));
 		helper.assertValueEqual(drops.size(), 1, "dropped stacks");
 		ItemEntity drop = drops.getFirst();
@@ -419,14 +422,14 @@ public class FriendsTests {
 		return small.getDeltaMovement();
 	}
 
-	@GameTest(template = EMPTY, batch = BATCH)
+	@GameTest(structure = EMPTY, environment = BATCH)
 	public static void aStepShovesTheTinyAsideUnhurt(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer small = tiny(helper, 2.5, 2.5);
 		for (int tick = 0; tick < 65; tick++) {
 			small.tick();
 		}
-		Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(1, 2, 2));
+		Cow cow = helper.spawnWithNoFreeWill(EntityTypes.COW, new BlockPos(1, 2, 2));
 
 		Vec3 way = comes(helper, small, cow, new Vec3(1.7, 2, 2.5), new Vec3(2.3, 2, 2.5));
 		helper.assertTrue(Math.abs(way.z) > 0.05 && Math.abs(way.x) < 0.02, "to the side of a walking cow, not " + way);

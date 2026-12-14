@@ -10,14 +10,14 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
@@ -26,7 +26,7 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.home.LittleHomes;
 import shrinkbeyond.pixel.Pixel;
@@ -40,7 +40,7 @@ import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.wild.TinyMonsters;
 
 /** The homes that somebody tiny left behind. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class LittleHomeTests {
 	private static final BlockPos SPOT = new BlockPos(2, 2, 2);
 
@@ -71,7 +71,7 @@ public class LittleHomeTests {
 	}
 
 	private static PixelGrid grid(GameTestHelper helper) {
-		return ((PixelBlockEntity) helper.getBlockEntity(SPOT)).grid();
+		return helper.getBlockEntity(SPOT, PixelBlockEntity.class).grid();
 	}
 
 	private static long count(PixelGrid grid, Class<?> kind) {
@@ -85,7 +85,7 @@ public class LittleHomeTests {
 	}
 
 	private static int loot(GameTestHelper helper) {
-		PixelBlockEntity home = helper.getBlockEntity(SPOT);
+		PixelBlockEntity home = helper.getBlockEntity(SPOT, PixelBlockEntity.class);
 		int stacks = 0;
 		int chests = 0;
 		for (int i = 0; i < PixelGrid.VOLUME; i++) {
@@ -104,7 +104,7 @@ public class LittleHomeTests {
 		return stacks;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void everyHomeHoldsTogether(GameTestHelper helper) {
 		for (LittleHomes.Kind kind : LittleHomes.Kind.values()) {
 			for (int seed = 0; seed < 48; seed++) {
@@ -113,7 +113,7 @@ public class LittleHomeTests {
 				helper.assertTrue(build(helper, kind, front, seed, false), name + " should fit");
 				PixelGrid grid = grid(helper);
 				helper.assertTrue(loot(helper) >= 5, name + " has loot, " + loot(helper));
-				long beds = count(grid, BedBlock.class);
+				long beds = count(grid, AbstractBedBlock.class);
 				helper.assertTrue(beds >= 2 && beds % 2 == 0, name + " beds " + beds);
 				helper.assertTrue(grid.light() > 5, name + " is lit");
 				boolean garden = helper.getBlockState(SPOT.relative(front)).getBlock() instanceof PixelBlock;
@@ -137,19 +137,19 @@ public class LittleHomeTests {
 	}
 
 	/** Goes everywhere someone tiny can get to on foot, from in front of the home. */
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void everyChestAndBedCanBeReached(GameTestHelper helper) {
 		for (LittleHomes.Kind kind : LittleHomes.Kind.values()) {
 			for (int seed = 0; seed < 48; seed++) {
 				Direction front = Direction.from2DDataValue(seed);
 				build(helper, kind, front, seed, false);
 				PixelLevel level = new PixelLevel(helper.getLevel());
-				BlockPos corner = new BlockPos(helper.absolutePos(SPOT).multiply(16));
+				BlockPos corner = helper.absolutePos(SPOT).multiply(16);
 				BlockPos start = corner.offset(8, kind == LittleHomes.Kind.BED ? 16 : 0, 8).relative(front, kind == LittleHomes.Kind.TREE || kind == LittleHomes.Kind.OUTSIDE || kind == LittleHomes.Kind.CAMP ? 25 : 9);
 				Set<BlockPos> reached = walk(level, start);
 				for (BlockPos at : BlockPos.betweenClosed(corner, corner.offset(15, 15, 15))) {
 					Block block = level.getBlockState(at).getBlock();
-					if (block instanceof ChestBlock || block instanceof BedBlock) {
+					if (block instanceof ChestBlock || block instanceof AbstractBedBlock) {
 						helper.assertTrue(
 							reached.stream().anyMatch(spot -> spot.distSqr(at) <= 4.0), kind + " " + front + " " + seed + ": no way to the " + block + " at " + at.subtract(corner)
 						);
@@ -206,7 +206,7 @@ public class LittleHomeTests {
 		return shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void someoneTinyWalksInByTheHole(GameTestHelper helper) {
 		build(helper, LittleHomes.Kind.WALL, Direction.SOUTH, 1, false);
 		ServerPlayer player = Testing.tiny(helper, new Vec3(2.0 + 8.5 / 16.0, 2, 3.2), Items.AIR);
@@ -223,7 +223,7 @@ public class LittleHomeTests {
 			.thenSucceed();
 	}
 
-	@GameTest(template = EMPTY, batch = "abandoned")
+	@GameTest(structure = EMPTY, environment = "abandoned")
 	public static void anAbandonedHomeHasSomeoneInIt(GameTestHelper helper) {
 		for (LittleHomes.Kind kind : LittleHomes.Kind.values()) {
 			for (int seed = 0; seed < 24; seed++) {

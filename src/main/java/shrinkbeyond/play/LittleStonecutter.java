@@ -1,9 +1,10 @@
 package shrinkbeyond.play;
 
-import java.util.List;
-import net.minecraft.core.HolderLookup;
+import java.util.Optional;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Prediction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -11,12 +12,16 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.MobBucketItem;
+import net.minecraft.world.item.component.Bees;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.SelectableRecipe;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.level.block.Blocks;
@@ -33,7 +38,7 @@ public final class LittleStonecutter extends StonecutterMenu {
 	private static final int TINY_PER_NORMAL = 64;
 	private static final int INPUT = 0;
 	private static final int RESULT = 1;
-	private static final ResourceLocation CUT = ShrinkBeyond.id("cut_tiny");
+	private static final ResourceKey<Recipe<?>> CUT = ResourceKey.create(Registries.RECIPE, ShrinkBeyond.id("cut_tiny"));
 
 	@Nullable
 	private final PixelRegion pixel;
@@ -44,7 +49,7 @@ public final class LittleStonecutter extends StonecutterMenu {
 		super(id, inventory, access);
 		this.pixel = pixel;
 		this.big = this.slots.get(RESULT);
-		Slot result = new Slot(this.big.container, this.big.getContainerSlot(), this.big.x, this.big.y) {
+		Slot result = new Slot(this.big.container, this.big.getContainerSlot(), this.big.x, this.big.y, this.big.getSection()) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
 				return false;
@@ -80,9 +85,9 @@ public final class LittleStonecutter extends StonecutterMenu {
 	/** Whether this can be cut into tiny ones. Nothing that holds other things, or there is only one of. */
 	public static boolean canCut(ItemStack stack) {
 		return !stack.isEmpty() && !TinyItem.isTiny(stack) && !(stack.getItem() instanceof DugBlock) && !(stack.getItem() instanceof SkyItem)
-			&& stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().findAny().isEmpty()
+			&& stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().findAny().isEmpty()
 			&& stack.getOrDefault(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY).isEmpty()
-			&& stack.getOrDefault(DataComponents.BEES, List.of()).isEmpty()
+			&& stack.getOrDefault(DataComponents.BEES, Bees.EMPTY).bees().isEmpty()
 			&& stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).isEmpty()
 			// Nor with someone in it, who could never get out of a tiny bucket.
 			&& !(stack.getItem() instanceof MobBucketItem);
@@ -101,13 +106,15 @@ public final class LittleStonecutter extends StonecutterMenu {
 	}
 
 	/** The cut to tiny ones, as one more choice in the list. */
-	public static RecipeHolder<StonecutterRecipe> recipeFor(ItemStack stack) {
-		return new RecipeHolder<>(CUT, new Cut(stack));
+	public static SelectableRecipe.SingleInputEntry<StonecutterRecipe> recipeFor(ItemStack stack) {
+		Cut cut = new Cut(stack);
+		return new SelectableRecipe.SingleInputEntry<>(cut.input(), new SelectableRecipe<>(cut.resultDisplay(), Optional.of(new RecipeHolder<>(CUT, cut))));
 	}
 
 	private boolean isCuttingTiny() {
 		int chosen = this.getSelectedRecipeIndex();
-		return chosen >= 0 && chosen < this.getNumRecipes() && this.getRecipes().get(chosen).value() instanceof Cut
+		return chosen >= 0 && chosen < this.getVisibleRecipes().size()
+			&& this.getVisibleRecipes().entries().get(chosen).recipe().recipe().filter(recipe -> recipe.value() instanceof Cut).isPresent()
 			&& canCut(this.slots.get(INPUT).getItem());
 	}
 
@@ -141,7 +148,7 @@ public final class LittleStonecutter extends StonecutterMenu {
 	}
 
 	private static boolean hasRoom(Inventory inventory, ItemStack stack) {
-		int room = inventory.items.stream()
+		int room = inventory.getNonEquipmentItems().stream()
 			.mapToInt(there -> there.isEmpty() ? stack.getMaxStackSize()
 				: ItemStack.isSameItemSameComponents(there, stack) ? there.getMaxStackSize() - there.getCount() : 0)
 			.sum();
@@ -149,19 +156,19 @@ public final class LittleStonecutter extends StonecutterMenu {
 	}
 
 	private static void give(Player player, ItemStack stack) {
-		while (!player.level().isClientSide && !stack.isEmpty()) {
-			player.getInventory().placeItemBackInInventory(stack.split(stack.getMaxStackSize()));
+		while (!player.level().isClientSide() && !stack.isEmpty()) {
+			player.getInventory().placeItemBackInInventory(stack.split(stack.getMaxStackSize()), Prediction.SERVER_ONLY);
 		}
 	}
 
 	private static final class Cut extends StonecutterRecipe {
 		private Cut(ItemStack stack) {
-			super("", Ingredient.of(stack.getItem()), cut(stack));
+			super(new Recipe.CommonInfo(false), Ingredient.of(stack.getItem()), ItemStackTemplate.fromNonEmptyStack(cut(stack)));
 		}
 
 		/** From what lies there now, which may be another one of the same with its own wear and enchantments. */
 		@Override
-		public ItemStack assemble(SingleRecipeInput input, HolderLookup.Provider registries) {
+		public ItemStack assemble(SingleRecipeInput input) {
 			return canCut(input.item()) ? cut(input.item()) : ItemStack.EMPTY;
 		}
 

@@ -1,5 +1,6 @@
 package shrinkbeyond.mixin;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,7 +12,7 @@ import shrinkbeyond.giant.GiantSize;
 @Mixin(targets = "net.minecraft.world.effect.HealOrHarmMobEffect")
 abstract class GiantHealthMixin {
 	@Redirect(
-		method = {"applyEffectTick", "applyInstantenousEffect"},
+		method = {"applyEffectTick", "applyInstantaneousEffect"},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;heal(F)V")
 	)
 	private void shrinkbeyond$healALittle(LivingEntity target, float amount) {
@@ -19,10 +20,10 @@ abstract class GiantHealthMixin {
 	}
 
 	@Redirect(
-		method = {"applyEffectTick", "applyInstantenousEffect"},
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z")
+		method = {"applyEffectTick", "applyInstantaneousEffect"},
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;hurtServer(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z")
 	)
-	private boolean shrinkbeyond$harmALittle(LivingEntity target, DamageSource source, float amount) {
-		return target.hurt(source, (float) (amount / GiantSize.scaleOf(target)));
+	private boolean shrinkbeyond$harmALittle(LivingEntity target, ServerLevel level, DamageSource source, float amount) {
+		return target.hurtServer(level, source, (float) (amount / GiantSize.scaleOf(target)));
 	}
 }

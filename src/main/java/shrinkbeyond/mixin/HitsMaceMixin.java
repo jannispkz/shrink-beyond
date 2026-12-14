@@ -13,7 +13,10 @@ import shrinkbeyond.play.Hits;
 @Mixin(MaceItem.class)
 abstract class HitsMaceMixin {
 	@Inject(method = "knockback", at = @At("HEAD"), cancellable = true)
-	private static void shrinkbeyond$smallShockwave(Level level, Player player, Entity target, CallbackInfo info) {
+	private static void shrinkbeyond$smallShockwave(Level level, Entity attacker, Entity target, CallbackInfo info) {
+		if (!(attacker instanceof Player player)) {
+			return;
+		}
 		double scale = Hits.weaponScale(player, player.getWeaponItem());
 		if (scale < 1.0) {
 			Hits.shockwave(level, player, target, scale);

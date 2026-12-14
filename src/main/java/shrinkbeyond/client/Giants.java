@@ -11,28 +11,33 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.RemotePlayer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.depth.Creature;
+import shrinkbeyond.mixin.client.ClientAvatarStateAccessor;
 import shrinkbeyond.mixin.client.EntityAccessor;
 import shrinkbeyond.mixin.client.ItemEntityAccessor;
 import shrinkbeyond.mixin.client.WalkAnimationAccessor;
+import shrinkbeyond.size.Soaked;
 
 /**
  * What lives in the place above the gap. To someone as small as a speck these are giants, so they move slowly. They are
@@ -47,11 +52,12 @@ public final class Giants {
 	private static final double JUMP = 8.0;
 	private static final float TURN = 3.0F;
 	/** As much light from the sky as there is. How dark that looks is up to the world the player is in. */
-	private static final int LIGHT = LightTexture.pack(0, 15);
+	private static final int LIGHT = LightCoordsUtil.pack(0, 15);
 
 	private static final Map<UUID, Giant> GIANTS = new LinkedHashMap<>();
 	private static boolean photographing;
-	private static boolean drawing;
+
+	private static int lastNumber;
 
 	private Giants() {
 	}
@@ -63,10 +69,6 @@ public final class Giants {
 
 	static void setPhotographing(boolean photographing) {
 		Giants.photographing = photographing;
-	}
-
-	public static boolean isDrawing() {
-		return drawing;
 	}
 
 	static void clear() {
@@ -108,21 +110,19 @@ public final class Giants {
 	}
 
 	/**
-	 * @param eyes where the player looked at the place from
+	 * @param camera where the player looked at the place from
 	 */
-	static void draw(ClientLevel level, Frustum frustum, Vec3 eyes, float partialTick, MultiBufferSource buffers) {
+	static void draw(ClientLevel level, Frustum frustum, CameraRenderState camera, float partialTick, SubmitNodeCollector drawing) {
 		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-		drawing = true;
-		try {
-			for (Giant giant : GIANTS.values()) {
-				if (giant.isIn(level, frustum)) {
-					Entity body = giant.body;
-					Vec3 spot = body.getPosition(partialTick).subtract(eyes);
-					dispatcher.render(body, spot.x, spot.y, spot.z, Mth.lerp(partialTick, body.yRotO, body.getYRot()), partialTick, new PoseStack(), buffers, LIGHT);
-				}
+		for (Giant giant : GIANTS.values()) {
+			if (giant.isIn(level, frustum)) {
+				Entity body = giant.body;
+				Vec3 spot = body.getPosition(partialTick).subtract(camera.pos);
+				EntityRenderState state = dispatcher.extractEntity(body, partialTick);
+				state.lightCoords = LIGHT;
+				state.shadowPieces.clear();
+				dispatcher.submit(state, camera, spot.x, spot.y, spot.z, new PoseStack(), drawing);
 			}
-		} finally {
-			drawing = false;
 		}
 	}
 
@@ -171,11 +171,13 @@ public final class Giants {
 				return this.body;
 			}
 			Creature creature = this.latest;
-			Entity made = creature.type() == EntityType.PLAYER
+			Entity made = creature.type() == EntityTypes.PLAYER
 				? new RemotePlayer(level, new GameProfile(creature.id(), creature.playerName()))
-				: creature.type().create(level);
+				: creature.type().create(level, EntitySpawnReason.LOAD);
 			if (made != null) {
 				made.setUUID(creature.id());
+				// The game numbers what the server knows about, from one up. Nothing can be drawn without a number.
+				made.setId(--lastNumber);
 				// Carries on where the body in the last world was.
 				Entity old = this.body;
 				made.setPos(old != null ? old.position() : this.first.position());
@@ -203,7 +205,8 @@ public final class Giants {
 			if (from instanceof LivingEntity real && to instanceof LivingEntity copy) {
 				WalkAnimationAccessor legs = (WalkAnimationAccessor) copy.walkAnimation;
 				legs.shrinkbeyond$setOldSpeed(real.walkAnimation.speed(0.0F));
-				legs.shrinkbeyond$setPosition(real.walkAnimation.position());
+				legs.shrinkbeyond$setPosition(((WalkAnimationAccessor) real.walkAnimation).shrinkbeyond$position());
+				legs.shrinkbeyond$setPositionScale(((WalkAnimationAccessor) real.walkAnimation).shrinkbeyond$positionScale());
 				copy.walkAnimation.setSpeed(real.walkAnimation.speed());
 			}
 			if (from instanceof ItemEntity real && to instanceof ItemEntity copy) {
@@ -216,7 +219,7 @@ public final class Giants {
 			if (!news.isEmpty()) {
 				body.getEntityData().assignValues(news);
 			}
-			((EntityAccessor) body).shrinkbeyond$setTouchingWater(this.latest.inWater());
+			((Soaked) body).shrinkbeyond$setSoaked(this.latest.inWater());
 			if (body instanceof LivingEntity living) {
 				AttributeInstance scale = living.getAttribute(Attributes.SCALE);
 				if (scale != null && scale.getBaseValue() != this.latest.scale()) {
@@ -247,7 +250,7 @@ public final class Giants {
 			// Walks forwards, and only turns where the real one looks once it is there.
 			this.turn(body, walking ? (float) (Mth.atan2(step.z, step.x) * Mth.RAD_TO_DEG) - 90.0F : this.latest.bodyYaw(), walking);
 			if (body instanceof LivingEntity living) {
-				living.walkAnimation.update((float) Math.min(step.horizontalDistance() * 4.0, 1.0), 0.4F);
+				living.walkAnimation.update((float) Math.min(step.horizontalDistance() * 4.0, 1.0), 0.4F, living.isBaby() ? 3.0F : 1.0F);
 			}
 		}
 
@@ -305,16 +308,20 @@ public final class Giants {
 
 		/** Capes swing with how fast their owner moves, which is worked out from here. */
 		private static void stayStill(Entity body) {
-			if (body instanceof Player player) {
-				player.xCloak = player.xCloakO = player.getX();
-				player.yCloak = player.yCloakO = player.getY();
-				player.zCloak = player.zCloakO = player.getZ();
+			if (body instanceof AbstractClientPlayer player) {
+				ClientAvatarStateAccessor cape = (ClientAvatarStateAccessor) player.avatarState();
+				cape.shrinkbeyond$setX(player.getX());
+				cape.shrinkbeyond$setOldX(player.getX());
+				cape.shrinkbeyond$setY(player.getY());
+				cape.shrinkbeyond$setOldY(player.getY());
+				cape.shrinkbeyond$setZ(player.getZ());
+				cape.shrinkbeyond$setOldZ(player.getZ());
 			}
 		}
 
 		private boolean isIn(ClientLevel level, Frustum frustum) {
 			Entity body = this.body(level);
-			return body != null && frustum.isVisible(body.getBoundingBoxForCulling().inflate(1.0));
+			return body != null && frustum.isVisible(body.getBoundingBox().inflate(1.0));
 		}
 	}
 }

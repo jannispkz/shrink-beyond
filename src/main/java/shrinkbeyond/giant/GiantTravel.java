@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.BlockUtil;
+import net.minecraft.util.BlockUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -20,7 +20,6 @@ import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityTeleportEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -41,20 +40,20 @@ public final class GiantTravel {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+		PlayerEvent.PlayerChangedDimensionEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player) {
 				arrive(player);
 			}
 		});
 		// Going home from the End is not a change of dimension to the game, but a new start.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {
+		PlayerEvent.PlayerRespawnEvent.BUS.addListener(event -> {
 			if (event.isEndConquered() && event.getEntity() instanceof ServerPlayer player) {
 				arrive(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((EntityTeleportEvent.EnderPearl event) -> pearl(event));
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player) {
+		EntityTeleportEvent.EnderPearl.BUS.addListener(GiantTravel::pearl);
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player) {
 				stepIn(player);
 			}
 		});
@@ -97,7 +96,7 @@ public final class GiantTravel {
 		if (!GiantSize.isGiant(player) || player.isSpectator() || !player.onGround()) {
 			return;
 		}
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		BlockPos under = BlockPos.containing(player.getX(), player.getY() - 0.5, player.getZ());
 		BlockState state = level.getBlockState(under);
 		if (!state.is(Blocks.END_PORTAL) || !player.canUsePortal(false) || !fits(state, level, under, player)) {
@@ -120,17 +119,17 @@ public final class GiantTravel {
 			return;
 		}
 		Stomping.forget(player);
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		EntityDimensions size = body(player);
 		Vec3 at = player.position();
 		if (Crushing.hasRoom(player, box(size, at), false)) {
 			return;
 		}
 		Vec3 base = new Vec3(at.x, Math.floor(at.y + 0.01), at.z);
-		double top = level.getMinBuildHeight() + level.dimensionType().logicalHeight();
+		double top = level.getMinY() + level.dimensionType().logicalHeight();
 		for (Vec3 offset : AROUND) {
 			Vec3 spot = base.add(offset);
-			if (spot.y > level.getMinBuildHeight() && spot.y < top && canStand(player, size, spot)) {
+			if (spot.y > level.getMinY() && spot.y < top && canStand(player, size, spot)) {
 				player.teleportTo(spot.x, spot.y, spot.z);
 				return;
 			}
@@ -146,7 +145,7 @@ public final class GiantTravel {
 			return;
 		}
 		for (Vec3 offset : FAR) {
-			for (double y = Math.floor(top - size.height()); y > level.getMinBuildHeight(); y--) {
+			for (double y = Math.floor(top - size.height()); y > level.getMinY(); y--) {
 				Vec3 spot = new Vec3(base.x + offset.x, y, base.z + offset.z);
 				if (canStand(player, size, spot)) {
 					player.teleportTo(spot.x, spot.y, spot.z);
@@ -161,10 +160,10 @@ public final class GiantTravel {
 
 	/** Moves straight up to the first room there is, never through a roof of bedrock. */
 	private static boolean climbOut(ServerPlayer player, EntityDimensions size, Vec3 at, double from) {
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		double highest = level.dimensionType().hasCeiling()
-			? level.getMinBuildHeight() + level.dimensionType().logicalHeight()
-			: level.getMaxBuildHeight() + 1.0;
+			? level.getMinY() + level.dimensionType().logicalHeight()
+			: level.getMaxY() + 1 + 1.0;
 		for (double y = from; y < highest; y++) {
 			if (Crushing.hasRoom(player, box(size, new Vec3(at.x, y, at.z)), false)) {
 				player.teleportTo(at.x, y, at.z);
@@ -182,7 +181,7 @@ public final class GiantTravel {
 		if (!GiantSize.isGiant(player) || player.isSpectator()) {
 			return;
 		}
-		ServerLevel level = player.serverLevel();
+		ServerLevel level = player.level();
 		EntityDimensions size = body(player);
 		Vec3 at = player.position();
 		boolean flattening = GiantSize.isHuge(player) && Stomping.isBreaking(player);
@@ -247,21 +246,21 @@ public final class GiantTravel {
 	 * A pearl takes a giant to the closest spot near where it hit that their body fits in, without going through
 	 * anything on the way there. With no such spot they stay where they are.
 	 */
-	private static void pearl(EntityTeleportEvent.EnderPearl event) {
+	private static boolean pearl(EntityTeleportEvent.EnderPearl event) {
 		ServerPlayer player = event.getPlayer();
 		if (!GiantSize.isGiant(player)) {
-			return;
+			return false;
 		}
 		Optional<Vec3> spot = landing(player, event.getTarget());
 		if (spot.isEmpty()) {
-			event.setCanceled(true);
-			return;
+			return true;
 		}
 		event.setTargetX(spot.get().x);
 		event.setTargetY(spot.get().y);
 		event.setTargetZ(spot.get().z);
 		// Wherever they were walking, this is not the end of a fall from there.
 		Stomping.forget(player);
+		return false;
 	}
 
 	private static Optional<Vec3> landing(ServerPlayer player, Vec3 hit) {

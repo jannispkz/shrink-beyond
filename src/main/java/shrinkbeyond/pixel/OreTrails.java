@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -89,7 +89,7 @@ public final class OreTrails {
 
 	/** The same ore as it is found in this rock, or null when it never is. */
 	private static BlockState in(BlockState rock, BlockState ore) {
-		ResourceLocation id = BuiltInRegistries.BLOCK.getKey(ore.getBlock());
+		Identifier id = BuiltInRegistries.BLOCK.getKey(ore.getBlock());
 		boolean nether = id.getPath().startsWith("nether_");
 		if (nether != rock.is(Blocks.NETHERRACK)) {
 			return null;
@@ -99,7 +99,7 @@ public final class OreTrails {
 		}
 		String plain = id.getPath().replace("deepslate_", "");
 		boolean deep = rock.is(Blocks.DEEPSLATE) || rock.is(Blocks.TUFF);
-		Block found = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(id.getNamespace(), deep ? "deepslate_" + plain : plain));
+		Block found = BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath(id.getNamespace(), deep ? "deepslate_" + plain : plain));
 		return (found == Blocks.AIR ? ore.getBlock() : found).defaultBlockState();
 	}
 }

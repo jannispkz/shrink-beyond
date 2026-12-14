@@ -1,24 +1,26 @@
 package shrinkbeyond.dev;
 
 import java.util.List;
-import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.AreaEffectCloud;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ExperienceOrb;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.MushroomCow;
-import net.minecraft.world.entity.animal.SnowGolem;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.cow.MushroomCow;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -40,7 +42,7 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantContent;
 import shrinkbeyond.pixel.Pixel;
@@ -54,7 +56,7 @@ import shrinkbeyond.play.TinyFurnace;
 import shrinkbeyond.play.TinyItem;
 
 /** How tiny players come by tiny things, and what some of them do. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class SupplyTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos FLOOR = new BlockPos(2, 2, 2);
@@ -90,7 +92,7 @@ public class SupplyTests {
 	}
 
 	private static int count(ServerPlayer player, ItemStack wanted) {
-		return player.getInventory().items.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
+		return player.getInventory().getNonEquipmentItems().stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, wanted)).mapToInt(ItemStack::getCount).sum();
 	}
 
 	private static StonecutterMenu stonecutter(GameTestHelper helper, ServerPlayer player) {
@@ -101,7 +103,7 @@ public class SupplyTests {
 		return (StonecutterMenu) player.containerMenu;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void littleStonecutterCutsNormalThingsIntoTiny(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		StonecutterMenu menu = stonecutter(helper, player);
@@ -112,7 +114,7 @@ public class SupplyTests {
 		helper.assertValueEqual(menu.getSlot(0).getItem().getCount(), 2, "rods in the slot");
 		menu.clickMenuButton(player, 0);
 		helper.assertTrue(ItemStack.matches(menu.getSlot(1).getItem(), tiny(Items.BLAZE_ROD, 64)), "64 tiny rods, not " + menu.getSlot(1).getItem());
-		menu.clicked(1, 0, ClickType.QUICK_MOVE, player);
+		menu.clicked(1, 0, ContainerInput.QUICK_MOVE, player);
 		helper.assertValueEqual(count(player, tiny(Items.BLAZE_ROD, 1)), 128, "tiny rods from two");
 		helper.assertTrue(menu.getSlot(0).getItem().isEmpty() && menu.getSlot(1).getItem().isEmpty(), "both used up");
 
@@ -120,7 +122,7 @@ public class SupplyTests {
 		player.getInventory().clearContent();
 		menu.getSlot(0).set(new ItemStack(Items.ENDER_PEARL));
 		menu.clickMenuButton(player, 0);
-		menu.clicked(1, 0, ClickType.PICKUP, player);
+		menu.clicked(1, 0, ContainerInput.PICKUP, player);
 		helper.assertValueEqual(menu.getCarried().getCount() + count(player, tiny(Items.ENDER_PEARL, 1)), 64, "tiny pearls");
 		menu.setCarried(ItemStack.EMPTY);
 
@@ -136,15 +138,15 @@ public class SupplyTests {
 		helper.assertValueEqual(menu.getSlot(1).getItem().getDamageValue(), 0, "wear of the new one");
 
 		menu.getSlot(0).set(new ItemStack(GiantContent.SUN_ITEM.get()));
-		helper.assertValueEqual(menu.getNumRecipes(), 0, "cuts of the sun");
+		helper.assertValueEqual(menu.getVisibleRecipes().size(), 0, "cuts of the sun");
 		menu.getSlot(0).set(tiny(Items.BLAZE_ROD, 1));
-		helper.assertValueEqual(menu.getNumRecipes(), 0, "a tiny rod is not cut again");
+		helper.assertValueEqual(menu.getVisibleRecipes().size(), 0, "a tiny rod is not cut again");
 		menu.getSlot(0).set(ItemStack.EMPTY);
 		player.closeContainer();
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aMixedGridMakesNothing(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		player.inventoryMenu.getSlot(1).set(tiny(Items.OAK_PLANKS, 1));
@@ -159,7 +161,7 @@ public class SupplyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyMapZoomsOut(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		BlockPos at = player.blockPosition();
@@ -169,7 +171,7 @@ public class SupplyTests {
 			menu.getSlot(i).set(i == 5 ? map.copy() : tiny(Items.PAPER, 1));
 		}
 		menu.quickMoveStack(player, 0);
-		ItemStack zoomed = player.getInventory().items.stream().filter(stack -> stack.has(DataComponents.MAP_ID)).findFirst().orElse(ItemStack.EMPTY);
+		ItemStack zoomed = player.getInventory().getNonEquipmentItems().stream().filter(stack -> stack.has(DataComponents.MAP_ID)).findFirst().orElse(ItemStack.EMPTY);
 		helper.assertTrue(TinyItem.isTiny(zoomed), "a tiny map came out");
 		helper.assertValueEqual((int) MapItem.getSavedData(zoomed, helper.getLevel()).scale, 1, "scale");
 		helper.assertTrue(!zoomed.has(DataComponents.MAP_POST_PROCESSING), "nothing left to do to it");
@@ -180,14 +182,14 @@ public class SupplyTests {
 	private static int takeExperience(GameTestHelper helper) {
 		int sum = 0;
 		for (ExperienceOrb orb : helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, new AABB(helper.absolutePos(FLOOR.above())).inflate(1.5))) {
-			CompoundTag saved = orb.saveWithoutId(new CompoundTag());
-			sum += orb.getValue() * Math.max(1, saved.getInt("Count"));
+			CompoundTag saved = Testing.saved(orb);
+			sum += orb.getValue() * Math.max(1, saved.getIntOr("Count", 1));
 			orb.discard();
 		}
 		return sum;
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinySmeltingTeachesASixtyFourth(GameTestHelper helper) {
 		onStone(helper);
 		TinyFurnace furnace = new TinyFurnace(() -> {
@@ -204,7 +206,7 @@ public class SupplyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void miningOreTeachesTiny(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		PixelRegion whole = new PixelRegion(helper.absolutePos(FLOOR.above()), 0, PixelGrid.SIZE);
@@ -224,7 +226,7 @@ public class SupplyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyCompassFindsLodestones(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		BlockPos big = FLOOR.above().east();
@@ -233,23 +235,23 @@ public class SupplyTests {
 		Testing.move(helper, player, new Vec3(FLOOR.getX() + 0.9, FLOOR.getY() + 1, FLOOR.getZ() + 0.5));
 		Testing.hold(player, Items.COMPASS, 2);
 		Testing.rightClick(player, Testing.hit(helper, big, Direction.WEST, 0, 1, 8));
-		helper.assertTrue(Testing.hasAdvancement(player, "nether/use_lodestone"), "no advancement");
-		ItemStack bound = player.getInventory().items.stream().filter(stack -> stack.has(DataComponents.LODESTONE_TRACKER)).findFirst().orElse(ItemStack.EMPTY);
+		helper.assertTrue(Testing.hasAdvancement(player, "adventure/use_lodestone"), "no advancement");
+		ItemStack bound = player.getInventory().getNonEquipmentItems().stream().filter(stack -> stack.has(DataComponents.LODESTONE_TRACKER)).findFirst().orElse(ItemStack.EMPTY);
 		helper.assertTrue(TinyItem.isTiny(bound) && TinyItem.grow(bound).is(Items.COMPASS), "a bound tiny compass, not " + bound);
 		helper.assertValueEqual(count(player, tiny(Items.COMPASS, 1)), 1, "plain compasses left");
-		bound.inventoryTick(helper.getLevel(), player, 1, false);
+		bound.inventoryTick(helper.getLevel(), player, null);
 		helper.assertTrue(pointsAt(bound, helper.absolutePos(big)), "points at the big one");
 		// Somebody dug a little out of it.
 		PixelActions.dig(player, new PixelRegion(helper.absolutePos(big), PixelGrid.index(0, 1, 8), 1));
 		helper.assertTrue(helper.getBlockState(big).getBlock() instanceof PixelBlock, "no hole");
-		bound.inventoryTick(helper.getLevel(), player, 1, false);
+		bound.inventoryTick(helper.getLevel(), player, null);
 		helper.assertTrue(pointsAt(bound, helper.absolutePos(big)), "points at the one with a hole");
 		Testing.hold(player, Items.COMPASS, 1);
 		Testing.rightClick(player, Testing.hit(helper, big, Direction.WEST, 0, 5, 8));
 		helper.assertTrue(pointsAt(player.getMainHandItem(), helper.absolutePos(big)), "a new tiny one links to it too");
 		ServerPlayer friend = Testing.survivor(helper, new Vec3(FLOOR.getX() + 0.5, FLOOR.getY() + 1, FLOOR.getZ() + 0.5), Items.COMPASS);
 		Testing.rightClick(friend, Testing.hit(helper, big, Direction.WEST, 0, 5, 8));
-		helper.assertTrue(Testing.hasAdvancement(friend, "nether/use_lodestone"), "no advancement for a dug one");
+		helper.assertTrue(Testing.hasAdvancement(friend, "adventure/use_lodestone"), "no advancement for a dug one");
 		helper.assertTrue(friend.getMainHandItem().is(Items.COMPASS) && pointsAt(friend.getMainHandItem(), helper.absolutePos(big)), "and one of normal size");
 		// The same with nobody standing up straight.
 		for (ServerPlayer crouching : new ServerPlayer[] {player, friend}) {
@@ -261,7 +263,7 @@ public class SupplyTests {
 			helper.assertTrue(pointsAt(crouching.getMainHandItem(), helper.absolutePos(big)), "does not link for " + (crouching == player ? "the tiny one" : "a friend") + " who crouches");
 		}
 		helper.setBlock(big, Blocks.AIR);
-		bound.inventoryTick(helper.getLevel(), player, 1, false);
+		bound.inventoryTick(helper.getLevel(), player, null);
 		helper.assertTrue(bound.get(DataComponents.LODESTONE_TRACKER).target().isEmpty(), "forgets a broken one");
 
 		Testing.move(helper, player, Vec3.atBottomCenterOf(FLOOR.above()));
@@ -270,15 +272,15 @@ public class SupplyTests {
 		Testing.hold(player, Items.COMPASS, 1);
 		click(helper, player, 4, 4);
 		ItemStack little = player.getMainHandItem();
-		little.inventoryTick(helper.getLevel(), player, 0, true);
+		little.inventoryTick(helper.getLevel(), player, EquipmentSlot.MAINHAND);
 		helper.assertTrue(TinyItem.isTiny(little) && pointsAt(little, helper.absolutePos(FLOOR.above())), "points at the little one");
 		ServerPlayer other = Testing.tiny(helper, Vec3.atBottomCenterOf(FLOOR.above()), Items.COMPASS);
-		helper.assertFalse(Testing.hasAdvancement(other, "nether/use_lodestone"), "has the advancement for nothing");
+		helper.assertFalse(Testing.hasAdvancement(other, "adventure/use_lodestone"), "has the advancement for nothing");
 		Testing.hold(other, Items.COMPASS, 1);
 		click(helper, other, 4, 4);
-		helper.assertTrue(Testing.hasAdvancement(other, "nether/use_lodestone"), "no advancement for a little one");
+		helper.assertTrue(Testing.hasAdvancement(other, "adventure/use_lodestone"), "no advancement for a little one");
 		build(helper, 4, 4, Blocks.AIR.defaultBlockState());
-		little.inventoryTick(helper.getLevel(), player, 0, true);
+		little.inventoryTick(helper.getLevel(), player, EquipmentSlot.MAINHAND);
 		helper.assertTrue(little.get(DataComponents.LODESTONE_TRACKER).target().isEmpty(), "forgets a little one that is gone");
 		helper.succeed();
 	}
@@ -291,22 +293,23 @@ public class SupplyTests {
 	/** A tiny map with this spot in its middle. The game puts its maps on a grid, and tests can fall on an edge. */
 	private static ItemStack mapAround(GameTestHelper helper, BlockPos middle) {
 		CompoundTag saved = new CompoundTag();
-		saved.putString("dimension", helper.getLevel().dimension().location().toString());
+		saved.putString("dimension", helper.getLevel().dimension().identifier().toString());
 		saved.putInt("xCenter", middle.getX());
 		saved.putInt("zCenter", middle.getZ());
+		saved.putByteArray("colors", new byte[128 * 128]);
 		MapId id = helper.getLevel().getFreeMapId();
-		helper.getLevel().setMapData(id, MapItemSavedData.load(saved, helper.getLevel().registryAccess()));
+		helper.getLevel().setMapData(id, MapItemSavedData.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow());
 		ItemStack map = new ItemStack(Items.FILLED_MAP);
 		map.set(DataComponents.MAP_ID, id);
 		return TinyItem.shrink(map);
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyMapMarksBanners(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		BlockPos big = FLOOR.above().east();
 		helper.setBlock(big.below(), Blocks.STONE);
-		helper.setBlock(big, Blocks.RED_BANNER);
+		helper.setBlock(big, Blocks.BANNER.pick(DyeColor.RED));
 		Testing.move(helper, player, new Vec3(FLOOR.getX() + 0.9, FLOOR.getY() + 1, FLOOR.getZ() + 0.5));
 		ItemStack map = mapAround(helper, helper.absolutePos(big));
 		MapItemSavedData data = MapItem.getSavedData(map, helper.getLevel());
@@ -318,7 +321,7 @@ public class SupplyTests {
 		helper.setBlock(big, Blocks.AIR);
 
 		Testing.move(helper, player, Vec3.atBottomCenterOf(FLOOR.above()));
-		build(helper, 4, 4, Blocks.BLUE_BANNER.defaultBlockState());
+		build(helper, 4, 4, Blocks.BANNER.pick(DyeColor.BLUE).defaultBlockState());
 		click(helper, player, 4, 4);
 		helper.assertValueEqual(data.getBanners().size(), 1, "marks for a little banner");
 		helper.assertValueEqual(data.getBanners().iterator().next().color(), DyeColor.BLUE, "color");
@@ -331,10 +334,10 @@ public class SupplyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aTinyBottleCatchesDragonsBreath(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
-		EnderDragon dragon = EntityType.ENDER_DRAGON.create(helper.getLevel());
+		EnderDragon dragon = EntityTypes.ENDER_DRAGON.create(helper.getLevel(), EntitySpawnReason.COMMAND);
 		Vec3 at = player.position();
 		AreaEffectCloud cloud = new AreaEffectCloud(helper.getLevel(), at.x, at.y, at.z);
 		cloud.setOwner(dragon);
@@ -348,11 +351,11 @@ public class SupplyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aLittleCauldronWashesBannersAndBoxes(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		build(helper, 4, 4, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
-		ItemStack banners = new ItemStack(Items.WHITE_BANNER, 2);
+		ItemStack banners = new ItemStack(Items.BANNER.pick(DyeColor.WHITE), 2);
 		var patterns = helper.getLevel().registryAccess().lookupOrThrow(Registries.BANNER_PATTERN);
 		banners.set(DataComponents.BANNER_PATTERNS, new BannerPatternLayers(List.of(
 			new BannerPatternLayers.Layer(patterns.getOrThrow(BannerPatterns.CROSS), DyeColor.RED),
@@ -360,7 +363,7 @@ public class SupplyTests {
 		)));
 		player.setItemInHand(InteractionHand.MAIN_HAND, TinyItem.shrink(banners));
 		click(helper, player, 4, 4);
-		ItemStack washed = player.getInventory().items.stream()
+		ItemStack washed = player.getInventory().getNonEquipmentItems().stream()
 			.filter(stack -> stack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY).layers().size() == 1)
 			.findFirst().orElse(ItemStack.EMPTY);
 		helper.assertTrue(TinyItem.isTiny(washed), "one banner lost its top pattern");
@@ -368,14 +371,14 @@ public class SupplyTests {
 		helper.assertValueEqual(there(helper, 4, 4).getValue(LayeredCauldronBlock.LEVEL), 2, "water");
 
 		player.getInventory().clearContent();
-		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.RED_SHULKER_BOX, 1));
+		player.setItemInHand(InteractionHand.MAIN_HAND, tiny(Items.DYED_SHULKER_BOX.pick(DyeColor.RED), 1));
 		click(helper, player, 4, 4);
 		helper.assertTrue(ItemStack.isSameItem(TinyItem.grow(player.getMainHandItem()), new ItemStack(Items.SHULKER_BOX)), "plain again, not " + player.getMainHandItem());
 		helper.assertValueEqual(there(helper, 4, 4).getValue(LayeredCauldronBlock.LEVEL), 1, "water");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyBucketsAndBottlesOnLittleGround(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
 		build(helper, 4, 4, Blocks.POWDER_SNOW.defaultBlockState());
@@ -392,25 +395,25 @@ public class SupplyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyShearsOnMooshroomsAndSnowGolems(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
-		MushroomCow cow = helper.spawnWithNoFreeWill(EntityType.MOOSHROOM, FLOOR.above());
+		MushroomCow cow = helper.spawnWithNoFreeWill(EntityTypes.MOOSHROOM, FLOOR.above());
 		Testing.hold(player, Items.SHEARS, 1);
 		for (int i = 0; i < 63; i++) {
-			player.interactOn(cow, InteractionHand.MAIN_HAND);
+			player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		}
 		helper.assertTrue(cow.isAlive(), "still a mooshroom");
-		player.interactOn(cow, InteractionHand.MAIN_HAND);
+		player.interactOn(cow, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(!cow.isAlive(), "nothing left on it");
 		List<Cow> cows = helper.getLevel().getEntitiesOfClass(Cow.class, new AABB(helper.absolutePos(FLOOR.above())).inflate(1.0));
-		helper.assertTrue(cows.stream().anyMatch(found -> found.getType() == EntityType.COW), "a cow now");
+		helper.assertTrue(cows.stream().anyMatch(found -> found.getType() == EntityTypes.COW), "a cow now");
 		helper.assertValueEqual(Testing.tinyCount(player, Items.RED_MUSHROOM), 5 * 64, "tiny mushrooms");
 		cows.forEach(Cow::discard);
 
-		SnowGolem golem = helper.spawnWithNoFreeWill(EntityType.SNOW_GOLEM, FLOOR.above());
+		SnowGolem golem = helper.spawnWithNoFreeWill(EntityTypes.SNOW_GOLEM, FLOOR.above());
 		for (int i = 0; i < 64; i++) {
-			player.interactOn(golem, InteractionHand.MAIN_HAND);
+			player.interactOn(golem, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		}
 		helper.assertTrue(!golem.hasPumpkin(), "the pumpkin is off");
 		helper.assertValueEqual(Testing.tinyCount(player, Items.CARVED_PUMPKIN), 64, "tiny pumpkins");

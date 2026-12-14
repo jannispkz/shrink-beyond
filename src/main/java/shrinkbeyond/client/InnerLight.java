@@ -1,11 +1,9 @@
 package shrinkbeyond.client;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
@@ -34,11 +32,11 @@ public final class InnerLight {
 
 	static int at(@Nullable PixelLight light, int x, int y, int z, int packed) {
 		return light == null ? packed
-			: brighter(dim(packed, light.ambientLamps(), light.ambientSky()), LightTexture.pack(light.lampsAt(x, y, z), light.skyAt(x, y, z)));
+			: brighter(dim(packed, light.ambientLamps(), light.ambientSky()), LightCoordsUtil.pack(light.lampsAt(x, y, z), light.skyAt(x, y, z)));
 	}
 
 	private static int pixel(double at) {
-		return Mth.clamp(Mth.floor(at * 16.0), 0, 15);
+		return Math.clamp(Mth.floor(at * 16.0), 0, 15);
 	}
 
 	@Nullable
@@ -67,50 +65,9 @@ public final class InnerLight {
 	}
 
 	/** For drawing what is inside a block of pixels: the game lights that by the whole block. */
-	public static VertexConsumer inside(@Nullable PixelLight light, VertexConsumer vertices) {
-		return light == null ? vertices : new Inside(vertices, light.ambientLamps(), light.ambientSky());
-	}
-
-	private record Inside(VertexConsumer vertices, float lamps, float sky) implements VertexConsumer {
-		@Override
-		public void putBulkData(
-			PoseStack.Pose pose, BakedQuad quad, float[] shade, float red, float green, float blue, float alpha, int[] lights, int overlay, boolean ownColor
-		) {
-			int[] dimmed = new int[lights.length];
-			for (int i = 0; i < lights.length; i++) {
-				dimmed[i] = dim(lights[i], this.lamps, this.sky);
-			}
-			this.vertices.putBulkData(pose, quad, shade, red, green, blue, alpha, dimmed, overlay, ownColor);
-		}
-
-		@Override
-		public VertexConsumer addVertex(float x, float y, float z) {
-			return this.vertices.addVertex(x, y, z);
-		}
-
-		@Override
-		public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-			return this.vertices.setColor(red, green, blue, alpha);
-		}
-
-		@Override
-		public VertexConsumer setUv(float u, float v) {
-			return this.vertices.setUv(u, v);
-		}
-
-		@Override
-		public VertexConsumer setUv1(int u, int v) {
-			return this.vertices.setUv1(u, v);
-		}
-
-		@Override
-		public VertexConsumer setUv2(int u, int v) {
-			return this.vertices.setUv2(u, v);
-		}
-
-		@Override
-		public VertexConsumer setNormal(float x, float y, float z) {
-			return this.vertices.setNormal(x, y, z);
+	static void dim(@Nullable PixelLight light, QuadInstance corners) {
+		for (int i = 0; i < 4 && light != null; i++) {
+			corners.setLightCoords(i, dim(corners.getLightCoords(i), light.ambientLamps(), light.ambientSky()));
 		}
 	}
 }

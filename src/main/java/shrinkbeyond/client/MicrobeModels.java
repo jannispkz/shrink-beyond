@@ -9,12 +9,12 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.MicrobeRenderer.Animation;
@@ -36,8 +36,8 @@ public final class MicrobeModels {
 	private MicrobeModels() {
 	}
 
-	public static void register(IEventBus modBus) {
-		add(modBus, Microbes.ROD, MicrobeModels::rod, RenderType::entityTranslucent, (root, age, movement) -> {
+	public static void register() {
+		add(Microbes.ROD, MicrobeModels::rod, RenderTypes::entityTranslucent, (root, age, movement) -> {
 			for (int tail = 0; tail < TAILS; tail++) {
 				var part = root.getChild("tail" + tail);
 				for (int i = 0; i < TAIL_LENGTH; i++) {
@@ -49,15 +49,15 @@ public final class MicrobeModels {
 			}
 			root.zRot = Mth.sin(age * 0.07F) * 0.15F;
 		});
-		add(modBus, Microbes.BALLS, MicrobeModels::balls, RenderType::entityCutoutNoCull, (root, age, movement) -> {
+		add(Microbes.BALLS, MicrobeModels::balls, RenderTypes::entityCutout, (root, age, movement) -> {
 			for (int i = 0; i < BALLS.length; i++) {
 				var ball = root.getChild("ball" + i);
 				ball.xScale = ball.yScale = ball.zScale = 1.0F + Mth.sin(age * 0.11F + i * 1.7F) * 0.07F;
 			}
 			root.zRot = age * 0.012F;
 		});
-		add(modBus, Microbes.SPIRAL, MicrobeModels::spiral, RenderType::entityCutoutNoCull, (root, age, movement) -> root.zRot = age * -0.45F);
-		add(modBus, Microbes.PHAGE, MicrobeModels::phage, RenderType::entityCutoutNoCull, (root, age, movement) -> {
+		add(Microbes.SPIRAL, MicrobeModels::spiral, RenderTypes::entityCutout, (root, age, movement) -> root.zRot = age * -0.45F);
+		add(Microbes.PHAGE, MicrobeModels::phage, RenderTypes::entityCutout, (root, age, movement) -> {
 			for (int i = 0; i < LEGS; i++) {
 				root.getChild("leg" + i).xRot = Mth.sin(age * 0.15F + i * 2.0F) * 0.12F;
 			}
@@ -65,15 +65,13 @@ public final class MicrobeModels {
 	}
 
 	private static <T extends Microbe> void add(
-		IEventBus modBus, RegistryObject<EntityType<T>> type, Supplier<LayerDefinition> model, Function<ResourceLocation, RenderType> look, Animation animation
+		RegistryObject<EntityType<T>> type, Supplier<LayerDefinition> model, Function<Identifier, RenderType> look, Animation animation
 	) {
 		String name = type.getId().getPath();
 		ModelLayerLocation layer = new ModelLayerLocation(type.getId(), "main");
-		ResourceLocation texture = ShrinkBeyond.id("textures/entity/" + name + ".png");
-		modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions event) -> event.registerLayerDefinition(layer, model));
-		modBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
-			event.registerEntityRenderer(type.get(), context -> new MicrobeRenderer<>(context, context.bakeLayer(layer), texture, look, animation))
-		);
+		Identifier texture = ShrinkBeyond.id("textures/entity/" + name + ".png");
+		EntityRenderersEvent.RegisterLayerDefinitions.BUS.addListener(event -> event.registerLayerDefinition(layer, model));
+		ClientObjects.entity(type, context -> new MicrobeRenderer<>(context, context.bakeLayer(layer), texture, look, animation));
 	}
 
 	private static LayerDefinition rod() {

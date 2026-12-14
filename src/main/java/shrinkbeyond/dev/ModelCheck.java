@@ -1,12 +1,11 @@
 package shrinkbeyond.dev;
 
-import com.google.common.collect.ImmutableMap;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +17,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,58 +25,57 @@ import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
+import net.minecraft.client.TextureFilteringMethod;
 import net.minecraft.client.color.block.BlockColors;
+import net.minecraft.client.model.geom.LayerDefinitions;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockModelShaper;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockModel;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.item.CuboidItemModelWrapper;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.AtlasSet;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.BlockStateModelLoader;
-import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.ModelManager;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.tags.TagLoader;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.profiling.InactiveProfiler;
-import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.util.Util;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.client.NamedRenderTypeManager;
 import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.geometry.GeometryLoaderManager;
 import net.minecraftforge.common.data.ExistingFileHelper;
 import net.minecraftforge.data.event.GatherDataEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModLoader;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
@@ -106,11 +105,10 @@ public final class ModelCheck {
 	private static final int ATLAS_SIZE = 8192;
 
 	private final Map<String, Set<String>> found = new ConcurrentSkipListMap<>();
-	private Flicker.Skin atlas;
-	private ModelBlockRenderer renderer;
-	private BlockModelShaper models;
-	private ModelBakery bakery;
-	private BakedModel missing;
+	private final Map<Identifier, Flicker.Skin> atlases = new ConcurrentHashMap<>();
+	private BlockColors colors;
+	private ModelManager manager;
+	private BlockStateModelSet models;
 	private final AtomicInteger drawn = new AtomicInteger();
 
 	private ModelCheck() {
@@ -126,6 +124,7 @@ public final class ModelCheck {
 			ModelCheck check = new ModelCheck();
 			check.load(event.getExistingFileHelper());
 			check.lookAtBlocks();
+			check.lookAtExtras();
 			check.lookAtItems();
 			check.lookAtDugBlocks();
 			check.lookAtCreatures(event.getExistingFileHelper());
@@ -161,64 +160,85 @@ public final class ModelCheck {
 
 	// Loading
 
-	@SuppressWarnings("unchecked")
 	private void load(ExistingFileHelper files) throws Exception {
+		// Without its tags, water would not even be water.
+		BuiltInRegistries.REGISTRY.forEach(Registry::freeze);
+		TagLoader.loadTagsForExistingRegistries(
+			(ResourceManager) get(ExistingFileHelper.class, files, "serverData"), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)
+		).forEach(Registry.PendingTags::apply);
+		// The game only does this for its own blocks here.
+		BuiltInRegistries.BLOCK.forEach(block -> block.getStateDefinition().getPossibleStates().forEach(BlockState::initCache));
 		ResourceManager resources = (ResourceManager) get(ExistingFileHelper.class, files, "clientResources");
-		SpriteLoader.Preparations sprites = new SpriteLoader(InventoryMenu.BLOCK_ATLAS, ATLAS_SIZE, 0, 0)
-			.loadAndStitch(resources, ResourceLocation.withDefaultNamespace("blocks"), 0, Runnable::run).join();
-		this.atlas = skin(sprites);
-
 		Minecraft game = make(Minecraft.class);
 		set(Minecraft.class, null, "instance", game);
 		Options options = make(Options.class);
-		set(Options.class, options, "ambientOcclusion", OptionInstance.createBoolean("options.ao", true));
+		OptionInstance<?> filtering = make(OptionInstance.class);
+		set(OptionInstance.class, filtering, "value", TextureFilteringMethod.NONE);
+		set(Options.class, options, "textureFiltering", filtering);
 		set(Minecraft.class, game, "options", options);
-		BlockColors colors = BlockColors.createDefault();
-		set(Minecraft.class, game, "blockColors", colors);
+		this.colors = BlockColors.createDefault();
+		set(Minecraft.class, game, "blockColors", this.colors);
+		EntityRenderersEvent.RegisterLayerDefinitions.BUS.post(new EntityRenderersEvent.RegisterLayerDefinitions());
 
-		TextureAtlas texture = make(TextureAtlas.class);
-		set(TextureAtlas.class, texture, "texturesByName", sprites.regions());
-		set(TextureAtlas.class, texture, "missingSprite", sprites.regions().get(MissingTextureAtlasSprite.getLocation()));
-		Class<?> entry = Class.forName(AtlasSet.class.getName() + "$AtlasEntry", true, AtlasSet.class.getClassLoader());
-		var makeEntry = entry.getDeclaredConstructor(TextureAtlas.class, ResourceLocation.class);
-		makeEntry.setAccessible(true);
-		AtlasSet atlases = make(AtlasSet.class);
-		set(AtlasSet.class, atlases, "atlases", Map.of(InventoryMenu.BLOCK_ATLAS, makeEntry.newInstance(texture, InventoryMenu.BLOCK_ATLAS)));
-		ModelManager manager = make(ModelManager.class);
-		this.models = new BlockModelShaper(manager);
-		set(ModelManager.class, manager, "atlases", atlases);
-		set(ModelManager.class, manager, "blockModelShaper", this.models);
+		Executor executor = Util.backgroundExecutor();
+		PreparableReloadListener.SharedState state = new PreparableReloadListener.SharedState(resources);
+		AtlasManager atlases = this.loadAtlases(state, executor);
+		ModelManager manager = new ModelManager(this.colors, atlases, null);
 		set(Minecraft.class, game, "modelManager", manager);
-		set(Minecraft.class, game, "blockRenderer", new BlockRenderDispatcher(this.models, null, colors));
-		this.renderer = new ModelBlockRenderer(colors);
-		ItemBlockRenderTypes.setFancy(true);
-
-		GeometryLoaderManager.init();
-		NamedRenderTypeManager.init();
-		Map<ResourceLocation, BlockModel> shapes = ((CompletableFuture<Map<ResourceLocation, BlockModel>>) call(ModelManager.class, null, "loadBlockModels", resources, (Executor) Runnable::run)).join();
-		Map<ResourceLocation, List<BlockStateModelLoader.LoadedJson>> states =
-			((CompletableFuture<Map<ResourceLocation, List<BlockStateModelLoader.LoadedJson>>>) call(ModelManager.class, null, "loadBlockStates", resources, (Executor) Runnable::run)).join();
-		this.bakery = new ModelBakery(colors, InactiveProfiler.INSTANCE, shapes, states);
-		Map<ResourceLocation, AtlasSet.StitchResult> all = new HashMap<>() {
+		manager.reload(state, executor, new PreparableReloadListener.PreparationBarrier() {
 			@Override
-			public AtlasSet.StitchResult get(Object key) {
-				return new AtlasSet.StitchResult(texture, sprites);
+			public <T> CompletableFuture<T> wait(T ready) {
+				return CompletableFuture.completedFuture(ready);
 			}
-		};
-		Object loaded = call(ModelManager.class, manager, "loadModels", (ProfilerFiller) InactiveProfiler.INSTANCE, all, this.bakery);
-		set(ModelManager.class, manager, "bakedRegistry", this.bakery.getBakedTopLevelModels());
-		this.missing = (BakedModel) get(loaded.getClass(), loaded, "missingModel");
-		set(ModelManager.class, manager, "missingModel", this.missing);
-		this.models.replaceCache((Map<BlockState, BakedModel>) get(loaded.getClass(), loaded, "modelCache"));
+		}, Runnable::run).join();
+		this.manager = manager;
+		this.models = manager.getBlockStateModelSet();
+	}
+
+	/** Puts the textures together like the game does, without handing them to a graphics card. */
+	@SuppressWarnings("unchecked")
+	private AtlasManager loadAtlases(PreparableReloadListener.SharedState state, Executor executor) throws Exception {
+		AtlasManager atlases = make(AtlasManager.class);
+		Map<Identifier, Object> byTexture = new HashMap<>();
+		Map<Identifier, Object> byId = new HashMap<>();
+		Class<?> entry = Class.forName(AtlasManager.class.getName() + "$AtlasEntry", true, AtlasManager.class.getClassLoader());
+		var makeEntry = entry.getDeclaredConstructor(TextureAtlas.class, AtlasManager.AtlasConfig.class);
+		makeEntry.setAccessible(true);
+		Map<AtlasManager.AtlasConfig, TextureAtlas> textures = new HashMap<>();
+		for (AtlasManager.AtlasConfig config : (List<AtlasManager.AtlasConfig>) get(AtlasManager.class, null, "KNOWN_ATLASES")) {
+			TextureAtlas texture = make(TextureAtlas.class);
+			set(TextureAtlas.class, texture, "location", config.textureId());
+			textures.put(config, texture);
+			byTexture.put(config.textureId(), makeEntry.newInstance(texture, config));
+			byId.put(config.definitionLocation(), byTexture.get(config.textureId()));
+		}
+		set(AtlasManager.class, atlases, "atlasByTexture", byTexture);
+		set(AtlasManager.class, atlases, "atlasById", byId);
+		atlases.prepareSharedState(state);
+		Map<SpriteId, TextureAtlasSprite> all = new HashMap<>();
+		for (Map.Entry<AtlasManager.AtlasConfig, TextureAtlas> known : textures.entrySet()) {
+			AtlasManager.AtlasConfig config = known.getKey();
+			SpriteLoader.Preparations sprites = new SpriteLoader(config.textureId(), ATLAS_SIZE)
+				.loadAndStitch(state.resourceManager(), config.definitionLocation(), 0, executor, config.additionalMetadata()).join();
+			set(TextureAtlas.class, known.getValue(), "texturesByName", sprites.regions());
+			set(TextureAtlas.class, known.getValue(), "missingSprite", sprites.missing());
+			state.get(AtlasManager.PENDING_STITCH).get(config.definitionLocation()).complete(sprites);
+			sprites.regions().forEach((name, sprite) -> all.put(new SpriteId(config.textureId(), name), sprite));
+			this.atlases.put(config.textureId(), skin(sprites));
+		}
+		set(AtlasManager.class, atlases, "spriteLookup", all);
+		return atlases;
 	}
 
 	private static Flicker.Skin skin(SpriteLoader.Preparations sprites) {
 		int[] pixels = new int[sprites.width() * sprites.height()];
 		for (TextureAtlasSprite sprite : sprites.regions().values()) {
+			NativeImage image = sprite.contents().getOriginalImage();
+			int[] own = image.getPixelsABGR();
+			int left = Math.round(sprite.getU0() * sprites.width());
+			int top = Math.round(sprite.getV0() * sprites.height());
 			for (int y = 0; y < sprite.contents().height(); y++) {
-				for (int x = 0; x < sprite.contents().width(); x++) {
-					pixels[(sprite.getY() + y) * sprites.width() + sprite.getX() + x] = sprite.getPixelRGBA(0, x, y);
-				}
+				System.arraycopy(own, y * image.getWidth(), pixels, (top + y) * sprites.width() + left, sprite.contents().width());
 			}
 		}
 		return new Flicker.Skin(sprites.width(), sprites.height(), pixels);
@@ -231,9 +251,9 @@ public final class ModelCheck {
 		for (boolean near : new boolean[] {false, true}) {
 			set(CloseUp.class, null, "middle", near ? SectionPos.of(POS) : null);
 			BuiltInRegistries.BLOCK.stream().parallel().forEach(block -> {
-				Set<BakedModel> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+				Set<BlockStateModel> seen = Collections.newSetFromMap(new IdentityHashMap<>());
 				for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-					BakedModel model = this.models.getBlockModel(state);
+					BlockStateModel model = this.models.get(state);
 					if (state.getRenderShape() == RenderShape.MODEL && isOurs(block, model) && seen.add(model)) {
 						this.demand(state.toString(), model);
 						Place place = new Place();
@@ -245,37 +265,68 @@ public final class ModelCheck {
 		}
 	}
 
+	/** Looks that no block has by itself. */
+	@SuppressWarnings("unchecked")
+	private void lookAtExtras() throws Exception {
+		((Map<BlockState, BlockStateModel>) get(BlockStateModelSet.class, this.models, "modelByState")).forEach((state, model) -> {
+			if (state.getBlock().getStateDefinition().getPossibleStates().contains(state) || !state.toString().contains("look=")) {
+				return;
+			}
+			this.demand(state.toString(), model);
+			List<BlockStateModelPart> parts = new ArrayList<>();
+			model.collectParts(RandomSource.create(0), parts);
+			Flicker flicker = new Flicker();
+			for (BlockStateModelPart part : parts) {
+				for (Direction side : Stream.concat(Stream.of(Direction.values()), Stream.of((Direction) null)).toList()) {
+					this.draw(part.getQuads(side), flicker);
+				}
+			}
+			this.note(state.toString(), flicker);
+		});
+	}
+
 	/** A model that cannot be loaded looks fine here, since nothing of it is drawn. */
-	private void demand(String name, BakedModel model) {
-		if (model == this.missing) {
+	private void demand(String name, BlockStateModel model) {
+		if (model == this.models.missingModel()) {
 			this.found.put(name, Set.of("the model could not be loaded, see above"));
 		}
 	}
 
-	private static boolean isOurs(Block block, BakedModel model) {
+	private static boolean isOurs(Block block, BlockStateModel model) {
 		return model.getClass().getName().startsWith("shrinkbeyond.") || BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(ShrinkBeyond.ID)
-			|| block == Blocks.IRON_BARS || block == Blocks.VAULT;
+			|| block instanceof IronBarsBlock || block == Blocks.VAULT;
 	}
 
 	private void lookAtItems() {
-		this.bakery.getBakedTopLevelModels().forEach((location, model) -> {
-			if (!location.id().getNamespace().equals(ShrinkBeyond.ID) || !location.getVariant().equals("inventory") && !location.getVariant().equals("standalone")) {
+		this.manager.getItemModels().forEach((name, model) -> {
+			if (!name.getNamespace().equals(ShrinkBeyond.ID)) {
 				return;
 			}
-			this.demand(location.toString(), model);
-			Flicker flicker = new Flicker();
-			flicker.with("item", this.atlas, false);
-			for (Direction side : Stream.concat(Stream.of(Direction.values()), Stream.of((Direction) null)).toList()) {
-				draw(model.getQuads(null, side, RandomSource.create(0), ModelData.EMPTY, null), flicker);
+			if (model == this.manager.getMissingModel()) {
+				this.found.put(name.toString(), Set.of("the model could not be loaded, see above"));
 			}
-			this.note(location.toString(), flicker);
+			// Others put their look together from what is on the item.
+			if (!(model instanceof CuboidItemModelWrapper)) {
+				return;
+			}
+			try {
+				Flicker flicker = new Flicker();
+				this.draw(((ItemQuads) get(CuboidItemModelWrapper.class, model, "itemQuads")).all(), flicker);
+				this.note(name.toString(), flicker);
+			} catch (ReflectiveOperationException problem) {
+				throw new IllegalStateException(problem);
+			}
 		});
 	}
 
-	private static void draw(List<BakedQuad> quads, Flicker flicker) {
+	private void draw(List<BakedQuad> quads, Flicker flicker) {
 		for (BakedQuad quad : quads) {
-			flicker.putBulkData(new PoseStack().last(), quad, 1.0F, 1.0F, 1.0F, 1.0F, 0, OverlayTexture.NO_OVERLAY);
+			this.draw(quad, new QuadInstance(), new PoseStack(), "item", false, flicker);
 		}
+	}
+
+	private void draw(BakedQuad quad, QuadInstance look, PoseStack pose, String name, boolean solid, Flicker flicker) {
+		flicker.with(name, this.atlases.get(quad.materialInfo().sprite().atlasLocation()), solid).putBakedQuad(pose.last(), quad, look);
 	}
 
 	/** What tiny players can dig into, a few kinds of every block. */
@@ -336,34 +387,27 @@ public final class ModelCheck {
 
 	private void look(String name, Place place) {
 		Flicker flicker = new Flicker();
+		ModelBlockRenderer renderer = new ModelBlockRenderer(true, true, this.colors);
 		place.blocks.forEach((pos, state) -> {
-			BakedModel model = this.models.getBlockModel(state);
-			ModelData data = model.getModelData(place, pos, state, ModelData.EMPTY);
-			long seed = state.getSeed(pos);
-			PoseStack pose = new PoseStack();
 			BlockPos from = pos.subtract(POS);
-			pose.translate(from.getX(), from.getY(), from.getZ());
-			for (RenderType type : model.getRenderTypes(state, RandomSource.create(seed), data)) {
-				this.renderer.tesselateBlock(
-					place, model, state, pos, pose, flicker.with(nameOf(type), this.atlas, type == RenderType.solid()), true, RandomSource.create(), seed,
-					OverlayTexture.NO_OVERLAY, data, type
-				);
-			}
+			flicker.given(!pos.equals(POS));
+			renderer.tesselateBlock((x, y, z, quad, look) -> {
+				PoseStack pose = new PoseStack();
+				pose.translate(x, y, z);
+				ChunkSectionLayer layer = quad.materialInfo().layer();
+				this.draw(quad, look, pose, layer.label(), layer == ChunkSectionLayer.SOLID, flicker);
+			}, from.getX(), from.getY(), from.getZ(), place, pos, state, this.models.get(state), state.getSeed(pos));
 		});
 		this.note(name, flicker);
 	}
 
-	private static String nameOf(RenderType type) {
-		return type.toString().replaceFirst("RenderType\\[(\\w+).*", "$1").replaceFirst("(?s):.*", "");
-	}
-
 	/** The car, the microbes and whatever else is built out of boxes. */
 	private void lookAtCreatures(ExistingFileHelper files) throws Exception {
-		ModLoader.get().postEvent(new EntityRenderersEvent.RegisterLayerDefinitions());
-		ImmutableMap.Builder<ModelLayerLocation, LayerDefinition> all = ImmutableMap.builder();
-		ForgeHooksClient.loadLayerDefinitions(all);
-		for (Map.Entry<ModelLayerLocation, LayerDefinition> layer : all.build().entrySet()) {
-			String name = layer.getKey().getModel().getPath();
+		for (Map.Entry<ModelLayerLocation, LayerDefinition> layer : LayerDefinitions.createRoots().entrySet()) {
+			String name = layer.getKey().model().getPath();
+			if (!layer.getKey().model().getNamespace().equals(ShrinkBeyond.ID)) {
+				continue;
+			}
 			Flicker flicker = new Flicker().bothSides();
 			flicker.with("box", read(files, ShrinkBeyond.id("textures/entity/" + name + ".png")), false);
 			layer.getValue().bakeRoot().render(new PoseStack(), flicker, 0, OverlayTexture.NO_OVERLAY);
@@ -371,13 +415,9 @@ public final class ModelCheck {
 		}
 	}
 
-	private static Flicker.Skin read(ExistingFileHelper files, ResourceLocation texture) throws IOException {
+	private static Flicker.Skin read(ExistingFileHelper files, Identifier texture) throws IOException {
 		try (InputStream in = files.getResource(texture, PackType.CLIENT_RESOURCES).open(); NativeImage image = NativeImage.read(in)) {
-			int[] pixels = new int[image.getWidth() * image.getHeight()];
-			for (int i = 0; i < pixels.length; i++) {
-				pixels[i] = image.getPixelRGBA(i % image.getWidth(), i / image.getWidth());
-			}
-			return new Flicker.Skin(image.getWidth(), image.getHeight(), pixels);
+			return new Flicker.Skin(image.getWidth(), image.getHeight(), image.getPixelsABGR());
 		}
 	}
 
@@ -391,13 +431,8 @@ public final class ModelCheck {
 		}
 
 		@Override
-		public float getShade(Direction side, boolean shade) {
-			return !shade ? 1.0F : switch (side) {
-				case DOWN -> 0.5F;
-				case UP -> 1.0F;
-				case NORTH, SOUTH -> 0.8F;
-				case WEST, EAST -> 0.6F;
-			};
+		public CardinalLighting cardinalLighting() {
+			return CardinalLighting.DEFAULT;
 		}
 
 		@Override
@@ -412,7 +447,7 @@ public final class ModelCheck {
 
 		@Override
 		public int getBlockTint(BlockPos pos, ColorResolver resolver) {
-			return FoliageColor.getDefaultColor();
+			return FoliageColor.FOLIAGE_DEFAULT;
 		}
 
 		@Nullable
@@ -437,7 +472,7 @@ public final class ModelCheck {
 		}
 
 		@Override
-		public int getMinBuildHeight() {
+		public int getMinY() {
 			return 0;
 		}
 	}
@@ -476,15 +511,5 @@ public final class ModelCheck {
 		Field field = type.getDeclaredField(name);
 		field.setAccessible(true);
 		return field.get(owner);
-	}
-
-	private static Object call(Class<?> type, @Nullable Object owner, String name, Object... with) throws ReflectiveOperationException {
-		for (Method method : type.getDeclaredMethods()) {
-			if (method.getName().equals(name) && method.getParameterCount() == with.length) {
-				method.setAccessible(true);
-				return method.invoke(owner, with);
-			}
-		}
-		throw new NoSuchMethodException(name);
 	}
 }

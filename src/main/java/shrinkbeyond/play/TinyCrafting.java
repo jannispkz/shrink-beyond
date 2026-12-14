@@ -1,6 +1,5 @@
 package shrinkbeyond.play;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -18,7 +17,6 @@ import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 import shrinkbeyond.pixel.PixelGrid;
@@ -30,6 +28,7 @@ import shrinkbeyond.pixel.Pixels;
  * nothing, or the normal things would be used up for something tiny.
  */
 public final class TinyCrafting {
+	private static final Set<RecipeType<?>> LEARNED = Set.of(RecipeType.CRAFTING, RecipeType.SMELTING, RecipeType.SMOKING, RecipeType.BLASTING);
 	/** The items each player already learned the recipes for since they joined. */
 	private static final Map<UUID, Set<Item>> KNOWN = new HashMap<>();
 
@@ -50,12 +49,10 @@ public final class TinyCrafting {
 	public static void learnRecipes(ServerPlayer player, ItemStack stack) {
 		ItemStack normal = TinyItem.grow(stack);
 		if (TinyItem.isTiny(stack) && KNOWN.computeIfAbsent(player.getUUID(), id -> new HashSet<>()).add(normal.getItem())) {
-			List<RecipeHolder<?>> recipes = new ArrayList<>(player.server.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING));
-			recipes.addAll(player.server.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING));
-			recipes.addAll(player.server.getRecipeManager().getAllRecipesFor(RecipeType.SMOKING));
-			recipes.addAll(player.server.getRecipeManager().getAllRecipesFor(RecipeType.BLASTING));
-			recipes.removeIf(recipe -> recipe.value().getIngredients().stream().noneMatch(ingredient -> ingredient.test(normal)));
-			player.awardRecipes(recipes);
+			player.awardRecipes(player.level().recipeAccess().getRecipes().stream()
+				.filter(recipe -> LEARNED.contains(recipe.value().getType()))
+				.filter(recipe -> recipe.value().placementInfo().ingredients().stream().anyMatch(ingredient -> ingredient.test(normal)))
+				.toList());
 		}
 	}
 

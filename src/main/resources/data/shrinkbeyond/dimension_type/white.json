@@ -1,11 +1,29 @@
 {
   "ambient_light": 1.0,
-  "bed_works": true,
+  "attributes": {
+    "minecraft:gameplay/bed_rule": {
+      "can_set_spawn": "always",
+      "can_sleep": "always",
+      "error_message": {
+        "translate": "block.minecraft.bed.no_sleep"
+      }
+    },
+    "minecraft:gameplay/can_start_raid": false,
+    "minecraft:gameplay/respawn_anchor_works": false,
+    "minecraft:gameplay/straw_bed_rule": {
+      "can_set_spawn": "never",
+      "can_sleep": "always",
+      "destroy_on_leave": true,
+      "error_message": {
+        "translate": "block.minecraft.bed.no_sleep"
+      }
+    },
+    "minecraft:visual/ambient_light_color": "#ffffff"
+  },
   "coordinate_scale": 1.0,
-  "effects": "shrinkbeyond:white",
-  "fixed_time": 6000,
   "has_ceiling": false,
-  "has_raids": false,
+  "has_ender_dragon_fight": false,
+  "has_fixed_time": true,
   "has_skylight": false,
   "height": 256,
   "infiniburn": "#minecraft:infiniburn_overworld",
@@ -13,8 +31,6 @@
   "min_y": 0,
   "monster_spawn_block_light_limit": 0,
   "monster_spawn_light_level": 0,
-  "natural": true,
-  "piglin_safe": false,
-  "respawn_anchor_works": false,
-  "ultrawarm": false
+  "skybox": "none",
+  "timelines": "#minecraft:universal"
 }

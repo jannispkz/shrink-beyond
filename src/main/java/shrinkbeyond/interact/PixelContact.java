@@ -8,25 +8,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.WebBlock;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CampfireBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.HoneyBlock;
 import net.minecraft.world.level.block.MagmaBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
@@ -41,12 +41,12 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.Pixel;
+import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -80,13 +80,13 @@ public final class PixelContact {
 
 	static void register() {
 		// The game only looks at Soul Speed again when someone enters another block, but pixels are smaller than that.
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && TinySize.isTiny(player)) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && TinySize.isTiny(player)) {
 				BlockState on = movementState(player);
 				boolean souls = on != null && on.is(BlockTags.SOUL_SPEED_BLOCKS);
-				if (souls != player.getPersistentData().getBoolean(ON_SOULS)) {
+				if (souls != player.getPersistentData().getBooleanOr(ON_SOULS, false)) {
 					player.getPersistentData().putBoolean(ON_SOULS, souls);
-					EnchantmentHelper.runLocationChangedEffects(player.serverLevel(), player);
+					EnchantmentHelper.runLocationChangedEffects(player.level(), player);
 				}
 			}
 		});
@@ -229,6 +229,13 @@ public final class PixelContact {
 		return on == null || on.isAir() ? Blocks.STONE.getFriction() : on.getFriction(level, pos, entity);
 	}
 
+	/** Lets a block do to someone what it does to whoever is in it, at once. */
+	public static void touch(BlockState state, Level level, BlockPos pos, Entity entity) {
+		InsideBlockEffectApplier.StepBasedCollector effects = new InsideBlockEffectApplier.StepBasedCollector();
+		state.entityInside(level, pos, entity, effects, true);
+		effects.applyAndClear(entity);
+	}
+
 	/** Someone walks on a block of pixels. */
 	public static void stepOn(Level level, BlockPos pos, Entity entity) {
 		BlockState on = under(level, pos, entity);
@@ -237,14 +244,14 @@ public final class PixelContact {
 			block.stepOn(level, pos, on, entity);
 		} else if (block instanceof CactusBlock) {
 			// The top stings as well, and a whole pixel of it is not something anyone gets into.
-			on.entityInside(level, pos, entity);
+			touch(on, level, pos, entity);
 		}
 	}
 
 	/** Slime and honey take the harm out of a fall. False for everything else, after little farmland got trampled. */
-	public static boolean fallOn(Level level, BlockPos pos, Entity entity, float distance) {
+	public static boolean fallOn(Level level, BlockPos pos, Entity entity, double distance) {
 		BlockState on = under(level, pos, entity);
-		if (on.getBlock() instanceof FarmBlock && level instanceof ServerLevel server && TinySize.fitsInTinyPlaces(entity)) {
+		if (on.getBlock() instanceof FarmlandBlock && level instanceof ServerLevel server && TinySize.fitsInTinyPlaces(entity)) {
 			trample(server, entity, distance);
 		}
 		if (!(on.getBlock() instanceof SlimeBlock || on.getBlock() instanceof HoneyBlock)) {
@@ -258,12 +265,12 @@ public final class PixelContact {
 	 * The game's trampling at the size of whoever lands: the same odds for a fall as far for their size, and only by what
 	 * is as bulky for its size as it takes at normal size.
 	 */
-	private static void trample(ServerLevel level, Entity entity, float distance) {
+	private static void trample(ServerLevel level, Entity entity, double distance) {
 		double scale = TinySize.scaleOf(entity);
 		double width = entity.getBbWidth() / scale;
 		if (TinySize.isSpeck(entity) || !(entity instanceof LivingEntity) || width * width * entity.getBbHeight() / scale <= 0.512F
 			|| !(entity instanceof Player || ForgeEventFactory.getMobGriefingEvent(level, entity))
-			|| level.random.nextFloat() >= distance / scale - 0.5) {
+			|| level.getRandom().nextFloat() >= distance / scale - 0.5) {
 			return;
 		}
 		BlockPos at = holdingAt(level, entity);
@@ -282,29 +289,29 @@ public final class PixelContact {
 		}
 	}
 
-	/** Bounces whoever landed on slime or a little bed. False when nothing special happens. */
-	public static boolean bounce(BlockGetter level, Entity entity) {
-		if (!entity.onGround()) {
-			return false;
+	/** How much of a fall comes back as a bounce for whoever landed on this block, or less than nothing for the usual. */
+	public static double bounciness(Entity entity, Block on) {
+		Block under = on;
+		if (on instanceof PixelBlock) {
+			Pixel pixel = TinySize.fitsInTinyPlaces(entity) ? holding(entity.level(), entity) : null;
+			under = pixel == null ? under(entity.level(), entity.getOnPosLegacy(), entity).getBlock() : pixel.state().getBlock();
+			if (pixel != null && pixel.isBuilt()) {
+				// The game's own bounce, which little slime and beds are the right size for.
+				return usual(entity, under);
+			}
 		}
-		Block under = under(level, entity.getOnPosLegacy(), entity).getBlock();
-		Pixel pixel = TinySize.fitsInTinyPlaces(entity) ? holding(level, entity) : null;
-		boolean little = pixel != null && pixel.isBuilt();
-		boolean bed = little && under instanceof BedBlock;
-		if (!bed && !(under instanceof SlimeBlock)) {
-			return false;
+		if (under instanceof SlimeBlock) {
+			double higher = Bounces.bounciness(entity);
+			if (higher > 0.0) {
+				return higher;
+			}
 		}
-		if (!little) {
-			Blocks.SLIME_BLOCK.updateEntityAfterFallOn(level, entity);
-			return true;
-		}
-		// The game's own bounce, which little slime and beds are the right size for.
-		Vec3 movement = entity.getDeltaMovement();
-		if (entity.isSuppressingBounce() || movement.y >= 0.0) {
-			return false;
-		}
-		entity.setDeltaMovement(movement.x, -movement.y * (entity instanceof LivingEntity ? 1.0 : 0.8) * (bed ? 0.66 : 1.0), movement.z);
-		return true;
+		// What is left of a big bed or anything else that has been dug into is no longer springy, only slime is.
+		return under == on ? -1.0 : under instanceof SlimeBlock ? usual(entity, under) : 0.0;
+	}
+
+	private static double usual(Entity entity, Block block) {
+		return block.getBounceRestitution() * (entity instanceof LivingEntity ? 1.0 : 0.8);
 	}
 
 	/** Someone is in a block of pixels, and may be up against a cactus, standing in a campfire and so on. */
@@ -315,7 +322,7 @@ public final class PixelContact {
 		if (!TinySize.fitsInTinyPlaces(entity)) {
 			BlockState material = pixels.grid().material();
 			if (material.getBlock() instanceof CactusBlock) {
-				material.entityInside(level, pos, entity);
+				touch(material, level, pos, entity);
 			}
 			return;
 		}
@@ -365,20 +372,20 @@ public final class PixelContact {
 			} else if (block instanceof PowderSnowBlock) {
 				sink(level, at, state, entity);
 			} else {
-				state.entityInside(level, pos, entity);
+				touch(state, level, pos, entity);
 			}
 		}
 		if (column != null) {
-			bubble(entity, column.getValue(BubbleColumnBlock.DRAG_DOWN), top);
+			bubble(entity, pos, column.getValue(BubbleColumnBlock.DRAG_DOWN), top);
 		}
 	}
 
 	/** Carried up or down by a column of little bubbles, as fast for its size as by a big one. */
-	private static void bubble(Entity entity, boolean down, boolean top) {
+	private static void bubble(Entity entity, BlockPos pos, boolean down, boolean top) {
 		// The game's own way knows how small someone tiny is, but takes a tiny item for a normal one.
 		if (!(entity instanceof ItemEntity)) {
 			if (top) {
-				entity.onAboveBubbleCol(down);
+				entity.onAboveBubbleColumn(down, pos);
 			} else {
 				entity.onInsideBubbleColumn(down);
 			}
@@ -413,12 +420,12 @@ public final class PixelContact {
 
 	/** The game's berry bush, which tells moving from standing still by steps far bigger than tiny ones. */
 	private static void prick(Level level, BlockState state, Entity entity) {
-		if (!(entity instanceof LivingEntity) || entity.getType() == EntityType.FOX || entity.getType() == EntityType.BEE) {
+		if (!(entity instanceof LivingEntity) || entity.getType() == EntityTypes.FOX || entity.getType() == EntityTypes.BEE) {
 			return;
 		}
 		entity.makeStuckInBlock(state, new Vec3(0.8F, 0.75, 0.8F));
 		double step = 0.003 * TinySize.TINY_SCALE;
-		if (!level.isClientSide && state.getValue(SweetBerryBushBlock.AGE) > 0
+		if (!level.isClientSide() && state.getValue(SweetBerryBushBlock.AGE) > 0
 			&& (Math.abs(entity.getX() - entity.xOld) >= step || Math.abs(entity.getZ() - entity.zOld) >= step)) {
 			entity.hurt(level.damageSources().sweetBerryBush(), 1.0F);
 		}
@@ -431,9 +438,12 @@ public final class PixelContact {
 			entity.makeStuckInBlock(state, new Vec3(0.9F, 1.5, 0.9F));
 		}
 		entity.setIsInPowderSnow(true);
+		if (!level.isClientSide()) {
+			entity.freezeForTicks(1);
+		}
 		if (level instanceof ServerLevel server) {
 			BlockPos block = PixelLevel.blockOf(at);
-			if (entity.isOnFire() && (server.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) || entity instanceof Player)
+			if (entity.isOnFire() && (server.getGameRules().get(GameRules.MOB_GRIEFING) || entity instanceof Player)
 				&& entity.mayInteract(server, block)) {
 				PixelLevel pixels = new PixelLevel(server);
 				pixels.set(at, Pixel.AIR);

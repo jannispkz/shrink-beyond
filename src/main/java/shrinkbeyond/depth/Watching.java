@@ -1,8 +1,8 @@
 package shrinkbeyond.depth;
 
-import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,8 +11,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.RegistryObject;
+import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.net.Network;
 
 /**
@@ -22,15 +25,17 @@ import shrinkbeyond.net.Network;
 final class Watching {
 	private static final int INTERVAL = 4;
 	private static final int LOADED_CHUNKS = 4;
-	private static final TicketType<ChunkPos> TICKET = TicketType.create("shrinkbeyond:watched", Comparator.comparingLong(ChunkPos::toLong), INTERVAL * 10);
+	private static final DeferredRegister<TicketType> TICKETS = DeferredRegister.create(Registries.TICKET_TYPE, ShrinkBeyond.ID);
+	private static final RegistryObject<TicketType> TICKET = TICKETS.register("watched", () -> new TicketType(INTERVAL * 10, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE));
 
 	private Watching() {
 	}
 
-	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
-			if (event.getServer().getTickCount() % INTERVAL == 0) {
-				for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+	static void register(BusGroup group) {
+		TICKETS.register(group);
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> {
+			if (event.server().getTickCount() % INTERVAL == 0) {
+				for (ServerPlayer player : event.server().getPlayerList().getPlayers()) {
 					if (Depth.of(player.level()) == Depth.GAP) {
 						watch(player);
 					}
@@ -46,8 +51,8 @@ final class Watching {
 			return;
 		}
 		Vec3 spot = Journey.spot(saved);
-		ChunkPos chunk = new ChunkPos(BlockPos.containing(spot));
-		level.getChunkSource().addRegionTicket(TICKET, chunk, LOADED_CHUNKS, chunk);
+		ChunkPos chunk = ChunkPos.containing(BlockPos.containing(spot));
+		level.getChunkSource().addTicketWithRadius(TICKET.get(), chunk, LOADED_CHUNKS);
 		// A world without players stops moving after a while.
 		level.resetEmptyTime();
 

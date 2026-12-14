@@ -34,7 +34,7 @@ final class Flicker implements VertexConsumer {
 		}
 	}
 
-	private record Face(String name, Skin skin, boolean solid, Vec3[] corners, Vec3 normal, double[] u, double[] v, int[] colors) {
+	private record Face(String name, Skin skin, boolean solid, boolean given, Vec3[] corners, Vec3 normal, double[] u, double[] v, int[] colors) {
 		/** Where a spot on the face is, going from the first corner to the second and to the fourth. */
 		double[] place(Vec3 spot) {
 			Vec3 one = this.corners[1].subtract(this.corners[0]);
@@ -83,6 +83,7 @@ final class Flicker implements VertexConsumer {
 	private String name = "";
 	private Skin skin;
 	private boolean solid;
+	private boolean given;
 	private boolean bothSides;
 
 	/**
@@ -95,6 +96,13 @@ final class Flicker implements VertexConsumer {
 		this.name = name;
 		this.skin = skin;
 		this.solid = solid;
+		return this;
+	}
+
+	/** Whether the next ones are the game's own, like a whole block next door. Those only count together with one that is not. */
+	Flicker given(boolean given) {
+		this.finish();
+		this.given = given;
 		return this;
 	}
 
@@ -122,6 +130,11 @@ final class Flicker implements VertexConsumer {
 	}
 
 	@Override
+	public VertexConsumer setColor(int color) {
+		return this.setColor(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
+	}
+
+	@Override
 	public VertexConsumer setUv(float u, float v) {
 		this.u[this.corner] = u;
 		this.v[this.corner] = v;
@@ -143,13 +156,23 @@ final class Flicker implements VertexConsumer {
 		return this;
 	}
 
+	@Override
+	public VertexConsumer setUv3(float u, float v) {
+		return this;
+	}
+
+	@Override
+	public VertexConsumer setLineWidth(float width) {
+		return this;
+	}
+
 	private void finish() {
 		if (this.corner == 3) {
 			Vec3[] corners = Arrays.stream(this.spots).map(spot -> new Vec3(spot[0], spot[1], spot[2])).toArray(Vec3[]::new);
 			Vec3 normal = corners[1].subtract(corners[0]).cross(corners[3].subtract(corners[0]));
 			// A box without depth has sides that are only lines.
 			if (normal.lengthSqr() > 1.0E-14) {
-				this.faces.add(new Face(this.name, this.skin, this.solid, corners, normal.scale(1.0 / normal.length()), this.u.clone(), this.v.clone(), this.colors.clone()));
+				this.faces.add(new Face(this.name, this.skin, this.solid, this.given, corners, normal.scale(1.0 / normal.length()), this.u.clone(), this.v.clone(), this.colors.clone()));
 			}
 		}
 		this.corner = -1;
@@ -183,7 +206,7 @@ final class Flicker implements VertexConsumer {
 
 	@Nullable
 	private static String clash(Face one, Face other) {
-		if (Math.abs(other.corners[0].subtract(one.corners[0]).dot(one.normal)) > CLOSE) {
+		if (one.given && other.given || Math.abs(other.corners[0].subtract(one.corners[0]).dot(one.normal)) > CLOSE) {
 			return null;
 		}
 		// Drawn over exactly the same corners, the later one always wins. That is how the game puts grass over dirt.

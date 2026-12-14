@@ -2,15 +2,15 @@ package shrinkbeyond.mixin.client;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.biome.Biome;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import shrinkbeyond.client.GiantClient;
 import shrinkbeyond.client.OldPlace;
 import shrinkbeyond.depth.Depth;
+import shrinkbeyond.giant.SkyBodies;
 
 @Mixin(ClientLevel.class)
 abstract class ClientLevelMixin {
@@ -22,12 +22,12 @@ abstract class ClientLevelMixin {
 		}
 	}
 
-	/** The biggest giants have their heads so far up that the sky above them is nearly black. */
-	@Inject(method = "getSkyColor", at = @At("RETURN"), cancellable = true)
-	private void shrinkbeyond$thinAir(Vec3 position, float partialTick, CallbackInfoReturnable<Vec3> colour) {
-		float space = GiantClient.space();
-		if (space > 0.0F) {
-			colour.setReturnValue(colour.getReturnValue().scale(1.0 - 0.97 * space));
+	/** While everything is frozen, whatever falls from the sky is snow, everywhere in the overworld. */
+	@Inject(method = "getPrecipitationAt", at = @At("HEAD"), cancellable = true)
+	private void shrinkbeyond$onlySnow(BlockPos pos, CallbackInfoReturnable<Biome.Precipitation> result) {
+		ClientLevel level = (ClientLevel) (Object) this;
+		if (SkyBodies.isSnowing(level) && level.hasChunkAt(pos)) {
+			result.setReturnValue(Biome.Precipitation.SNOW);
 		}
 	}
 }

@@ -18,18 +18,19 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.attribute.EnvironmentAttributeReader;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.blockscan.BlockMatcher;
+import net.minecraft.world.level.blockscan.OrderedBlockMatcher;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkSource;
@@ -154,7 +155,7 @@ public final class PixelLevel implements LevelAccessor {
 				BlockPos next = at.relative(direction);
 				Pixel pixel = this.pixel(next);
 				if (pixel.isBuilt()) {
-					BlockState state = pixel.state().updateShape(direction.getOpposite(), this.getBlockState(at), this, next, at);
+					BlockState state = pixel.state().updateShape(this, this, next, direction.getOpposite(), at, this.getBlockState(at), this.getRandom());
 					// Seagrass that comes off leaves its water behind.
 					Pixel reacted = Pixel.built(state.isAir() ? pixel.state().getFluidState().createLegacyBlock() : state);
 					if (reacted != pixel) {
@@ -259,8 +260,8 @@ public final class PixelLevel implements LevelAccessor {
 	}
 
 	@Override
-	public int getMinBuildHeight() {
-		return this.level.getMinBuildHeight() * PixelGrid.SIZE;
+	public int getMinY() {
+		return this.level.getMinY() * PixelGrid.SIZE;
 	}
 
 	@Override
@@ -286,7 +287,7 @@ public final class PixelLevel implements LevelAccessor {
 	}
 
 	@Override
-	public void playSound(@Nullable Player player, BlockPos at, SoundEvent sound, SoundSource source, float volume, float pitch) {
+	public void playSound(@Nullable Entity except, BlockPos at, SoundEvent sound, SoundSource source, float volume, float pitch) {
 	}
 
 	@Override
@@ -294,7 +295,7 @@ public final class PixelLevel implements LevelAccessor {
 	}
 
 	@Override
-	public void levelEvent(@Nullable Player player, int event, BlockPos at, int data) {
+	public void levelEvent(@Nullable Entity source, int event, BlockPos at, int data) {
 	}
 
 	@Override
@@ -328,10 +329,6 @@ public final class PixelLevel implements LevelAccessor {
 		return this.level.getLevelData();
 	}
 
-	@Override
-	public DifficultyInstance getCurrentDifficultyAt(BlockPos at) {
-		return this.level.getCurrentDifficultyAt(blockOf(at));
-	}
 
 	@Nullable
 	@Override
@@ -356,6 +353,16 @@ public final class PixelLevel implements LevelAccessor {
 	}
 
 	@Override
+	public BlockMatcher findBlocksIn(BlockPos from, BlockPos to) {
+		return new PixelMatcher(this, BlockPos.betweenClosed(from, to));
+	}
+
+	@Override
+	public OrderedBlockMatcher findBlocksIn(Iterable<BlockPos> positions) {
+		return new PixelMatcher(this, positions);
+	}
+
+	@Override
 	public boolean hasChunk(int x, int z) {
 		return this.level.hasChunk(x >> 4, z >> 4);
 	}
@@ -366,13 +373,18 @@ public final class PixelLevel implements LevelAccessor {
 	}
 
 	@Override
-	public BiomeManager getBiomeManager() {
-		return this.level.getBiomeManager();
+	public Holder<Biome> getBiome(int x, int y, int z) {
+		return this.level.getBiome(x >> 4, y >> 4, z >> 4);
 	}
 
 	@Override
-	public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-		return this.level.getUncachedNoiseBiome(x >> 4, y >> 4, z >> 4);
+	public Holder<Biome> getUncachedBiome(int x, int y, int z) {
+		return this.level.getUncachedBiome(x >> 4, y >> 4, z >> 4);
+	}
+
+	@Override
+	public EnvironmentAttributeReader environmentAttributes() {
+		return this.level.environmentAttributes();
 	}
 
 	@Override
@@ -400,10 +412,6 @@ public final class PixelLevel implements LevelAccessor {
 		return this.level.enabledFeatures();
 	}
 
-	@Override
-	public float getShade(Direction direction, boolean shade) {
-		return this.level.getShade(direction, shade);
-	}
 
 	@Override
 	public LevelLightEngine getLightEngine() {

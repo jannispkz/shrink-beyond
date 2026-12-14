@@ -8,8 +8,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.ItemInteractionResult;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -17,7 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.giant.Protection;
@@ -45,8 +45,8 @@ final class LittleAnchors {
 			return false;
 		}
 		if (player instanceof ServerPlayer server) {
-			ServerLevel level = server.serverLevel();
-			if (!RespawnAnchorBlock.canSetSpawn(level)) {
+			ServerLevel level = server.level();
+			if (!RespawnAnchorBlock.canSetSpawn(level, region.pos())) {
 				if (Protection.letsChange(server, region.pos())) {
 					LittleBeds.blowUp(level, region);
 				}
@@ -60,28 +60,28 @@ final class LittleAnchors {
 
 	/** Tiny glowstone on a little anchor with room for it, or null for everything else. */
 	@Nullable
-	static ItemInteractionResult charge(ItemStack held, Player player, PixelRegion region, BlockState state) {
+	static InteractionResult charge(ItemStack held, Player player, PixelRegion region, BlockState state) {
 		int charge = state.getValue(RespawnAnchorBlock.CHARGE);
 		if (!isFuel(held) || charge >= RespawnAnchorBlock.MAX_CHARGES) {
 			return null;
 		}
 		Level level = player.level();
-		if (!level.isClientSide) {
+		if (!level.isClientSide()) {
 			if (!set(level, region, state.setValue(RespawnAnchorBlock.CHARGE, charge + 1))) {
-				return ItemInteractionResult.CONSUME;
+				return InteractionResult.CONSUME;
 			}
 			sound(level, region, SoundEvents.RESPAWN_ANCHOR_CHARGE);
 		}
 		held.consume(1, player);
-		return ItemInteractionResult.sidedSuccess(level.isClientSide);
+		return InteractionResult.SUCCESS;
 	}
 
 	/** Where someone whose home is a charged little anchor comes back, or null when it is not one. */
 	@Nullable
-	static DimensionTransition respawn(
-		ServerPlayer player, ServerLevel level, BlockPos pos, boolean alive, DimensionTransition.PostDimensionTransition then
+	static TeleportTransition respawn(
+		ServerPlayer player, ServerLevel level, BlockPos pos, boolean alive, TeleportTransition.PostTeleportTransition then
 	) {
-		if (!RespawnAnchorBlock.canSetSpawn(level) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
+		if (!RespawnAnchorBlock.canSetSpawn(level, pos) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels)) {
 			return null;
 		}
 		int home = LittleBeds.homePixel(player);
@@ -92,13 +92,13 @@ final class LittleAnchors {
 			}
 			// Whoever is big and alive stays big while there is room, as with beds.
 			if (alive && !TinySize.isTiny(player)) {
-				Optional<Vec3> room = RespawnAnchorBlock.findStandUpPosition(EntityType.PLAYER, level, pos);
+				Optional<Vec3> room = RespawnAnchorBlock.findStandUpPosition(EntityTypes.PLAYER, level, pos);
 				if (room.isPresent()) {
 					return LittleBeds.transition(level, pos, room.get(), then);
 				}
 			}
 			PixelRegion region = new PixelRegion(pos, i, 1);
-			DimensionTransition back = LittleBeds.wakeBy(player, level, pos, List.of(region.first()), then);
+			TeleportTransition back = LittleBeds.wakeBy(player, level, pos, List.of(region.first()), then);
 			if (back != null) {
 				// Coming home from the End costs nothing.
 				if (!alive) {

@@ -4,14 +4,15 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.animal.Bee;
+import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
@@ -22,7 +23,8 @@ import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTest;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Hideouts;
@@ -35,7 +37,7 @@ import shrinkbeyond.play.PixelActions;
 import shrinkbeyond.play.TinyItem;
 
 /** Campfires and hives of the normal size, taken apart and used by tiny players. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class HearthTests {
 	private static final String EMPTY = Testing.EMPTY;
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
@@ -81,7 +83,7 @@ public class HearthTests {
 
 	// Campfires
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aCampfireBurnsUntilItsEmbersAreGone(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, Direction.EAST));
@@ -114,7 +116,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyPlayersFitBetweenTheLogs(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, Direction.SOUTH).setValue(CampfireBlock.LIT, false));
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 1, 8), Items.AIR);
@@ -126,7 +128,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void tinyFoodCooksOnABigCampfire(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		helper.setBlock(BLOCK, Blocks.CAMPFIRE);
@@ -135,8 +137,9 @@ public class HearthTests {
 		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.WEST, 0, 5, 3));
 		helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "beef left in the hand");
 		CampfireBlockEntity fire = (CampfireBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
+		var recipes = RecipeManager.createCheck(RecipeType.CAMPFIRE_COOKING);
 		for (int i = 0; i < 600; i++) {
-			CampfireBlockEntity.cookTick(helper.getLevel(), helper.absolutePos(BLOCK), state(helper), fire);
+			CampfireBlockEntity.cookTick(helper.getLevel(), helper.absolutePos(BLOCK), state(helper), fire, recipes);
 		}
 		helper.assertValueEqual(lying(helper, TinyItem.shrink(new ItemStack(Items.COOKED_BEEF))), 1, "tiny cooked beef");
 		helper.assertValueEqual(lying(helper).size(), 1, "things lying around");
@@ -144,7 +147,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void foodFallsWithTheLogUnderIt(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, Direction.SOUTH));
 		CampfireBlockEntity fire = (CampfireBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
@@ -159,7 +162,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aDugCampfireComesBackWithSilkTouchOnly(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		ServerPlayer big = Testing.survivor(helper, Vec3.atBottomCenterOf(BLOCK.west().west()), Items.IRON_AXE);
@@ -196,7 +199,7 @@ public class HearthTests {
 		return (BeehiveBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(BLOCK));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHiveIsPlanksAndCombAndFullOfBees(GameTestHelper helper) {
 		hive(helper, Blocks.BEEHIVE, 2);
 		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, -1, 8, 8), Items.AIR);
@@ -220,7 +223,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void smokeKeepsTheBeesCalm(GameTestHelper helper) {
 		hive(helper, Blocks.BEE_NEST, 2);
 		helper.setBlock(BLOCK.below(), Blocks.CAMPFIRE);
@@ -231,7 +234,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHoledHiveKeepsItsHolesAndItsBees(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.STONE);
 		hive(helper, Blocks.BEEHIVE, 2);
@@ -251,7 +254,7 @@ public class HearthTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void aHiveWithoutCombStaysEmptyAndCanBeDugAway(GameTestHelper helper) {
 		hive(helper, Blocks.BEEHIVE, 1);
 		PixelGrid whole = Shells.whole(state(helper));

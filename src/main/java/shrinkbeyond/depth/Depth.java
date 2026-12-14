@@ -38,7 +38,7 @@ public enum Depth {
 
 	@Nullable
 	public static Depth of(ResourceKey<Level> level) {
-		if (!level.location().getNamespace().equals(ShrinkBeyond.ID)) {
+		if (!level.identifier().getNamespace().equals(ShrinkBeyond.ID)) {
 			return null;
 		}
 		for (Depth depth : values()) {

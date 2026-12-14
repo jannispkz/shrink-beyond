@@ -1,7 +1,8 @@
 package shrinkbeyond.mixin;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.TurtleEggBlock;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,7 +19,7 @@ abstract class TinyTurtleEggMixin {
 	 * where they put their feet does not crack one either, also not coming down from a ledge.
 	 */
 	@Inject(method = "canDestroyEgg", at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$leaveItWhole(Level level, Entity entity, CallbackInfoReturnable<Boolean> info) {
+	private void shrinkbeyond$leaveItWhole(ServerLevel level, BlockPos pos, Entity entity, CallbackInfoReturnable<Boolean> info) {
 		if (TinySize.isTiny(entity) || TinyAnimals.is(entity) || Company.isCareful(entity)) {
 			info.setReturnValue(false);
 		}

@@ -1,0 +1,26 @@
+{
+  "values": [
+    "shrinkbeyond:pixels",
+    "shrinkbeyond:stolen_sun",
+    "shrinkbeyond:stolen_moon",
+    "shrinkbeyond:orbit_floor",
+    "shrinkbeyond:leaf",
+    "shrinkbeyond:grass",
+    "shrinkbeyond:goo",
+    "shrinkbeyond:red_cell",
+    "shrinkbeyond:membrane",
+    "shrinkbeyond:core",
+    "shrinkbeyond:ochre_sponge",
+    "shrinkbeyond:amber_sponge",
+    "shrinkbeyond:cream_sponge",
+    "shrinkbeyond:red_marble",
+    "shrinkbeyond:blue_marble",
+    "shrinkbeyond:golden_marble",
+    "shrinkbeyond:string",
+    "shrinkbeyond:foam",
+    "shrinkbeyond:number",
+    "shrinkbeyond:white",
+    "shrinkbeyond:white_edge",
+    "shrinkbeyond:light"
+  ]
+}

@@ -1,11 +1,12 @@
 package shrinkbeyond.interact;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -16,6 +17,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -28,10 +30,13 @@ import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.pixel.PixelLevel;
 import shrinkbeyond.play.PixelActions;
@@ -132,7 +137,7 @@ public class InnerLadder extends Entity {
 	}
 
 	public static void hang(Level level, Spot spot) {
-		InnerLadder ladder = Hideouts.LADDER.get().create(level);
+		InnerLadder ladder = Hideouts.LADDER.get().create(level, EntitySpawnReason.TRIGGERED);
 		if (ladder == null) {
 			return;
 		}
@@ -148,8 +153,7 @@ public class InnerLadder extends Entity {
 	}
 
 	@Override
-	protected AABB makeBoundingBox() {
-		Vec3 at = this.position();
+	protected AABB makeBoundingBox(Vec3 at) {
 		AABB cell = new AABB(at.x - PIXEL / 2, at.y, at.z - PIXEL / 2, at.x + PIXEL / 2, at.y + PIXEL, at.z + PIXEL / 2);
 		return switch (this.facing()) {
 			case EAST -> cell.setMaxX(cell.minX + THICKNESS);
@@ -169,7 +173,7 @@ public class InnerLadder extends Entity {
 
 	@Override
 	public void tick() {
-		if (!this.level().isClientSide && floorOf(this.level().getBlockState(this.blockPosition())) != this.floor) {
+		if (!this.level().isClientSide() && floorOf(this.level().getBlockState(this.blockPosition())) != this.floor) {
 			Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), item());
 			this.discard();
 		}
@@ -180,7 +184,7 @@ public class InnerLadder extends Entity {
 	 * point at otherwise.
 	 */
 	@Override
-	public InteractionResult interact(Player player, InteractionHand hand) {
+	public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
 		if (!TinySize.isTiny(player) || TinyItem.blockOf(player.getItemInHand(hand)) != Blocks.LADDER) {
 			return InteractionResult.PASS;
 		}
@@ -192,7 +196,7 @@ public class InnerLadder extends Entity {
 		if (!PixelLevel.blockOf(pixel).equals(this.blockPosition()) || (pixel.getY() & 15) < this.floorHere()) {
 			return InteractionResult.FAIL;
 		}
-		return PixelActions.hang(player, hand, new Spot(pixel, this.facing())) ? InteractionResult.sidedSuccess(this.level().isClientSide) : InteractionResult.FAIL;
+		return PixelActions.hang(player, hand, new Spot(pixel, this.facing())) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 	}
 
 	private int floorHere() {
@@ -200,18 +204,26 @@ public class InnerLadder extends Entity {
 		return floorOf(this.level().getBlockState(this.blockPosition()));
 	}
 
+	@Override
+	public boolean hurtClient(DamageSource source) {
+		return source.getEntity() instanceof Player player && this.isTakenBy(player);
+	}
+
+	private boolean isTakenBy(Player player) {
+		return TinySize.isTiny(player) && player.mayBuild() && Protection.letsChange(player, this.blockPosition());
+	}
+
 	/** Punching one takes it back. */
 	@Override
-	public boolean hurt(DamageSource source, float amount) {
-		if (!(source.getEntity() instanceof Player player) || !TinySize.isTiny(player) || !player.mayBuild()
-			|| !Protection.letsChange(player, this.blockPosition())) {
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		if (!(source.getEntity() instanceof Player player) || !this.isTakenBy(player)) {
 			return false;
 		}
-		if (!this.level().isClientSide && !this.isRemoved()) {
+		if (!this.isRemoved()) {
 			if (!player.hasInfiniteMaterials()) {
-				player.getInventory().placeItemBackInInventory(item());
+				player.getInventory().placeItemBackInInventory(item(), Prediction.SERVER_ONLY);
 			}
-			TinyVoices.little(this.level(), null, this.position(), SoundEvents.LADDER_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
+			TinyVoices.little(level, null, this.position(), Sounds.of(SoundEvents.LADDER.breakSound()), SoundSource.BLOCKS, 1.0F, 0.8F);
 			this.discard();
 		}
 		return true;
@@ -228,7 +240,7 @@ public class InnerLadder extends Entity {
 
 	@Override
 	public boolean isPickable() {
-		return !this.level().isClientSide || canPointAt.getAsBoolean();
+		return !this.level().isClientSide() || canPointAt.getAsBoolean();
 	}
 
 	@Override
@@ -249,7 +261,7 @@ public class InnerLadder extends Entity {
 
 	@Override
 	public PushReaction getPistonPushReaction() {
-		return PushReaction.IGNORE;
+		return PushReaction.IGNORE_ENTITY;
 	}
 
 	@Override
@@ -258,14 +270,14 @@ public class InnerLadder extends Entity {
 	}
 
 	@Override
-	protected void addAdditionalSaveData(CompoundTag tag) {
+	protected void addAdditionalSaveData(ValueOutput tag) {
 		tag.putByte("Facing", (byte) this.facing().get2DDataValue());
 		tag.putByte("Floor", (byte) this.floor);
 	}
 
 	@Override
-	protected void readAdditionalSaveData(CompoundTag tag) {
-		this.entityData.set(FACING, Direction.from2DDataValue(tag.getByte("Facing")));
-		this.floor = tag.getByte("Floor");
+	protected void readAdditionalSaveData(ValueInput tag) {
+		this.entityData.set(FACING, Direction.from2DDataValue(tag.getByteOr("Facing", (byte) 0)));
+		this.floor = tag.getByteOr("Floor", (byte) 0);
 	}
 }

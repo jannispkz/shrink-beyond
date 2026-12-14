@@ -1,4 +1,4 @@
-"""Builds the spawner, vault, copper grate and iron bar models out of little cubes, one for every pixel you see. Spawners
+"""Builds the spawner, vault, copper grate and metal bar models out of little cubes, one for every pixel you see. Spawners
 and vaults have a floor inside, grates are holed on every side.
 Run with: uv run --with pillow tools/cages.py <minecraft client jar>
 
@@ -113,7 +113,7 @@ def rectangles(cells):
 
 
 def bars(texture):
-    """The pieces of iron bars: the post in the middle that is always there, and the arms to the north and to the south
+    """The pieces of metal bars: the post in the middle that is always there, and the arms to the north and to the south
     of it. Turned, those are the arms to the east and to the west. The same cubes tiny players walk between."""
     colours = pixels(texture)
     post = {(x, y, z): (texture, (x, 15 - y), None) for x in (7, 8) for y in range(16) for z in (7, 8)}
@@ -186,17 +186,18 @@ for stage in ("", "exposed_", "weathered_", "oxidized_"):
     # Grates do not draw the faces they share with each other, and here the two walls do not cover the same pixels.
     model(grate, {"side": grate, "top": grate, "bottom": grate}, lattice(grate), cull=(), out=CLOSE)
 
-post, north, south = bars("iron_bars")
-iron = {"side": "iron_bars"}
-# Only the ends of an arm are hidden by what it meets: bars above or below need not cover them.
-model("iron_bars_post_ends", iron, post, cull=())
-model("iron_bars_side", iron, north, cull=("north",), around=post)
-model("iron_bars_side_alt", iron, south, cull=("south",), around=post)
-# The post is always there, so the game's extra pieces for lone posts and the ends of rows are left out.
-parts = [{"apply": {"model": "minecraft:block/iron_bars_post_ends"}}]
-for side, name, turn in (("north", "side", 0), ("east", "side", 90), ("south", "side_alt", 0), ("west", "side_alt", 90)):
-    apply = {"model": f"minecraft:block/iron_bars_{name}"} | ({"y": turn} if turn else {})
-    parts.append({"when": {side: "true"}, "apply": apply})
 states = ROOT / "src/main/resources/assets/minecraft/blockstates"
 states.mkdir(parents=True, exist_ok=True)
-(states / "iron_bars.json").write_text(json.dumps({"multipart": parts}, indent=2) + "\n")
+for name in ("iron_bars", "copper_bars", "exposed_copper_bars", "weathered_copper_bars", "oxidized_copper_bars"):
+    post, north, south = bars(name)
+    metal = {"side": name}
+    # Only the ends of an arm are hidden by what it meets: bars above or below need not cover them.
+    model(f"{name}_post_ends", metal, post, cull=())
+    model(f"{name}_side", metal, north, cull=("north",), around=post)
+    model(f"{name}_side_alt", metal, south, cull=("south",), around=post)
+    # The post is always there, so the game's extra pieces for lone posts and the ends of rows are left out.
+    parts = [{"apply": {"model": f"minecraft:block/{name}_post_ends"}}]
+    for side, piece, turn in (("north", "side", 0), ("east", "side", 90), ("south", "side_alt", 0), ("west", "side_alt", 90)):
+        apply = {"model": f"minecraft:block/{name}_{piece}"} | ({"y": turn} if turn else {})
+        parts.append({"when": {side: "true"}, "apply": apply})
+    (states / f"{name}.json").write_text(json.dumps({"multipart": parts}, indent=2) + "\n")

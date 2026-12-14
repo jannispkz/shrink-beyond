@@ -11,15 +11,16 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.Cat;
-import net.minecraft.world.entity.animal.Fox;
-import net.minecraft.world.entity.animal.Ocelot;
+import net.minecraft.world.entity.animal.feline.Cat;
+import net.minecraft.world.entity.animal.feline.CatSoundVariants;
+import net.minecraft.world.entity.animal.fox.Fox;
+import net.minecraft.world.entity.animal.feline.Ocelot;
 import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.mixin.FoxTrustAccessor;
 import shrinkbeyond.mixin.OcelotTrustAccessor;
 import shrinkbeyond.size.TinySize;
@@ -37,13 +38,15 @@ public final class Predators {
 	private static final int REST_TICKS = 1200;
 	private static final int GIVE_UP_TICKS = 200;
 	private static final int LOOK_TICKS = 10;
+	private static final SoundEvent HISS =
+		Sounds.of(SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().hissSound());
 
 	private Predators() {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-			if (event.getLevel().isClientSide) {
+		EntityJoinLevelEvent.BUS.addListener(event -> {
+			if (event.getLevel().isClientSide()) {
 				return;
 			}
 			if (event.getEntity() instanceof Frog frog) {
@@ -62,7 +65,7 @@ public final class Predators {
 			&& player.isAlive() && TinySize.isTiny(player) && !TinySize.isSpeck(player)
 			&& !player.isSpectator() && !player.isCreative() && !player.getAbilities().invulnerable
 			&& !player.isPassenger() && !player.isInvisible() && !Hideouts.isHidden(player)
-			&& player.getPersistentData().getLong(LEFT_ALONE_UNTIL) <= hunter.level().getGameTime()
+			&& player.getPersistentData().getLongOr(LEFT_ALONE_UNTIL, 0L) <= hunter.level().getGameTime()
 			&& hunter.getSensing().hasLineOfSight(player);
 	}
 
@@ -236,7 +239,7 @@ public final class Predators {
 		/** A player's own game does their moving, so it has to be told. */
 		private static void fling(Player player, Vec3 speed) {
 			player.setDeltaMovement(speed);
-			player.hurtMarked = true;
+			player.syncVelocity = true;
 		}
 
 		private void play(SoundEvent sound) {
@@ -275,7 +278,7 @@ public final class Predators {
 		@Override
 		protected boolean notices(Player player) {
 			return super.notices(player) && !this.animal.isFood(player.getMainHandItem()) && !this.animal.isFood(player.getOffhandItem())
-				&& !(this.hunter instanceof FoxTrustAccessor fox && fox.shrinkbeyond$trusts(player.getUUID()));
+				&& !(this.hunter instanceof FoxTrustAccessor fox && fox.shrinkbeyond$trusts(player));
 		}
 
 		@Override
@@ -293,7 +296,7 @@ public final class Predators {
 			this.ticks++;
 			this.hunter.getLookControl().setLookAt(prey, 30.0F, 30.0F);
 			if (this.ticks >= CREEP_TICKS && this.hunter.isWithinMeleeAttackRange(prey)) {
-				this.hunter.playSound(this.hunter instanceof Fox ? SoundEvents.FOX_BITE : SoundEvents.CAT_HISS, 1.0F, 1.0F);
+				this.hunter.playSound(this.hunter instanceof Fox ? SoundEvents.FOX_BITE : HISS, 1.0F, 1.0F);
 				nip(this.hunter, prey, 2.0F);
 				this.caught = true;
 			} else if (this.ticks >= CREEP_TICKS && !this.leapt && this.hunter.onGround() && this.hunter.distanceToSqr(prey) < 6.25) {

@@ -1,5 +1,6 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.world.item.DyeColor;
 import shrinkbeyond.interact.Touching;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Block;
@@ -9,7 +10,7 @@ import static shrinkbeyond.dev.Testing.pixel;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,13 +26,13 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.interact.Webs;
 import shrinkbeyond.size.TinySize;
 
 /** Carrying, cobwebs, slime, honey, pistons and the things a tiny body works. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class BodyTests {
 	private static final BlockPos BLOCK = new BlockPos(2, 2, 2);
 
@@ -64,11 +65,11 @@ public class BodyTests {
 	}
 
 	private static void pickUp(GameTestHelper helper, ServerPlayer carrier, ServerPlayer rider) {
-		carrier.interactOn(rider, InteractionHand.MAIN_HAND);
+		carrier.interactOn(rider, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(rider.getVehicle() == carrier, "an empty hand should pick someone tiny up");
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void carryingOnTheShoulder(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = big(helper, new Vec3(2.5, 2, 2.5));
@@ -82,7 +83,7 @@ public class BodyTests {
 		helper.assertTrue(carrier.getBoundingBox().inflate(0, 1, 0).intersects(rider.getBoundingBox()), "and stay inside the carrier's width");
 		helper.assertFalse(rider.isInWall(), "the shoulder is not a wall");
 
-		helper.assertTrue(ForgeEventFactory.onLivingFall(rider, 3.0F, 1.0F).isCanceled(), "the carrier's falls must not hurt the rider");
+		helper.assertTrue(ForgeEventFactory.onLivingFall(rider, 3.0F, 1.0F) == null, "the carrier's falls must not hurt the rider");
 
 		rider.setShiftKeyDown(true);
 		rider.rideTick();
@@ -93,12 +94,12 @@ public class BodyTests {
 
 		// The game lets go of the key when it takes them off.
 		rider.setShiftKeyDown(true);
-		carrier.interactOn(rider, InteractionHand.MAIN_HAND);
+		carrier.interactOn(rider, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(rider.isPassenger(), "someone sneaking is left alone");
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void puttingARiderDown(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = big(helper, new Vec3(2.5, 2, 2.5));
@@ -114,19 +115,19 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void whoCannotBeCarried(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer carrier = big(helper, new Vec3(2.5, 2, 2.5));
 		ServerPlayer speck = tiny(helper, new Vec3(2.5, 2, 3.2));
 		TinySize.setScale(speck, TinySize.SPECK_SCALE);
 		speck.refreshDimensions();
-		carrier.interactOn(speck, InteractionHand.MAIN_HAND);
+		carrier.interactOn(speck, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(speck.isPassenger(), "specks cannot be carried");
 
 		ServerPlayer rider = tiny(helper, new Vec3(2.5, 2, 3.2));
 		carrier.setItemInHand(InteractionHand.MAIN_HAND, Items.STICK.getDefaultInstance());
-		carrier.interactOn(rider, InteractionHand.MAIN_HAND);
+		carrier.interactOn(rider, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(rider.isPassenger(), "only with an empty hand");
 		carrier.setItemInHand(InteractionHand.MAIN_HAND, Items.AIR.getDefaultInstance());
 		pickUp(helper, carrier, rider);
@@ -142,7 +143,7 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void cobwebsHoldUntilSomeoneHelps(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.COBWEB);
@@ -153,7 +154,7 @@ public class BodyTests {
 		helper.assertTrue(Webs.isStuck(player), "should know it is stuck");
 
 		ServerPlayer friend = big(helper, new Vec3(2.5, 2, 1.0));
-		friend.interactOn(player, InteractionHand.MAIN_HAND);
+		friend.interactOn(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(player.isPassenger(), "the first click frees, it does not pick up");
 		helper.assertFalse(Webs.isStuck(player), "freed");
 		start = player.position();
@@ -162,7 +163,7 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void clickingTheWebFreesWhoIsInIt(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.COBWEB);
@@ -184,7 +185,7 @@ public class BodyTests {
 		}
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void slimeBouncesHigher(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK.below(), Blocks.SLIME_BLOCK);
@@ -201,7 +202,7 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void honeyCanBeClimbed(GameTestHelper helper) {
 		floor(helper);
 		BlockPos honey = new BlockPos(2, 2, 3);
@@ -224,7 +225,7 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void pistonsFling(GameTestHelper helper) {
 		floor(helper);
 		BlockPos piston = new BlockPos(2, 2, 1);
@@ -240,7 +241,7 @@ public class BodyTests {
 		});
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void jumpingOnANoteBlock(GameTestHelper helper) {
 		helper.setBlock(BLOCK.below(), Blocks.NOTE_BLOCK);
 		ServerPlayer player = tiny(helper, pixel(BLOCK, 8, 0, 8));
@@ -262,14 +263,14 @@ public class BodyTests {
 
 	private static void land(ServerPlayer player, float fallen) {
 		player.fallDistance = fallen;
-		player.doCheckFallDamage(0, 0, 0, true);
+		player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(Vec3.ZERO, true);
 	}
 
 	private static int notes(ServerPlayer player) {
 		return player.getStats().getValue(Stats.CUSTOM.get(Stats.PLAY_NOTEBLOCK));
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void runningIntoALever(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.LEVER.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR));
@@ -293,7 +294,7 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void jumpingOnAButton(GameTestHelper helper) {
 		floor(helper);
 		BlockState button = Blocks.STONE_BUTTON.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR);
@@ -310,16 +311,16 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void thinThingsAreInTheWay(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer player = tiny(helper, pixel(BLOCK, 8, 0, 1));
-		for (Block thing : new Block[] {Blocks.TORCH, Blocks.OAK_SIGN, Blocks.LEVER, Blocks.STONE_BUTTON, Blocks.DANDELION, Blocks.SKELETON_SKULL, Blocks.LANTERN, Blocks.WHITE_BANNER}) {
+		for (Block thing : new Block[] {Blocks.TORCH, Blocks.OAK_SIGN, Blocks.LEVER, Blocks.STONE_BUTTON, Blocks.DANDELION, Blocks.SKELETON_SKULL, Blocks.LANTERN, Blocks.BANNER.pick(DyeColor.WHITE)}) {
 			BlockState state = thing instanceof FaceAttachedHorizontalDirectionalBlock
 				? thing.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
 				: thing.defaultBlockState();
 			helper.setBlock(BLOCK, state);
-			Vec3 offset = state.getOffset(helper.getLevel(), helper.absolutePos(BLOCK));
+			Vec3 offset = state.getOffset(helper.absolutePos(BLOCK));
 			Testing.move(helper, player, pixel(BLOCK, 8 + offset.x * 16, 0, 8 + offset.z * 16));
 			helper.assertFalse(helper.getLevel().noCollision(player), thing + " should be solid");
 		}
@@ -331,7 +332,7 @@ public class BodyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
+	@GameTest(structure = EMPTY)
 	public static void torchesBurnWhatStandsOnThem(GameTestHelper helper) {
 		floor(helper);
 		helper.setBlock(BLOCK, Blocks.TORCH);

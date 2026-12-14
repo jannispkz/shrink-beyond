@@ -1,5 +1,7 @@
 package shrinkbeyond.play;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.Prediction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -7,11 +9,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraft.world.item.equipment.Equippable;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -28,38 +29,44 @@ public final class TinyGear {
 
 	static void register() {
 		// However it got there, whether they shrank in it or something put it on them.
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.PlayerTickEvent.Post event) -> {
-			if (event.player instanceof ServerPlayer player && player.isAlive() && TinySize.usesTinyThings(player)) {
+		TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> {
+			if (event.player() instanceof ServerPlayer player && player.isAlive() && TinySize.usesTinyThings(player)) {
 				takeOff(player);
 			}
 		});
 		// Dying makes you normal sized again, and with keepInventory on you would still be wearing the tiny things.
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {
+		PlayerEvent.PlayerRespawnEvent.BUS.addListener(event -> {
 			if (event.getEntity() instanceof ServerPlayer player && !TinySize.usesTinyThings(player)) {
 				TinyItem.takeOffArmour(player);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
+		PlayerInteractEvent.RightClickItem.BUS.addListener(event -> {
 			ItemStack held = event.getItemStack();
 			if (TinySize.usesTinyThings(event.getEntity()) && (isTooBigToWear(held) || held.getItem() instanceof ShieldItem)) {
 				event.setCancellationResult(InteractionResult.FAIL);
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 	}
 
 	/** Whatever normal sized thing is worn. The tiny ones are an item of their own, so they never count. */
 	public static boolean isTooBigToWear(ItemStack stack) {
-		Equipable worn = Equipable.get(stack);
-		return worn != null && worn.getEquipmentSlot().isArmor();
+		Equippable worn = stack.get(DataComponents.EQUIPPABLE);
+		return worn != null && worn.slot().isArmor() && !TinyItem.isTiny(stack);
 	}
 
 	private static void takeOff(ServerPlayer player) {
 		for (EquipmentSlot slot : EquipmentSlot.values()) {
 			if (slot.isArmor() && isTooBigToWear(player.getItemBySlot(slot))) {
-				player.getInventory().placeItemBackInInventory(player.getItemBySlot(slot).copyAndClear());
+				player.getInventory().placeItemBackInInventory(player.getItemBySlot(slot).copyAndClear(), Prediction.SERVER_ONLY);
 			}
 		}
+	}
+
+	/** Whether what they hold is a normal thing, far too big to swing. */
+	public static boolean holdsSomethingTooBig(Player player) {
+		return TinySize.usesTinyThings(player) && !player.getMainHandItem().isEmpty() && !TinyItem.isTiny(player.getMainHandItem());
 	}
 
 	/** How hard someone hits with nothing in their hand, whatever is in it now. */

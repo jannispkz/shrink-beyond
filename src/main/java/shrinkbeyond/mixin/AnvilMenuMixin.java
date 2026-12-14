@@ -22,11 +22,12 @@ abstract class AnvilMenuMixin {
 		ItemStack right = menu.getSlot(1).getItem();
 		// An enchanted book goes on anything of its own size.
 		boolean book = right.has(DataComponents.STORED_ENCHANTMENTS);
-		if (book ? TinyItem.isTiny(left) != TinyItem.isTiny(right) : TinyItem.areDifferent(left, right) && !left.getItem().isValidRepairItem(left, right)) {
+		if (book ? TinyItem.isTiny(left) != TinyItem.isTiny(right) : TinyItem.areDifferent(left, right) && !TinyItem.isMendedWith(left, right)) {
 			menu.getSlot(2).set(ItemStack.EMPTY);
 			menu.setMaximumCost(0);
 		}
 	}
+
 
 	/** An enchantment that fits a tool fits the tiny one too. */
 	@Redirect(method = "createResult", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/enchantment/Enchantment;canEnchant(Lnet/minecraft/world/item/ItemStack;)Z"))

@@ -7,19 +7,21 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Sounds;
 import shrinkbeyond.interact.Fixtures;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.net.Network;
@@ -81,14 +83,14 @@ public final class PixelMining {
 			slot = inventory.findSlotMatchingItem(block);
 		}
 		if (Inventory.isHotbarSlot(slot)) {
-			inventory.selected = slot;
+			inventory.setSelectedSlot(slot);
 		} else if (slot != -1) {
-			client.gameMode.handlePickItem(slot);
+			Network.sendToServer(new Network.PickSlot(slot));
 		} else if (client.player.hasInfiniteMaterials()) {
 			// What is picked off tiny blocks is a tiny block.
 			ItemStack tiny = TinyItem.shrink(block);
-			inventory.setPickedItem(tiny);
-			client.gameMode.handleCreativeModeItemAdd(tiny, 36 + inventory.selected);
+			inventory.addAndPickItem(tiny);
+			client.gameMode.handleCreativeModeItemAdd(tiny, 36 + inventory.getSelectedSlot());
 		}
 		return true;
 	}
@@ -107,9 +109,9 @@ public final class PixelMining {
 			if (PixelActions.canKnockOver(player, pos, player.level().getBlockState(pos))) {
 				return false;
 			}
-			player.displayClientMessage(TinySize.isSpeck(player)
+			player.sendOverlayMessage(TinySize.isSpeck(player)
 				? Component.translatable("message.shrinkbeyond.too_small", Component.keybind("key.shrinkbeyond.right_hip"))
-				: Component.translatable("message.shrinkbeyond.too_big_to_break"), true);
+				: Component.translatable("message.shrinkbeyond.too_big_to_break"));
 			return true;
 		}
 
@@ -133,7 +135,8 @@ public final class PixelMining {
 			progress = 0;
 		}
 		needed = PixelActions.digTicks(player, grid, region);
-		player.swing(InteractionHand.MAIN_HAND);
+		player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), false);
+		player.connection.send(ServerboundPunchPacket.INSTANCE);
 		BlockState material = materialOf(grid, region);
 		if (material != null) {
 			if (progress % 4 == 0) {
@@ -176,14 +179,14 @@ public final class PixelMining {
 
 	/** The sound of hitting it, as often as for a normal block. */
 	private static void knock(LocalPlayer player, BlockState material, PixelRegion region) {
-		SoundType sound = material.getSoundType();
+		BlockSoundSet sound = material.getSounds(player.level());
 		Vec3 at = region.box().getCenter();
-		TinyVoices.little(player.level(), player, at, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 8.0F, sound.getPitch() * 0.5F);
+		TinyVoices.little(player.level(), player, at, Sounds.of(sound.hitSound()), SoundSource.BLOCKS, (sound.volume() + 1.0F) / 8.0F, sound.pitch() * 0.5F);
 	}
 
 	/** A bit flying off the side being hit, like off a normal block. */
 	private static void chip(ClientLevel level, BlockState material, PixelRegion region, Direction side) {
-		RandomSource random = level.random;
+		RandomSource random = level.getRandom();
 		AABB box = region.box();
 		// A tenth in from the edges of the side, and a tenth out in front of it.
 		double edge = box.getXsize() * 0.1;

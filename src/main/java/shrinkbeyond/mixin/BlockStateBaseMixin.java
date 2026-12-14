@@ -3,10 +3,10 @@ package shrinkbeyond.mixin;
 import java.util.List;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -39,7 +39,7 @@ abstract class BlockStateBaseMixin {
 	/** A little blast breaks nothing big that cannot be dug, like bedrock or a chest. What stands in for it stays as well. */
 	@Inject(method = "onExplosionHit", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$standInForSomethingBig(
-		Level level, BlockPos pos, Explosion explosion, BiConsumer<ItemStack, BlockPos> drops, CallbackInfo info
+		ServerLevel level, BlockPos pos, Explosion explosion, BiConsumer<ItemStack, BlockPos> drops, CallbackInfo info
 	) {
 		if (Circuits.isHidden(level) && Circuits.isFixed(level, pos)) {
 			info.cancel();
@@ -62,7 +62,7 @@ abstract class BlockStateBaseMixin {
 				BlockState state = (BlockState) (Object) this;
 				// Plants are drawn a bit off the middle, differently from place to place.
 				if (state.hasOffsetFunction()) {
-					Vec3 offset = state.getOffset(level, pos);
+					Vec3 offset = state.getOffset(pos);
 					shape = shape.move(offset.x, offset.y, offset.z);
 				}
 				info.setReturnValue(shape);

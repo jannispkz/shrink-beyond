@@ -1,8 +1,12 @@
 package shrinkbeyond.dev;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.network.protocol.game.ServerboundAttackPacket;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
@@ -12,12 +16,12 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.animal.Pig;
-import net.minecraft.world.entity.projectile.ThrownEnderpearl;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -26,13 +30,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.GiantTravel;
 
 /** What giants can reach, and how they get from one place to another. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class GiantReachTests {
 	private static final String YARD = "shrinkbeyond:yard";
 	private static final int GROUND = 3;
@@ -55,17 +59,32 @@ public class GiantReachTests {
 		return player.level().noBlockCollision(player, player.getBoundingBox().deflate(0.02));
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void standingGiantsHitCreaturesAtTheirFeet(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0, 4, MIDDLE);
-		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(14, GROUND, MIDDLE));
+		Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, new BlockPos(14, GROUND, MIDDLE));
 		float health = pig.getHealth();
-		player.connection.handleInteract(ServerboundInteractPacket.createAttackPacket(pig, false));
+		player.connection.handleAttack(new ServerboundAttackPacket(pig.getId()));
 		helper.assertTrue(pig.getHealth() < health, "a 16x giant hits a pig standing near them");
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
+	public static void giantSpearsReachTheGround(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 8.0, 4, MIDDLE);
+		// As far off for someone that size as three blocks are for anyone else.
+		Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, new BlockPos(22, GROUND, MIDDLE));
+		Pig close = helper.spawnWithNoFreeWill(EntityTypes.PIG, new BlockPos(6, GROUND, MIDDLE));
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SPEAR));
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, pig.getBoundingBox().getCenter());
+		player.setYHeadRot(player.getYRot());
+		player.getMainHandItem().get(DataComponents.PIERCING_WEAPON).attack(player, EquipmentSlot.MAINHAND);
+		helper.assertTrue(pig.getHealth() < pig.getMaxHealth(), "out of reach");
+		helper.assertValueEqual(close.getHealth(), close.getMaxHealth(), "one they did not aim at");
+		helper.succeed();
+	}
+
+	@GameTest(structure = YARD)
 	public static void theBiggestGiantsReachTheGround(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 64.0, MIDDLE, MIDDLE);
 		BlockPos floor = new BlockPos(MIDDLE + 8, GROUND - 1, MIDDLE);
@@ -73,9 +92,9 @@ public class GiantReachTests {
 		Vec3 top = helper.absoluteVec(Vec3.atBottomCenterOf(floor.above()));
 		player.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, new BlockHitResult(top, Direction.UP, helper.absolutePos(floor), false), 0));
 		helper.assertBlockPresent(Blocks.TORCH, floor.above());
-		Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(MIDDLE - 8, GROUND, MIDDLE));
+		Pig pig = helper.spawnWithNoFreeWill(EntityTypes.PIG, new BlockPos(MIDDLE - 8, GROUND, MIDDLE));
 		float health = pig.getHealth();
-		player.connection.handleInteract(ServerboundInteractPacket.createAttackPacket(pig, false));
+		player.connection.handleAttack(new ServerboundAttackPacket(pig.getId()));
 		helper.assertTrue(pig.getHealth() < health, "a 64x giant hits a pig on the ground");
 		helper.succeed();
 	}
@@ -100,14 +119,14 @@ public class GiantReachTests {
 	/** Stands in the portal for as long as it takes, if it takes them at all. */
 	private static void standInPortal(ServerPlayer player, Level from) {
 		for (int tick = 0; tick < 100 && player.level() == from; tick++) {
-			player.move(MoverType.SELF, Vec3.ZERO);
+			player.applyEffectsFromBlocks(player.position(), player.position());
 			player.baseTick();
 		}
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void portalsTakeGiantsWhoFit(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = Testing.ready(helper.makeMockServerPlayerInLevel());
 		for (int x = 0; x < 24; x++) {
 			for (int z = 0; z < 24; z++) {
 				helper.setBlock(new BlockPos(x, GROUND - 1, z), Blocks.STONE);
@@ -136,9 +155,9 @@ public class GiantReachTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void commandsTakeGiantsBetweenWorlds(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = Testing.ready(helper.makeMockServerPlayerInLevel());
 		Testing.move(helper, player, Vec3.atBottomCenterOf(new BlockPos(MIDDLE, GROUND, MIDDLE)));
 		GiantSize.setScale(player, GiantSize.HUGE);
 		player.refreshDimensions();
@@ -149,7 +168,7 @@ public class GiantReachTests {
 			nether.setBlock(pos, Blocks.NETHERRACK.defaultBlockState(), Block.UPDATE_CLIENTS);
 		}
 		helper.getLevel().getServer().getCommands().performPrefixedCommand(
-			player.createCommandSourceStack().withPermission(2),
+			player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER),
 			"execute in minecraft:the_nether run tp @s " + spot.getX() + " " + spot.getY() + " " + spot.getZ()
 		);
 		helper.assertTrue(player.level() == nether, "the command takes them to the Nether");
@@ -158,7 +177,7 @@ public class GiantReachTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void endPortalsAndGatewaysNeedRoomToo(GameTestHelper helper) {
 		ServerPlayer big = giant(helper, 4.0, 4, 4);
 		ServerPlayer huge = giant(helper, 16.0, 4, 4);
@@ -185,7 +204,7 @@ public class GiantReachTests {
 			.getFirst();
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 100)
+	@GameTest(structure = YARD, maxTicks = 100)
 	public static void pearlsTakeGiantsOnlyWhereTheyFit(GameTestHelper helper) {
 		ServerPlayer open = giant(helper, 4.0, 4, 4);
 		Vec3 start = open.position();
@@ -228,13 +247,13 @@ public class GiantReachTests {
 		helper.setBlock(feet.below(), Blocks.GRASS_BLOCK);
 		helper.setBlock(feet, block == Blocks.SWEET_BERRY_BUSH ? block.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3) : block.defaultBlockState());
 		Testing.move(helper, player, Vec3.atBottomCenterOf(feet));
-		player.move(MoverType.SELF, Vec3.ZERO);
+		player.applyEffectsFromBlocks(player.position(), player.position());
 		double x = player.getX();
 		player.move(MoverType.SELF, new Vec3(0.2, 0.0, 0.0));
 		return player.getX() - x;
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void nothingSmallTrapsAGiant(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 4.0, MIDDLE, MIDDLE);
 		ServerPlayer normal = giant(helper, 1.0, MIDDLE, MIDDLE);
@@ -296,7 +315,7 @@ public class GiantReachTests {
 		return player.getDeltaMovement().y;
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void giantsGlideClimbAndFloatAtTheirOwnPace(GameTestHelper helper) {
 		ServerPlayer normal = giant(helper, 1.0, MIDDLE, MIDDLE);
 		ServerPlayer player = giant(helper, 4.0, MIDDLE, MIDDLE);
@@ -311,7 +330,7 @@ public class GiantReachTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 200)
+	@GameTest(structure = YARD, maxTicks = 200)
 	public static void experienceFliesToGiants(GameTestHelper helper) {
 		ServerPlayer player = giant(helper, 16.0, 6, MIDDLE);
 		helper.getLevel().addNewPlayer(player);

@@ -1,28 +1,29 @@
 package shrinkbeyond.client;
 
-import net.minecraft.Util;
+import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.FogRenderer;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderBlockScreenEffectEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import org.joml.Vector4f;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.SkyBodies;
 
 /** What only the player's own game does for giants: the bent world, the shaking, and the broken beds. */
 public final class GiantClient {
+	private static final float FAR_AWAY = 100000.0F;
+
 	private static float shake;
 
 	private GiantClient() {
@@ -36,17 +37,9 @@ public final class GiantClient {
 		GiantEars.register();
 		GiantArrows.register();
 		Homeward.register();
-		MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
-			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-				WorldBend.begin(event.getCamera());
-				OrbitView.drawSpace(event.getCamera());
-			} else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-				WorldBend.end();
-			}
-		});
-		MinecraftForge.EVENT_BUS.addListener(GiantClient::shakeView);
+		ViewportEvent.ComputeCameraAngles.BUS.addListener(GiantClient::shakeView);
 		// The air gets thin up there, and what is left of the blue sky is a haze around the land.
-		MinecraftForge.EVENT_BUS.addListener((ViewportEvent.ComputeFogColor event) -> {
+		ViewportEvent.ComputeFogColor.BUS.addListener(event -> {
 			float dark = 1.0F - 0.93F * space();
 			if (dark < 1.0F) {
 				event.setRed(event.getRed() * dark);
@@ -55,50 +48,54 @@ public final class GiantClient {
 			}
 		});
 		// To the biggest, the far end of the loaded land goes blue with all the air in between, like the haze past it.
-		MinecraftForge.EVENT_BUS.addListener((ViewportEvent.RenderFog event) -> {
-			if (event.getMode() == FogRenderer.FogMode.FOG_TERRAIN && event.getType() == FogType.NONE && GiantSize.isColossal(event.getCamera().getEntity())) {
+		ViewportEvent.RenderFog.BUS.addListener(event -> {
+			Entity giant = event.getCamera().entity();
+			if (event.getType() == FogType.ATMOSPHERIC && giant != null && GiantSize.isColossal(giant)) {
 				float space = space();
-				float far = event.getFarPlaneDistance();
+				FogData fog = event.getData();
+				float far = fog.renderDistanceEnd;
 				// Behind the giant the camera is that much further from where the land ends.
-				float back = (float) WorldBend.behind(event.getCamera().getPosition());
-				event.setNearPlaneDistance(Mth.lerp(space, event.getNearPlaneDistance(), far * 0.7F + back));
-				event.setFarPlaneDistance(far * Mth.lerp(space, 1.0F, 1.15F) + back);
-				event.setCanceled(true);
-				int haze = OrbitView.haze(1.0, OrbitView.daylight());
-				float[] fog = RenderSystem.getShaderFogColor();
-				RenderSystem.setShaderFogColor(
-					Mth.lerp(space, fog[0], (haze >> 16 & 255) / 255.0F),
-					Mth.lerp(space, fog[1], (haze >> 8 & 255) / 255.0F),
-					Mth.lerp(space, fog[2], (haze & 255) / 255.0F));
+				float back = (float) WorldBend.behind(event.getCamera().position());
+				fog.renderDistanceStart = Mth.lerp(space, fog.renderDistanceStart, far * 0.7F + back);
+				fog.renderDistanceEnd = far * Mth.lerp(space, 1.0F, 1.15F) + back;
+				// They look down on the clouds, from high above all the haze. Only blindness reaches them up there.
+				if (!(giant instanceof LivingEntity living && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS)))) {
+					fog.environmentalStart += space * FAR_AWAY;
+					fog.environmentalEnd += space * FAR_AWAY;
+					fog.cloudEnd += space * FAR_AWAY;
+				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> shake = shake < 0.02F ? 0.0F : shake * 0.8F);
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> shove());
-		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> shake = shake < 0.02F ? 0.0F : shake * 0.8F);
+		TickEvent.ClientTickEvent.Post.BUS.addListener(event -> shove());
+		ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> {
 			shake = 0.0F;
 			SkyBodies.forgetOnClient();
 			WorldBend.reset();
 		});
 		// A giant is only on the bed until it breaks, too short for the screen with the button to get up.
-		MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Opening event) -> {
+		ScreenEvent.Opening.BUS.addListener(event -> {
 			LocalPlayer player = Minecraft.getInstance().player;
 			if (event.getNewScreen() instanceof InBedChatScreen && player != null && GiantSize.isGiant(player)) {
-				event.setCanceled(true);
+				return true;
 			}
+			return false;
 		});
 		// A giant's head goes right through roofs, which should not cover the screen.
-		MinecraftForge.EVENT_BUS.addListener((RenderBlockScreenEffectEvent event) -> {
-			if (event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.BLOCK && GiantSize.isGiant(event.getPlayer())) {
-				event.setCanceled(true);
-			}
-		});
+		ScreenCovers.hideBlock(event -> GiantSize.isGiant(event.getPlayer()));
 	}
 
 	/** How close the camera is to space, from 0 for everyone up to the size the game knows, to 1 for the biggest giants. */
 	public static float space() {
 		Entity giant = Minecraft.getInstance().getCameraEntity();
 		return giant == null || !GiantSize.isColossal(giant) || !SkyBodies.hasSky(giant.level()) ? 0.0F
-			: Mth.clamp((float) ((GiantSize.scaleOf(giant) - GiantSize.HUGE) / (GiantSize.COLOSSAL - GiantSize.HUGE)), 0.0F, 1.0F);
+			: Math.clamp((float) ((GiantSize.scaleOf(giant) - GiantSize.HUGE) / (GiantSize.COLOSSAL - GiantSize.HUGE)), 0.0F, 1.0F);
+	}
+
+	/** The colour that far land fades into, which is not that of the dark sky above it. */
+	public static Vector4f haze(Vector4f sky) {
+		int haze = OrbitView.haze(1.0, OrbitView.daylight());
+		return sky.lerp(new Vector4f((haze >> 16 & 255) / 255.0F, (haze >> 8 & 255) / 255.0F, (haze & 255) / 255.0F, 1.0F), space(), new Vector4f());
 	}
 
 	/** Only the player's own game knows that they are walking into something, and which way. */
@@ -108,8 +105,8 @@ public final class GiantClient {
 			|| !player.onGround() && !player.isInWater()) {
 			return;
 		}
-		float forward = player.input.forwardImpulse;
-		float left = player.input.leftImpulse;
+		float forward = player.input.getMoveVector().y;
+		float left = player.input.getMoveVector().x;
 		if (forward == 0.0F && left == 0.0F) {
 			return;
 		}
@@ -132,7 +129,7 @@ public final class GiantClient {
 	}
 
 	private static void shakeView(ViewportEvent.ComputeCameraAngles event) {
-		if (shake > 0.0F) {
+		if (shake > 0.0F && !Panorama.isPhotographing()) {
 			// Turned down together with the other things that move the view around.
 			double strength = shake * Minecraft.getInstance().options.screenEffectScale().get();
 			double time = Util.getMillis() % 100000L / 1000.0;

@@ -3,8 +3,9 @@ package shrinkbeyond.dev;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.SleepStatus;
@@ -13,36 +14,36 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.monster.Witch;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.warden.Warden;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerProfession;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.Plowing;
 import shrinkbeyond.giant.Stomping;
 
 /** Giants with others. Not part of the finished mod. */
-@GameTestHolder(ShrinkBeyond.ID)
+@GameTestNamespace(ShrinkBeyond.ID)
 public class CompanyTests {
 	private static final String YARD = "shrinkbeyond:yard";
 	private static final int GROUND = 3;
@@ -72,11 +73,12 @@ public class CompanyTests {
 		}
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void giantsDoNotHoldUpTheNight(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, 4, 4, 4.0);
 		ServerPlayer sleeper = player(helper, 10, 10, 1.0);
+		helper.setBlock(new BlockPos(10, GROUND, 10), Blocks.BED.red());
 		sleeper.startSleeping(helper.absolutePos(new BlockPos(10, GROUND, 10)));
 		SleepStatus night = new SleepStatus();
 		night.update(List.of(giant, sleeper));
@@ -88,31 +90,31 @@ public class CompanyTests {
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void phantomsLeaveGiantsAlone(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, 4, 4, 4.0);
 		ServerPlayer other = player(helper, 10, 10, 1.0);
 		helper.assertTrue(ForgeEventFactory.onPlayerSpawnPhantom(giant, 2).getResult().isDenied(), "none come for a giant");
 		helper.assertFalse(ForgeEventFactory.onPlayerSpawnPhantom(other, 2).getResult().isDenied(), "they do for others");
-		Phantom phantom = helper.spawn(EntityType.PHANTOM, new BlockPos(5, GROUND + 8, 5));
-		helper.assertValueEqual(giant.getVisibilityPercent(phantom), 0.0, "how much a phantom sees of a giant");
-		helper.assertValueEqual(other.getVisibilityPercent(phantom), 1.0, "and of someone normal");
+		Phantom phantom = helper.spawn(EntityTypes.PHANTOM, new BlockPos(5, GROUND + 8, 5));
+		helper.assertValueEqual(giant.getVisibilityPercent(helper.getLevel(), phantom), 0.0, "how much a phantom sees of a giant");
+		helper.assertValueEqual(other.getVisibilityPercent(helper.getLevel(), phantom), 1.0, "and of someone normal");
 		phantom.discard();
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void bigCreaturesHitGiantsHarder(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, 4, 4, 4.0);
-		Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(6, GROUND, 6));
-		Warden warden = helper.spawnWithNoFreeWill(EntityType.WARDEN, new BlockPos(9, GROUND, 9));
+		Zombie zombie = helper.spawnWithNoFreeWill(EntityTypes.ZOMBIE, new BlockPos(6, GROUND, 6));
+		Warden warden = helper.spawnWithNoFreeWill(EntityTypes.WARDEN, new BlockPos(9, GROUND, 9));
 		float small = hurtBy(giant, zombie);
 		float big = hurtBy(giant, warden);
-		float golem = hurtBy(giant, helper.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(12, GROUND, 12)));
-		float ravager = hurtBy(giant, helper.spawnWithNoFreeWill(EntityType.RAVAGER, new BlockPos(16, GROUND, 16)));
-		float wither = hurtBy(giant, EntityType.WITHER.create(helper.getLevel()));
+		float golem = hurtBy(giant, helper.spawnWithNoFreeWill(EntityTypes.IRON_GOLEM, new BlockPos(12, GROUND, 12)));
+		float ravager = hurtBy(giant, helper.spawnWithNoFreeWill(EntityTypes.RAVAGER, new BlockPos(16, GROUND, 16)));
+		float wither = hurtBy(giant, EntityTypes.WITHER.create(helper.getLevel(), EntitySpawnReason.COMMAND));
 		helper.assertValueEqual(small, 2.5F, "a zombie is player sized");
 		helper.assertTrue(big > small * 1.4F && golem > small * 1.7F && ravager > small * 2.0F && wither > small * 1.4F,
 			"warden " + big + ", golem " + golem + ", ravager " + ravager + ", wither " + wither);
@@ -121,7 +123,7 @@ public class CompanyTests {
 
 		settle(giant);
 		giant.setHealth(20.0F);
-		warden.doHurtTarget(giant);
+		warden.doHurtTarget(helper.getLevel(), giant);
 		helper.assertTrue(20.0F - giant.getHealth() > 30.0F / 4.0F + 1.0F, "a real hit from a warden: " + (20.0F - giant.getHealth()));
 		helper.succeed();
 	}
@@ -131,13 +133,13 @@ public class CompanyTests {
 		return ForgeHooks.onLivingHurt(giant, source, 10.0F);
 	}
 
-	@GameTest(template = YARD, timeoutTicks = 200)
+	@GameTest(structure = YARD, maxTicks = 200)
 	public static void aCrouchingGiantStepsOnNothing(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.HUGE);
 		giant.setYRot(0.0F);
 		List<LivingEntity> underfoot = new java.util.ArrayList<>();
-		for (EntityType<? extends Mob> type : List.of(EntityType.VILLAGER, EntityType.COW, EntityType.WOLF)) {
+		for (EntityType<? extends Mob> type : List.of(EntityTypes.VILLAGER, EntityTypes.COW, EntityTypes.WOLF)) {
 			underfoot.add(helper.spawnWithNoFreeWill(type, new BlockPos(MIDDLE + 2, GROUND, MIDDLE)));
 		}
 		// A floor with nothing under it, and a wall.
@@ -185,17 +187,17 @@ public class CompanyTests {
 		return !helper.getBlockState(pos).getCollisionShape(helper.getLevel(), helper.absolutePos(pos), CollisionContext.of(giant)).isEmpty();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void aGiantCarriesANormalFriend(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer small = player(helper, MIDDLE, MIDDLE + 2, 1.0);
 		ServerPlayer big = player(helper, MIDDLE, MIDDLE, 4.0);
-		big.interactOn(small, InteractionHand.MAIN_HAND);
-		small.interactOn(big, InteractionHand.MAIN_HAND);
+		big.interactOn(small, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		small.interactOn(big, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(small.isPassenger(), "the first size is too small for that");
 
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.HUGE);
-		giant.interactOn(small, InteractionHand.MAIN_HAND);
+		giant.interactOn(small, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(small.getVehicle() == giant, "an empty hand should pick them up");
 		giant.positionRider(small);
 		double up = small.getY() - giant.getY();
@@ -211,7 +213,7 @@ public class CompanyTests {
 		helper.assertTrue(small.position().distanceTo(helper.absoluteVec(Testing.pixel(ground, 8, 16, 8))) < 1.0E-4, "on the spot that was clicked");
 
 		giant.setShiftKeyDown(false);
-		small.interactOn(giant, InteractionHand.MAIN_HAND);
+		small.interactOn(giant, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(small.getVehicle() == giant, "they can hop on by themselves");
 		small.setShiftKeyDown(true);
 		small.rideTick();
@@ -219,7 +221,7 @@ public class CompanyTests {
 		helper.assertTrue(Math.abs(small.getY() - giant.getY()) < 0.1, "down by the feet, not " + (small.getY() - giant.getY()) + " up");
 
 		small.setShiftKeyDown(false);
-		small.interactOn(giant, InteractionHand.MAIN_HAND);
+		small.interactOn(giant, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		giant.positionRider(small);
 		GiantSize.setScale(giant, GiantSize.BIG);
 		giant.refreshDimensions();
@@ -230,12 +232,12 @@ public class CompanyTests {
 		ServerPlayer other = player(helper, MIDDLE + 3, MIDDLE, GiantSize.HUGE);
 		GiantSize.setScale(giant, GiantSize.HUGE);
 		giant.refreshDimensions();
-		giant.interactOn(other, InteractionHand.MAIN_HAND);
+		giant.interactOn(other, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertFalse(other.isPassenger(), "giants are not carried");
 		helper.succeed();
 	}
 
-	@GameTest(template = YARD)
+	@GameTest(structure = YARD)
 	public static void potionsBarelyReachAGiant(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer normal = player(helper, 4, 4, 1.0);
@@ -244,9 +246,9 @@ public class CompanyTests {
 		for (ServerPlayer drinker : List.of(normal, big, huge)) {
 			drink(drinker, PotionContents.createItemStack(Items.POTION, Potions.STRONG_SWIFTNESS));
 		}
-		MobEffectInstance full = normal.getEffect(MobEffects.MOVEMENT_SPEED);
-		MobEffectInstance less = big.getEffect(MobEffects.MOVEMENT_SPEED);
-		MobEffectInstance least = huge.getEffect(MobEffects.MOVEMENT_SPEED);
+		MobEffectInstance full = normal.getEffect(MobEffects.SPEED);
+		MobEffectInstance less = big.getEffect(MobEffects.SPEED);
+		MobEffectInstance least = huge.getEffect(MobEffects.SPEED);
 		helper.assertTrue(full.getAmplifier() == 1 && full.getDuration() == 1800, "normal players get all of it: " + full);
 		helper.assertTrue(less.getAmplifier() == 0 && less.getDuration() == 450, "a giant a quarter: " + less);
 		helper.assertTrue(least.getAmplifier() == 0 && least.getDuration() == 113, "a bigger one a sixteenth: " + least);
@@ -267,16 +269,15 @@ public class CompanyTests {
 		big.setHealth(20.0F);
 		// Harm by their own hand needs fighting between players, which the test server has off. This is the same potion
 		// the way an arrow tipped with it gives it.
-		MobEffects.HARM.value().applyEffectTick(big, 0);
+		MobEffects.INSTANT_DAMAGE.value().applyEffectTick(helper.getLevel(), big, 0);
 		helper.assertValueEqual(big.getHealth(), 18.5F, "after harm");
 
 		// Thrown by someone small it is weakened once, not twice.
 		big.setHealth(20.0F);
-		big.invulnerableTime = 0;
-		Witch witch = helper.spawnWithNoFreeWill(EntityType.WITCH, new BlockPos(6, GROUND, 6));
-		ThrownPotion bottle = new ThrownPotion(helper.getLevel(), witch);
-		bottle.setItem(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.HARMING));
-		MobEffects.HARM.value().applyInstantenousEffect(bottle, witch, big, 0, 1.0);
+		big.damageCooldownTime = 0;
+		Witch witch = helper.spawnWithNoFreeWill(EntityTypes.WITCH, new BlockPos(6, GROUND, 6));
+		ThrownSplashPotion bottle = new ThrownSplashPotion(helper.getLevel(), witch, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.HARMING));
+		MobEffects.INSTANT_DAMAGE.value().applyInstantaneousEffect(helper.getLevel(), bottle, witch, big, 0, 1.0);
 		helper.assertValueEqual(big.getHealth(), 18.5F, "after a thrown one");
 		helper.succeed();
 	}
@@ -287,24 +288,24 @@ public class CompanyTests {
 	}
 
 	// On its own, so that the giant does not frighten the animals of other tests.
-	@GameTest(template = YARD, batch = "frightened", timeoutTicks = 400)
+	@GameTest(structure = YARD, environment = "frightened", maxTicks = 400)
 	public static void animalsRunFromHugeGiants(GameTestHelper helper) {
 		floor(helper);
 		ServerPlayer giant = player(helper, MIDDLE, MIDDLE, GiantSize.HUGE);
 		giant.setShiftKeyDown(true);
 		helper.getLevel().addNewPlayer(giant);
-		Cow cow = helper.spawn(EntityType.COW, new BlockPos(MIDDLE + 3, GROUND, MIDDLE));
-		Villager villager = helper.spawn(EntityType.VILLAGER, new BlockPos(MIDDLE - 3, GROUND, MIDDLE));
-		Wolf pet = helper.spawn(EntityType.WOLF, new BlockPos(MIDDLE, GROUND, MIDDLE + 3));
+		Cow cow = helper.spawn(EntityTypes.COW, new BlockPos(MIDDLE + 3, GROUND, MIDDLE));
+		Villager villager = helper.spawn(EntityTypes.VILLAGER, new BlockPos(MIDDLE - 3, GROUND, MIDDLE));
+		Wolf pet = helper.spawn(EntityTypes.WOLF, new BlockPos(MIDDLE, GROUND, MIDDLE + 3));
 		pet.tame(giant);
-		Cow led = helper.spawn(EntityType.COW, new BlockPos(MIDDLE, GROUND, MIDDLE - 3));
+		Cow led = helper.spawn(EntityTypes.COW, new BlockPos(MIDDLE, GROUND, MIDDLE - 3));
 		led.setLeashedTo(giant, true);
 
 		helper.assertFalse(flees(cow), "nobody runs from a crouching giant");
 		helper.assertFalse(flees(villager), "villagers neither");
-		villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.FARMER).setLevel(2));
+		villager.setVillagerData(villager.getVillagerData().withProfession(helper.getLevel().registryAccess(), VillagerProfession.FARMER).withLevel(2));
 		villager.setPos(giant.position().add(2.0, 0.0, 0.0));
-		giant.interactOn(villager, InteractionHand.MAIN_HAND);
+		giant.interactOn(villager, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(villager.getTradingPlayer() == giant, "a crouching giant can trade");
 		giant.setShiftKeyDown(false);
 		helper.assertFalse(flees(villager), "and is not run away from in the middle of it");

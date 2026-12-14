@@ -13,6 +13,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.ComparatorBlock;
 import net.minecraft.world.level.block.ObserverBlock;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.capabilities.Capability;
@@ -89,7 +90,7 @@ public final class BigNeighbours {
 	@Nullable
 	public static <T> LazyOptional<T> capability(PixelBlockEntity pixels, Capability<T> capability, @Nullable Direction side) {
 		Level level = pixels.getLevel();
-		if (capability != ForgeCapabilities.ITEM_HANDLER || side == null || level == null || level.isClientSide || pixels.isRemoved()) {
+		if (capability != ForgeCapabilities.ITEM_HANDLER || side == null || level == null || level.isClientSide() || pixels.isRemoved()) {
 			return null;
 		}
 		Face handler = new Face(pixels, side);
@@ -250,12 +251,12 @@ public final class BigNeighbours {
 		Direction way = comparator.getValue(ComparatorBlock.FACING);
 		BlockPos front = pos.relative(way);
 		boolean little = Circuits.isHidden(level);
-		Integer read = little ? little(front) : big(level, front, way);
+		Integer read = little ? little(front, way) : big(level, front, way);
 		// Nor does it look past something that says how full it is, such as a barrel.
 		BlockState ahead = level.getBlockState(front);
 		if (read == null && signal < 15 && ahead.isRedstoneConductor(level, front) && !ahead.hasAnalogOutputSignal()) {
 			BlockPos behind = front.relative(way);
-			read = little ? little(behind) : big(level, behind, way);
+			read = little ? little(behind, way) : big(level, behind, way);
 		}
 		if (read == null) {
 			return signal;
@@ -267,22 +268,26 @@ public final class BigNeighbours {
 	/** How full the little things against the side of a block of pixels are, for a big comparator. Null when none. */
 	@Nullable
 	private static Integer big(Level level, BlockPos pos, Direction way) {
-		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || level.isClientSide) {
+		if (!(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || level.isClientSide()) {
 			return null;
 		}
 		Integer most = null;
 		// Not carts: a comparator only ever hears of those through a detector rail.
 		for (LittleMachines.Store store : stores(pixels, way.getOpposite(), false)) {
+			if (store.container() instanceof LittleContainer shelf && shelf.block() instanceof ShelfBlock) {
+				// It matters which side of it this is, see below.
+				continue;
+			}
 			int full = store.container() instanceof LittleComposter.Opening composter ? composter.fullness()
 				// A jukebox and a crafter say something else than how full they are.
 				: store.kind() == LittleMachines.Kind.LITTLE ? LittleDecor.signal(level, store.container())
 				: AbstractContainerMenu.getRedstoneSignalFromContainer(store.container());
 			most = most == null ? full : Math.max(most, full);
 		}
-		// Little lecterns and hives hold nothing a hopper could reach, but a comparator reads them.
+		// Little lecterns, hives and statues hold nothing a hopper could reach, but a comparator reads them.
 		for (int a = 0; a < PixelGrid.SIZE; a++) {
 			for (int b = 0; b < PixelGrid.SIZE; b++) {
-				Integer read = LittleKeepsakes.signal(pixels, onSide(way.getOpposite(), 0, a, b));
+				Integer read = LittleKeepsakes.signal(pixels, onSide(way.getOpposite(), 0, a, b), way);
 				if (read != null) {
 					most = most == null ? read : Math.max(most, read);
 				}
@@ -293,7 +298,7 @@ public final class BigNeighbours {
 
 	/** What is at a spot of the hidden world out in the real one, for a little comparator. Null when it cannot say. */
 	@Nullable
-	private static Integer little(BlockPos hidden) {
+	private static Integer little(BlockPos hidden, Direction way) {
 		Hidden.Owner owner = Hidden.owner(hidden);
 		ServerLevel level = owner == null ? null : ServerLifecycleHooks.getCurrentServer().getLevel(owner.world());
 		if (level == null || !level.isLoaded(owner.block())) {
@@ -301,7 +306,7 @@ public final class BigNeighbours {
 		}
 		if (level.getBlockEntity(owner.block()) instanceof PixelBlockEntity pixels) {
 			// The hidden world only has something in the way where these are, or for a lectern an empty one.
-			Integer read = LittleKeepsakes.signal(pixels, Hidden.index(hidden));
+			Integer read = LittleKeepsakes.signal(pixels, Hidden.index(hidden), way);
 			if (read != null) {
 				return read;
 			}
@@ -314,13 +319,13 @@ public final class BigNeighbours {
 		}
 		// Any part of a big chest, composter or cake is that thing.
 		BlockState state = level.getBlockState(owner.block());
-		return state.hasAnalogOutputSignal() ? state.getAnalogOutputSignal(level, owner.block()) : null;
+		return state.hasAnalogOutputSignal() ? state.getAnalogOutputSignal(level, owner.block(), way.getOpposite()) : null;
 	}
 
 	/** A big block next to these pixels got fuller or emptier, which little comparators against it want to know. */
 	public static void reread(ServerLevel level, BlockPos pos, BlockPos from) {
-		Direction side = Direction.fromDelta(from.getX() - pos.getX(), from.getY() - pos.getY(), from.getZ() - pos.getZ());
-		if (side == null || !Circuits.runs(level, pos) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || !pixels.grid().isWired()) {
+		Direction side = Direction.getNearest(from.getX() - pos.getX(), from.getY() - pos.getY(), from.getZ() - pos.getZ(), null);
+		if (side == null || !pos.relative(side).equals(from) || !Circuits.runs(level, pos) || !(level.getBlockEntity(pos) instanceof PixelBlockEntity pixels) || !pixels.grid().isWired()) {
 			return;
 		}
 		// Right against it, or with one little block in between.

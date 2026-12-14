@@ -2,18 +2,15 @@ package shrinkbeyond.depth;
 
 import com.mojang.serialization.MapCodec;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import shrinkbeyond.pixel.Pixels;
 
@@ -48,7 +45,7 @@ public class GapGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return onMainThread(Depth.GAP, gap -> GapMaterials.get(gap).at(chunk.getPos().getMinBlockX())).thenApplyAsync(material -> {
 			fill(chunk, material);
 			return chunk;
@@ -109,7 +106,7 @@ public class GapGenerator extends DepthGenerator {
 		}
 		if (y < GLOW && isNearGap(x, z)) {
 			double glow = (GLOW - y) / 190.0;
-			if (NOISE.getValue(x / 11.0, y / 17.0, z / 11.0) > 1.0 - glow * 1.7) {
+			if (NOISE.get(x / 11.0, y / 17.0, z / 11.0) > 1.0 - glow * 1.7) {
 				return DepthBlocks.GOO.get().defaultBlockState();
 			}
 		}

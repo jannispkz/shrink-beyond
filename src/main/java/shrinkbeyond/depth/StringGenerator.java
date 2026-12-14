@@ -2,16 +2,13 @@ package shrinkbeyond.depth;
 
 import com.mojang.serialization.MapCodec;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 
 /** Endless strings that wind through the dark, half of them along x and half of them along z. */
 public class StringGenerator extends DepthGenerator {
@@ -47,7 +44,7 @@ public class StringGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return CompletableFuture.supplyAsync(() -> {
 			for (int layer = 0; layer < HEIGHT / Ball.SPACING; layer++) {
 				boolean alongX = (layer & 1) == 0;

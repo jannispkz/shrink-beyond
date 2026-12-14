@@ -2,19 +2,16 @@ package shrinkbeyond.depth;
 
 import com.mojang.serialization.MapCodec;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -36,25 +33,25 @@ public class MicrobeGenerator extends DepthGenerator {
 	}
 
 	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState random, StructureManager structures, ChunkAccess chunk) {
+	protected CompletableFuture<ChunkAccess> fill(ChunkAccess chunk) {
 		return CompletableFuture.supplyAsync(() -> {
-			fill(chunk);
+			grow(chunk);
 			return chunk;
 		}, Util.backgroundExecutor());
 	}
 
-	private static void fill(ChunkAccess chunk) {
+	private static void grow(ChunkAccess chunk) {
 		for (int section = 0; section < HEIGHT / 16; section++) {
 			fillSection(chunk, section, Blocks.WATER.defaultBlockState());
 		}
 		for (int i = 0; i < 256; i++) {
 			int x = chunk.getPos().getBlockX(i & 15);
 			int z = chunk.getPos().getBlockZ(i >> 4);
-			double hills = NOISE.getValue(x / 60.0, z / 60.0) * 7.0 + NOISE.getValue(x / 17.0, z / 17.0) * 2.5;
+			double hills = NOISE.get(x / 60.0, z / 60.0) * 7.0 + NOISE.get(x / 17.0, z / 17.0) * 2.5;
 			// Here and there the floor and the ceiling pull a thick string between them.
-			double string = Math.max(0.0, NOISE.getValue(x / 34.0 + 500.0, z / 34.0) - 0.62) * 260.0;
+			double string = Math.max(0.0, NOISE.get(x / 34.0 + 500.0, z / 34.0) - 0.62) * 260.0;
 			int floor = Mth.floor(13.0 + hills + string);
-			int ceiling = Mth.floor(HEIGHT - 14.0 - NOISE.getValue(x / 50.0 + 900.0, z / 50.0) * 8.0 - string);
+			int ceiling = Mth.floor(HEIGHT - 14.0 - NOISE.get(x / 50.0 + 900.0, z / 50.0) * 8.0 - string);
 			for (int y = 0; y < HEIGHT; y++) {
 				if (y < floor || y > ceiling) {
 					set(chunk, x, y, z, DepthBlocks.GOO.get().defaultBlockState());
@@ -62,7 +59,7 @@ public class MicrobeGenerator extends DepthGenerator {
 			}
 		}
 		for (int layer = 0; layer < HEIGHT / Scatter.CUBE; layer++) {
-			Cell cell = Cell.at(chunk.getPos().x >> 1, layer, chunk.getPos().z >> 1);
+			Cell cell = Cell.at(chunk.getPos().x() >> 1, layer, chunk.getPos().z() >> 1);
 			if (cell != null) {
 				Scatter.forEachBlock(chunk, layer, (x, y, z) -> {
 					BlockState state = cell.state(x + 0.5 - cell.centre.x, y + 0.5 - cell.centre.y, z + 0.5 - cell.centre.z);

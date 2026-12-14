@@ -1,7 +1,8 @@
 package shrinkbeyond.home;
 
+import net.minecraft.world.item.DyeColor;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
@@ -19,13 +20,13 @@ record HomeStyle(RandomSource random, Wood wood, Block bed, Block otherBed, Bloc
 		new Wood("cherry", Blocks.CHERRY_PLANKS, Blocks.CHERRY_STAIRS, Blocks.CHERRY_SLAB, Blocks.CHERRY_DOOR, Blocks.CHERRY_TRAPDOOR, Blocks.CHERRY_FENCE, Blocks.CHERRY_FENCE_GATE, Blocks.CHERRY_PRESSURE_PLATE, Blocks.STRIPPED_CHERRY_LOG, Blocks.CHERRY_LEAVES)
 	);
 	private static final List<Block> BEDS = List.of(
-		Blocks.RED_BED, Blocks.BLUE_BED, Blocks.GREEN_BED, Blocks.YELLOW_BED, Blocks.WHITE_BED, Blocks.ORANGE_BED, Blocks.CYAN_BED, Blocks.PINK_BED, Blocks.PURPLE_BED
+		Blocks.BED.pick(DyeColor.RED), Blocks.BED.pick(DyeColor.BLUE), Blocks.BED.pick(DyeColor.GREEN), Blocks.BED.pick(DyeColor.YELLOW), Blocks.BED.pick(DyeColor.WHITE), Blocks.BED.pick(DyeColor.ORANGE), Blocks.BED.pick(DyeColor.CYAN), Blocks.BED.pick(DyeColor.PINK), Blocks.BED.pick(DyeColor.PURPLE)
 	);
 	private static final List<Block> RUGS = List.of(
-		Blocks.RED_CARPET, Blocks.BLUE_CARPET, Blocks.GREEN_CARPET, Blocks.YELLOW_CARPET, Blocks.LIGHT_GRAY_CARPET, Blocks.BROWN_CARPET, Blocks.PINK_CARPET, Blocks.CYAN_CARPET
+		Blocks.CARPET.pick(DyeColor.RED), Blocks.CARPET.pick(DyeColor.BLUE), Blocks.CARPET.pick(DyeColor.GREEN), Blocks.CARPET.pick(DyeColor.YELLOW), Blocks.CARPET.pick(DyeColor.LIGHT_GRAY), Blocks.CARPET.pick(DyeColor.BROWN), Blocks.CARPET.pick(DyeColor.PINK), Blocks.CARPET.pick(DyeColor.CYAN)
 	);
 	private static final List<Block> CLOTHS = List.of(
-		Blocks.WHITE_WOOL, Blocks.RED_WOOL, Blocks.ORANGE_WOOL, Blocks.GREEN_WOOL, Blocks.LIGHT_BLUE_WOOL, Blocks.YELLOW_WOOL, Blocks.PURPLE_WOOL
+		Blocks.WOOL.pick(DyeColor.WHITE), Blocks.WOOL.pick(DyeColor.RED), Blocks.WOOL.pick(DyeColor.ORANGE), Blocks.WOOL.pick(DyeColor.GREEN), Blocks.WOOL.pick(DyeColor.LIGHT_BLUE), Blocks.WOOL.pick(DyeColor.YELLOW), Blocks.WOOL.pick(DyeColor.PURPLE)
 	);
 	private static final List<Block> PLANTS = List.of(
 		Blocks.POTTED_POPPY, Blocks.POTTED_DANDELION, Blocks.POTTED_FERN, Blocks.POTTED_CACTUS, Blocks.POTTED_OAK_SAPLING, Blocks.POTTED_CORNFLOWER, Blocks.POTTED_AZALEA

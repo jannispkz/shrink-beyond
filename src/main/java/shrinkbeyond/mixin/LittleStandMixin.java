@@ -7,7 +7,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,7 +30,7 @@ abstract class LittleStandMixin {
 
 	/** Where a tiny thing goes is where the normal one would. */
 	@ModifyArg(
-		method = "interactAt",
+		method = "interact",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/decoration/ArmorStand;getEquipmentSlotForItem(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/EquipmentSlot;")
 	)
 	private ItemStack shrinkbeyond$asBigAsItIsWorn(ItemStack held) {
@@ -70,13 +70,6 @@ abstract class LittleStandMixin {
 		}
 	}
 
-	/** Not from a big dispenser either: it would come back tiny. */
-	@Inject(method = "canTakeItem", at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$onlyByHand(ItemStack stack, CallbackInfoReturnable<Boolean> info) {
-		if (LittleStands.isLittle(this.shrinkbeyond$self())) {
-			info.setReturnValue(false);
-		}
-	}
 
 	@Redirect(
 		method = {"brokenByPlayer", "brokenByAnything"},
@@ -86,7 +79,7 @@ abstract class LittleStandMixin {
 		ArmorStand stand = this.shrinkbeyond$self();
 		if (!LittleStands.isLittle(stand) || !(level instanceof ServerLevel server)) {
 			Block.popResource(level, pos, stack);
-		} else if (server.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
+		} else if (server.getGameRules().get(GameRules.BLOCK_DROPS)) {
 			PixelActions.dropTiny(server, stand.position(), stack);
 		}
 	}

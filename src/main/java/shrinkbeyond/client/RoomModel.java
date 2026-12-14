@@ -4,19 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.ChunkRenderTypeSet;
-import net.minecraftforge.client.model.BakedModelWrapper;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.data.ModelProperty;
-import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.interact.TinyShapes;
@@ -27,52 +22,36 @@ import shrinkbeyond.pixel.PixelGrid;
  * in the world, like in an enderman's hands, it is just the normal model. Works best when the model's faces line up
  * with whole pixels.
  */
-public class RoomModel extends BakedModelWrapper<BakedModel> {
-	/** Position, colour, texture, light and normal of one corner. */
-	private static final int CORNER = 8;
-	private static final ModelProperty<Room> ROOM = new ModelProperty<>();
+public class RoomModel extends ChangedModel {
 	/** What each block was before it got hollowed out. */
 	private static final Map<BlockState, PixelGrid> ORIGINALS = new ConcurrentHashMap<>();
 
-	private final BakedModel outer = new Outer(this);
-	private final BakedModel inner = new Inner(this);
-
-	private record Room(PixelGrid holes, PixelGrid original, Map<RenderType, List<BakedQuad>> walls) {
-		/** Whether this pixel was taken out of the block. */
-		boolean isOpen(int x, int y, int z) {
-			return this.original.isFilled(x, y, z) && !this.holes.isFilled(x, y, z);
-		}
-	}
-
-	public RoomModel(BakedModel original) {
+	public RoomModel(BlockStateModel original) {
 		super(original);
 	}
 
-	/** The normal model with the openings taken out. */
-	public BakedModel outer() {
-		return this.outer;
-	}
-
-	/** Only the walls on the inside. */
-	public BakedModel inner() {
-		return this.inner;
-	}
-
 	@Override
-	public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-		ModelData own = super.getModelData(level, pos, state, data);
+	public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
 		// A barrel or crafter is only drawn hollow when it has holes or is open, and then they are its own.
 		boolean container = Hideouts.isHidingPlace(state);
-		boolean changed = !own.has(ROOM) && Shells.isChanged(level, pos, state);
-		PixelGrid holes = own.has(ROOM) || container && !changed ? null
+		boolean changed = Shells.isChanged(level, pos, state);
+		PixelGrid left = container && !changed ? null
 			: container ? Shells.pixels(level, pos, state) : changed ? lined(state, Shells.pixels(level, pos, state)) : TinyShapes.pixels(state);
-		if (holes == null) {
-			return own;
+		if (left == null) {
+			super.collectParts(level, pos, state, random, parts);
+			return;
 		}
-		PixelGrid original = ORIGINALS.computeIfAbsent(state, key -> PixelGrid.of(key, TinyShapes.normal(key)));
-		ShellLight light = container ? ShellLight.of(level, pos, holes) : RoomLight.on(level, pos, state);
-		Map<RenderType, List<BakedQuad>> walls = PixelModel.insideOf(level, pos.immutable(), holes, original, light);
-		return own.derive().with(ROOM, new Room(holes, original, walls)).build();
+		PixelGrid whole = ORIGINALS.computeIfAbsent(state, key -> PixelGrid.of(key, TinyShapes.normal(key)));
+		Holes holes = (x, y, z) -> whole.isFilled(x, y, z) && !left.isFilled(x, y, z);
+		for (BlockStateModelPart part : Models.parts(this.original, level, pos, state, random)) {
+			parts.add(QuadPart.of(part, quads -> {
+				List<BakedQuad> cut = new ArrayList<>();
+				quads.forEach(quad -> cut(quad, holes, false, cut));
+				return cut;
+			}));
+		}
+		ShellLight light = container ? ShellLight.of(level, pos, left) : RoomLight.on(level, pos, state);
+		parts.add(QuadPart.inside(PixelModel.insideOf(level, pos.immutable(), left, whole, light), this.particleMaterial(level, pos, state)));
 	}
 
 	/** The same pixels, with the ones on the inside looking as dim as they do in a whole one. */
@@ -87,51 +66,6 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		return editor.build();
 	}
 
-	@Override
-	public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-		ChunkRenderTypeSet own = super.getRenderTypes(state, random, data);
-		Room room = data.get(ROOM);
-		return room == null ? own : ChunkRenderTypeSet.union(own, ChunkRenderTypeSet.of(room.walls().keySet()));
-	}
-
-	@Override
-	public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-		List<BakedQuad> quads = this.holed(state, side, random, data, type);
-		if (side != null || !data.has(ROOM)) {
-			return quads;
-		}
-		List<BakedQuad> both = new ArrayList<>(quads);
-		both.addAll(this.walls(data, type));
-		return both;
-	}
-
-	private List<BakedQuad> holed(BlockState state, Direction side, RandomSource random, ModelData data, RenderType type) {
-		Room room = data.get(ROOM);
-		if (room == null) {
-			return this.originalModel.getQuads(state, side, random, data, type);
-		}
-		// Walls may be drawn in a layer the block itself does not use.
-		if (type != null && state != null && !this.originalModel.getRenderTypes(state, RandomSource.create(0), data).contains(type)) {
-			return List.of();
-		}
-		List<BakedQuad> quads = new ArrayList<>();
-		for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
-			cut(quad, room::isOpen, false, quads);
-		}
-		return quads;
-	}
-
-	private List<BakedQuad> walls(ModelData data, RenderType type) {
-		Room room = data.get(ROOM);
-		if (room == null) {
-			return List.of();
-		}
-		if (type != null) {
-			return room.walls().getOrDefault(type, List.of());
-		}
-		return room.walls().values().stream().flatMap(List::stream).toList();
-	}
-
 	/** The pixels that are not there. */
 	interface Holes {
 		boolean isOpen(int x, int y, int z);
@@ -143,15 +77,15 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 	 * @param within whether to do that with a face in the middle of a pixel too, which goes with that pixel
 	 */
 	static void cut(BakedQuad quad, Holes holes, boolean within, List<BakedQuad> result) {
-		Direction side = quad.getDirection();
+		Direction side = quad.direction();
 		int normal = side.getAxis().ordinal();
 		int a = normal == 0 ? 2 : 0;
 		int b = normal == 1 ? 2 : 1;
 		boolean positive = side.getAxisDirection() == Direction.AxisDirection.POSITIVE;
-		int[] vertices = quad.getVertices();
+		int[] corners = Quads.corners(quad);
 
 		// The layer of pixels right behind the face.
-		float plane = at(vertices, 0, normal);
+		float plane = Quads.at(corners, 0, normal);
 		boolean between = Math.abs(plane * 16 - Math.round(plane * 16)) <= 0.02F;
 		int behind = between ? Math.round(plane * 16) - (positive ? 1 : 0) : (int) Math.floor(plane * 16);
 		if (!between && !within || behind < 0 || behind > 15) {
@@ -164,20 +98,20 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 		float minB = 1.0F;
 		float maxB = 0.0F;
 		for (int corner = 0; corner < 4; corner++) {
-			if (!isNear(at(vertices, corner, normal), plane)) {
+			if (!isNear(Quads.at(corners, corner, normal), plane)) {
 				result.add(quad);
 				return;
 			}
-			minA = Math.min(minA, at(vertices, corner, a));
-			maxA = Math.max(maxA, at(vertices, corner, a));
-			minB = Math.min(minB, at(vertices, corner, b));
-			maxB = Math.max(maxB, at(vertices, corner, b));
+			minA = Math.min(minA, Quads.at(corners, corner, a));
+			maxA = Math.max(maxA, Quads.at(corners, corner, a));
+			minB = Math.min(minB, Quads.at(corners, corner, b));
+			maxB = Math.max(maxB, Quads.at(corners, corner, b));
 		}
 		// Which corner of the rectangle each vertex is, and the other way around.
 		int[][] vertexAt = {{-1, -1}, {-1, -1}};
 		for (int corner = 0; corner < 4; corner++) {
-			float ca = at(vertices, corner, a);
-			float cb = at(vertices, corner, b);
+			float ca = Quads.at(corners, corner, a);
+			float cb = Quads.at(corners, corner, b);
 			if (!isNear(ca, minA) && !isNear(ca, maxA) || !isNear(cb, minB) && !isNear(cb, maxB)) {
 				result.add(quad);
 				return;
@@ -230,7 +164,7 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 					}
 				}
 				result.add(part(
-					quad, a, b, vertexAt, minA, maxA, minB, maxB,
+					quad, corners, a, b, vertexAt, minA, maxA, minB, maxB,
 					Math.max(minA, pa / 16.0F), Math.min(maxA, endA / 16.0F), Math.max(minB, pb / 16.0F), Math.min(maxB, endB / 16.0F)
 				));
 			}
@@ -248,29 +182,24 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 
 	/** A smaller piece of a face, with the same piece of its texture. */
 	private static BakedQuad part(
-		BakedQuad quad, int a, int b, int[][] vertexAt, float minA, float maxA, float minB, float maxB,
+		BakedQuad quad, int[] from, int a, int b, int[][] vertexAt, float minA, float maxA, float minB, float maxB,
 		float lowA, float highA, float lowB, float highB
 	) {
-		int[] from = quad.getVertices();
-		int[] vertices = from.clone();
+		int[] corners = from.clone();
 		for (int corner = 0; corner < 4; corner++) {
-			float ca = isNear(at(from, corner, a), minA) ? lowA : highA;
-			float cb = isNear(at(from, corner, b), minB) ? lowB : highB;
-			vertices[corner * CORNER + a] = Float.floatToRawIntBits(ca);
-			vertices[corner * CORNER + b] = Float.floatToRawIntBits(cb);
+			float ca = isNear(Quads.at(from, corner, a), minA) ? lowA : highA;
+			float cb = isNear(Quads.at(from, corner, b), minB) ? lowB : highB;
+			Quads.set(corners, corner, a, ca);
+			Quads.set(corners, corner, b, cb);
 			float t = (ca - minA) / (maxA - minA);
 			float s = (cb - minB) / (maxB - minB);
-			for (int texture = 4; texture <= 5; texture++) {
-				float low = lerp(t, at(from, vertexAt[0][0], texture), at(from, vertexAt[1][0], texture));
-				float high = lerp(t, at(from, vertexAt[0][1], texture), at(from, vertexAt[1][1], texture));
-				vertices[corner * CORNER + texture] = Float.floatToRawIntBits(lerp(s, low, high));
+			for (int texture = Quads.U; texture <= Quads.V; texture++) {
+				float low = lerp(t, Quads.at(from, vertexAt[0][0], texture), Quads.at(from, vertexAt[1][0], texture));
+				float high = lerp(t, Quads.at(from, vertexAt[0][1], texture), Quads.at(from, vertexAt[1][1], texture));
+				Quads.set(corners, corner, texture, lerp(s, low, high));
 			}
 		}
-		return new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
-	}
-
-	private static float at(int[] vertices, int corner, int offset) {
-		return Float.intBitsToFloat(vertices[corner * CORNER + offset]);
+		return Quads.like(quad, corners, quad.direction());
 	}
 
 	private static float lerp(float part, float from, float to) {
@@ -279,32 +208,5 @@ public class RoomModel extends BakedModelWrapper<BakedModel> {
 
 	private static boolean isNear(float a, float b) {
 		return Math.abs(a - b) < 0.001F;
-	}
-
-	private static final class Outer extends BakedModelWrapper<RoomModel> {
-		Outer(RoomModel room) {
-			super(room);
-		}
-
-		@Override
-		public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-			return this.originalModel.holed(state, side, random, data, type);
-		}
-	}
-
-	private static final class Inner extends BakedModelWrapper<RoomModel> {
-		Inner(RoomModel room) {
-			super(room);
-		}
-
-		@Override
-		public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType type) {
-			return side == null ? this.originalModel.walls(data, type) : List.of();
-		}
-
-		@Override
-		public boolean useAmbientOcclusion(BlockState state, RenderType type) {
-			return false;
-		}
 	}
 }

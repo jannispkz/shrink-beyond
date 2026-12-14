@@ -2,7 +2,7 @@ package shrinkbeyond.home;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.BeetrootBlock;
@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
@@ -199,7 +199,7 @@ final class HomeFronts {
 		for (int i = 0; i < 4; i++) {
 			CropBlock crop = (CropBlock) crops.get(i);
 			for (int along = 0; along < 8; along++) {
-				plan.put(x + i * out, 0, z + along, Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, FarmBlock.MAX_MOISTURE));
+				plan.put(x + i * out, 0, z + along, Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE, FarmlandBlock.MAX_MOISTURE));
 				int most = crop instanceof BeetrootBlock ? BeetrootBlock.MAX_AGE : CropBlock.MAX_AGE;
 				plan.put(x + i * out, 1, z + along, crop.getStateForAge(most - random.nextInt(most)));
 			}
@@ -290,7 +290,7 @@ final class HomeFronts {
 		for (int dx : new int[] {-1, 1}) {
 			plan.fill(middle + dx, 2, z + 3, middle + dx, 3, z + 3, wood.fence());
 		}
-		plan.put(middle, 3, z + 3, Blocks.CHAIN);
+		plan.put(middle, 3, z + 3, Blocks.IRON_CHAIN);
 		plan.put(middle + out, 1, z + 6, HomeRooms.barrel());
 	}
 

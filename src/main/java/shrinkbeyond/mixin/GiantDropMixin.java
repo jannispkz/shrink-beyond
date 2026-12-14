@@ -1,6 +1,7 @@
 package shrinkbeyond.mixin;
 
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -15,13 +16,13 @@ import shrinkbeyond.giant.GiantSize;
  * The game lets go of things just under the eyes, which on a giant is up in the air. They leave from the hand instead,
  * out at the front of the body and so clear of their feet, and what a beaten giant had lands where they stood.
  */
-@Mixin(Player.class)
+@Mixin(LivingEntity.class)
 abstract class GiantDropMixin {
-	@Inject(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;", at = @At("RETURN"))
+	@Inject(method = "createItemStackToDrop", at = @At("RETURN"))
 	private void shrinkbeyond$outOfAGiantsHand(ItemStack stack, boolean around, boolean thrown, CallbackInfoReturnable<ItemEntity> info) {
-		Player self = (Player) (Object) this;
+		LivingEntity self = (LivingEntity) (Object) this;
 		ItemEntity item = info.getReturnValue();
-		if (item == null || !GiantSize.isGiant(self)) {
+		if (item == null || !(self instanceof Player) || !GiantSize.isGiant(self)) {
 			return;
 		}
 		if (self.isDeadOrDying()) {

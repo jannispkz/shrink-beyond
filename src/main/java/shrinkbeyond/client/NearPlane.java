@@ -21,7 +21,11 @@ public final class NearPlane {
 	private NearPlane() {
 	}
 
-	public static float find(float normal, double fov) {
+	/**
+	 * @param camera where it is
+	 * @param normal what the game uses
+	 */
+	public static float find(Vec3 camera, float normal, double fov) {
 		Minecraft client = Minecraft.getInstance();
 		Entity entity = client.getCameraEntity();
 		double scale = entity == null ? 1.0 : TinySize.scaleOf(entity);
@@ -34,11 +38,10 @@ public final class NearPlane {
 		double height = Math.tan(fov * Mth.DEG_TO_RAD / 2.0);
 		double width = height * client.getWindow().getWidth() / client.getWindow().getHeight();
 		double corner = Mth.length(1.0, height, width) * MARGIN;
-		return (float) Mth.clamp(freeSpace(client, entity, farthest * corner) / corner, closest, farthest);
+		return (float) Math.clamp(freeSpace(client, entity, camera, farthest * corner) / corner, closest, farthest);
 	}
 
-	private static double freeSpace(Minecraft client, Entity entity, double most) {
-		Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
+	private static double freeSpace(Minecraft client, Entity entity, Vec3 camera, double most) {
 		double free = most;
 		for (BlockPos direction : BlockPos.betweenClosed(-1, -1, -1, 1, 1, 1)) {
 			if (!direction.equals(BlockPos.ZERO)) {

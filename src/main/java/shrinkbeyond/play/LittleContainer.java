@@ -2,24 +2,22 @@ package shrinkbeyond.play;
 
 import java.util.List;
 import java.util.function.Predicate;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -31,18 +29,21 @@ import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ChiseledBookShelfBlock;
+import net.minecraft.world.level.block.CopperChestBlock;
 import net.minecraft.world.level.block.DecoratedPotBlock;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.Saving;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelRegion;
@@ -67,7 +68,7 @@ public final class LittleContainer extends SimpleContainer {
 	);
 
 	/** The block this is the inside of. */
-	private final Block block;
+	private Block block;
 	@Nullable
 	private final Runnable changed;
 	/** How long a hopper waits before it moves the next thing. */
@@ -84,13 +85,14 @@ public final class LittleContainer extends SimpleContainer {
 
 	public LittleContainer(Block block, @Nullable Runnable changed) {
 		super(block instanceof HopperBlock ? 5 : isStorage(block) ? 27
-			: block instanceof JukeboxBlock || block instanceof DecoratedPotBlock ? 1 : block instanceof ChiseledBookShelfBlock ? 6 : 9);
+			: block instanceof JukeboxBlock || block instanceof DecoratedPotBlock ? 1 : block instanceof ChiseledBookShelfBlock ? 6
+			: block instanceof ShelfBlock ? LittleShelves.SLOTS : 9);
 		this.block = block;
 		this.changed = changed;
 	}
 
-	public static void register(IEventBus bus) {
-		MENUS.register(bus);
+	public static void register(BusGroup group) {
+		MENUS.register(group);
 	}
 
 	public static boolean isOne(BlockState state) {
@@ -138,6 +140,19 @@ public final class LittleContainer extends SimpleContainer {
 
 	public Block block() {
 		return this.block;
+	}
+
+	/** Whether this is still the inside of what is there. A copper chest that weathers, or is scraped or waxed, stays the same chest. */
+	public boolean stays(BlockState state) {
+		if (isSame(this.block, state.getBlock())) {
+			this.block = state.getBlock();
+			return true;
+		}
+		return false;
+	}
+
+	static boolean isSame(Block one, Block other) {
+		return one == other || one instanceof CopperChestBlock && other instanceof CopperChestBlock;
 	}
 
 	@Override
@@ -217,29 +232,29 @@ public final class LittleContainer extends SimpleContainer {
 		return Mth.positiveCeilDiv(stack.getCount(), Math.max(1, open));
 	}
 
-	public CompoundTag save(HolderLookup.Provider registries) {
-		CompoundTag tag = ContainerHelper.saveAllItems(new CompoundTag(), this.getItems(), registries);
+	public CompoundTag save(HolderGetter.Provider registries) {
+		CompoundTag tag = Saving.items(registries, this.getItems());
 		tag.putString("block", BuiltInRegistries.BLOCK.getKey(this.block).toString());
 		tag.putInt("cooldown", this.cooldown);
 		tag.putInt("disabled", this.disabled);
 		tag.putInt("last_slot", this.lastSlot);
 		if (this.name != null) {
-			tag.putString("name", Component.Serializer.toJson(this.name, registries));
+			Saving.text(registries, tag, "name", this.name);
 		}
 		return tag;
 	}
 
 	public static Block blockIn(CompoundTag tag) {
-		return BuiltInRegistries.BLOCK.get(ResourceLocation.parse(tag.getString("block")));
+		return BuiltInRegistries.BLOCK.getValue(Identifier.parse(tag.getStringOr("block", "")));
 	}
 
-	public void load(CompoundTag tag, HolderLookup.Provider registries) {
-		ContainerHelper.loadAllItems(tag, this.getItems(), registries);
-		this.cooldown = tag.getInt("cooldown");
+	public void load(CompoundTag tag, HolderGetter.Provider registries) {
+		Saving.items(registries, tag, this.getItems());
+		this.cooldown = tag.getIntOr("cooldown", 0);
 		// After the items, which would open their slots again.
-		this.disabled = tag.getInt("disabled");
-		this.lastSlot = tag.contains("last_slot") ? tag.getInt("last_slot") : -1;
-		this.name = tag.contains("name") ? Component.Serializer.fromJson(tag.getString("name"), registries) : null;
+		this.disabled = tag.getIntOr("disabled", 0);
+		this.lastSlot = tag.contains("last_slot") ? tag.getIntOr("last_slot", 0) : -1;
+		this.name = Saving.text(registries, tag, "name");
 	}
 
 	/**
@@ -293,7 +308,7 @@ public final class LittleContainer extends SimpleContainer {
 	private static void onlyTiny(AbstractContainerMenu menu, Container container) {
 		for (int i = 0; i < container.getContainerSize(); i++) {
 			Slot old = menu.slots.get(i);
-			Slot slot = new Slot(container, i, old.x, old.y) {
+			Slot slot = new Slot(container, i, old.x, old.y, old.getSection()) {
 				@Override
 				public boolean mayPlace(ItemStack stack) {
 					return TinyItem.isTiny(stack) && container.canPlaceItem(this.getContainerSlot(), stack);

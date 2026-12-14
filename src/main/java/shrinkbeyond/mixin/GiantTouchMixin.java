@@ -2,6 +2,7 @@ package shrinkbeyond.mixin;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -17,7 +18,7 @@ import shrinkbeyond.giant.GiantTravel;
 @Mixin(BlockBehaviour.BlockStateBase.class)
 abstract class GiantTouchMixin {
 	@Inject(method = "entityInside", at = @At("HEAD"), cancellable = true)
-	private void shrinkbeyond$brushAside(Level level, BlockPos pos, Entity entity, CallbackInfo info) {
+	private void shrinkbeyond$brushAside(Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effects, boolean precise, CallbackInfo info) {
 		if (!GiantSize.isGiant(entity)) {
 			return;
 		}

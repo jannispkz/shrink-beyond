@@ -44,14 +44,14 @@ final class Specks {
 	}
 
 	static void draw(Depth depth, Camera camera, Vec3 movement, double time) {
-		Vec3 at = camera.getPosition();
+		Vec3 at = camera.position();
 		Look look = look(depth, at);
 		if (look == null) {
 			return;
 		}
 		Vec3 offset = at.subtract(look.drift.scale(time));
 		Vec3 trail = movement.scale(movement.length() > 0.25 ? 0.8 : 0.0);
-		Vec3 up = new Vec3(camera.getUpVector());
+		Vec3 up = new Vec3(camera.upVector());
 		Glow.draw(true, false, buffer -> {
 			RandomSource random = RandomSource.create(99);
 			for (int i = 0; i < COUNT; i++) {

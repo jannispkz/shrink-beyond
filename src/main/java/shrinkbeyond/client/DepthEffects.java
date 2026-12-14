@@ -1,26 +1,21 @@
 package shrinkbeyond.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.DimensionSpecialEffects;
-import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.client.renderer.state.LightmapRenderState;
 import net.minecraft.util.Mth;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
-import net.minecraftforge.client.event.RenderBlockScreenEffectEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.GapGenerator;
+import shrinkbeyond.giant.SkyBodies;
 import shrinkbeyond.size.TinySize;
 
 /** The sky, the fog and the colours of the small worlds. */
@@ -35,42 +30,18 @@ public final class DepthEffects {
 	private static final Vec3 NIGHT = new Vec3(0.02, 0.015, 0.06);
 	private static final Vec3 LATHER = new Vec3(0.93, 0.86, 0.96);
 	/** As bright as a white block gets. */
-	private static final Vec3 WHITE = new Vec3(0.98, 0.98, 0.98);
+	private static final Vec3 WHITE = new Vec3(1.0, 1.0, 1.0);
+
+	private static final float FAR_AWAY = 100000.0F;
+	/** How much of the light of the night sky is the moon's. */
+	private static final float MOONLIGHT = 0.78F;
+	private static final Vector3f GLARE = new Vector3f(1.0F, 0.98F, 0.9F);
 
 	private DepthEffects() {
 	}
 
-	public static void register(IEventBus modBus) {
-		modBus.addListener((RegisterDimensionSpecialEffectsEvent event) -> {
-			for (Depth depth : Depth.values()) {
-				event.register(depth.level.location(), new Plain());
-			}
-			event.register(Depth.GAP.level.location(), new Plain() {
-				@Override
-				public boolean renderSky(ClientLevel level, int ticks, float partialTick, Camera camera, Matrix4f view, boolean isFoggy, Runnable setupFog) {
-					if (OldPlace.isKnown()) {
-						OldPlace.pictures().draw(view, (float) (1.0 - gapDepth(camera, 10.0, 110.0)), 1.0F);
-					}
-					return true;
-				}
-
-				@Override
-				public void adjustLightmapColors(ClientLevel level, float partialTick, float skyDarken, float flicker, float skyLight, int blockLight, int sky, Vector3f colours) {
-					// As dark as it was in the place above, except for what glows.
-					Vec3 light = OldPlace.light();
-					float glow = blockLight / 15.0F;
-					colours.mul(Math.max((float) light.x, glow), Math.max((float) light.y, glow), Math.max((float) light.z, glow));
-				}
-			});
-			event.register(Depth.ATOMS.level.location(), new Plain() {
-				@Override
-				public boolean renderSky(ClientLevel level, int ticks, float partialTick, Camera camera, Matrix4f view, boolean isFoggy, Runnable setupFog) {
-					BlurrySky.draw(view, ticks + partialTick);
-					return true;
-				}
-			});
-		});
-		MinecraftForge.EVENT_BUS.addListener((ViewportEvent.ComputeFogColor event) -> {
+	public static void register() {
+		ViewportEvent.ComputeFogColor.BUS.addListener(event -> {
 			Vec3 colour = fogColour(event.getCamera());
 			if (colour != null) {
 				event.setRed((float) colour.x);
@@ -78,55 +49,80 @@ public final class DepthEffects {
 				event.setBlue((float) colour.z);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((ViewportEvent.RenderFog event) -> {
-			float[] distances = fogDistances(event.getCamera(), event.getMode() == FogRenderer.FogMode.FOG_SKY);
+		ViewportEvent.RenderFog.BUS.addListener(event -> {
+			FogData fog = event.getData();
+			float[] distances = fogDistances(event.getCamera());
 			if (distances != null) {
-				event.setNearPlaneDistance(distances[0]);
-				event.setFarPlaneDistance(distances[1]);
-				event.setCanceled(true);
+				fog.renderDistanceStart = distances[0];
+				fog.renderDistanceEnd = distances[1];
+				// The game has a second fog, as a ball around the player. Whichever is thicker counts.
+				fog.environmentalStart = FAR_AWAY;
+				fog.environmentalEnd = FAR_AWAY * 2.0F;
 			} else if (event.getType() == FogType.LAVA || event.getType() == FogType.POWDER_SNOW) {
 				// In there, someone tiny sees as many pixels far as someone big sees blocks.
-				Entity entity = event.getCamera().getEntity();
+				Entity entity = event.getCamera().entity();
 				if (TinySize.isTiny(entity) && !entity.isSpectator()) {
-					event.scaleNearPlaneDistance((float) TinySize.TINY_SCALE);
-					event.scaleFarPlaneDistance((float) TinySize.TINY_SCALE);
-					event.setCanceled(true);
+					fog.environmentalStart *= (float) TinySize.TINY_SCALE;
+					fog.environmentalEnd *= (float) TinySize.TINY_SCALE;
 				}
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
-			Depth depth = depth();
-			if (depth != null && event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-				drawGlow(depth, event.getCamera(), event.getPartialTick());
-			} else if (depth == Depth.INSIDE && event.getStage() == RenderLevelStageEvent.Stage.AFTER_WEATHER) {
-				HoopView.draw(event);
-			}
-		});
 		// The water among the microbes is red, not blue.
-		MinecraftForge.EVENT_BUS.addListener((RenderBlockScreenEffectEvent event) -> {
-			if (event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.WATER && depth() == Depth.MICROBES) {
-				event.setCanceled(true);
-			}
-		});
+		ScreenCovers.hideWater(event -> depth() == Depth.MICROBES);
 	}
 
-	private static void drawGlow(Depth depth, Camera camera, float partialTick) {
+	/** What shines by itself in the small worlds, like the dust in the gap. */
+	static void drawGlow(Camera camera, float partialTick) {
 		Minecraft client = Minecraft.getInstance();
+		Depth depth = depth();
+		if (depth == null) {
+			return;
+		}
 		// Counted in a way that stays smooth after days of playing.
 		double time = client.level.getGameTime() % 100000 + partialTick;
-		Entity viewer = camera.getEntity();
+		Entity viewer = camera.entity();
 		Vec3 movement = new Vec3(viewer.getX() - viewer.xOld, viewer.getY() - viewer.yOld, viewer.getZ() - viewer.zOld);
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, TravelView.progress());
-		Specks.draw(depth, camera, movement.length() > 8.0 ? Vec3.ZERO : movement, time);
-		switch (depth) {
-			case ATOMS -> Electrons.draw(camera.getPosition(), time);
-			case STRINGS -> Loops.strings(camera.getPosition(), time);
-			case FOAM -> Loops.bubbles(camera.getPosition(), time);
-			case WHITE -> HomeLight.draw(camera.getPosition(), time);
-			default -> {
+		Brush.tinted(1.0F, 1.0F, 1.0F, TravelView.progress(), () -> {
+			Specks.draw(depth, camera, movement.length() > 8.0 ? Vec3.ZERO : movement, time);
+			switch (depth) {
+				case ATOMS -> Electrons.draw(camera.position(), time);
+				case STRINGS -> Loops.strings(camera.position(), time);
+				case FOAM -> Loops.bubbles(camera.position(), time);
+				case WHITE -> HomeLight.draw(camera.position(), time);
+				default -> {
+				}
+			}
+		});
+		if (depth == Depth.INSIDE) {
+			HoopView.draw(camera, partialTick);
+		}
+	}
+
+	/** Called when the game has worked out how bright everything is. */
+	public static void light(LightmapRenderState light, float partialTick) {
+		ClientLevel level = Minecraft.getInstance().level;
+		if (level == null) {
+			return;
+		}
+		if (isInGap()) {
+			// As dark as it was in the place above, except for what glows.
+			Vector3f place = OldPlace.light().toVector3f();
+			light.ambientColor = new Vector3f(light.ambientColor).mul(place);
+			light.skyLightColor = new Vector3f(light.skyLightColor).mul(place);
+		} else if (SkyBodies.hasSky(level)) {
+			if (SkyBodies.isGone(true) || SkyBodies.isGone(false)) {
+				// A night without the moon, or without the sun that lights it, is far darker. Caves stay as they are.
+				float sun = Minecraft.getInstance().gameRenderer.mainCamera().attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, partialTick);
+				float night = Math.clamp(1.0F - (Mth.cos(sun * Mth.DEG_TO_RAD) * 2.0F + 0.2F), 0.0F, 1.0F);
+				light.skyFactor *= 1.0F - MOONLIGHT * night;
+			}
+			// While the sun is on its way back up, it lights everything around. Open air gets the most of it.
+			float glare = Homeward.glare(partialTick);
+			if (glare > 0.0F) {
+				light.skyFactor = Mth.lerp(0.9F * glare, light.skyFactor, 1.2F);
+				light.skyLightColor = new Vector3f(light.skyLightColor).lerp(GLARE, 0.9F * glare);
 			}
 		}
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 	}
 
 	@Nullable
@@ -136,8 +132,8 @@ public final class DepthEffects {
 	}
 
 	/** How deep the camera is in the gap between two pixels, from 0 to 1 within this many blocks. */
-	private static double gapDepth(Camera camera, double start, double blocks) {
-		return Mth.clamp((GapGenerator.SURFACE - start - camera.getPosition().y) / blocks, 0.0, 1.0);
+	static double gapDepth(Camera camera, double start, double blocks) {
+		return Math.clamp((GapGenerator.SURFACE - start - camera.position().y) / blocks, 0.0, 1.0);
 	}
 
 	static boolean isInGap() {
@@ -166,14 +162,14 @@ public final class DepthEffects {
 	}
 
 	@Nullable
-	private static float[] fogDistances(Camera camera, boolean sky) {
+	private static float[] fogDistances(Camera camera) {
 		Depth depth = depth();
-		if (depth == null || depth != Depth.MICROBES && camera.getFluidInCamera() != FogType.NONE) {
+		if (depth == null || depth != Depth.MICROBES && camera.getFogType() != FogType.NONE) {
 			return null;
 		}
 		return switch (depth) {
 			case GAP -> {
-				double inSight = Math.min(170.0, Minecraft.getInstance().gameRenderer.getRenderDistance() - 4.0);
+				double inSight = Math.min(170.0, Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0 - 4.0);
 				yield new float[] {(float) Mth.lerp(gapDepth(camera, 4.0, 40.0), inSight * 0.4, 0.0), (float) Mth.lerp(gapDepth(camera, 60.0, 60.0), inSight, Math.min(inSight, 90.0))};
 			}
 			case MICROBES -> new float[] {-6.0F, 62.0F};
@@ -185,22 +181,5 @@ public final class DepthEffects {
 			// White floor in white fog looks the same as no fog, but hides the flickering far away.
 			case WHITE -> new float[] {12.0F, 32.0F};
 		};
-	}
-
-	/** No sun, moon or clouds. Everything further away disappears in the fog. */
-	private static class Plain extends DimensionSpecialEffects {
-		private Plain() {
-			super(Float.NaN, false, SkyType.NONE, false, false);
-		}
-
-		@Override
-		public Vec3 getBrightnessDependentFogColor(Vec3 colour, float brightness) {
-			return colour;
-		}
-
-		@Override
-		public boolean isFoggyAt(int x, int z) {
-			return false;
-		}
 	}
 }

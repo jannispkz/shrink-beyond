@@ -3,7 +3,6 @@ package shrinkbeyond.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.phys.Vec3;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.size.TinyNameTag;
@@ -14,12 +13,8 @@ public final class NameTags {
 	private NameTags() {
 	}
 
-	/** Changes what is drawn from here on, so that the name the game draws at its own size comes out right. */
-	public static void fit(Entity wearer, PoseStack pose, float partialTick) {
-		Vec3 head = wearer.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, wearer.getViewYRot(partialTick));
-		if (head == null) {
-			return;
-		}
+	/** Changes what is drawn from here on, so that the name the game draws at its own size over their head comes out right. */
+	public static void fit(Entity wearer, Vec3 head, PoseStack pose) {
 		double size = sizeOf(wearer);
 		// Someone on their own shoulder is close enough to read at their own size.
 		Entity reader = Minecraft.getInstance().getCameraEntity();

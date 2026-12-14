@@ -12,17 +12,16 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.SleepingTimeCheckEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.common.util.Result;
 
 /** A bed is not made for a giant. They get as far as lying down on it, and then it gives way. */
 public final class Beds {
@@ -38,48 +37,48 @@ public final class Beds {
 	}
 
 	public static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> onUse(event));
-		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> tick());
+		PlayerInteractEvent.RightClickBlock.BUS.addListener(Beds::onUse);
+		TickEvent.ServerTickEvent.Post.BUS.addListener(event -> tick());
 		// Otherwise the game gets them up again right away during the day.
-		MinecraftForge.EVENT_BUS.addListener((SleepingTimeCheckEvent event) -> {
+		SleepingTimeCheckEvent.BUS.addListener(event -> {
 			if (LYING.containsKey(event.getEntity().getUUID())) {
-				event.setResult(Event.Result.ALLOW);
+				event.setResult(Result.ALLOW);
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> LYING.remove(event.getEntity().getUUID()));
-		MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> LYING.clear());
+		PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> LYING.remove(event.getEntity().getUUID()));
+		ServerStoppedEvent.BUS.addListener(event -> LYING.clear());
 	}
 
-	private static void onUse(PlayerInteractEvent.RightClickBlock event) {
+	private static boolean onUse(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
 		Level level = event.getLevel();
 		BlockPos pos = event.getPos();
 		BlockState state = level.getBlockState(pos);
 		// Where beds blow up, they still do.
-		if (!(state.getBlock() instanceof BedBlock) || !BedBlock.canSetSpawn(level) || !GiantSize.isGiant(player)
+		if (!(state.getBlock() instanceof AbstractBedBlock bed) || bed.getBedRule(level, pos).destroyOnUse() || !GiantSize.isGiant(player)
 			|| player.isSpectator() || !player.mayBuild() || !Crushing.isAllowed(level)) {
-			return;
+			return false;
 		}
 		// Sneaking with something in hand uses that instead, as with every other block.
 		if (player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) {
-			return;
+			return false;
 		}
-		event.setCanceled(true);
 		event.setCancellationResult(InteractionResult.SUCCESS);
 		if (player instanceof ServerPlayer giant) {
-			lieDown(giant, state.getValue(BedBlock.PART) == BedPart.HEAD ? pos : pos.relative(state.getValue(BedBlock.FACING)));
+			lieDown(giant, state.getValue(AbstractBedBlock.PART) == BedPart.HEAD ? pos : pos.relative(state.getValue(AbstractBedBlock.FACING)));
 		}
+		return true;
 	}
 
 	private static void lieDown(ServerPlayer giant, BlockPos head) {
-		if (!(giant.level().getBlockState(head).getBlock() instanceof BedBlock) || giant.isSleeping()
+		if (!(giant.level().getBlockState(head).getBlock() instanceof AbstractBedBlock) || giant.isSleeping()
 			|| LYING.containsKey(giant.getUUID()) || GiantSize.isChanging(giant)) {
 			return;
 		}
 		Vec3 stood = giant.position();
 		giant.startSleeping(head);
 		LYING.put(giant.getUUID(), new Lying(giant, head, stood, 0));
-		creak(giant.serverLevel(), head, 0.7F);
+		creak(giant.level(), head, 0.7F);
 	}
 
 	private static void tick() {
@@ -90,7 +89,7 @@ public final class Beds {
 				LYING.remove(giant.getUUID());
 			} else if (ticks < HOLDS && giant.isSleeping()) {
 				if (ticks == HOLDS / 2) {
-					creak(giant.serverLevel(), lying.bed, 0.5F);
+					creak(giant.level(), lying.bed, 0.5F);
 				}
 				LYING.put(giant.getUUID(), new Lying(giant, lying.bed, lying.stood, ticks));
 			} else {
@@ -102,8 +101,8 @@ public final class Beds {
 
 	private static void giveWay(Lying lying) {
 		ServerPlayer giant = lying.giant;
-		ServerLevel level = giant.serverLevel();
-		if (level.getBlockState(lying.bed).getBlock() instanceof BedBlock && Crushing.mayBreak(giant, lying.bed)) {
+		ServerLevel level = giant.level();
+		if (level.getBlockState(lying.bed).getBlock() instanceof AbstractBedBlock && Crushing.mayBreak(giant, lying.bed)) {
 			// The bed itself drops, the half it takes with it does not.
 			level.destroyBlock(lying.bed, true, giant);
 			level.playSound(null, lying.bed, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.0F, 0.8F);

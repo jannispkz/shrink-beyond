@@ -4,11 +4,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraft.world.entity.animal.SnowGolem;
+import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -47,14 +48,14 @@ public final class LittleGolems {
 		Mob golem;
 		int middle;
 		if (match != null) {
-			golem = EntityType.SNOW_GOLEM.create(level);
+			golem = EntityTypes.SNOW_GOLEM.create(level, EntitySpawnReason.TRIGGERED);
 			middle = 0;
 		} else {
 			match = shapes.shrinkbeyond$ironGolem().find(pixels, pumpkin);
 			if (match == null) {
 				return;
 			}
-			IronGolem iron = EntityType.IRON_GOLEM.create(level);
+			IronGolem iron = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.TRIGGERED);
 			if (iron != null) {
 				iron.setPlayerCreated(true);
 			}
@@ -74,7 +75,7 @@ public final class LittleGolems {
 			return;
 		}
 		Vec3 at = new Vec3(feet.getX() + 0.5, feet.getY() + 0.05, feet.getZ() + 0.5).scale(1.0 / PixelGrid.SIZE);
-		golem.moveTo(at.x, at.y, at.z, 0.0F, 0.0F);
+		golem.snapTo(at.x, at.y, at.z, 0.0F, 0.0F);
 		TinyAnimals.shrink(golem);
 		level.addFreshEntity(golem);
 	}

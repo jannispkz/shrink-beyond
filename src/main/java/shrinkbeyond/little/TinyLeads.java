@@ -4,12 +4,10 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
@@ -23,22 +21,13 @@ public final class TinyLeads {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+		PlayerInteractEvent.EntityInteractSpecific.BUS.addListener(event -> {
 			InteractionResult result = use(event.getEntity(), event.getTarget(), event.getItemStack());
 			if (result != null) {
 				event.setCancellationResult(result);
-				event.setCanceled(true);
+				return true;
 			}
-		});
-		// An armour stand takes the click for itself, unless it is a name tag it knows.
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteractSpecific event) -> {
-			if (event.getTarget() instanceof ArmorStand stand && TinyItem.grow(event.getItemStack()).is(Items.NAME_TAG)) {
-				InteractionResult result = use(event.getEntity(), stand, event.getItemStack());
-				if (result != null) {
-					event.setCancellationResult(result);
-					event.setCanceled(true);
-				}
-			}
+			return false;
 		});
 	}
 
@@ -51,14 +40,14 @@ public final class TinyLeads {
 			return null;
 		}
 		Item item = TinyItem.grow(stack).getItem();
-		boolean client = player.level().isClientSide;
-		if (item == Items.LEAD && target instanceof Leashable leashable && leashable.getLeashHolder() != player && leashable.canHaveALeashAttachedToIt()) {
+		boolean client = player.level().isClientSide();
+		if (item == Items.LEAD && target instanceof Leashable leashable && leashable.getLeashHolder() != player && leashable.canBeLeashed()) {
 			if (!client) {
 				leashable.setLeashedTo(player, true);
 				target.getPersistentData().putBoolean(TINY, true);
 				stack.consume(1, player);
 			}
-			return InteractionResult.sidedSuccess(client);
+			return InteractionResult.SUCCESS;
 		}
 		if (item == Items.NAME_TAG && target instanceof LivingEntity living) {
 			InteractionResult named = item.interactLivingEntity(player.hasInfiniteMaterials() ? stack.copy() : stack, player, living, player.getUsedItemHand());
@@ -69,7 +58,7 @@ public final class TinyLeads {
 
 	/** What really drops when this entity drops these. */
 	public static ItemStack dropped(Entity from, ItemStack stack) {
-		if (stack.is(Items.LEAD) && from.getPersistentData().getBoolean(TINY)) {
+		if (stack.is(Items.LEAD) && from.getPersistentData().getBooleanOr(TINY, false)) {
 			from.getPersistentData().remove(TINY);
 			return TinyItem.shrink(stack);
 		}

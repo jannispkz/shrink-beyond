@@ -5,13 +5,13 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraft.world.entity.animal.Parrot;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.animal.parrot.Parrot;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinyAnimals;
@@ -25,7 +25,7 @@ public final class TinyFood {
 	}
 
 	static void register() {
-		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+		PlayerInteractEvent.EntityInteractSpecific.BUS.addListener(event -> {
 			Player player = event.getEntity();
 			ItemStack held = player.getItemInHand(event.getHand());
 			Entity target = event.getTarget();
@@ -33,9 +33,10 @@ public final class TinyFood {
 				&& (target instanceof Animal animal && isFor(animal, TinyItem.grow(held))
 					// And a tiny ingot mends a little iron golem.
 					|| target instanceof IronGolem && TinyItem.grow(held).is(Items.IRON_INGOT))) {
-				event.setCancellationResult(give(player, event.getHand(), target));
-				event.setCanceled(true);
+				event.setCancellationResult(give(player, event.getHand(), target, event.getLocalPos()));
+				return true;
 			}
+			return false;
 		});
 	}
 
@@ -52,12 +53,12 @@ public final class TinyFood {
 	}
 
 	/** Lets the game do all of it with the normal food, and what is left is tiny again. */
-	private static InteractionResult give(Player player, InteractionHand hand, Entity animal) {
+	private static InteractionResult give(Player player, InteractionHand hand, Entity animal, Vec3 location) {
 		ItemStack tiny = player.getItemInHand(hand);
 		ItemStack normal = TinyItem.grow(tiny).copy();
 		ItemStack untouched = normal.copy();
 		player.setItemInHand(hand, normal);
-		InteractionResult result = animal.interact(player, hand);
+		InteractionResult result = animal.interact(player, hand, location);
 		ItemStack left = player.getItemInHand(hand);
 		player.setItemInHand(hand, ItemStack.matches(left, untouched) ? tiny : TinyItem.shrink(left));
 		return result;

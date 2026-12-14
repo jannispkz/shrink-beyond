@@ -8,10 +8,11 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -20,15 +21,18 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import shrinkbeyond.Saving;
 
 /**
  * What there is to see inside a chest or the like: the walls, and what is stored there. It is there while someone
  * tiny is in it, while it is open, and for as long as it has holes, and it tells everyone's game what to draw.
  */
 public class Hideout extends Entity {
-	private static final EntityDataAccessor<CompoundTag> ITEMS = SynchedEntityData.defineId(Hideout.class, EntityDataSerializers.COMPOUND_TAG);
+	private static final EntityDataAccessor<CompoundTag> ITEMS = SynchedEntityData.defineId(Hideout.class, Saving.SYNCED);
 
-	private static final EntityDataAccessor<CompoundTag> HOLES = SynchedEntityData.defineId(Hideout.class, EntityDataSerializers.COMPOUND_TAG);
+	private static final EntityDataAccessor<CompoundTag> HOLES = SynchedEntityData.defineId(Hideout.class, Saving.SYNCED);
 	/** Long enough for a lid that was just clicked to start opening. */
 	private static final int SETTLE_TICKS = 10;
 
@@ -44,7 +48,7 @@ public class Hideout extends Entity {
 	public void tick() {
 		super.tick();
 		BlockPos pos = this.blockPosition();
-		if (this.level().isClientSide) {
+		if (this.level().isClientSide()) {
 			this.showHoles(pos);
 			return;
 		}
@@ -75,7 +79,7 @@ public class Hideout extends Entity {
 		if (entity == null) {
 			return;
 		}
-		BitSet dug = Shells.unpack(this.entityData.get(HOLES).getIntArray("Pixels"));
+		BitSet dug = Shells.unpack(this.entityData.get(HOLES).getIntArray("Pixels").orElseGet(() -> new int[0]));
 		if (!dug.equals(Shells.dug(entity))) {
 			((Shells.Holder) entity).shrinkbeyond$setDug(dug);
 			BlockState state = entity.getBlockState();
@@ -85,7 +89,7 @@ public class Hideout extends Entity {
 
 	/** It is part of the block, not something that can be got rid of on its own. */
 	@Override
-	public void kill() {
+	public void kill(ServerLevel level) {
 	}
 
 	void welcome(Player player) {
@@ -102,7 +106,7 @@ public class Hideout extends Entity {
 			for (int slot = 0; slot < container.getContainerSize(); slot++) {
 				ItemStack stack = container.getItem(slot);
 				if (!stack.isEmpty()) {
-					found.put(Integer.toString(slot), stack.save(this.registryAccess()));
+					found.put(Integer.toString(slot), Saving.item(this.registryAccess(), stack));
 				}
 			}
 		}
@@ -113,8 +117,8 @@ public class Hideout extends Entity {
 	public Map<Integer, ItemStack> items() {
 		CompoundTag saved = this.entityData.get(ITEMS);
 		Map<Integer, ItemStack> items = new HashMap<>();
-		for (String slot : saved.getAllKeys()) {
-			items.put(Integer.parseInt(slot), ItemStack.parseOptional(this.registryAccess(), saved.getCompound(slot)));
+		for (String slot : saved.keySet()) {
+			items.put(Integer.parseInt(slot), Saving.item(this.registryAccess(), saved.getCompoundOrEmpty(slot)));
 		}
 		return items;
 	}
@@ -126,10 +130,15 @@ public class Hideout extends Entity {
 	}
 
 	@Override
-	protected void addAdditionalSaveData(CompoundTag tag) {
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		return false;
 	}
 
 	@Override
-	protected void readAdditionalSaveData(CompoundTag tag) {
+	protected void addAdditionalSaveData(ValueOutput output) {
+	}
+
+	@Override
+	protected void readAdditionalSaveData(ValueInput input) {
 	}
 }

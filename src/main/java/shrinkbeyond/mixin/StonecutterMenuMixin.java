@@ -6,7 +6,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.SelectableRecipe;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,7 +27,7 @@ abstract class StonecutterMenuMixin {
 	Slot inputSlot;
 
 	@Shadow
-	private List<RecipeHolder<StonecutterRecipe>> recipes;
+	private SelectableRecipe.SingleInputSet<StonecutterRecipe> recipesForInput;
 
 	/**
 	 * Every tiny thing is the same item, so the list of cuts would stay when one is swapped for another. And what a
@@ -43,11 +43,11 @@ abstract class StonecutterMenuMixin {
 	}
 
 	@Inject(method = "setupRecipeList", at = @At("TAIL"))
-	private void shrinkbeyond$cutToTiny(Container container, ItemStack stack, CallbackInfo info) {
+	private void shrinkbeyond$cutToTiny(ItemStack stack, CallbackInfo info) {
 		if ((Object) this instanceof LittleStonecutter && LittleStonecutter.canCut(stack)) {
-			List<RecipeHolder<StonecutterRecipe>> cuts = new ArrayList<>(this.recipes);
+			List<SelectableRecipe.SingleInputEntry<StonecutterRecipe>> cuts = new ArrayList<>(this.recipesForInput.entries());
 			cuts.addFirst(LittleStonecutter.recipeFor(stack));
-			this.recipes = cuts;
+			this.recipesForInput = new SelectableRecipe.SingleInputSet<>(cuts);
 		}
 	}
 }
