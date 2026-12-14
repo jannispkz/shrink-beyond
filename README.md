@@ -6,7 +6,7 @@
 
 **Eat a red mushroom and you are as small as a single pixel.**
 
-A mod for Minecraft 1.21.1 on Forge. [Download the latest version](https://github.com/jannispkz/shrink-beyond/releases/latest)
+A mod for Minecraft 26.4 and 1.21.1 on Forge. [Download the latest version](https://github.com/jannispkz/shrink-beyond/releases)
 
 <img src="docs/media/shrink.webp" width="100%" alt="A player eats a red mushroom next to a tiny village, shrinks, and walks into it">
 
@@ -44,7 +44,7 @@ Made for survival with friends. Everything uses normal items, the normal invento
 <img src="docs/media/bee.webp" width="100%" alt="A tiny player rides a bee over a tiny village and the cherry trees behind it">
 
 - Win over a rabbit, a chicken or a bee with normal food it likes, then climb on with an empty hand. Rabbits are fast and leap high, chickens glide down from any height, and bees fly where you look.
-- Spiders your size come out in the dark, and they climb after you. Light keeps them away, and `/gamerule tinyMonsters false` turns them off.
+- Spiders your size come out in the dark, and they climb after you. Light keeps them away, and a game rule turns them off.
 - Hide in grass, flowers and leaves. Monsters lose sight of you there, as long as you do not sprint.
 - Somebody tiny was here before you. Look closely at the feet of trees, next to flowers, and in and around village houses.
 
@@ -75,7 +75,7 @@ Eat a brown mushroom at your normal size and you are 4 times as big. Eat another
 - Crouch to be careful. You then hurt nobody and break nothing while walking, and a punch takes just one block.
 - Keep eating and see how far it goes.
 
-Protected land stays safe from giants and from tiny players. If your friends like their houses, turn the damage off with `/gamerule giantStomping false`.
+Protected land stays safe from giants and from tiny players. If your friends like their houses, turn the damage off with a game rule.
 
 ## Go beyond
 
@@ -98,11 +98,20 @@ Once you are tiny, hold **,** (comma) to shrink even further. The cracks between
 - Lost your mushrooms? Nibble one that grows in the world. In the End, hold the bigger key to grow all the way back.
 - You can change all keys in the controls menu. It also shows the right letters for your keyboard: on a German one, undo is Ctrl+Y.
 
+## Game rules
+
+| Minecraft 26.4 | Minecraft 1.21.1 | What `false` does |
+|---|---|---|
+| `/gamerule shrinkbeyond:giant_stomping false` | `/gamerule giantStomping false` | Giants break nothing |
+| `/gamerule shrinkbeyond:tiny_monsters false` | `/gamerule tinyMonsters false` | No spiders your size |
+
 ## Install
 
-1. Install [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.21.1.html) 52.1.20 or newer for Minecraft 1.21.1.
-2. Put the [latest version](https://github.com/jannispkz/shrink-beyond/releases/latest) of the mod into your `mods` folder.
+1. Install Forge: [67.0.4](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.4.html) or newer for Minecraft 26.4, or [52.1.20](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.21.1.html) or newer for Minecraft 1.21.1.
+2. Put the [latest version](https://github.com/jannispkz/shrink-beyond/releases) of the mod for your Minecraft version into your `mods` folder.
 3. Playing with friends? The server and every player need the mod, all in the same version.
+
+A world from Minecraft 1.21.1 can move to 26.4 with everything tiny in it. Make a copy of the world first, there is no way back.
 
 What changed in each version is in the [changelog](CHANGELOG.md).
 

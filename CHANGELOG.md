@@ -4,6 +4,17 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+## 2.2.0 for Minecraft 26.4
+
+Everything from the version for Minecraft 1.21.1 is in here, and it plays the same.
+
+- **Bring your world along.** Open a world from 1.21.1 in Minecraft 26.4 and everything tiny you built is still there, with what is in the chests and what you carry. Make a copy of the world first, there is no way back to 1.21.1.
+- **The new blocks come in your size too.** Little shelves show three tiny things, little copper chests and copper golem statues change with age, and little eyeblossoms open at night.
+- Tiny spears reach as far as they are long, for giants too, and a lunge takes you as far as it should for your size.
+- Sit on little cushions, throw tiny ice balls, and watch out for little icicles and spikes above you.
+- Thin ice holds you while you are tiny, and a geyser throws you higher the smaller you are.
+- The game rules are now called `shrinkbeyond:giant_stomping` and `shrinkbeyond:tiny_monsters`, as Minecraft wants it. A world you bring along keeps what you had set.
+
 ## 2.2.0
 
 Update the server and every player together: this version cannot play with older ones.

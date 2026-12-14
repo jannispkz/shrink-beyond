@@ -28,3 +28,14 @@ A tag with a dash, such as `v1.1.0-test`, makes a pre-release, which Jlauncher s
 The same run then uploads that release to CurseForge (`.github/workflows/curseforge.yml`, with the repository secret `CURSEFORGE_TOKEN`) and to Modrinth (`.github/workflows/modrinth.yml`, with `MODRINTH_TOKEN`). Pre-releases do not go there. If only one of those jobs fails, re-run the failed job. Never upload the same version twice, CurseForge would list both.
 
 Both pages show the README. Modrinth gets it with every release. CurseForge has no way to send it there: when the README changed, run `python3 tools/store_page.py curseforge` and paste the result into the project's description there, in Markdown mode. Pictures come from GitHub and need no new paste.
+
+### Minecraft versions
+
+`main` is the mod for Minecraft 1.21.1, the branch `26.4` is the mod for Minecraft 26.4. Both have the same features. A change goes into `main` first and is then merged into `26.4` (`git merge main`). `README.md` is the same text for both, so change it in both.
+
+A release for 26.4 is the same steps on the branch `26.4`, with these differences:
+
+- In `CHANGELOG.md` the section is called "2.2.0 for Minecraft 26.4". `build.gradle` has only the number.
+- The tag is `v2.2.0+26.4`. The plus keeps it from becoming the latest release on GitHub, because Jlauncher installs that one and is on 1.21.1.
+
+The number says what is in it: 2.2.0 and 2.2.0 for Minecraft 26.4 have the same features.
