@@ -57,14 +57,17 @@ jobs:
             exit
           fi
           section() { awk -v head="## $1" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md; }
-          name="${tag#v}"
-          name="${name/+/ for Minecraft }"
+          version="${tag#v}"
+          minecraft="$(jq -r '.parts["net.minecraft"]' pack.json)"
+          # Both stores list the release under this title too.
+          name="${version%+*} for $minecraft"
           notes="$(section "$name")"
+          [ -n "$notes" ] || notes="$(section "${version%+*}")"
           [ -n "$notes" ] || notes="$(section Unreleased)"
           pre=""
           latest=""
           case "$tag" in *-*) pre=--prerelease ;; *+*) latest=--latest=false ;; esac
-          gh release create "$tag" build/libs/*.jar pack.json --verify-tag --title "$name" --notes "$notes" $pre $latest
+          gh release create "$tag" build/libs/*.jar pack.json --verify-tag --title "Shrink Beyond $name" --notes "$notes" $pre $latest
           echo "new=$([ -n "$pre" ] || echo yes)" >> "$GITHUB_OUTPUT"
 
   curseforge:
