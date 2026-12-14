@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.IntSupplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import shrinkbeyond.config.Settings;
 
 /**
  * Digging that is too much for one tick, like a huge crater or a way through a mountain. It is done column by column, the
@@ -15,7 +16,6 @@ import net.minecraft.server.level.ServerPlayer;
 final class Earthworks {
 	/** Work is counted in blocks looked at, and taking one away is as much work as looking at this many. */
 	static final int TAKEN = 16;
-	private static final int PER_TICK = 3000 * TAKEN;
 
 	private static final List<Earthworks> WAITING = new ArrayList<>();
 
@@ -47,12 +47,16 @@ final class Earthworks {
 	/** @param end runs when the last column is done, and also when the rest is called off */
 	static void start(ServerPlayer giant, boolean plowing, List<IntSupplier> columns, Runnable end) {
 		Earthworks works = new Earthworks(giant, plowing, columns, end);
-		works.dig(PER_TICK);
+		works.dig(perTick());
 		if (works.columns.isEmpty()) {
 			end.run();
 		} else {
 			WAITING.add(works);
 		}
+	}
+
+	private static int perTick() {
+		return Settings.ofServer().blocksPerTick() * TAKEN;
 	}
 
 	/** Whether the way this giant shoved through is still giving way. */
@@ -61,7 +65,7 @@ final class Earthworks {
 	}
 
 	static void tick() {
-		int left = PER_TICK;
+		int left = perTick();
 		Iterator<Earthworks> waiting = WAITING.iterator();
 		while (waiting.hasNext() && left > 0) {
 			Earthworks works = waiting.next();

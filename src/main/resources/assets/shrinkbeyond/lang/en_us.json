@@ -14,6 +14,7 @@
   "key.shrinkbeyond.undo": "Undo",
   "key.shrinkbeyond.left_hip": "Press left hip (hold): smaller",
   "key.shrinkbeyond.right_hip": "Press right hip (hold): bigger",
+  "message.shrinkbeyond.biggest": "You cannot get any bigger than this",
   "message.shrinkbeyond.smallest": "You cannot get any smaller than this",
   "message.shrinkbeyond.popped_up": "That was too much. You popped back up one size",
   "message.shrinkbeyond.hip_needs_red": "Eat a red mushroom first",

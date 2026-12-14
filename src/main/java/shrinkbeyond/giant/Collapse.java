@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.Vec3;
+import shrinkbeyond.config.Settings;
 
 /**
  * A building coming down. Everything holding on to what the giant touched falls with it, from the top and spread over a
@@ -36,7 +37,8 @@ import net.minecraft.world.phys.Vec3;
 public final class Collapse {
 	/** So that a whole village does not come down at once. */
 	private static final int LARGEST = 4000;
-	private static final int BLOCKS_PER_TICK = 600;
+	/** A block that comes down is more work than one that is dug, as many times as this. */
+	private static final int WORK = 5;
 	private static final int MOST_FLYING = 60;
 	/** Fewer blocks than this just break, otherwise rubble would keep landing on the giant and flying off again. */
 	private static final int WORTH_THROWING = 12;
@@ -133,7 +135,7 @@ public final class Collapse {
 	}
 
 	static void tick() {
-		int left = BLOCKS_PER_TICK;
+		int left = Math.max(1, Settings.ofServer().blocksPerTick() / WORK);
 		Iterator<Collapse> falling = FALLING.iterator();
 		while (falling.hasNext() && left > 0) {
 			Collapse collapse = falling.next();

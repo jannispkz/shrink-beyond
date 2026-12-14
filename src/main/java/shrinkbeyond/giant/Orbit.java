@@ -37,6 +37,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.Sounds;
+import shrinkbeyond.config.Limits;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.depth.Trip;
 import shrinkbeyond.mixin.ItemThrowerAccessor;
@@ -126,6 +127,7 @@ public final class Orbit {
 	public static boolean canEnter(ServerPlayer player) {
 		return player.level().dimension() == Level.OVERWORLD
 			&& GiantSize.scaleOf(player) >= GiantSize.COLOSSAL * 0.99
+			&& Limits.canGrow(player)
 			&& !GiantSize.isChanging(player)
 			&& !player.isSpectator()
 			&& !PAINTING.contains(player.getUUID())

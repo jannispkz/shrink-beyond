@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.PipeBlock;
+import net.minecraft.world.level.block.WaterloggedTransparentBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -55,6 +56,12 @@ public final class Openings {
 		TinyShapes.gaps(state -> state.is(BlockTags.BARS), Openings::bars);
 		TinyShapes.gaps(Windows::isHoledDoor, Windows::door);
 		TinyShapes.gaps(Windows::isHoledTrapdoor, Windows::trapdoor);
+	}
+
+	/** Whether this only keeps someone tiny out where the server says so: something to close a way off with, that has holes. */
+	public static boolean isBarrier(BlockState state) {
+		return state.getBlock() instanceof FenceBlock || state.getBlock() instanceof FenceGateBlock && !state.getValue(FenceGateBlock.OPEN)
+			|| state.is(Blocks.IRON_BARS) || state.getBlock() instanceof WaterloggedTransparentBlock || Windows.isHoledDoor(state) || Windows.isHoledTrapdoor(state);
 	}
 
 	/**

@@ -366,7 +366,7 @@ public final class GiantHand {
 	/** A fist that size does not stop at the one creature it was aimed at. */
 	public static void sweep(ServerPlayer giant, LivingEntity target) {
 		int width = width(giant);
-		if (width == 1 || !Crushing.isAllowed(giant.level())) {
+		if (width == 1) {
 			return;
 		}
 		Vec3 from = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
@@ -380,7 +380,7 @@ public final class GiantHand {
 	}
 
 	private static boolean canHit(ServerPlayer giant, LivingEntity victim) {
-		if (victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof ArmorStand || giant.hasIndirectPassenger(victim)) {
+		if (!Crushing.isHurting(victim) || victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof ArmorStand || giant.hasIndirectPassenger(victim)) {
 			return false;
 		}
 		if (victim instanceof Player player && (player.isCreative() || !giant.canHarmPlayer(player) || !giant.level().isPvpAllowed())) {

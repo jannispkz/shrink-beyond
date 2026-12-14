@@ -15,6 +15,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import shrinkbeyond.car.ToyCars;
 import shrinkbeyond.circuit.Circuits;
 import shrinkbeyond.client.ShrinkBeyondClient;
+import shrinkbeyond.config.ServerConfig;
 import shrinkbeyond.depth.Depths;
 import shrinkbeyond.giant.Beds;
 import shrinkbeyond.giant.Company;
@@ -82,6 +83,7 @@ public class ShrinkBeyond {
 		Depths.register(context.getModBusGroup());
 		ToyCars.register(context.getModBusGroup());
 		Network.register();
+		ServerConfig.register(context);
 		TinyItem.register(context.getModBusGroup());
 		DugBlock.register(context.getModBusGroup());
 		TinyFurnace.register(context.getModBusGroup());

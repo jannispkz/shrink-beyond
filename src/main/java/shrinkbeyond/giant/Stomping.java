@@ -456,7 +456,7 @@ public final class Stomping {
 
 	/** Giants only squash what is a lot smaller than they are, and never their own pets or what they have on a lead. */
 	private static boolean canSquish(ServerPlayer giant, LivingEntity victim) {
-		if (!Crushing.isAllowed(giant.level()) || victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof Player player && player.isCreative()) {
+		if (!Crushing.isHurting(victim) || victim == giant || !victim.isAlive() || victim.isSpectator() || victim instanceof Player player && player.isCreative()) {
 			return false;
 		}
 		if (victim instanceof ArmorStand || giant.hasIndirectPassenger(victim)) {

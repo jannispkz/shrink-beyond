@@ -19,6 +19,7 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.giant.Plowing;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.GiantArrows;
@@ -131,6 +132,7 @@ public final class Network {
 			ByteBufCodecs.BOOL, GiantWorld::sunGone, ByteBufCodecs.BOOL, GiantWorld::moonGone, ByteBufCodecs.BOOL, GiantWorld::stomping, ByteBufCodecs.BOOL, GiantWorld::frozen,
 			GiantWorld::new
 		).<RegistryFriendlyByteBuf>cast(), (world, context) -> SkyBodies.receive(world.sunGone(), world.moonGone(), world.stomping(), world.frozen()))
+		.addMain(Settings.class, Settings.STREAM_CODEC, (settings, context) -> Settings.setOnClient(settings))
 		.addMain(Globe.class, ByteBufCodecs.BYTE_ARRAY.<RegistryFriendlyByteBuf>cast().map(Globe::new, Globe::picture), (globe, context) -> {
 			if (FMLEnvironment.dist == Dist.CLIENT) {
 				OrbitView.paint(globe.picture());

@@ -177,7 +177,7 @@ public final class GiantTravel {
 	 * A giant who has just shrunk can be standing right over a house, which the smaller size would flatten, or inside
 	 * what it may not break. They step aside to the closest open ground.
 	 */
-	static void stepClear(ServerPlayer player) {
+	public static void stepClear(ServerPlayer player) {
 		if (!GiantSize.isGiant(player) || player.isSpectator()) {
 			return;
 		}

@@ -75,7 +75,7 @@ Eat a brown mushroom at your normal size and you are 4 times as big. Eat another
 - Crouch to be careful. You then hurt nobody and break nothing while walking, and a punch takes just one block.
 - Keep eating and see how far it goes.
 
-Protected land stays safe from giants and from tiny players. If your friends like their houses, turn the damage off with a game rule.
+Protected land stays safe from giants and from tiny players. If your friends like their houses, turn the damage off with a game rule or in the [settings](#settings-for-your-server).
 
 ## Go beyond
 
@@ -104,6 +104,24 @@ Once you are tiny, hold **,** (comma) to shrink even further. The cracks between
 |---|---|---|
 | `/gamerule shrinkbeyond:giant_stomping false` | `/gamerule giantStomping false` | Giants break nothing |
 | `/gamerule shrinkbeyond:tiny_monsters false` | `/gamerule tinyMonsters false` | No spiders your size |
+
+## Settings for your server
+
+Every world has a file `serverconfig/shrinkbeyond-server.toml` in its folder. Open it in a text editor. What you save counts right away, and nobody else needs the file.
+
+| Setting | Normally | What it does |
+|---|---|---|
+| `biggestSize` | `"unlimited"` | `"normal"` means no giants, or stop at `"4x"`, `"16x"` or `"64x"` |
+| `smallestSize` | `"unlimited"` | `"normal"` means nobody shrinks, or stop at `"tiny"` or `"speck"` |
+| `burstOut` | `true` | Growing without room breaks what is in the way |
+| `breakBlocks` | `true` | Giants break blocks by walking, landing and punching |
+| `hurtOthers` | `"everyone"` | Who giants hurt by accident: also `"creatures"` or `"nobody"` |
+| `blocksPerTick` | `3000` | How fast giants break things, lower it if the server lags |
+| `fitThroughGaps` | `true` | Tiny players fit through fences, iron bars and holes in doors |
+| `pickUpPlayers` | `true` | Bigger players can pick up smaller ones |
+| `littleHomes` | `100` | How many percent of the little homes are built in new parts of the world |
+
+Making a modpack? Put your file into the `defaultconfigs` folder, and every new world starts with it.
 
 ## Install
 

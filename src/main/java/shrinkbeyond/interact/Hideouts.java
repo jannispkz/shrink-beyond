@@ -56,6 +56,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.client.HideoutView;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.mixin.ContainerLockAccessor;
 import shrinkbeyond.pixel.PixelGrid;
@@ -352,7 +353,7 @@ public final class Hideouts {
 	@Nullable
 	public static BlockPos burstBy(ServerPlayer player) {
 		BlockPos in = around(player);
-		return in != null && player.mayBuild() && Protection.letsChange(player, in) ? in : null;
+		return in != null && Settings.ofServer().burstOut() && player.mayBuild() && Protection.letsChange(player, in) ? in : null;
 	}
 
 	/** Growing up inside one of these is the end of it. Everything in it falls out. */
