@@ -12,19 +12,20 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.interact.Carrying;
 import shrinkbeyond.interact.Touching;
 
 @Mixin(Entity.class)
 abstract class TinyBodyEntityMixin {
-	/** A player riding a player sits on their shoulder, not on top of their head. */
+	/** A player or a car riding a player sits on their shoulder, not on top of their head. */
 	@Inject(
 		method = "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",
 		at = @At("HEAD"),
 		cancellable = true
 	)
 	private void shrinkbeyond$sitOnShoulder(Entity rider, Entity.MoveFunction move, CallbackInfo info) {
-		if ((Object) this instanceof Player carrier && rider instanceof Player) {
+		if ((Object) this instanceof Player carrier && (rider instanceof Player || rider instanceof ToyCar)) {
 			Vec3 seat = Carrying.seat(carrier, rider);
 			move.accept(rider, seat.x, seat.y, seat.z);
 			info.cancel();

@@ -9,6 +9,7 @@ Changes that players notice, newest first.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
 - **You can always get bigger.** Where there is no room for your next size, you burst out of whatever is around you, as a giant too. Only what nobody can break, or what is not yours to break, still holds you back.
 - **The toy car has two seats.** Whoever gets in first drives, and the other one sits behind them.
+- **Take friends along in their toy car.** Right click a car with someone in it with an empty hand and it goes on your shoulder, with everybody in it. Sneak and right click a block to set it down there.
 - Whoever sneaks off a shoulder falls from up there, instead of standing on the ground at once. While you are tiny that does not hurt, but hopping off a giant at normal size does. A giant can still put you down gently.
 - From the shoulder of a giant you can see where you are going, and no longer only their sleeve.
 - Normal weapons hit as hard as they should while you are tiny. Before, a normal sword was no better than a fist.

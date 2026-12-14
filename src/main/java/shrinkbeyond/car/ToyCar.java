@@ -33,11 +33,15 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.interact.Carrying;
 import shrinkbeyond.play.TinyItem;
 import shrinkbeyond.size.TinySize;
 import shrinkbeyond.size.TinyVoices;
 
-/** A red toy car with two seats. Tiny players can drive it and use its glove compartment, everyone else just picks it up. */
+/**
+ * A red toy car with two seats. Tiny players can drive it and use its glove compartment. Everyone else just picks it up,
+ * and with someone in it they carry it on their shoulder.
+ */
 public class ToyCar extends Mob {
 	private static final double SCALE = 0.1;
 	private static final float TURNING = 4.5F;
@@ -87,8 +91,22 @@ public class ToyCar extends Mob {
 					rider.stopRiding();
 				}
 			}
+			if (this.getVehicle() instanceof Player carrier) {
+				if (!this.isVehicle()) {
+					this.pickUp(carrier);
+					return;
+				}
+				if (!Carrying.canCarryCar(carrier)) {
+					this.stopRiding();
+				}
+			}
 		}
 		super.tick();
+		if (this.getVehicle() instanceof Player carrier) {
+			this.drive = 0.0F;
+			this.setYRot(carrier.yBodyRot);
+			this.yBodyRot = this.yHeadRot = this.getYRot();
+		}
 		// The first tick there is nothing to compare with.
 		float turned = Float.isNaN(this.lastYaw) ? 0.0F : Mth.wrapDegrees(this.getYRot() - this.lastYaw);
 		for (Entity rider : this.getPassengers()) {
@@ -104,10 +122,30 @@ public class ToyCar extends Mob {
 		return this.getPassengers().size() < SEATS;
 	}
 
+	/** On a shoulder the wheels stand still. */
+	@Override
+	public void calculateEntityAnimation(boolean flying) {
+		if (this.getVehicle() instanceof Player) {
+			this.walkAnimation.setSpeed(0.0F);
+		} else {
+			super.calculateEntityAnimation(flying);
+		}
+	}
+
+	/** The game does not save what rides on a player, and the car would be gone if it crashed. */
+	@Override
+	public boolean shouldBeSaved() {
+		if (this.getVehicle() instanceof Player) {
+			return this.getRemovalReason() == null || this.getRemovalReason().shouldSave();
+		}
+		return super.shouldBeSaved();
+	}
+
 	@Nullable
 	@Override
 	public LivingEntity getControllingPassenger() {
-		return this.getFirstPassenger() instanceof Player player ? player : super.getControllingPassenger();
+		// Nobody drives anywhere on a shoulder.
+		return this.getVehicle() instanceof Player ? null : this.getFirstPassenger() instanceof Player player ? player : super.getControllingPassenger();
 	}
 
 	@Override
@@ -135,17 +173,18 @@ public class ToyCar extends Mob {
 
 	@Override
 	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-		// Nobody pulls the car out from under its driver by picking it up.
-		if (TinySize.isSpeck(player) || !TinySize.isTiny(player) && this.isVehicle()) {
+		if (TinySize.isSpeck(player)) {
 			return InteractionResult.PASS;
+		}
+		// With someone in it the car goes on a shoulder, and nobody pulls it out from under them.
+		if (!TinySize.isTiny(player) && this.isVehicle()) {
+			return Carrying.pickUpCar(player, this, hand) ? InteractionResult.sidedSuccess(this.level().isClientSide) : InteractionResult.PASS;
 		}
 		if (this.level().isClientSide) {
 			return InteractionResult.SUCCESS;
 		}
 		if (!TinySize.isTiny(player)) {
-			player.getInventory().placeItemBackInInventory(this.toItem());
-			this.playSound(SoundEvents.ITEM_PICKUP, 0.3F, 1.2F);
-			this.discard();
+			this.pickUp(player);
 		} else if (player.isSecondaryUseActive()) {
 			this.openGloveCompartment(player);
 		} else if (this.canAddPassenger(player) && !player.isPassenger()) {
@@ -153,6 +192,12 @@ public class ToyCar extends Mob {
 			player.startRiding(this);
 		}
 		return InteractionResult.CONSUME;
+	}
+
+	private void pickUp(Player player) {
+		player.getInventory().placeItemBackInInventory(this.toItem());
+		this.playSound(SoundEvents.ITEM_PICKUP, 0.3F, 1.2F);
+		this.discard();
 	}
 
 	private void openGloveCompartment(Player player) {

@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.interact.Bounces;
 import shrinkbeyond.interact.Carrying;
 import shrinkbeyond.size.TinySize;
@@ -25,7 +26,13 @@ abstract class TinyBodyLivingMixin {
 	@Inject(method = "dismountVehicle", at = @At("HEAD"), cancellable = true)
 	private void shrinkbeyond$climbDown(Entity vehicle, CallbackInfo info) {
 		if ((Object) this instanceof ServerPlayer rider && vehicle instanceof Player carrier) {
-			Carrying.climbDown(rider, carrier);
+			Carrying.climbDown(rider, vehicle, carrier);
+			info.cancel();
+		} else if ((Object) this instanceof ServerPlayer rider && vehicle instanceof ToyCar car && car.getVehicle() instanceof Player carrier) {
+			Carrying.climbDown(rider, vehicle, carrier);
+			info.cancel();
+		} else if ((Object) this instanceof ToyCar car && vehicle instanceof Player carrier && !car.level().isClientSide) {
+			Carrying.setDown(car, carrier);
 			info.cancel();
 		}
 	}

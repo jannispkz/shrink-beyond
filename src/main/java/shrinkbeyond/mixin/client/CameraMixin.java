@@ -68,7 +68,7 @@ abstract class CameraMixin {
 	/** On the shoulder of a giant the arm next to it would fill the whole picture, so the view is from a little above. */
 	@Inject(method = "setup", at = @At("RETURN"))
 	private void shrinkbeyond$lookOverTheShoulder(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo info) {
-		if (!detached && !TravelView.isActive() && entity instanceof Player rider && rider.getVehicle() instanceof Player carrier && GiantSize.isHuge(carrier)) {
+		if (!detached && !TravelView.isActive() && entity instanceof Player rider && Carrying.carrierOf(rider) instanceof Player carrier && GiantSize.isHuge(carrier)) {
 			Vec3 from = this.getPosition();
 			Vec3 to = from.add(Carrying.overTheShoulder(carrier, rider, partialTick));
 			HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, entity));

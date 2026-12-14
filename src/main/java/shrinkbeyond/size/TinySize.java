@@ -264,7 +264,7 @@ public final class TinySize {
 	}
 
 	private static Optional<Vec3> findWayOut(ServerPlayer player, double scale, @Nullable BlockPos gone) {
-		if (player.getVehicle() instanceof Player carrier) {
+		if (Carrying.carrierOf(player) instanceof Player carrier) {
 			return Carrying.besideCarrier(player, carrier).stream().flatMap(feet -> Breakout.find(player, feet, scale, gone).stream()).findFirst();
 		}
 		return Breakout.find(player, player.position(), scale, gone);
@@ -277,7 +277,7 @@ public final class TinySize {
 	/** The room there would be with the block at {@code gone} out of the way. */
 	public static Optional<Vec3> findRoomToGrow(Player player, double scale, @Nullable BlockPos gone) {
 		// Off a friend's shoulder first: room is looked for where they will be standing, not up there.
-		if (player.getVehicle() instanceof Player carrier) {
+		if (Carrying.carrierOf(player) instanceof Player carrier) {
 			return Carrying.besideCarrier(player, carrier).stream().flatMap(feet -> findRoomToGrow(player, feet, scale, gone).stream()).findFirst();
 		}
 		return findRoomToGrow(player, player.position(), scale, gone);
