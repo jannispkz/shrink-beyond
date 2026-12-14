@@ -41,6 +41,8 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerSetSpawnEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.config.Limits;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.interact.Hideouts;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
@@ -83,6 +85,7 @@ public final class Journey {
 		MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent.Post event) -> {
 			giveUpWaiting(event.getServer());
 			for (ServerPlayer player : List.copyOf(event.getServer().getPlayerList().getPlayers())) {
+				Limits.tick(player);
 				Depth depth = Depth.of(player.level());
 				if (depth != null && !isBusy(player)) {
 					tick(player, depth);
@@ -197,9 +200,13 @@ public final class Journey {
 			GiantSize.shrink(player);
 			return;
 		}
+		if (!Limits.canShrink(player)) {
+			player.displayClientMessage(Component.translatable("message.shrinkbeyond.smallest"), true);
+			return;
+		}
 		Depth depth = Depth.of(player.level());
 		if (depth == null && !TinySize.isSpeck(player)) {
-			if (TinySize.isTiny(player)) {
+			if (TinySize.isTiny(player) && !Settings.ofServer().isTooSmall(0.0)) {
 				player.displayClientMessage(hint(Depth.GAP), true);
 			}
 			TinySize.shrink(player);
@@ -248,7 +255,7 @@ public final class Journey {
 	public static void prepare(ServerPlayer player, boolean smaller) {
 		Depth depth = Depth.of(player.level());
 		Depth next = smaller ? depth == null ? Depth.GAP : depth.smaller() : depth == null ? null : depth.bigger();
-		if (isBusy(player) || depth == null && !(smaller && TinySize.isSpeck(player)) || smaller && next == null) {
+		if (isBusy(player) || depth == null && !(smaller && TinySize.isSpeck(player)) || smaller && (next == null || !Limits.canShrink(player))) {
 			return;
 		}
 		CompoundTag saved = player.getPersistentData().getCompound(WAY_BACK).getCompound(name(next));
@@ -329,6 +336,11 @@ public final class Journey {
 		if (lost) {
 			goBackTo(player, null);
 		}
+	}
+
+	/** All the way back up to where they left the real world. */
+	public static void comeBack(ServerPlayer player) {
+		goBackTo(player, null);
 	}
 
 	/** Back to where the player was before they got smaller. Null is the real world. */

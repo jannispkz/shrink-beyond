@@ -39,6 +39,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.car.ToyCar;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.pixel.PixelGrid;
@@ -131,6 +132,7 @@ public final class Carrying {
 	/** Takes a car with someone in it up on the shoulder. */
 	public static boolean pickUpCar(Player carrier, ToyCar car, InteractionHand hand) {
 		if (hand != InteractionHand.MAIN_HAND || !carrier.getMainHandItem().isEmpty() || !canCarryCar(carrier) || carrier.isVehicle()
+			|| !Settings.of(carrier.level()).pickUpPlayers()
 			|| car.isPassenger() || !car.isVehicle()) {
 			return false;
 		}
@@ -148,7 +150,7 @@ public final class Carrying {
 
 	/** Whether this hand picks them up. Someone who is sneaking stays where they are. */
 	private static boolean canPickUp(Player carrier, Player rider) {
-		return canCarry(carrier, rider) && !carrier.isVehicle() && !rider.isPassenger() && !rider.isShiftKeyDown();
+		return Settings.of(carrier.level()).pickUpPlayers() && canCarry(carrier, rider) && !carrier.isVehicle() && !rider.isPassenger() && !rider.isShiftKeyDown();
 	}
 
 	/** Whether this hand takes them up to the shoulder of a friend. A friend who is sneaking will not have it. */

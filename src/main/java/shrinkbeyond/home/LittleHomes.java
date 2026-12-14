@@ -45,6 +45,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.pixel.PixelBlockEntity;
 import shrinkbeyond.pixel.PixelGrid;
 import shrinkbeyond.pixel.PixelLevel;
@@ -116,6 +117,16 @@ public final class LittleHomes {
 		}
 	}
 
+	/**
+	 * Whether this chunk is one of those that may have a home when only so many out of a hundred do. The dice are its own,
+	 * so the homes there are stay the same ones, however many there should be.
+	 */
+	public static boolean isWanted(long seed, ChunkPos chunk, int percent) {
+		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+		random.setLargeFeatureWithSalt(seed, chunk.x, chunk.z, SALT + 1);
+		return random.nextInt(100) < percent;
+	}
+
 	/** Maybe builds one in a new chunk. The same world always has them in the same places. */
 	private static void settle(ServerLevel level, LevelChunk chunk) {
 		ChunkPos pos = chunk.getPos();
@@ -126,6 +137,9 @@ public final class LittleHomes {
 		boolean inWall = random.nextInt(WALLS) == 0;
 		boolean underBed = random.nextInt(BEDS) == 0;
 		boolean outside = random.nextInt(OUTSIDES) == 0;
+		if (!isWanted(level.getSeed(), pos, Settings.ofServer().littleHomes())) {
+			return;
+		}
 		if (underBed && build(level, random, beds(level, chunk), Kind.BED)
 			|| inWall && build(level, random, walls(level, chunk, false), Kind.WALL)
 			|| outside && build(level, random, walls(level, chunk, true), Kind.OUTSIDE)

@@ -48,7 +48,7 @@ public final class Bursting {
 	/** Whether growing to this size right here means coming up out of the ground. */
 	public static boolean isBuried(Player player, double to) {
 		Level level = player.level();
-		if (!player.mayBuild() || !Crushing.isAllowed(level)) {
+		if (!GiantSize.makesRoom(player)) {
 			return false;
 		}
 		double grown = Math.min(to, GiantSize.HUGE);
@@ -99,7 +99,7 @@ public final class Bursting {
 	 */
 	static boolean canForceOut(Player player, double to) {
 		Level level = player.level();
-		if (!player.mayBuild() || !Crushing.isAllowed(level) || to > GiantSize.HUGE && !SkyBodies.hasSky(level)) {
+		if (!GiantSize.makesRoom(player) || to > GiantSize.HUGE && !SkyBodies.hasSky(level)) {
 			return false;
 		}
 		AABB body = body(player, to);

@@ -54,6 +54,8 @@ import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import org.jetbrains.annotations.Nullable;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.config.Limits;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.interact.Carrying;
 
 /**
@@ -286,7 +288,7 @@ public final class GiantSize {
 	static boolean isBursting(ServerPlayer player) {
 		Change change = CHANGING.get(player.getUUID());
 		// To the very biggest, a house is a crumb between their toes. It stays whole.
-		return change != null ? change.to > change.from : isHuge(player) && !isColossal(player);
+		return change != null ? change.to > change.from && makesRoom(player) : isHuge(player) && !isColossal(player);
 	}
 
 	/** The size the player has, or is on the way to. */
@@ -333,15 +335,26 @@ public final class GiantSize {
 			return buried ? Optional.of(player.position()) : Optional.empty();
 		}
 		Optional<Vec3> room = to > HUGE && !hasOpenSky(player) ? Optional.empty()
-			: findRoom(player, to, Crushing.isAllowed(player.level()) && player.mayBuild());
+			: findRoom(player, to, makesRoom(player));
 		// Without any room they burst out right where they are, through whatever is there.
 		return room.isEmpty() && Bursting.canForceOut(player, to) ? Optional.of(player.position()) : room;
+	}
+
+	/** Whether growing breaks what is in the way. */
+	static boolean makesRoom(Player player) {
+		return player.mayBuild() && Crushing.isAllowed(player.level()) && Settings.of(player.level()).burstOut();
 	}
 
 	/** Whether this spot is too tight for that size, so that it has to be broken open. */
 	private static boolean isTight(Player player, double to) {
 		AABB body = player.getDefaultDimensions(Pose.STANDING).scale((float) Math.min(to, HUGE)).makeBoundingBox(player.position()).deflate(0.01);
-		return to > HUGE && !hasOpenSky(player) || !Crushing.hasRoom(player, body, Crushing.isAllowed(player.level()) && player.mayBuild());
+		return to > HUGE && !hasOpenSky(player) || !Crushing.hasRoom(player, body, makesRoom(player));
+	}
+
+	/** The size above this player's, which is {@link Settings#NO_LIMIT} for the one that does not fit into the world. */
+	public static double sizeAfter(Player player) {
+		double from = player instanceof ServerPlayer server ? target(server) : scaleOf(player);
+		return Orbit.isIn(player.level()) || from >= COLOSSAL * 0.99 ? Settings.NO_LIMIT : nextSize(from);
 	}
 
 	private static double nextSize(double from) {
@@ -354,7 +367,7 @@ public final class GiantSize {
 		if (!SkyBodies.hasSky(level)) {
 			return false;
 		}
-		boolean breaking = Crushing.isAllowed(level) && player.mayBuild();
+		boolean breaking = makesRoom(player);
 		double body = player.getY() + 1.8 * HUGE;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(player.getBlockX(), 0, player.getBlockZ());
 		for (int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) - 1; y > player.getY() + 2.0; y--) {
@@ -369,6 +382,10 @@ public final class GiantSize {
 
 	/** One size bigger, if there is one left. Returns false when there is no room for it. */
 	public static boolean grow(ServerPlayer player) {
+		if (!Limits.canGrow(player)) {
+			tell(player, "biggest");
+			return false;
+		}
 		if (target(player) >= COLOSSAL * 0.99) {
 			// The next size does not fit into the world any more.
 			Orbit.enter(player);
@@ -503,7 +520,7 @@ public final class GiantSize {
 			GiantTravel.stepClear(player);
 		}
 		// Whatever the last bit of growing ran into goes too.
-		if (change.to > change.from && Stomping.isBreaking(player)) {
+		if (change.to > change.from && makesRoom(player)) {
 			player.refreshDimensions();
 			Crushing.crushAround(player);
 		}

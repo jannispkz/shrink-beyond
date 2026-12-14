@@ -9,6 +9,7 @@ import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import shrinkbeyond.ShrinkBeyond;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.pixel.PixelBlock;
 import shrinkbeyond.pixel.PixelBlockEntity;
 
@@ -43,7 +45,21 @@ public final class Crushing {
 	private Crushing() {
 	}
 
+	/** Whether giants break blocks here. */
 	public static boolean isAllowed(Level level) {
+		return isRuleOn(level) && Settings.of(level).breakBlocks();
+	}
+
+	/** Whether giants hurt someone like this here without aiming at them. */
+	static boolean isHurting(LivingEntity victim) {
+		return isRuleOn(victim.level()) && switch (Settings.of(victim.level()).hurtOthers()) {
+			case EVERYONE -> true;
+			case CREATURES -> !(victim instanceof Player);
+			case NOBODY -> false;
+		};
+	}
+
+	private static boolean isRuleOn(Level level) {
 		return level.isClientSide ? allowedOnClient : level.getGameRules().getBoolean(GiantContent.STOMPING);
 	}
 

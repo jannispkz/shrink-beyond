@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.giant.Protection;
 import shrinkbeyond.interact.Shells;
 import shrinkbeyond.pixel.PixelGrid;
@@ -40,7 +41,7 @@ final class Breakout {
 	 * @param gone a block that is already as good as broken
 	 */
 	static Optional<Vec3> find(ServerPlayer player, Vec3 feet, double scale, @Nullable BlockPos gone) {
-		if (!player.mayBuild()) {
+		if (!player.mayBuild() || !Settings.ofServer().burstOut()) {
 			return Optional.empty();
 		}
 		EntityDimensions size = player.getDefaultDimensions(Pose.STANDING).scale((float) scale);

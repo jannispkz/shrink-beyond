@@ -17,6 +17,7 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import shrinkbeyond.config.Settings;
 import shrinkbeyond.net.Network;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.giant.SkyBodies;
@@ -77,6 +78,7 @@ public final class GiantClient {
 		MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
 			shake = 0.0F;
 			SkyBodies.forgetOnClient();
+			Settings.setOnClient(Settings.DEFAULT);
 			WorldBend.reset();
 		});
 		// A giant is only on the bed until it breaks, too short for the screen with the button to get up.

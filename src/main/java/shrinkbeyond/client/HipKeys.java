@@ -3,9 +3,12 @@ package shrinkbeyond.client;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.client.event.ComputeFovModifierEvent;
 import org.lwjgl.glfw.GLFW;
+import shrinkbeyond.config.Limits;
 import shrinkbeyond.net.Network;
+import shrinkbeyond.size.TinySize;
 
 /** Pressing your hip takes a moment, and the view closes in on it meanwhile. */
 public final class HipKeys {
@@ -34,11 +37,16 @@ public final class HipKeys {
 			Network.sendToServer(new Network.Press(left));
 		} else if (pressed == PRESS_TICKS) {
 			Network.sendToServer(new Network.Hip(left));
-			waiting = left ? LONGEST_WAIT : 0;
+			waiting = left && !isSmallest(client.player) ? LONGEST_WAIT : 0;
 		}
 		waiting--;
 		oldGap = gap;
-		gap = Mth.approach(gap, waiting > 0 || left && pressed > 0 ? 1.0F : 0.0F, 1.0F / PRESS_TICKS);
+		gap = Mth.approach(gap, waiting > 0 || left && pressed > 0 && !isSmallest(client.player) ? 1.0F : 0.0F, 1.0F / PRESS_TICKS);
+	}
+
+	/** Whether this is as small as anyone gets on this server, so nothing is going to open up beneath them. */
+	private static boolean isSmallest(Player player) {
+		return TinySize.isTiny(player) && !Limits.canShrink(player);
 	}
 
 	/** How much wider the gaps between pixels are than usual, because the player is about to fit in there. */
@@ -48,7 +56,7 @@ public final class HipKeys {
 
 	public static void zoom(ComputeFovModifierEvent event) {
 		float strength = Mth.clamp((float) pressed / PRESS_TICKS, 0.0F, 1.0F);
-		if (strength > 0.0F && pressed < PRESS_TICKS * 2) {
+		if (strength > 0.0F && pressed < PRESS_TICKS * 2 && !(LEFT.isDown() && isSmallest(event.getPlayer()))) {
 			event.setNewFovModifier(event.getNewFovModifier() * (1.0F - 0.35F * strength));
 		}
 	}

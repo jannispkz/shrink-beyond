@@ -224,6 +224,11 @@ public final class TinySize {
 		return CHANGING.containsKey(player.getUUID());
 	}
 
+	/** The size above this tiny player's. */
+	public static double sizeAfter(Player player) {
+		return isSpeck(player) ? TINY_SCALE : 1.0;
+	}
+
 	/** How big a player is going to be once they are done changing, as {@link #scaleOf} says it. */
 	public static double scaleAfterChanging(Player player) {
 		Change change = CHANGING.get(player.getUUID());
@@ -235,7 +240,7 @@ public final class TinySize {
 	 * Does nothing and returns false when what is in the way is not theirs to break, or nobody's.
 	 */
 	public static boolean grow(ServerPlayer player) {
-		double scale = isSpeck(player) ? TINY_SCALE : 1.0;
+		double scale = sizeAfter(player);
 		Optional<Vec3> room = findRoomToGrow(player, scale);
 		boolean tight = room.isEmpty();
 		if (tight) {
@@ -259,7 +264,7 @@ public final class TinySize {
 	 * @param gone a block that will be out of the way by then
 	 */
 	public static boolean canGrow(ServerPlayer player, @Nullable BlockPos gone) {
-		double scale = isSpeck(player) ? TINY_SCALE : 1.0;
+		double scale = sizeAfter(player);
 		return findRoomToGrow(player, scale, gone).isPresent() || findWayOut(player, scale, gone).isPresent();
 	}
 

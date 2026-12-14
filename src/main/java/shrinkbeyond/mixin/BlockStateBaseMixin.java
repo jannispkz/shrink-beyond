@@ -3,6 +3,7 @@ package shrinkbeyond.mixin;
 import java.util.List;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
@@ -21,6 +22,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.circuit.Circuits;
+import shrinkbeyond.config.Settings;
+import shrinkbeyond.interact.Openings;
 import shrinkbeyond.interact.Solids;
 import shrinkbeyond.interact.TinyShapes;
 import shrinkbeyond.size.TinySize;
@@ -57,6 +60,11 @@ abstract class BlockStateBaseMixin {
 	)
 	private void shrinkbeyond$fitThroughHoles(BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> info) {
 		if (context instanceof EntityCollisionContext entity && TinySize.fitsInTinyPlaces(entity.getEntity())) {
+			if (entity.getEntity() instanceof Player player && !Settings.of(player.level()).fitThroughGaps() && Openings.isBarrier((BlockState) (Object) this)) {
+				// As closed as it is for everyone else, but no higher than it looks.
+				info.setReturnValue(TinyShapes.normal((BlockState) (Object) this));
+				return;
+			}
 			VoxelShape shape = TinyShapes.of((BlockState) (Object) this, level, pos);
 			if (shape != null) {
 				BlockState state = (BlockState) (Object) this;

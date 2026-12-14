@@ -4,6 +4,7 @@ Changes that players notice, newest first.
 
 ## Unreleased
 
+- **Settings for your server.** Every world now has a file `serverconfig/shrinkbeyond-server.toml`. In it you can do without giants or limit how big and small players get, keep giants from breaking blocks or hurting others, and more. Nothing changes unless you change it, and it counts as soon as you save. The game rules work as before.
 - **Flower pots can be dug into.** Make a way out through the side while you are tiny, piece by piece. The flower stays where it is until there is no soil left. Before, one punch broke the whole pot.
 - A normal flower in a pot is too big to take out or put in while you are tiny, so nobody pulls it out by accident while building next to it.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.

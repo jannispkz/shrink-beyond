@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import shrinkbeyond.config.Limits;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.depth.Journey;
 import shrinkbeyond.giant.GiantSize;
@@ -65,14 +66,23 @@ public final class Mushrooms {
 		}
 	}
 
-	/** A brown mushroom that would not make you grow stays uneaten. Otherwise it would be a meal that never runs out. */
+	/**
+	 * A brown mushroom that would not make you grow stays uneaten. Otherwise it would be a meal that never runs out. So
+	 * does a red one where nobody may be any smaller.
+	 */
 	private static void onStartEating(LivingEntityUseItemEvent.Start event) {
-		if (!(event.getEntity() instanceof Player player) || !TinyItem.grow(event.getItem()).is(Items.BROWN_MUSHROOM)
-			|| Depth.of(player.level()) != null) {
+		if (!(event.getEntity() instanceof Player player) || !isMushroom(event.getItem()) || Depth.of(player.level()) != null) {
+			return;
+		}
+		boolean red = TinyItem.grow(event.getItem()).is(Items.RED_MUSHROOM);
+		if (red && Limits.canShrink(player)) {
 			return;
 		}
 		ServerPlayer server = player instanceof ServerPlayer found ? found : null;
-		if (isWasted(player)) {
+		if (red && server != null) {
+			server.displayClientMessage(Component.translatable("message.shrinkbeyond.smallest"), true);
+		}
+		if (red || isWasted(player)) {
 			event.setCanceled(true);
 			if (server != null) {
 				// Their own game may have started chewing anyway, and would never stop.
@@ -112,6 +122,12 @@ public final class Mushrooms {
 		}
 		if (server != null && (Orbit.isLeaving(server) || Journey.isBusy(server))) {
 			// Already on the way. One more would be wasted.
+			return true;
+		}
+		if (!Limits.canGrow(player)) {
+			if (server != null) {
+				server.displayClientMessage(Component.translatable("message.shrinkbeyond.biggest"), true);
+			}
 			return true;
 		}
 		// Past the last size, and with the biggest one where there is no planet to stand on, there is nothing left to grow into.
