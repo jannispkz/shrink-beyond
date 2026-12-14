@@ -9,6 +9,7 @@ Changes that players notice, newest first.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
 - Normal weapons hit as hard as they should while you are tiny. Before, a normal sword was no better than a fist.
 - Giants no longer leave ore hanging in the air when they punch rock away.
+- Someone on the shoulder of a giant no longer picks up what lies at the giant's feet.
 - Tiny players hear tiny things only from as far away as it is for their size, and no longer from the other end of the house.
 - Digging while you hold the button down takes exactly as long as in normal Minecraft. It was a little faster before.
 

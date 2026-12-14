@@ -35,6 +35,12 @@ abstract class PlayerMixin {
 		return body.inflate(x * scale, y * scale, z * scale);
 	}
 
+	/** On a horse you pick up what lies around its feet. On a friend's shoulder you do not reach down there. */
+	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/AABB;minmax(Lnet/minecraft/world/phys/AABB;)Lnet/minecraft/world/phys/AABB;"))
+	private AABB shrinkbeyond$reachFromTheShoulder(AABB body, AABB mount) {
+		return ((Player) (Object) this).getRootVehicle() instanceof Player ? body : body.minmax(mount);
+	}
+
 	/** The view bobs less the slower you walk, and tiny players are always slow. */
 	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;horizontalDistance()D"))
 	private double shrinkbeyond$bobLikeNormal(Vec3 movement) {
