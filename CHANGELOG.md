@@ -7,6 +7,7 @@ Changes that players notice, newest first.
 - **Flower pots can be dug into.** Make a way out through the side while you are tiny, piece by piece. The flower stays where it is until there is no soil left. Before, one punch broke the whole pot.
 - A normal flower in a pot is too big to take out or put in while you are tiny, so nobody pulls it out by accident while building next to it.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
+- Normal weapons hit as hard as they should while you are tiny. Before, a normal sword was no better than a fist.
 - Giants no longer leave ore hanging in the air when they punch rock away.
 - Tiny players hear tiny things only from as far away as it is for their size, and no longer from the other end of the house.
 - Digging while you hold the button down takes exactly as long as in normal Minecraft. It was a little faster before.

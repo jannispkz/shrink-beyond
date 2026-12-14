@@ -1,13 +1,9 @@
 package shrinkbeyond.mixin;
 
-import net.minecraft.core.Holder;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -18,28 +14,6 @@ import shrinkbeyond.size.TinySize;
 
 @Mixin(Player.class)
 abstract class TinyGearPlayerMixin {
-	/** Whether what they hold is a normal thing, far too big to swing. */
-	@Unique
-	private boolean shrinkbeyond$holdsSomethingTooBig() {
-		Player self = (Player) (Object) this;
-		return TinySize.usesTinyThings(self) && !self.getMainHandItem().isEmpty() && !TinyItem.isTiny(self.getMainHandItem());
-	}
-
-	/** It hits like an empty hand: no sweep, no smash, none of its enchantments. Digging is something else. */
-	@Inject(method = "getWeaponItem", at = @At("RETURN"), cancellable = true)
-	private void shrinkbeyond$tooBigToSwing(CallbackInfoReturnable<ItemStack> info) {
-		if (this.shrinkbeyond$holdsSomethingTooBig() && !TinyItem.isTiny(info.getReturnValue())) {
-			info.setReturnValue(ItemStack.EMPTY);
-		}
-	}
-
-	@Redirect(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getAttributeValue(Lnet/minecraft/core/Holder;)D"))
-	private double shrinkbeyond$hitBareHanded(Player self, Holder<Attribute> attribute) {
-		return attribute.equals(Attributes.ATTACK_DAMAGE) && this.shrinkbeyond$holdsSomethingTooBig()
-			? TinyGear.bareHanded(self)
-			: self.getAttributeValue(attribute);
-	}
-
 	/** Every tiny thing is the same item, so the game would not notice a change of weapon. */
 	@Redirect(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isSameItem(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"))
 	private boolean shrinkbeyond$noticeAnotherWeapon(ItemStack before, ItemStack now) {
