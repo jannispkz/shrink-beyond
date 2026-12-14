@@ -87,8 +87,9 @@ public class BodyTests {
 		rider.setShiftKeyDown(true);
 		rider.rideTick();
 		helper.assertFalse(rider.isPassenger(), "sneaking hops off");
-		helper.assertTrue(Math.abs(height(helper, rider)) < 1.0E-4, "down on the floor, not " + height(helper, rider) + " up");
-		helper.assertTrue(rider.distanceTo(carrier) < 1.0F, "next to the carrier");
+		helper.assertTrue(Math.abs(height(helper, rider) - up) < 1.0E-4, "they should drop from the shoulder, not from " + height(helper, rider) + " up");
+		double aside = rider.position().subtract(carrier.position()).horizontalDistance();
+		helper.assertTrue(aside > 0.45 && aside < 0.7, "past the arm, not " + aside + " from the middle");
 		helper.assertTrue(wasToldAboutRiders(carrier), "the carrier has to hear that they are gone");
 
 		// The game lets go of the key when it takes them off.

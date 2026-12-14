@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
@@ -54,6 +55,8 @@ public final class Carrying {
 	private static final double SIDE = 0.28;
 	private static final double FRONT = 0.1;
 	private static final double HEIGHT = 1.41 / 1.8;
+	/** Just past the arm, where whoever hops off comes down. */
+	private static final double PAST_THE_ARM = 0.55;
 
 	private static final int DRY = 0;
 	private static final int WET = 1;
@@ -198,7 +201,17 @@ public final class Carrying {
 	public static void climbDown(ServerPlayer rider, Player carrier) {
 		// Their game has to know they got off before it hears where to, or it puts them back on the shoulder.
 		rider.connection.send(new ClientboundSetPassengersPacket(carrier));
-		move(rider, besideCarrier(rider, carrier).getFirst());
+		// Who hops off by themselves drops from up there like from anywhere else. Everyone else is set down gently.
+		boolean hopping = rider.isShiftKeyDown() && canCarry(carrier, rider) && !TinySize.isChanging(rider);
+		move(rider, (hopping ? offTheShoulder(rider, carrier) : Optional.<Vec3>empty()).orElseGet(() -> besideCarrier(rider, carrier).getFirst()));
+	}
+
+	/** Where a hop off the shoulder starts: out past the arm, or less far where a wall is in the way. */
+	private static Optional<Vec3> offTheShoulder(Player rider, Player carrier) {
+		Vec3 from = rider.position();
+		Vec3 out = left(carrier).scale((PAST_THE_ARM - SIDE) * carrier.getScale());
+		return Stream.of(1.0, 0.5, 0.0).map(far -> from.add(out.scale(far)))
+			.filter(spot -> fits(rider, spot) && clip(rider, from, spot).getType() == HitResult.Type.MISS).findFirst();
 	}
 
 	/**
@@ -323,24 +336,31 @@ public final class Carrying {
 	/** Where a rider sits. It follows the body and not the head, so the carrier can turn their head to look. */
 	public static Vec3 seat(Player carrier, Entity rider) {
 		Vec3 forward = Vec3.directionFromRotation(0.0F, carrier.yBodyRot);
-		Vec3 left = new Vec3(forward.z, 0.0, -forward.x);
 		// A giant's shoulder is that much further out. The biggest only bump into the world with their middle, and are
 		// far taller than that.
 		double size = carrier.getScale();
 		return carrier.position()
-			.add(left.scale(SIDE * size))
+			.add(left(carrier).scale(SIDE * size))
 			.add(forward.scale(FRONT * size))
 			.add(0.0, GiantSize.height(carrier) * HEIGHT, 0.0)
 			.subtract(rider.getVehicleAttachmentPoint(carrier));
 	}
 
+	private static Vec3 left(Player carrier) {
+		Vec3 forward = Vec3.directionFromRotation(0.0F, carrier.yBodyRot);
+		return new Vec3(forward.z, 0.0, -forward.x);
+	}
+
 	/** Takes a player off whoever carries them, and whoever they carry off them. */
 	private static void letGo(Player player) {
+		// Even with the sneak button down, this is not hopping off.
+		player.setShiftKeyDown(false);
 		if (player.getVehicle() instanceof Player) {
 			player.stopRiding();
 		}
 		for (Entity passenger : List.copyOf(player.getPassengers())) {
 			if (passenger instanceof Player) {
+				passenger.setShiftKeyDown(false);
 				passenger.stopRiding();
 			}
 		}

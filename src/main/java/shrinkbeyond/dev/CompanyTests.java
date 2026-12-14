@@ -216,7 +216,8 @@ public class CompanyTests {
 		small.setShiftKeyDown(true);
 		small.rideTick();
 		helper.assertFalse(small.isPassenger(), "and sneaking hops off");
-		helper.assertTrue(Math.abs(small.getY() - giant.getY()) < 0.1, "down by the feet, not " + (small.getY() - giant.getY()) + " up");
+		helper.assertTrue(small.getY() - giant.getY() > 20.0, "they should drop from the shoulder, not from " + (small.getY() - giant.getY()) + " up");
+		small.setPos(giant.position());
 
 		small.setShiftKeyDown(false);
 		small.interactOn(giant, InteractionHand.MAIN_HAND);
