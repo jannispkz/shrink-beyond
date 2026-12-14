@@ -3,6 +3,7 @@ package shrinkbeyond.play;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -259,6 +261,12 @@ public final class DugBlock extends Item {
 		}
 		if (upper != null) {
 			holes.putIntArray(UPPER, upper.pixels().stream().toArray());
+		}
+		if (state.getBlock() instanceof FlowerPotBlock) {
+			// The plant comes out of it as always.
+			List<ItemStack> drops = new ArrayList<>(usual(state, params));
+			drops.replaceAll(stack -> stack.is(Items.FLOWER_POT) ? stack(level, Blocks.FLOWER_POT.defaultBlockState(), holes, 0.0F) : stack);
+			return drops;
 		}
 		// A cauldron comes out empty. Copper keeps how weathered it is.
 		Block left = state.getBlock() instanceof AbstractCauldronBlock ? Blocks.CAULDRON : state.getBlock();

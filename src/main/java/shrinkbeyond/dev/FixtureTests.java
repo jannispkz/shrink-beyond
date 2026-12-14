@@ -364,4 +364,106 @@ public class FixtureTests {
 		helper.assertTrue(big.containerMenu instanceof CraftingMenu, "still for everyone else");
 		helper.succeed();
 	}
+
+	@GameTest(template = EMPTY)
+	public static void aPotIsHollowRightUpToItsRim(GameTestHelper helper) {
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 10, 8), Items.AIR);
+		for (Block pot : List.of(Blocks.FLOWER_POT, Blocks.POTTED_POPPY)) {
+			helper.setBlock(BLOCK, pot);
+			for (double x : new double[] {6.5, 8, 9.5}) {
+				for (double z : new double[] {6.5, 8, 9.5}) {
+					Testing.move(helper, player, Testing.pixel(BLOCK, x, 4, z));
+					helper.assertTrue(helper.getLevel().noCollision(player), "room on the soil of " + pot + " at " + x + ", " + z);
+				}
+			}
+			Testing.move(helper, player, Testing.pixel(BLOCK, 8, 3.5, 8));
+			helper.assertFalse(helper.getLevel().noCollision(player), "the soil of " + pot + " is solid");
+			Testing.move(helper, player, Testing.pixel(BLOCK, 5.5, 4, 8));
+			helper.assertFalse(helper.getLevel().noCollision(player), "the rim of " + pot + " is solid");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aFlowerInAPotIsTooBigToTake(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.POTTED_POPPY);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 0, 3), Items.AIR);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.POTTED_POPPY), "with an empty hand");
+		Testing.hold(player, Items.FLINT_AND_STEEL, 1);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.POTTED_POPPY), "with a lighter");
+		Testing.hold(player, Items.OBSIDIAN, 2);
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.UP, 5.5, 6, 5.5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.POTTED_POPPY), "with obsidian");
+
+		helper.setBlock(BLOCK, Blocks.FLOWER_POT);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POPPY));
+		Testing.rightClick(player, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.FLOWER_POT), "nor can they put one in");
+
+		ServerPlayer big = Testing.survivor(helper, Vec3.atBottomCenterOf(BLOCK.north()), Items.POPPY);
+		Testing.rightClick(big, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.POTTED_POPPY), "everyone else can");
+		big.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		Testing.rightClick(big, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.FLOWER_POT), "and take it again");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aPotKeepsItsPlantAsLongAsThereIsSoil(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.POTTED_POPPY);
+		ServerPlayer player = Testing.tiny(helper, Testing.pixel(BLOCK, 8, 4, 8), Items.AIR);
+		// The way out of a pot is through its rim.
+		for (int y = 4; y < 6; y++) {
+			PixelActions.dig(player, new PixelRegion(helper.absolutePos(BLOCK), PixelGrid.index(8, y, 5), 1));
+		}
+		helper.assertValueEqual(missing(helper, BLOCK), 2, "pixels missing");
+		helper.assertValueEqual(Testing.tinyCount(player, Items.BRICK), 2, "tiny bricks");
+		Testing.move(helper, player, Testing.pixel(BLOCK, 8.5, 4, 5.5));
+		helper.assertTrue(helper.getLevel().noCollision(player), "room in the gap");
+
+		// Whoever takes the flower leaves the holes alone.
+		ServerPlayer big = Testing.survivor(helper, Vec3.atBottomCenterOf(BLOCK.north()), Items.AIR);
+		Testing.rightClick(big, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.FLOWER_POT), "taken out");
+		helper.assertValueEqual(missing(helper, BLOCK), 2, "pixels missing without a flower");
+		Testing.rightClick(big, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+
+		helper.setBlock(BLOCK, Blocks.POTTED_POPPY);
+		boolean[] one = {false};
+		cut(helper, BLOCK, (x, y, z, material) -> material.is(Blocks.DIRT) && (one[0] || !(one[0] = true)));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.POTTED_POPPY), "one pixel of soil holds it");
+		cut(helper, BLOCK, (x, y, z, material) -> material.is(Blocks.DIRT));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.FLOWER_POT), "no soil, no flower");
+		helper.assertItemEntityPresent(Items.POPPY, BLOCK, 1.0);
+
+		big.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POPPY));
+		Testing.rightClick(big, Testing.hit(helper, BLOCK, Direction.NORTH, 8.5, 0.5, 5));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.FLOWER_POT), "nothing grows without soil");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void aPotWithHolesIsPickedUpWithThem(GameTestHelper helper) {
+		helper.setBlock(BLOCK.below(), Blocks.STONE);
+		helper.setBlock(BLOCK, Blocks.POTTED_POPPY);
+		cut(helper, BLOCK, (x, y, z, material) -> y == 5 && z == 5);
+		List<ItemStack> drops = Block.getDrops(state(helper, BLOCK), helper.getLevel(), helper.absolutePos(BLOCK), null);
+		helper.assertValueEqual(drops.size(), 2, "things");
+		helper.assertTrue(drops.stream().anyMatch(stack -> stack.is(Items.POPPY)), "the flower");
+		ItemStack pot = drops.stream().filter(stack -> stack.is(DugBlock.ITEM.get())).findFirst().orElse(ItemStack.EMPTY);
+		helper.assertFalse(pot.isEmpty(), "the pot with its holes");
+
+		helper.setBlock(BLOCK, Blocks.AIR);
+		ServerPlayer big = Testing.survivor(helper, Vec3.atBottomCenterOf(BLOCK.north()), Items.AIR);
+		big.setItemInHand(InteractionHand.MAIN_HAND, pot);
+		Testing.rightClick(big, Testing.hit(helper, BLOCK.below(), Direction.UP, 8, 16, 8));
+		helper.assertTrue(state(helper, BLOCK).is(Blocks.FLOWER_POT), "put down again");
+		helper.assertValueEqual(missing(helper, BLOCK), 6, "pixels missing");
+		helper.succeed();
+	}
 }

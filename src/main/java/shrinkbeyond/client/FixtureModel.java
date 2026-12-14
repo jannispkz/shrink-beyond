@@ -17,6 +17,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.ChunkRenderTypeSet;
@@ -40,6 +41,7 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 	private static final Set<String> CONTENTS = Set.of(
 		"block/water_still", "block/lava_still", "block/powder_snow", "block/campfire_fire", "block/soul_campfire_fire"
 	);
+	private static final Set<String> POT = Set.of("block/flower_pot", "block/dirt");
 	/** The corners of each side of a cube, in the order the game draws them: down, up, north, south, west, east. */
 	private static final int[][][] CORNERS = {
 		{{0, 0, 1}, {0, 0, 0}, {1, 0, 0}, {1, 0, 1}},
@@ -97,7 +99,7 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 			level, pos.immutable(), leftRest.build(), wholeRest.build(),
 			ShellLight.even(LightTexture.pack(level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.SKY, pos)))
 		);
-		return own.derive().with(CUT, new Cut(whole, left, walls, state.getBlock() instanceof CampfireBlock, dugStick ? stick : null)).build();
+		return own.derive().with(CUT, new Cut(whole, left, walls, state.getBlock() instanceof CampfireBlock || state.getBlock() instanceof FlowerPotBlock, dugStick ? stick : null)).build();
 	}
 
 	@Override
@@ -119,8 +121,9 @@ public class FixtureModel extends BakedModelWrapper<BakedModel> {
 			TextureAtlasSprite stick = null;
 			for (BakedQuad quad : this.originalModel.getQuads(state, side, random, data, type)) {
 				String texture = quad.getSprite().contents().name().getPath();
-				if (CONTENTS.contains(texture)) {
-					// What is in a cauldron has no pixels to lose, and neither has a fire.
+				boolean plant = state != null && state.getBlock() instanceof FlowerPotBlock && !POT.contains(texture);
+				if (CONTENTS.contains(texture) || plant) {
+					// What is in a cauldron or pot has no pixels to lose, and neither has a fire.
 					quads.add(quad);
 				} else if (!texture.equals("block/lever")) {
 					cut(quad, cut, quads);

@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -115,11 +116,11 @@ public final class Holes {
 	}
 
 	/**
-	 * The block holes are kept for: a cauldron stays the same cauldron whatever is in it, and copper the same door or
-	 * trapdoor as it weathers, is scraped or is waxed.
+	 * The block holes are kept for: a cauldron or flower pot stays the same one whatever is in it, and copper the
+	 * same door or trapdoor as it weathers, is scraped or is waxed.
 	 */
 	public static Block kind(Block block) {
-		return block instanceof AbstractCauldronBlock ? Blocks.CAULDRON
+		return block instanceof AbstractCauldronBlock ? Blocks.CAULDRON : block instanceof FlowerPotBlock ? Blocks.FLOWER_POT
 			: WeatheringCopper.getFirst(HoneycombItem.WAX_OFF_BY_BLOCK.get().getOrDefault(block, block));
 	}
 

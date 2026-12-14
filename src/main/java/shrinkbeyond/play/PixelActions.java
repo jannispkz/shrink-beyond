@@ -51,6 +51,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.EnchantingTableBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FletchingTableBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LoomBlock;
@@ -113,16 +114,18 @@ public final class PixelActions {
 
 	public static void register() {
 		MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
-			boolean station = TinySize.isTiny(event.getEntity()) && !event.getEntity().isSpectator()
-				&& isStation(event.getLevel().getBlockState(event.getPos()));
+			boolean tiny = TinySize.isTiny(event.getEntity()) && !event.getEntity().isSpectator();
+			BlockState state = event.getLevel().getBlockState(event.getPos());
 			InteractionResult result = onUseBlock(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
 			if (result != InteractionResult.PASS) {
 				event.setCanceled(true);
 				event.setCancellationResult(result);
-			} else if (station) {
+			} else if (tiny && isTooBigToUse(state) || state.getBlock() instanceof FlowerPotBlock && Fixtures.isDead(event.getLevel(), event.getPos(), state)) {
 				// What is in your hands still does what it does.
 				event.setUseBlock(Event.Result.DENY);
-				refuseStation(event.getEntity(), event.getHand());
+				if (tiny && isStation(state)) {
+					refuseStation(event.getEntity(), event.getHand());
+				}
 			}
 		});
 		MinecraftForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
@@ -151,6 +154,11 @@ public final class PixelActions {
 			|| block instanceof EnchantingTableBlock || block instanceof BrewingStandBlock || block instanceof CartographyTableBlock;
 	}
 
+	/** Stations, and a flower pot: its flower is as tall as a tree to someone tiny, so they cannot take it out or put one in. */
+	private static boolean isTooBigToUse(BlockState state) {
+		return isStation(state) || state.getBlock() instanceof FlowerPotBlock;
+	}
+
 	private static void refuseStation(Player player, InteractionHand hand) {
 		boolean holding = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
 		if (player instanceof ServerPlayer && hand == InteractionHand.MAIN_HAND && !(player.isSecondaryUseActive() && holding)) {
@@ -160,7 +168,7 @@ public final class PixelActions {
 
 	/** Small plants and the like break in one go, even for a tiny player. */
 	public static boolean canKnockOver(Player player, BlockPos pos, BlockState state) {
-		return !TinySize.isSpeck(player) && !Pixels.isMaterial(state) && state.getDestroySpeed(player.level(), pos) == 0.0F;
+		return !TinySize.isSpeck(player) && !Pixels.isMaterial(state) && !Fixtures.is(state) && state.getDestroySpeed(player.level(), pos) == 0.0F;
 	}
 
 	// Digging
@@ -481,7 +489,7 @@ public final class PixelActions {
 		Runnable work = HandTools.work(player, hand, hit);
 		if (work != null) {
 			// What opens or switches does that first, as with the tools below.
-			InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
+			InteractionResult used = useClickedBlock(player, level, hand, hit);
 			if (used.consumesAction()) {
 				return used;
 			}
@@ -493,7 +501,7 @@ public final class PixelActions {
 		}
 		if (Gardening.isTool(player, player.getItemInHand(hand))) {
 			// Whatever opens or switches still does that first, the same as with a normal tool.
-			InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
+			InteractionResult used = useClickedBlock(player, level, hand, hit);
 			if (used.consumesAction()) {
 				return used;
 			}
@@ -510,7 +518,7 @@ public final class PixelActions {
 			return hang(player, hand, spot) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
 		}
 
-		InteractionResult used = isStation(level.getBlockState(hit.getBlockPos())) ? InteractionResult.PASS : useClickedBlock(player, level, hand, hit);
+		InteractionResult used = useClickedBlock(player, level, hand, hit);
 		if (used.consumesAction()) {
 			return used;
 		}
@@ -558,6 +566,9 @@ public final class PixelActions {
 			return InteractionResult.PASS;
 		}
 		BlockState state = level.getBlockState(hit.getBlockPos());
+		if (isTooBigToUse(state)) {
+			return InteractionResult.PASS;
+		}
 		ItemInteractionResult withItem = state.useItemOn(player.getItemInHand(hand), level, player, hand, hit);
 		if (withItem.consumesAction()) {
 			return withItem.result();
