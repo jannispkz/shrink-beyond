@@ -231,6 +231,14 @@ public class SmallThingsTests {
 		helper.succeed();
 	}
 
+	/** With the size of a big one, a car would catch every click of whoever carries it. A player's game makes its own, so right from the start. */
+	@GameTest(structure = EMPTY)
+	public static void aCarIsAsBigAsItLooks(GameTestHelper helper) {
+		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
+		helper.assertTrue(car.getBbWidth() < 0.25F && car.getBoundingBox().getXsize() < 0.25, "a car as wide as " + car.getBoundingBox().getXsize());
+		helper.succeed();
+	}
+
 	/** Also one from before it was saved where everything lies, which starts over from the first place. */
 	@GameTest(structure = EMPTY)
 	public static void aCarKeepsEverythingInItsPlace(GameTestHelper helper) {

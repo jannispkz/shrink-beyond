@@ -72,6 +72,8 @@ public class ToyCar extends Mob {
 
 	public ToyCar(EntityType<? extends ToyCar> type, Level level) {
 		super(type, level);
+		// The game only looks at the scale when it changes, and this one is that small from the start.
+		this.refreshDimensions();
 	}
 
 	public static AttributeSupplier.Builder attributes() {

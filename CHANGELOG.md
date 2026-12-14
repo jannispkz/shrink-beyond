@@ -16,6 +16,7 @@ Changes that players notice, newest first.
 - Giants no longer leave ore hanging in the air when they punch rock away.
 - Someone on the shoulder of a giant no longer picks up what lies at the giant's feet.
 - Tiny players hear tiny things only from as far away as it is for their size, and no longer from the other end of the house.
+- You can click what is next to a toy car again. Before, the car was in the way of everything within a block of it.
 - Shadows fall on little blocks, and no longer through them onto what is below.
 - Digging while you hold the button down takes exactly as long as in normal Minecraft. It was a little faster before.
 
