@@ -328,8 +328,12 @@ public class GiantWorldTests {
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND + 1, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND + 1, MIDDLE + 2))) {
 			helper.setBlock(pos, ceiling);
 		}
-		helper.assertFalse(Journey.hasRoomToGrow(rider), "room under the ceiling");
-		helper.assertFalse(TinySize.grow(rider), "grew under the ceiling");
+		helper.assertTrue(Journey.hasRoomToGrow(rider), "a slab should give way");
+		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(MIDDLE - 2, GROUND + 1, MIDDLE - 2), new BlockPos(MIDDLE + 2, GROUND + 1, MIDDLE + 2))) {
+			helper.setBlock(pos, Blocks.BEDROCK);
+		}
+		helper.assertFalse(Journey.hasRoomToGrow(rider), "room under the bedrock");
+		helper.assertFalse(TinySize.grow(rider), "grew under the bedrock");
 		helper.assertTrue(rider.getVehicle() == carrier && TinySize.isTiny(rider), "still up there and tiny");
 		helper.succeed();
 	}

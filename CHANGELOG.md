@@ -7,6 +7,7 @@ Changes that players notice, newest first.
 - **Flower pots can be dug into.** Make a way out through the side while you are tiny, piece by piece. The flower stays where it is until there is no soil left. Before, one punch broke the whole pot.
 - A normal flower in a pot is too big to take out or put in while you are tiny, so nobody pulls it out by accident while building next to it.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
+- **You can always get bigger.** Where there is no room for your next size, you burst out of whatever is around you, as a giant too. Only what nobody can break, or what is not yours to break, still holds you back.
 - Normal weapons hit as hard as they should while you are tiny. Before, a normal sword was no better than a fist.
 - Giants no longer leave ore hanging in the air when they punch rock away.
 - Someone on the shoulder of a giant no longer picks up what lies at the giant's feet.

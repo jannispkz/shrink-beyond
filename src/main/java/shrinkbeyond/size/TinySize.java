@@ -84,13 +84,14 @@ public final class TinySize {
 
 	private static final Map<UUID, Change> CHANGING = new HashMap<>();
 
-	private record Change(double from, double to, int tick) {
+	/** @param tight whether there is no room for it, and what is in the way breaks */
+	private record Change(double from, double to, int tick, boolean tight) {
 		double scale() {
 			return this.from * Math.pow(this.to / this.from, (double) this.tick / CHANGE_TICKS);
 		}
 
 		Change next() {
-			return new Change(this.from, this.to, this.tick + 1);
+			return new Change(this.from, this.to, this.tick + 1, this.tight);
 		}
 	}
 
@@ -216,7 +217,7 @@ public final class TinySize {
 		if (isTiny(player)) {
 			player.stopRiding();
 		}
-		start(player, scaleOf(player), isTiny(player) ? SPECK_SCALE : TINY_SCALE);
+		start(player, scaleOf(player), isTiny(player) ? SPECK_SCALE : TINY_SCALE, false);
 	}
 
 	public static boolean isChanging(Player player) {
@@ -229,10 +230,17 @@ public final class TinySize {
 		return change == null ? scaleOf(player) : change.to;
 	}
 
-	/** Grows the player back, moving them to the nearest spot they fit. Does nothing and returns false without one. */
+	/**
+	 * Grows the player back, moving them to the nearest spot they fit. Without one they burst out of wherever they are.
+	 * Does nothing and returns false when what is in the way is not theirs to break, or nobody's.
+	 */
 	public static boolean grow(ServerPlayer player) {
 		double scale = isSpeck(player) ? TINY_SCALE : 1.0;
 		Optional<Vec3> room = findRoomToGrow(player, scale);
+		boolean tight = room.isEmpty();
+		if (tight) {
+			room = findWayOut(player, scale, null);
+		}
 		if (room.isEmpty()) {
 			return false;
 		}
@@ -241,8 +249,25 @@ public final class TinySize {
 		// Whatever they sit on would pull them back to its seat, wherever there is room to grow or not.
 		player.stopRiding();
 		player.teleportTo(spot.x, spot.y, spot.z);
-		start(player, scaleOf(player), scale);
+		start(player, scaleOf(player), scale, tight);
 		return true;
+	}
+
+	/**
+	 * Whether {@link #grow} would do something, be it that there is room or that they can burst out.
+	 *
+	 * @param gone a block that will be out of the way by then
+	 */
+	public static boolean canGrow(ServerPlayer player, @Nullable BlockPos gone) {
+		double scale = isSpeck(player) ? TINY_SCALE : 1.0;
+		return findRoomToGrow(player, scale, gone).isPresent() || findWayOut(player, scale, gone).isPresent();
+	}
+
+	private static Optional<Vec3> findWayOut(ServerPlayer player, double scale, @Nullable BlockPos gone) {
+		if (player.getVehicle() instanceof Player carrier) {
+			return Carrying.besideCarrier(player, carrier).stream().flatMap(feet -> Breakout.find(player, feet, scale, gone).stream()).findFirst();
+		}
+		return Breakout.find(player, player.position(), scale, gone);
 	}
 
 	public static Optional<Vec3> findRoomToGrow(Player player, double scale) {
@@ -299,7 +324,7 @@ public final class TinySize {
 	}
 
 	/** Keeps growing from pushing someone through a thin wall or floor. */
-	private static boolean canSee(Player player, Vec3 eye, Vec3 spot, @Nullable BlockPos gone) {
+	static boolean canSee(Player player, Vec3 eye, Vec3 spot, @Nullable BlockPos gone) {
 		Vec3 above = new Vec3(eye.x, spot.y + player.getEyeHeight(), eye.z);
 		Vec3 target = spot.add(0.0, player.getEyeHeight(), 0.0);
 		return isClear(player, eye, above, gone) && isClear(player, above, target, gone);
@@ -316,8 +341,8 @@ public final class TinySize {
 	}
 
 	/** Changes the size step by step. */
-	private static void start(ServerPlayer player, double from, double to) {
-		CHANGING.put(player.getUUID(), new Change(from, to, 0));
+	private static void start(ServerPlayer player, double from, double to, boolean tight) {
+		CHANGING.put(player.getUUID(), new Change(from, to, 0, tight));
 		player.level().playSound(
 			null, player.getX(), player.getY(), player.getZ(),
 			to < from ? SoundEvents.PUFFER_FISH_BLOW_OUT : SoundEvents.PUFFER_FISH_BLOW_UP,
@@ -330,6 +355,9 @@ public final class TinySize {
 	public static void finishChanging(Player player) {
 		Change change = CHANGING.remove(player.getUUID());
 		if (change != null) {
+			if (change.tight && player instanceof ServerPlayer server) {
+				Breakout.open(server, change.to, change.to);
+			}
 			setScale(player, change.to);
 			if (change.to == 1.0 && player instanceof ServerPlayer server) {
 				TinyItem.takeOffArmour(server);
@@ -351,6 +379,9 @@ public final class TinySize {
 			// Someone who grows in mid air was slow until now, so only the rest of the way down counts.
 			if (change.to > change.from) {
 				player.resetFallDistance();
+			}
+			if (change.tight) {
+				Breakout.open(player, change.tick >= CHANGE_TICKS ? change.to : change.scale(), change.to);
 			}
 			if (change.tick >= CHANGE_TICKS) {
 				setScale(player, change.to);

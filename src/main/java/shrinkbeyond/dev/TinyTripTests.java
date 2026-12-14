@@ -228,7 +228,7 @@ public class TinyTripTests {
 		((ChestBlockEntity) helper.getBlockEntity(BLOCK)).setItem(0, new ItemStack(Items.DIAMOND));
 		for (BlockPos around : BlockPos.betweenClosed(BLOCK.offset(-1, 0, -1), BLOCK.offset(1, 2, 1))) {
 			if (!around.equals(BLOCK)) {
-				helper.setBlock(around, Blocks.STONE);
+				helper.setBlock(around, Blocks.BEDROCK);
 			}
 		}
 		ServerPlayer player = small(helper, Testing.pixel(BLOCK, 8, 1, 8));

@@ -239,8 +239,49 @@ public class GiantTests {
 		helper.setBlock(new BlockPos(MIDDLE, GROUND + 8, MIDDLE), Blocks.OAK_LEAVES);
 		helper.assertTrue(GiantSize.roomToGrow(player).isPresent(), "standing in a river under a branch is still outside");
 		helper.setBlock(new BlockPos(MIDDLE, GROUND + 40, MIDDLE), Blocks.STONE);
-		helper.assertTrue(GiantSize.roomToGrow(player).isEmpty(), "rock far overhead is a roof");
-		helper.setBlock(new BlockPos(MIDDLE, GROUND + 40, MIDDLE), Blocks.AIR);
+		for (BlockPos pos : BlockPos.betweenClosed(MIDDLE, GROUND + 41, MIDDLE, MIDDLE, GROUND + 43, MIDDLE)) {
+			helper.setBlock(pos, Blocks.OBSIDIAN);
+		}
+		helper.assertTrue(GiantSize.roomToGrow(player).isPresent(), "they should come up through rock far overhead");
+		finishGrowing(helper, player);
+		helper.assertTrue(GiantSize.isColossal(player), "not the biggest");
+		for (int up = 40; up <= 43; up++) {
+			helper.assertBlockPresent(Blocks.AIR, new BlockPos(MIDDLE, GROUND + up, MIDDLE));
+		}
+		helper.succeed();
+	}
+
+	private static void finishGrowing(GameTestHelper helper, ServerPlayer player) {
+		helper.assertTrue(GiantSize.grow(player), "did not grow");
+		while (GiantSize.isChanging(player)) {
+			GiantSize.advance(player);
+			player.refreshDimensions();
+		}
+	}
+
+	/** Deep in a cave there is no coming up, but nobody has to stay small for that. */
+	@GameTest(template = YARD)
+	public static void growingDeepDownBreaksThroughAnything(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 1.0);
+		for (BlockPos pos : BlockPos.betweenClosed(0, GROUND, 0, 23, GROUND + 16, 23)) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		helper.setBlock(new BlockPos(MIDDLE, GROUND, MIDDLE), Blocks.AIR);
+		helper.setBlock(new BlockPos(MIDDLE, GROUND + 1, MIDDLE), Blocks.AIR);
+		BlockPos hard = new BlockPos(MIDDLE, GROUND + 4, MIDDLE);
+		helper.setBlock(hard, Blocks.OBSIDIAN);
+		finishGrowing(helper, player);
+		helper.assertBlockPresent(Blocks.AIR, hard);
+		helper.assertTrue(Math.abs(GiantSize.scaleOf(player) - GiantSize.BIG) < 0.01, "still " + GiantSize.scaleOf(player));
+		helper.assertTrue(helper.getLevel().noBlockCollision(player, player.getBoundingBox().deflate(0.01)), "stuck in the rock");
+
+		// Nobody breaks bedrock.
+		GiantSize.setScale(player, 1.0);
+		player.refreshDimensions();
+		for (BlockPos pos : BlockPos.betweenClosed(MIDDLE - 3, GROUND + 3, MIDDLE - 3, MIDDLE + 3, GROUND + 3, MIDDLE + 3)) {
+			helper.setBlock(pos, Blocks.BEDROCK);
+		}
+		helper.assertFalse(GiantSize.grow(player), "grew through bedrock");
 		helper.succeed();
 	}
 

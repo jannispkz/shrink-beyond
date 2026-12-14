@@ -209,6 +209,14 @@ public final class PixelActions {
 		}
 	}
 
+	/** Breaks pixels a speck bursts through while growing, as if they had dug them. */
+	public static void breakOut(ServerPlayer player, PixelRegion region) {
+		PixelGrid grid = Shells.diggable(player.level(), region.pos());
+		if (grid != null) {
+			takeOut(player, grid, region);
+		}
+	}
+
 	/** Whether piglins mind this being dug: a piece of a block they guard, or of gold in one. */
 	private static boolean isGuarded(BlockState block, PixelGrid grid, PixelRegion region) {
 		boolean[] guarded = {block.is(BlockTags.GUARDED_BY_PIGLINS)};

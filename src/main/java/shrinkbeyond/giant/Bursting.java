@@ -15,6 +15,7 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
@@ -27,7 +28,8 @@ import shrinkbeyond.pixel.Pixels;
 /**
  * Growing while dug into the ground, or with earth or ice overhead. Instead of being moved to a free spot, they stay
  * where they are and come up through it: it opens around them as they get bigger, wider towards the top so they can walk
- * out, and some of it flies.
+ * out, and some of it flies. Where nothing else would do, like deep in a cave, what is right around them goes as well,
+ * however hard it is.
  */
 public final class Bursting {
 	/** How much wider the hole gets for every block it goes up. */
@@ -36,6 +38,8 @@ public final class Bursting {
 	private static final int OVER_THE_HEAD = 4;
 	private static final float TOO_HARD = 30.0F;
 	private static final int THROWN_AT_ONCE = 8;
+	/** How wide the shaft is that the very biggest push up to the sky, to each side. */
+	private static final int SHAFT = 9;
 	private static final SimplexNoise BUMPS = new SimplexNoise(new LegacyRandomSource(47L));
 
 	private Bursting() {
@@ -48,7 +52,7 @@ public final class Bursting {
 			return false;
 		}
 		double grown = Math.min(to, GiantSize.HUGE);
-		AABB body = player.getDefaultDimensions(Pose.STANDING).scale((float) grown).makeBoundingBox(player.position()).deflate(0.01);
+		AABB body = body(player, to);
 		// With room for the new size anyway, there is nothing to burst.
 		if (Crushing.hasRoom(player, body, true) || !canGiveWay(player, body)) {
 			return false;
@@ -87,6 +91,30 @@ public final class Bursting {
 			}
 		}
 		return sides >= 3;
+	}
+
+	/**
+	 * Whether they can break out right here, through anything but what nobody can break and what is not theirs. The very
+	 * biggest need a sky to come out under.
+	 */
+	static boolean canForceOut(Player player, double to) {
+		Level level = player.level();
+		if (!player.mayBuild() || !Crushing.isAllowed(level) || to > GiantSize.HUGE && !SkyBodies.hasSky(level)) {
+			return false;
+		}
+		AABB body = body(player, to);
+		for (BlockPos pos : BlockPos.betweenClosed(
+			Mth.floor(body.minX), Mth.floor(body.minY), Mth.floor(body.minZ), Mth.floor(body.maxX), Mth.floor(body.maxY), Mth.floor(body.maxZ))) {
+			BlockState state = level.getBlockState(pos);
+			if (!state.getCollisionShape(level, pos).isEmpty() && (state.getDestroySpeed(level, pos) < 0.0F || !Protection.lets(player, pos))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static AABB body(Player player, double scale) {
+		return player.getDefaultDimensions(Pose.STANDING).scale((float) Math.min(scale, GiantSize.HUGE)).makeBoundingBox(player.position()).deflate(0.01);
 	}
 
 	/** Whether everything solid in the box is something a giant gets through. */
@@ -146,6 +174,10 @@ public final class Bursting {
 		int centerX = Mth.floor(middle.x);
 		int centerZ = Mth.floor(middle.z);
 
+		if (scale > GiantSize.HUGE) {
+			breakShaft(giant, floor + height, scale, done);
+		}
+		breakHard(giant, scale);
 		int thrown = 0;
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		// From the top down, so that sand does not fall into what has just been cleared.
@@ -179,6 +211,50 @@ public final class Bursting {
 							Stomping.particles(level, new BlockParticleOption(ParticleTypes.BLOCK, material), Vec3.atCenterOf(pos), 12, 0.8, 0.3);
 						}
 						level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+					}
+				}
+			}
+		}
+	}
+
+	/** What other giants would be stopped by goes too, as far as it is in the way of their body. Nobody loses it. */
+	private static void breakHard(ServerPlayer giant, double scale) {
+		ServerLevel level = giant.serverLevel();
+		AABB body = body(giant, scale);
+		for (BlockPos pos : BlockPos.betweenClosed(
+			Mth.floor(body.minX), Mth.floor(body.minY), Mth.floor(body.minZ), Mth.floor(body.maxX), Mth.floor(body.maxY), Mth.floor(body.maxZ))) {
+			BlockState state = level.getBlockState(pos);
+			if (!state.getCollisionShape(level, pos).isEmpty() && !Crushing.isPassable(state, level, pos) && state.getDestroySpeed(level, pos) >= 0.0F
+				&& !(isEarth(level, pos) && isSoftEnough(level, pos, state)) && Crushing.mayBreak(giant, pos)) {
+				level.destroyBlock(pos, true, giant);
+			}
+		}
+	}
+
+	/**
+	 * The very biggest are far taller than the part of them that bumps into things, so what is above that has to open up
+	 * for their head, all the way to the sky.
+	 */
+	private static void breakShaft(ServerPlayer giant, int from, double scale, boolean done) {
+		ServerLevel level = giant.serverLevel();
+		int head = done ? level.getMaxBuildHeight() : Mth.ceil(giant.getY() + 1.8 * scale) + OVER_THE_HEAD;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int x = -SHAFT; x <= SHAFT; x++) {
+			for (int z = -SHAFT; z <= SHAFT; z++) {
+				if (x * x + z * z > SHAFT * SHAFT) {
+					continue;
+				}
+				pos.set(giant.getBlockX() + x, 0, giant.getBlockZ() + z);
+				int top = Math.min(head, level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) - 1);
+				for (int y = top; y > from; y--) {
+					BlockState state = level.getBlockState(pos.setY(y));
+					if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getDestroySpeed(level, pos) < 0.0F || !Crushing.mayBreak(giant, pos)) {
+						continue;
+					}
+					if (isEarth(level, pos) && isSoftEnough(level, pos, state) && !Pixels.mainMaterial(level, pos, state).is(Tags.Blocks.ORES)) {
+						level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+					} else {
+						level.destroyBlock(pos, true, giant);
 					}
 				}
 			}
