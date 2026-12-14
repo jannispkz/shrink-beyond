@@ -8,6 +8,7 @@ Changes that players notice, newest first.
 - A normal flower in a pot is too big to take out or put in while you are tiny, so nobody pulls it out by accident while building next to it.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
 - Giants no longer leave ore hanging in the air when they punch rock away.
+- Tiny players hear tiny things only from as far away as it is for their size, and no longer from the other end of the house.
 - Digging while you hold the button down takes exactly as long as in normal Minecraft. It was a little faster before.
 
 ## 2.2.0 for 26.4
