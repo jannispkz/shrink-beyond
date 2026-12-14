@@ -58,6 +58,12 @@ public final class Carrying {
 	/** Just past the arm, where whoever hops off comes down. */
 	private static final double PAST_THE_ARM = 0.55;
 
+	/** How many pixels of the player model the shoulder is above the ground. */
+	private static final double SHOULDER_PIXELS = 24.0;
+	/** Where riders look from on a giant, in pixels of the giant: that far above the shoulder, and further out than they sit. */
+	private static final double VIEW_UP = 1.8;
+	private static final double VIEW_OUT = 1.5;
+
 	private static final int DRY = 0;
 	private static final int WET = 1;
 	private static final int HURTS = 2;
@@ -346,8 +352,20 @@ public final class Carrying {
 			.subtract(rider.getVehicleAttachmentPoint(carrier));
 	}
 
+	/** How far the view of a rider has to move to look over the shoulder and the arm of a giant, instead of right into them. */
+	public static Vec3 overTheShoulder(Player carrier, Player rider, float partialTick) {
+		double pixel = HEIGHT * GiantSize.height(carrier) / SHOULDER_PIXELS;
+		double eyes = rider.getEyeHeight() - rider.getVehicleAttachmentPoint(carrier).y;
+		return left(Mth.rotLerp(partialTick, carrier.yBodyRotO, carrier.yBodyRot)).scale(VIEW_OUT * pixel)
+			.add(0.0, Math.max(0.0, VIEW_UP * pixel - eyes), 0.0);
+	}
+
 	private static Vec3 left(Player carrier) {
-		Vec3 forward = Vec3.directionFromRotation(0.0F, carrier.yBodyRot);
+		return left(carrier.yBodyRot);
+	}
+
+	private static Vec3 left(float bodyRotation) {
+		Vec3 forward = Vec3.directionFromRotation(0.0F, bodyRotation);
 		return new Vec3(forward.z, 0.0, -forward.x);
 	}
 

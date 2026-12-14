@@ -9,6 +9,7 @@ Changes that players notice, newest first.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
 - **You can always get bigger.** Where there is no room for your next size, you burst out of whatever is around you, as a giant too. Only what nobody can break, or what is not yours to break, still holds you back.
 - Whoever sneaks off a shoulder falls from up there, instead of standing on the ground at once. While you are tiny that does not hurt, but hopping off a giant at normal size does. A giant can still put you down gently.
+- From the shoulder of a giant you can see where you are going, and no longer only their sleeve.
 - Normal weapons hit as hard as they should while you are tiny. Before, a normal sword was no better than a fist.
 - Giants no longer leave ore hanging in the air when they punch rock away.
 - Someone on the shoulder of a giant no longer picks up what lies at the giant's feet.

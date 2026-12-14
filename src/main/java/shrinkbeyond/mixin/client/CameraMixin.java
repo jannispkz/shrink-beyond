@@ -2,9 +2,12 @@ package shrinkbeyond.mixin.client;
 
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -17,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.client.TravelView;
 import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.interact.Carrying;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinySize;
 
@@ -58,6 +62,17 @@ abstract class CameraMixin {
 		double height = TravelView.cameraHeight();
 		if (height != 0.0) {
 			this.setPosition(this.getPosition().add(0.0, height, 0.0));
+		}
+	}
+
+	/** On the shoulder of a giant the arm next to it would fill the whole picture, so the view is from a little above. */
+	@Inject(method = "setup", at = @At("RETURN"))
+	private void shrinkbeyond$lookOverTheShoulder(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo info) {
+		if (!detached && !TravelView.isActive() && entity instanceof Player rider && rider.getVehicle() instanceof Player carrier && GiantSize.isHuge(carrier)) {
+			Vec3 from = this.getPosition();
+			Vec3 to = from.add(Carrying.overTheShoulder(carrier, rider, partialTick));
+			HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, entity));
+			this.setPosition(hit.getType() == HitResult.Type.MISS ? to : from.lerp(hit.getLocation(), 0.8));
 		}
 	}
 
