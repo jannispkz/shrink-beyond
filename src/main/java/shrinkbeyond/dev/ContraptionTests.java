@@ -724,7 +724,8 @@ public class ContraptionTests {
 		Set<Boolean> seen = new HashSet<>();
 		Runnable ticks = () -> helper.assertTrue(level.getChunkSource().isPositionTicking(home.pack()), "not there yet");
 		Runnable blinks = () -> {
-			seen.add(new PixelLevel(level).pixel(origin.offset(9, 0, 8)).state().getValue(RedstoneLampBlock.LIT));
+			// Not a lamp, which takes so long to go out that it can stay lit beside a clock this fast.
+			seen.add(new PixelLevel(level).pixel(origin.offset(8, 0, 8)).state().getValue(BlockStateProperties.POWERED));
 			helper.assertTrue(seen.size() == 2, "stands still");
 		};
 		level.setChunkForced(home.x(), home.z(), true);
@@ -735,7 +736,6 @@ public class ContraptionTests {
 				// Two observers that look at each other never stop.
 				pixels.set(origin.offset(7, 0, 8), Pixel.built(Blocks.OBSERVER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST)));
 				pixels.set(origin.offset(8, 0, 8), Pixel.built(Blocks.OBSERVER.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.WEST)));
-				pixels.set(origin.offset(9, 0, 8), Pixel.built(Blocks.REDSTONE_LAMP.defaultBlockState()));
 				pixels.updateNeighbours();
 				helper.assertTrue(pixels.write(), "could not build");
 				built[0] = (PixelBlockEntity) level.getBlockEntity(block);
