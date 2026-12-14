@@ -583,6 +583,56 @@ public class PixelTests {
 		helper.succeed();
 	}
 
+	private static void finishGrowing(GameTestHelper helper, ServerPlayer player) {
+		helper.assertTrue(TinySize.grow(player), "did not start to grow");
+		TinySize.finishChanging(player);
+		player.refreshDimensions();
+	}
+
+	@GameTest(structure = EMPTY)
+	public static void growingWithoutRoomBurstsOut(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(1, 1, 1, 3, 4, 3)) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		helper.setBlock(2, 3, 2, Blocks.AIR);
+		ServerPlayer player = tiny(helper, Items.AIR);
+		player.setPos(helper.absoluteVec(new Vec3(2.5, 3.0, 2.5)));
+		finishGrowing(helper, player);
+		helper.assertFalse(TinySize.isTiny(player), "still tiny");
+		helper.assertTrue(helper.getLevel().noCollision(player), "stuck in a wall");
+		int left = 0;
+		for (BlockPos pos : BlockPos.betweenClosed(1, 1, 1, 3, 4, 3)) {
+			left += helper.getBlockState(pos).isAir() ? 0 : 1;
+		}
+		helper.assertValueEqual(left, 34, "blocks left, of which only the one overhead should go");
+		helper.assertItemEntityPresent(Items.COBBLESTONE, new BlockPos(2, 3, 2), 3.0);
+
+		TinySize.setScale(player, TinySize.TINY_SCALE);
+		player.refreshDimensions();
+		helper.setBlock(2, 4, 2, Blocks.BEDROCK);
+		helper.setBlock(2, 2, 2, Blocks.BEDROCK);
+		helper.assertFalse(TinySize.grow(player), "grew through bedrock");
+		helper.succeed();
+	}
+
+	@GameTest(structure = EMPTY)
+	public static void aSpeckBurstsOutOfAPixel(GameTestHelper helper) {
+		for (BlockPos pos : BlockPos.betweenClosed(1, 1, 1, 3, 4, 3)) {
+			helper.setBlock(pos, Blocks.STONE);
+		}
+		ServerPlayer player = tiny(helper, Items.AIR);
+		PixelActions.remove(player, PixelRegion.of(helper.absolutePos(BLOCK).multiply(16).offset(8, 8, 8)));
+		int before = grid(helper).count();
+		TinySize.setScale(player, TinySize.SPECK_SCALE);
+		player.refreshDimensions();
+		player.setPos(Vec3.atLowerCornerOf(helper.absolutePos(BLOCK)).add(8.5 / 16, 8.0 / 16, 8.5 / 16));
+		finishGrowing(helper, player);
+		helper.assertFalse(TinySize.isSpeck(player), "still a speck");
+		helper.assertTrue(helper.getLevel().noCollision(player), "stuck in the stone");
+		helper.assertValueEqual(before - grid(helper).count(), 1, "pixels that had to go");
+		helper.succeed();
+	}
+
 	@GameTest(structure = EMPTY)
 	public static void stairsKeepTheirShape(GameTestHelper helper) {
 		helper.setBlock(BLOCK, Blocks.OAK_STAIRS);

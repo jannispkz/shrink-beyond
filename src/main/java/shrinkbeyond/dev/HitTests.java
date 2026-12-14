@@ -339,14 +339,14 @@ public class HitTests {
 	}
 
 	@GameTest(structure = EMPTY)
-	public static void aNormalSpearIsTooBigForTheTiny(GameTestHelper helper) {
+	public static void aNormalSpearIsTooBigForTheTinyToCharge(GameTestHelper helper) {
 		ServerPlayer player = tiny(helper);
 		Cow target = littleCow(helper, STAND.add(0.0, 0.0, 3.5 / 16));
 		ready(helper, player, STAND, new ItemStack(Items.NETHERITE_SPEAR));
 		lookAt(player, target);
 		jab(player);
 		float lost = target.getMaxHealth() - target.getHealth();
-		helper.assertTrue(Math.abs(lost - 1.0F) < 0.1F, "no better than a fist, not " + lost);
+		helper.assertTrue(lost > 2.0F, "a jab should beat a fist, not " + lost);
 		player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
 		helper.assertFalse(player.isUsingItem(), "lifted for a charge");
 		player.setItemInHand(InteractionHand.MAIN_HAND, tinyThing(Items.NETHERITE_SPEAR));

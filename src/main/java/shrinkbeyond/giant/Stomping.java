@@ -61,7 +61,7 @@ public final class Stomping {
 	/** The very biggest step off hills all the time. A drop this far, times their size, is no step. */
 	private static final double LONG_DROP = 0.5;
 	/** Ores and deep stone go with the rest of the ground. Only things like obsidian stay. */
-	private static final float TOO_HARD_TO_DIG = 30.0F;
+	static final float TOO_HARD_TO_DIG = 30.0F;
 	/** How big a giant the world feels land when one of the very biggest jumps. All of them would leave nothing standing for miles. */
 	private static final double COLOSSAL_STOMP = 40.0;
 	private static final int MOST_THROWN_FROM_CRATERS = 40;

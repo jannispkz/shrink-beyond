@@ -42,6 +42,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestNamespace;
 import shrinkbeyond.ShrinkBeyond;
 import shrinkbeyond.car.ToyCar;
@@ -444,8 +445,6 @@ public class AmongCreaturesTests {
 
 		car.interact(driver, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(driver.getVehicle() == car, "not driving");
-		car.interact(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
-		helper.assertTrue(car.isAlive() && driver.getVehicle() == car, "picked up from under the driver");
 		car.hurt(helper.getLevel().damageSources().playerAttack(friend), 1.0F);
 		helper.assertTrue(car.isAlive() && driver.getVehicle() == car, "hit out from under the driver");
 		TinySize.setScale(driver, TinySize.SPECK_SCALE);
@@ -457,6 +456,84 @@ public class AmongCreaturesTests {
 		car.interact(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
 		helper.assertTrue(car.isRemoved(), "an empty car should be picked up");
 		helper.assertFalse(driver.containerMenu.stillValid(driver), "still open without a car");
+		helper.succeed();
+	}
+
+	private static ToyCar car(GameTestHelper helper, Vec3 at) {
+		ToyCar car = ToyCars.TYPE.get().create(helper.getLevel(), EntitySpawnReason.COMMAND);
+		car.setPos(helper.absoluteVec(at));
+		helper.getLevel().addFreshEntity(car);
+		return car;
+	}
+
+	@GameTest(structure = EMPTY)
+	public static void twoFitInTheToyCar(GameTestHelper helper) {
+		floor(helper);
+		ToyCar car = car(helper, new Vec3(2.5, 2.0, 2.5));
+		ServerPlayer driver = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		ServerPlayer friend = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		ServerPlayer third = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		for (ServerPlayer player : List.of(driver, friend, third)) {
+			car.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		}
+		helper.assertTrue(driver.getVehicle() == car && friend.getVehicle() == car, "two should fit in");
+		helper.assertFalse(third.isPassenger(), "and no more than that");
+		helper.assertTrue(car.getControllingPassenger() == driver, "the first one drives");
+		car.positionRider(driver);
+		car.positionRider(friend);
+		helper.assertTrue(driver.position().distanceTo(friend.position()) > 0.06, "they sit in each other");
+		driver.stopRiding();
+		helper.assertTrue(car.getControllingPassenger() == friend, "then the other one can drive");
+		helper.succeed();
+	}
+
+	@GameTest(structure = EMPTY)
+	public static void theToyCarIsCarriedWithWhoeverIsInIt(GameTestHelper helper) {
+		floor(helper);
+		ToyCar car = car(helper, new Vec3(2.5, 2.0, 2.5));
+		ServerPlayer driver = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		ServerPlayer friend = Testing.tiny(helper, new Vec3(2.5, 2.0, 2.4), Items.AIR);
+		ServerPlayer carrier = Testing.survivor(helper, new Vec3(2.5, 2.0, 1.5), Items.AIR);
+		car.interact(driver, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		car.interact(friend, InteractionHand.MAIN_HAND, Vec3.ZERO);
+
+		// Aiming at somebody in it does the same as aiming at the car.
+		carrier.interactOn(driver, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		helper.assertTrue(car.getVehicle() == carrier && driver.getVehicle() == car && friend.getVehicle() == car, "all of them should be up there");
+		helper.assertTrue(car.getControllingPassenger() == null, "nobody drives on a shoulder");
+		helper.assertTrue(car.shouldBeSaved(), "gone after a crash");
+		carrier.positionRider(car);
+		car.positionRider(driver);
+		double up = driver.getY() - carrier.getY();
+		helper.assertTrue(up > 1.35 && up < 1.6, up + " up");
+
+		// Back on the ground, where they were told to go.
+		BlockPos ground = new BlockPos(3, 1, 3);
+		carrier.setShiftKeyDown(true);
+		Testing.rightClick(carrier, Testing.hit(helper, ground, Direction.UP, 8, 16, 8));
+		helper.assertFalse(car.isPassenger(), "still carried");
+		helper.assertTrue(driver.getVehicle() == car && friend.getVehicle() == car, "fell out on the way");
+		helper.assertTrue(car.position().distanceTo(helper.absoluteVec(new Vec3(3.5, 2.0, 3.5))) < 1.0E-3, "set down somewhere else");
+		helper.assertTrue(car.getControllingPassenger() == driver, "the driver can drive again");
+		carrier.setShiftKeyDown(false);
+
+		// Someone who leaves the game must not take the one who carries them along.
+		carrier.interactOn(car, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		helper.assertTrue(car.getVehicle() == carrier, "picked up again");
+		PlayerEvent.PlayerLoggedOutEvent.BUS.post(new PlayerEvent.PlayerLoggedOutEvent(driver));
+		helper.assertTrue(driver.getRootVehicle() == car && car.getY() - carrier.getY() < 0.1, "the car should be on the ground then");
+
+		// And who hops out up there falls, until only an empty car is left to take.
+		carrier.interactOn(car, InteractionHand.MAIN_HAND, Vec3.ZERO);
+		for (ServerPlayer rider : List.of(driver, friend)) {
+			carrier.positionRider(car);
+			car.positionRider(rider);
+			rider.setShiftKeyDown(true);
+			rider.rideTick();
+			helper.assertTrue(!rider.isPassenger() && rider.getY() - carrier.getY() > 1.0, "not falling from the shoulder");
+		}
+		car.tick();
+		helper.assertTrue(car.isRemoved() && carrier.getInventory().hasAnyMatching(stack -> stack.is(ToyCars.ITEM.get())), "the empty car is kept");
 		helper.succeed();
 	}
 }

@@ -4,13 +4,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -33,6 +36,8 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.listener.Priority;
+import org.jetbrains.annotations.Nullable;
+import shrinkbeyond.car.ToyCar;
 import shrinkbeyond.depth.Depth;
 import shrinkbeyond.giant.GiantSize;
 import shrinkbeyond.pixel.PixelGrid;
@@ -42,7 +47,8 @@ import shrinkbeyond.size.TinySize;
 /**
  * Big players can pick tiny ones up and carry them on their shoulder, and tiny ones can hop up there by themselves with
  * an empty hand. The two bigger sizes of giant do the same with players of normal size. The small one rides along like on a horse, so sneaking hops off. The carrier sneaks and uses an empty
- * hand on a block to put them down there, which also is how to shake off someone who was not asked.
+ * hand on a block to put them down there, which also is how to shake off someone who was not asked. A toy car is carried
+ * the same way along with whoever sits in it.
  */
 public final class Carrying {
 	/**
@@ -51,7 +57,17 @@ public final class Carrying {
 	 */
 	private static final double SIDE = 0.28;
 	private static final double FRONT = 0.1;
+	/** A car is wider than somebody sitting, and has to stay clear of the head. */
+	private static final double CAR_SIDE = 0.34;
 	private static final double HEIGHT = 1.41 / 1.8;
+	/** Just past the arm, where whoever hops off comes down. */
+	private static final double PAST_THE_ARM = 0.55;
+
+	/** How many pixels of the player model the shoulder is above the ground. */
+	private static final double SHOULDER_PIXELS = 24.0;
+	/** Where riders look from on a giant, in pixels of the giant: that far above the shoulder, and further out than they sit. */
+	private static final double VIEW_UP = 1.8;
+	private static final double VIEW_OUT = 1.5;
 
 	private static final int DRY = 0;
 	private static final int WET = 1;
@@ -72,14 +88,15 @@ public final class Carrying {
 		});
 		// A fall is passed on to passengers, and what is a small hop for the carrier would kill someone tiny.
 		LivingFallEvent.BUS.addListener(Priority.HIGH, event -> {
-			if (event.getEntity() instanceof Player && event.getEntity().getVehicle() instanceof Player) {
+			if (event.getEntity() instanceof Player player && carrierOf(player) != null) {
 				return true;
 			}
 			return false;
 		});
-		// The shoulder of the very biggest sticks out past the part of them that bumps into things.
+		// A car on a shoulder, and the shoulder of the very biggest, stick out past the part of them that bumps into things.
 		LivingAttackEvent.BUS.addListener(event -> {
-			if (event.getSource().is(DamageTypes.IN_WALL) && event.getEntity().getVehicle() instanceof Player carrier && GiantSize.isColossal(carrier)) {
+			if (event.getSource().is(DamageTypes.IN_WALL) && event.getEntity() instanceof Player rider && carrierOf(rider) instanceof Player carrier
+				&& (GiantSize.isColossal(carrier) || rider.getVehicle() != carrier)) {
 				return true;
 			}
 			return false;
@@ -96,10 +113,33 @@ public final class Carrying {
 	}
 
 	public static boolean canCarry(Player carrier, Player rider) {
-		return carrier != rider
-			&& carrier.isAlive() && !carrier.isSpectator() && !carrier.isSleeping() && !TinySize.isTiny(carrier)
-			&& rider.isAlive() && !rider.isSpectator() && isSmallNextTo(rider, carrier) && !TinySize.isSpeck(rider)
-			&& Depth.of(carrier.level()) == null;
+		return carrier != rider && canCarryCar(carrier)
+			&& rider.isAlive() && !rider.isSpectator() && isSmallNextTo(rider, carrier) && !TinySize.isSpeck(rider);
+	}
+
+	/** Whether this one is big enough for a toy car with someone in it, and up for it. */
+	public static boolean canCarryCar(Player carrier) {
+		return carrier.isAlive() && !carrier.isSpectator() && !carrier.isSleeping() && !TinySize.isTiny(carrier) && Depth.of(carrier.level()) == null;
+	}
+
+	/** Whose shoulder this player is on, be it that they sit on it or in a car that stands there. */
+	@Nullable
+	public static Player carrierOf(Player rider) {
+		Entity vehicle = rider.getVehicle() instanceof ToyCar car ? car.getVehicle() : rider.getVehicle();
+		return vehicle instanceof Player carrier ? carrier : null;
+	}
+
+	/** Takes a car with someone in it up on the shoulder. */
+	public static boolean pickUpCar(Player carrier, ToyCar car, InteractionHand hand) {
+		if (hand != InteractionHand.MAIN_HAND || !carrier.getMainHandItem().isEmpty() || !canCarryCar(carrier) || carrier.isVehicle()
+			|| car.isPassenger() || !car.isVehicle()) {
+			return false;
+		}
+		if (!carrier.level().isClientSide()) {
+			car.startRiding(carrier, true, true);
+			carrier.level().playSound(null, carrier, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.5F, 1.2F);
+		}
+		return true;
 	}
 
 	/** Anyone tiny, and to a giant as tall as a house anyone of normal size. */
@@ -134,6 +174,14 @@ public final class Carrying {
 		if (player.isSpectator() || !(event.getTarget() instanceof Player target)) {
 			return false;
 		}
+		// Whoever aims at a car with people in it usually hits one of them.
+		if (target.getVehicle() instanceof ToyCar car && !TinySize.isTiny(player)) {
+			if (pickUpCar(player, car, event.getHand())) {
+				event.setCancellationResult(InteractionResult.SUCCESS);
+				return true;
+			}
+			return false;
+		}
 		if (!isSmallNextTo(target, player)) {
 			if (event.getHand() == InteractionHand.MAIN_HAND && player.getMainHandItem().isEmpty() && canHopOn(player, target)) {
 				if (player instanceof ServerPlayer rider) {
@@ -163,18 +211,18 @@ public final class Carrying {
 	private static boolean onUseBlock(PlayerInteractEvent.RightClickBlock event) {
 		Player player = event.getEntity();
 		if (event.getHand() != InteractionHand.MAIN_HAND || !player.isSecondaryUseActive() || !player.getMainHandItem().isEmpty()
-			|| !(player.getFirstPassenger() instanceof Player rider)) {
+			|| !(player.getFirstPassenger() instanceof Player || player.getFirstPassenger() instanceof ToyCar)) {
 			return false;
 		}
-		if (rider instanceof ServerPlayer serverRider) {
-			putDown(serverRider, player, event.getHitVec());
+		if (!player.level().isClientSide()) {
+			putDown(player.getFirstPassenger(), player, event.getHitVec());
 		}
 		event.setCancellationResult(InteractionResult.SUCCESS);
 		return true;
 	}
 
 	/** Sets a rider down on the spot that was clicked, or on the floor under it. Without one they stay where they are. */
-	private static void putDown(ServerPlayer rider, Player carrier, BlockHitResult hit) {
+	private static void putDown(Entity rider, Player carrier, BlockHitResult hit) {
 		Vec3 spot = hit.getLocation();
 		if (hit.getDirection() != Direction.UP) {
 			spot = spot.add(Vec3.atLowerCornerOf(hit.getDirection().getUnitVec3i()).scale(rider.getBbWidth()));
@@ -188,17 +236,54 @@ public final class Carrying {
 			}
 			spot = floor.getLocation();
 		}
-		if (fits(rider, spot) && danger(rider, spot) < HURTS) {
+		Player passenger = rider instanceof Player player ? player : rider.getFirstPassenger() instanceof Player player ? player : null;
+		if (fits(rider, spot) && (passenger == null || danger(passenger, spot) < HURTS)) {
 			rider.stopRiding();
-			move(rider, spot);
+			if (rider instanceof ToyCar car) {
+				move(car, carrier, spot);
+			} else if (rider instanceof ServerPlayer player) {
+				move(player, spot);
+			}
+		}
+	}
+
+	/** The same for a car as {@link #climbDown} for a player: it ends up at the carrier's feet, with everyone in it. */
+	public static void setDown(ToyCar car, Player carrier) {
+		move(car, carrier, car.getFirstPassenger() instanceof Player passenger
+			? besideCarrier(passenger, carrier).stream().filter(spot -> fits(car, spot)).findFirst().orElseGet(carrier::position) : carrier.position());
+	}
+
+	private static void move(ToyCar car, Player carrier, Vec3 spot) {
+		car.snapTo(spot.x, spot.y, spot.z, car.getYRot(), car.getXRot());
+		car.setDeltaMovement(Vec3.ZERO);
+		car.resetFallDistance();
+		for (Entity passenger : car.getPassengers()) {
+			car.positionRider(passenger);
+			if (passenger instanceof ServerPlayer player) {
+				// The game of whoever drives moves the car, and has to hear where it stands now.
+				player.connection.send(new ClientboundSetPassengersPacket(carrier));
+				if (car.getControllingPassenger() == player) {
+					player.connection.send(ClientboundMoveVehiclePacket.fromEntity(car));
+				}
+			}
 		}
 	}
 
 	/** Called instead of the normal way of getting off, which would drop a rider from the top of the carrier's head. */
-	public static void climbDown(ServerPlayer rider, Player carrier) {
+	public static void climbDown(ServerPlayer rider, Entity vehicle, Player carrier) {
 		// Their game has to know they got off before it hears where to, or it puts them back on the shoulder.
-		rider.connection.send(new ClientboundSetPassengersPacket(carrier));
-		move(rider, besideCarrier(rider, carrier).getFirst());
+		rider.connection.send(new ClientboundSetPassengersPacket(vehicle));
+		// Who hops off by themselves drops from up there like from anywhere else. Everyone else is set down gently.
+		boolean hopping = rider.isShiftKeyDown() && canCarry(carrier, rider) && !TinySize.isChanging(rider);
+		move(rider, (hopping ? offTheShoulder(rider, carrier) : Optional.<Vec3>empty()).orElseGet(() -> besideCarrier(rider, carrier).getFirst()));
+	}
+
+	/** Where a hop off the shoulder starts: out past the arm, or less far where a wall is in the way. */
+	private static Optional<Vec3> offTheShoulder(Player rider, Player carrier) {
+		Vec3 from = rider.position();
+		Vec3 out = left(carrier).scale((PAST_THE_ARM - SIDE) * carrier.getScale());
+		return Stream.of(1.0, 0.5, 0.0).map(far -> from.add(out.scale(far)))
+			.filter(spot -> fits(rider, spot) && clip(rider, from, spot).getType() == HitResult.Type.MISS).findFirst();
 	}
 
 	/**
@@ -307,11 +392,11 @@ public final class Carrying {
 		return worst;
 	}
 
-	private static BlockHitResult clip(Player player, Vec3 from, Vec3 to) {
+	private static BlockHitResult clip(Entity player, Vec3 from, Vec3 to) {
 		return player.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
 	}
 
-	private static boolean fits(Player player, Vec3 spot) {
+	private static boolean fits(Entity player, Vec3 spot) {
 		return player.level().noCollision(player, player.getDimensions(player.getPose()).makeBoundingBox(spot).deflate(1.0E-6));
 	}
 
@@ -323,24 +408,45 @@ public final class Carrying {
 	/** Where a rider sits. It follows the body and not the head, so the carrier can turn their head to look. */
 	public static Vec3 seat(Player carrier, Entity rider) {
 		Vec3 forward = Vec3.directionFromRotation(0.0F, carrier.yBodyRot);
-		Vec3 left = new Vec3(forward.z, 0.0, -forward.x);
 		// A giant's shoulder is that much further out. The biggest only bump into the world with their middle, and are
 		// far taller than that.
 		double size = carrier.getScale();
 		return carrier.position()
-			.add(left.scale(SIDE * size))
+			.add(left(carrier).scale((rider instanceof ToyCar ? CAR_SIDE : SIDE) * size))
 			.add(forward.scale(FRONT * size))
 			.add(0.0, GiantSize.height(carrier) * HEIGHT, 0.0)
 			.subtract(rider.getVehicleAttachmentPoint(carrier));
 	}
 
+	/** How far the view of a rider has to move to look over the shoulder and the arm of a giant, instead of right into them. */
+	public static Vec3 overTheShoulder(Player carrier, Player rider, float partialTick) {
+		double pixel = HEIGHT * GiantSize.height(carrier) / SHOULDER_PIXELS;
+		double eyes = rider.getEyeHeight() - rider.getVehicleAttachmentPoint(carrier).y;
+		return left(Mth.rotLerp(partialTick, carrier.yBodyRotO, carrier.yBodyRot)).scale(VIEW_OUT * pixel)
+			.add(0.0, Math.max(0.0, VIEW_UP * pixel - eyes), 0.0);
+	}
+
+	private static Vec3 left(Player carrier) {
+		return left(carrier.yBodyRot);
+	}
+
+	private static Vec3 left(float bodyRotation) {
+		Vec3 forward = Vec3.directionFromRotation(0.0F, bodyRotation);
+		return new Vec3(forward.z, 0.0, -forward.x);
+	}
+
 	/** Takes a player off whoever carries them, and whoever they carry off them. */
 	private static void letGo(Player player) {
+		// Even with the sneak button down, this is not hopping off.
+		player.setShiftKeyDown(false);
 		if (player.getVehicle() instanceof Player) {
 			player.stopRiding();
+		} else if (carrierOf(player) != null) {
+			player.getVehicle().stopRiding();
 		}
 		for (Entity passenger : List.copyOf(player.getPassengers())) {
-			if (passenger instanceof Player) {
+			if (passenger instanceof Player || passenger instanceof ToyCar) {
+				passenger.setShiftKeyDown(false);
 				passenger.stopRiding();
 			}
 		}

@@ -216,7 +216,7 @@ public final class Journey {
 		}
 	}
 
-	/** Returns false when there is no room to be bigger here. */
+	/** Returns false when there is no room to be bigger here, and no bursting out either. */
 	public static boolean bigger(ServerPlayer player) {
 		// Whoever stands on the planet is as big as it gets.
 		if (isBusy(player) || Orbit.isIn(player.level())) {
@@ -227,7 +227,7 @@ public final class Journey {
 			// Someone tiny inside a container bursts it on the way up, but only if they then have room.
 			BlockPos in = TinySize.isTiny(player) && !TinySize.isSpeck(player) ? Hideouts.burstBy(player) : null;
 			if (in != null) {
-				if (TinySize.findRoomToGrow(player, 1.0, in).isEmpty()) {
+				if (!TinySize.canGrow(player, in)) {
 					return false;
 				}
 				Hideouts.burst(player, in);
@@ -244,7 +244,7 @@ public final class Journey {
 			return true;
 		}
 		BlockPos in = TinySize.isSpeck(player) ? null : Hideouts.burstBy(player);
-		return TinySize.findRoomToGrow(player, TinySize.isSpeck(player) ? TinySize.TINY_SCALE : 1.0, in).isPresent();
+		return TinySize.canGrow(player, in);
 	}
 
 	/** Loads the world the player is about to go to, so that it is there as soon as they need it. */

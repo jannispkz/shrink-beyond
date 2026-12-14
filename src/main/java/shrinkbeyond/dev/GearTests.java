@@ -26,6 +26,7 @@ import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.piglin.PiglinAi;
 import net.minecraft.world.inventory.ContainerInput;
@@ -187,20 +188,28 @@ public class GearTests {
 	}
 
 	@GameTest(structure = EMPTY)
-	public static void normalWeaponsHitLikeAnEmptyHand(GameTestHelper helper) {
+	public static void normalWeaponsHitAsHardAsEver(GameTestHelper helper) {
 		ServerPlayer player = player(helper);
 		float fist = hit(helper, player, ItemStack.EMPTY, false);
 		ItemStack sword = new ItemStack(Items.NETHERITE_SWORD);
 		sword.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 5);
-		Cow beside = helper.spawnWithNoFreeWill(EntityTypes.COW, new Vec3(1.7, 2.0, 3.0));
-		float full = beside.getHealth();
-		helper.assertValueEqual(hit(helper, player, sword.copy(), false), fist, "sword");
-		helper.assertValueEqual(beside.getHealth(), full, "the cow beside it, after a sweep");
-		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 0, "wear on the sword");
-		helper.assertValueEqual(hit(helper, player, new ItemStack(Items.NETHERITE_AXE), false), fist, "axe");
-		float fallingFist = hit(helper, player, ItemStack.EMPTY, true);
-		helper.assertValueEqual(hit(helper, player, new ItemStack(Items.MACE), true), fallingFist, "mace smash");
-		helper.assertTrue(hit(helper, player, TinyItem.shrink(sword), false) < fist, "a tiny sword should still beat a fist");
+		helper.assertTrue(hit(helper, player, sword.copy(), false) < fist, "a sword should beat a fist");
+		helper.assertValueEqual(player.getMainHandItem().getDamageValue(), 1, "wear on the sword");
+		helper.assertTrue(hit(helper, player, new ItemStack(Items.NETHERITE_AXE), false) < fist, "an axe should beat a fist");
+		helper.assertTrue(hit(helper, player, TinyItem.shrink(sword), false) < fist, "and a tiny sword as well");
+
+		// Something their own size gets all of it.
+		Spider spider = helper.spawnWithNoFreeWill(EntityTypes.SPIDER, new Vec3(2.5, 2.0, 2.5));
+		TinySize.setScale(spider, TinySize.TINY_SCALE);
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
+		for (int i = 0; i < 40; i++) {
+			player.doTick();
+		}
+		player.setOnGround(true);
+		player.fallDistance = 0.0F;
+		player.attack(spider);
+		float took = spider.getMaxHealth() - spider.getHealth();
+		helper.assertTrue(took > 6.9F, "a diamond sword took only " + took + " from a tiny spider");
 		helper.succeed();
 	}
 

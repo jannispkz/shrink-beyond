@@ -29,6 +29,11 @@ abstract class PlayerMixin {
 		return body.inflate(x * scale, y * scale, z * scale);
 	}
 
+	/** On a horse you pick up what lies around its feet. On a friend's shoulder you do not reach down there. */
+	@Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/AABB;minmax(Lnet/minecraft/world/phys/AABB;)Lnet/minecraft/world/phys/AABB;"))
+	private AABB shrinkbeyond$reachFromTheShoulder(AABB body, AABB mount) {
+		return ((Player) (Object) this).getRootVehicle() instanceof Player ? body : body.minmax(mount);
+	}
 
 	/**
 	 * Running water takes someone tiny along. The game drops very small speeds, so a pull from standing still has to be

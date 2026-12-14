@@ -119,7 +119,8 @@ public final class PixelMining {
 		if (player.tickCount == lastTick) {
 			return true;
 		}
-		if (player.tickCount != lastTick + 1) {
+		boolean held = player.tickCount == lastTick + 1;
+		if (!held) {
 			digging = null;
 			pause = 0;
 		}
@@ -130,13 +131,17 @@ public final class PixelMining {
 		}
 
 		PixelGrid grid = Shells.diggable(player.level(), region.pos());
-		if (!region.equals(digging)) {
-			digging = region;
-			progress = 0;
-		}
 		needed = PixelActions.digTicks(player, grid, region);
 		player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), false);
 		player.connection.send(ServerboundPunchPacket.INSTANCE);
+		if (!region.equals(digging)) {
+			digging = region;
+			progress = 0;
+			// With the button held down, the game takes a moment to start on the next block. Only a fresh click starts at once.
+			if (held && needed != 1) {
+				return true;
+			}
+		}
 		BlockState material = materialOf(grid, region);
 		if (material != null) {
 			if (progress % 4 == 0) {

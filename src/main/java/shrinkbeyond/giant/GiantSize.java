@@ -331,9 +331,19 @@ public final class GiantSize {
 		double to = nextSize(from);
 		// Whoever has dug themselves in stays there and comes up through the ground, and then the sky is open too.
 		boolean buried = !biggest && Bursting.isBuried(player, to);
-		return biggest || to > HUGE && !buried && !hasOpenSky(player) ? Optional.empty()
-			: buried ? Optional.of(player.position())
+		if (biggest || buried) {
+			return buried ? Optional.of(player.position()) : Optional.empty();
+		}
+		Optional<Vec3> room = to > HUGE && !hasOpenSky(player) ? Optional.empty()
 			: findRoom(player, to, Crushing.isAllowed(player.level()) && player.mayBuild());
+		// Without any room they burst out right where they are, through whatever is there.
+		return room.isEmpty() && Bursting.canForceOut(player, to) ? Optional.of(player.position()) : room;
+	}
+
+	/** Whether this spot is too tight for that size, so that it has to be broken open. */
+	private static boolean isTight(Player player, double to) {
+		AABB body = player.getDefaultDimensions(Pose.STANDING).scale((float) Math.min(to, HUGE)).makeBoundingBox(player.position()).deflate(0.01);
+		return to > HUGE && !hasOpenSky(player) || !Crushing.hasRoom(player, body, Crushing.isAllowed(player.level()) && player.mayBuild());
 	}
 
 	private static double nextSize(double from) {
@@ -380,7 +390,7 @@ public final class GiantSize {
 			player.teleportTo(spot.x, spot.y, spot.z);
 		}
 		Change before = CHANGING.get(player.getUUID());
-		boolean buried = before != null && before.buried || Bursting.isBuried(player, to);
+		boolean buried = before != null && before.buried || Bursting.isBuried(player, to) || isTight(player, to);
 		start(player, scaleOf(player), to, buried);
 		if (buried) {
 			Bursting.begin(player, to);

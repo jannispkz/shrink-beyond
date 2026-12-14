@@ -7,10 +7,12 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -18,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.client.Drawn;
 import shrinkbeyond.client.InnerLight;
+import shrinkbeyond.client.LittleShadow;
 import shrinkbeyond.client.RoomLight;
 import shrinkbeyond.client.ShellLight;
 import shrinkbeyond.giant.GiantLooks;
@@ -34,6 +37,9 @@ import shrinkbeyond.size.TinySize;
 abstract class EntityRendererMixin<T extends Entity, S extends EntityRenderState> {
 	private static final String NAMES = "extractNameTags(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;FDD)V";
 
+	@Shadow
+	protected abstract float getShadowStrength(S state);
+
 	@Inject(method = "extractRenderState", at = @At("HEAD"))
 	private void shrinkbeyond$rememberWho(T entity, S state, float partialTick, CallbackInfo info) {
 		Drawn.remember(state, entity);
@@ -49,6 +55,15 @@ abstract class EntityRendererMixin<T extends Entity, S extends EntityRenderState
 	private void shrinkbeyond$tinyShadow(S state, CallbackInfoReturnable<Float> info) {
 		if (Drawn.of(state) instanceof ItemEntity item && TinyItem.isTiny(item.getItem()) || TinyOrbs.is(Drawn.of(state))) {
 			info.setReturnValue((float) (info.getReturnValue() * TinySize.TINY_SCALE));
+		}
+	}
+
+	/** Where the game starts to look for whole blocks a shadow could fall on. */
+	@Inject(method = "extractShadow", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;floor(D)I", ordinal = 0), cancellable = true)
+	private void shrinkbeyond$fallOnLittleBlocks(S state, Minecraft minecraft, Level level, CallbackInfo info) {
+		float strength = (float) ((1.0 - state.distanceToCameraSq / 256.0) * this.getShadowStrength(state));
+		if (Drawn.of(state) instanceof Entity entity && LittleShadow.cast(state, entity, strength, level)) {
+			info.cancel();
 		}
 	}
 

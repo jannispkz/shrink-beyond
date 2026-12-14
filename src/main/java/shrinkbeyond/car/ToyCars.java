@@ -17,7 +17,7 @@ public final class ToyCars {
 
 	/** As big as a real car to a tiny driver. */
 	public static final RegistryObject<EntityType<ToyCar>> TYPE = TYPES.register("toy_car", () -> EntityType.Builder.of(ToyCar::new, MobCategory.MISC)
-		.sized(2.0F, 1.4F).passengerAttachments(new Vec3(0.0, 0.75, -0.1)).clientTrackingRange(5).updateInterval(1).build(TYPES.key("toy_car")));
+		.sized(2.0F, 1.4F).passengerAttachments(new Vec3(0.0, 0.75, 0.0), new Vec3(0.0, 0.75, -0.8)).clientTrackingRange(5).updateInterval(1).build(TYPES.key("toy_car")));
 	public static final RegistryObject<Item> ITEM = ITEMS.register("toy_car", () -> new ToyCarItem(new Item.Properties().setId(ITEMS.key("toy_car")).stacksTo(1)));
 
 	private ToyCars() {

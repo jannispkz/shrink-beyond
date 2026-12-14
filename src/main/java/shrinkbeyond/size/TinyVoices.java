@@ -28,9 +28,6 @@ public final class TinyVoices {
 	public static final float GIANT_VOLUME = 1.0F / VOLUME;
 	public static final float GIANT_PITCH = 1.0F / PITCH;
 
-	/** How many blocks away someone tiny hears a little thing. That is a long way for them. */
-	private static final double LITTLE_RANGE = 4.0;
-
 	private TinyVoices() {
 	}
 
@@ -68,11 +65,11 @@ public final class TinyVoices {
 		float high = Math.min(2.0F, pitch * PITCH);
 		for (ServerPlayer listener : level.players()) {
 			boolean small = TinySize.usesTinyThings(listener);
-			double range = small ? LITTLE_RANGE * Math.max(1.0F, volume) : sound.getRange(volume * VOLUME);
+			double range = small ? rangeAmongTiny(sound, volume) : sound.getRange(volume * VOLUME);
 			double away = Math.sqrt(listener.distanceToSqr(at));
 			if (listener != except && away < range && (small || reachesBig)) {
 				listener.connection.send(new ClientboundSoundPacket(
-					event.getSound(), source, at.x, at.y, at.z, small ? (float) (volume * (1.0 - away / range)) : volume * VOLUME, small ? pitch : high, seed
+					event.getSound(), source, at.x, at.y, at.z, small ? fading(volume, away, range) : volume * VOLUME, small ? pitch : high, seed
 				));
 			}
 		}
@@ -91,15 +88,31 @@ public final class TinyVoices {
 			boolean small = tiny && listener != maker && !TinySize.isTiny(listener);
 			boolean big = !tiny && listener != maker && GiantSize.scaleOf(listener) < GiantSize.scaleOf(maker) * 0.99;
 			float loud = big ? volume * GIANT_VOLUME : volume;
-			double range = sound.getRange(loud);
-			if (listener == except || listener.distanceToSqr(maker) >= range * range) {
+			// Among themselves, tiny players hear each other as far as their size goes.
+			boolean amongTiny = tiny && !small && listener != maker;
+			double range = amongTiny ? rangeAmongTiny(sound, loud) : sound.getRange(loud);
+			double away = Math.sqrt(listener.distanceToSqr(maker));
+			if (listener == except || away >= range) {
 				continue;
 			}
 			listener.connection.send(new ClientboundSoundPacket(
 				holder, source, maker.getX(), maker.getY(), maker.getZ(),
-				small ? volume * VOLUME : loud,
+				small ? volume * VOLUME : amongTiny ? fading(loud, away, range) : loud,
 				small ? Math.min(2.0F, pitch * PITCH) : big ? Math.max(0.5F, pitch * GIANT_PITCH) : pitch, seed
 			));
 		}
+	}
+
+	/** How many blocks away someone tiny hears something their size: as many steps as it is for anyone of normal size. */
+	private static double rangeAmongTiny(SoundEvent sound, float volume) {
+		return sound.getRange(volume) * TinySize.TINY_SCALE;
+	}
+
+	/**
+	 * The game itself fades every sound over 16 blocks, so over the short way it goes among tiny players that has to be
+	 * done here.
+	 */
+	private static float fading(float volume, double away, double range) {
+		return (float) (Math.min(1.0F, volume) * (1.0 - away / range));
 	}
 }

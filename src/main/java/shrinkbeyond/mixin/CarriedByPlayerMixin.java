@@ -6,6 +6,7 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import shrinkbeyond.car.ToyCar;
 
 @Mixin(Entity.class)
 abstract class CarriedByPlayerMixin {
@@ -15,6 +16,6 @@ abstract class CarriedByPlayerMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityType;canSerialize()Z")
 	)
 	private boolean shrinkbeyond$rideShoulders(EntityType<?> type, Entity ridden) {
-		return type.canSerialize() || ridden instanceof Player && (Object) this instanceof Player;
+		return type.canSerialize() || ridden instanceof Player && ((Object) this instanceof Player || (Object) this instanceof ToyCar);
 	}
 }

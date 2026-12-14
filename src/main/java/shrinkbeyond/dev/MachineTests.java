@@ -166,14 +166,12 @@ public class MachineTests {
 	@GameTest(structure = EMPTY)
 	public static void climbingBackOutOfDips(GameTestHelper helper) {
 		BlockState[] blocks = {
-			Blocks.FLOWER_POT.defaultBlockState(),
-			Blocks.POTTED_POPPY.defaultBlockState(),
 			Blocks.END_PORTAL_FRAME.defaultBlockState(),
 			facing(Blocks.DISPENSER, Direction.UP),
 			facing(Blocks.DROPPER, Direction.UP)
 		};
-		double[] floors = {4, 4, 11, 14, 14};
-		double[] rims = {6, 6, 13, 16, 16};
+		double[] floors = {11, 14, 14};
+		double[] rims = {13, 16, 16};
 		for (int i = 0; i < blocks.length; i++) {
 			helper.setBlock(BLOCK, blocks[i]);
 			for (Direction way : Direction.Plane.HORIZONTAL) {

@@ -2,8 +2,6 @@ package shrinkbeyond.play;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import shrinkbeyond.giant.GiantSize;
@@ -35,11 +33,6 @@ public final class Spears {
 	/** Whether this is a normal spear, which nobody tiny can lift for a charge. */
 	public static boolean isTooBigToCharge(ItemStack stack) {
 		return stack.has(DataComponents.KINETIC_WEAPON) && !TinyItem.isTiny(stack);
-	}
-
-	/** How hard a jab is. Like with any other weapon, one far too big for them is no better than their fist. */
-	public static double jab(Player player) {
-		return TinyGear.holdsSomethingTooBig(player) ? TinyGear.bareHanded(player) : player.getAttributeValue(Attributes.ATTACK_DAMAGE);
 	}
 
 	/**

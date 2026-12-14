@@ -118,7 +118,7 @@ def sheet():
 def paint(pixels, x, y, width, height, colours, seed, alpha=255, grain=8):
     """Fills a part of a sheet with patches of a few colours."""
     blotches = noise(128, 128 // grain, seed) * 0.6 + noise(128, 64, seed + 1) * 0.4
-    part = mix(colours, steps((blotches - blotches.min()) / np.ptp(blotches), 7))[y : y + height, x : x + width]
+    part = np.tile(mix(colours, steps((blotches - blotches.min()) / np.ptp(blotches), 7)), (1, 2, 1))[y : y + height, x : x + width]
     pixels[y : y + height, x : x + width, :3] = part
     pixels[y : y + height, x : x + width, 3] = alpha
 
@@ -163,17 +163,17 @@ def microbes():
 
 def car():
     red = [(168, 24, 22), (196, 34, 30), (214, 50, 42)]
-    body = sheet()
-    for x, y, width, height in [(0, 0, 118, 46), (0, 48, 66, 21), (0, 70, 46, 28), (50, 70, 48, 13)]:
+    body = np.concatenate([sheet(), sheet()], axis=1)
+    for x, y, width, height in [(0, 0, 132, 54), (134, 0, 64, 20), (134, 22, 60, 35), (200, 0, 46, 12)]:
         paint(body, x, y, width, height, red, 90, grain=16)
-    paint(body, 70, 48, 42, 4, [(40, 40, 46), (60, 60, 68)], 91)
-    paint(body, 70, 52, 6, 10, [(40, 40, 46), (60, 60, 68)], 91)
-    paint(body, 80, 52, 12, 6, [(250, 226, 130), (255, 246, 196)], 92)
-    paint(body, 92, 52, 16, 6, [(50, 50, 56), (90, 90, 98)], 93, grain=4)
-    paint(body, 70, 62, 44, 6, [(120, 122, 130), (160, 162, 170)], 94)
-    paint(body, 50, 84, 44, 12, [(70, 44, 26), (92, 60, 36)], 95)
-    paint(body, 0, 100, 28, 16, [(26, 26, 30), (46, 46, 52)], 96)
-    paint(body, 30, 100, 16, 8, [(150, 152, 160), (196, 198, 206)], 97)
+    paint(body, 0, 56, 42, 4, [(40, 40, 46), (60, 60, 68)], 91)
+    paint(body, 0, 60, 6, 10, [(40, 40, 46), (60, 60, 68)], 91)
+    paint(body, 10, 60, 12, 6, [(250, 226, 130), (255, 246, 196)], 92)
+    paint(body, 24, 60, 16, 6, [(50, 50, 56), (90, 90, 98)], 93, grain=4)
+    paint(body, 42, 60, 44, 6, [(120, 122, 130), (160, 162, 170)], 94)
+    paint(body, 0, 72, 44, 12, [(70, 44, 26), (92, 60, 36)], 95)
+    paint(body, 0, 88, 28, 16, [(26, 26, 30), (46, 46, 52)], 96)
+    paint(body, 30, 88, 16, 8, [(150, 152, 160), (196, 198, 206)], 97)
     save("entity/toy_car", body)
 
     picture = [

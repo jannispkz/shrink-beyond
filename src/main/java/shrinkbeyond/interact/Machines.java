@@ -56,10 +56,8 @@ public final class Machines {
 		hives();
 		// Over, under and between the logs.
 		TinyShapes.gaps(state -> state.getBlock() instanceof CampfireBlock, state -> Fixtures.whole(state).collision());
-		// Climb over the rim to sit in the soil. The ledge around the middle is the way back out.
-		TinyShapes.gaps(state -> state.getBlock() instanceof FlowerPotBlock, state -> without(
-			TinyShapes.normal(state), TinyShapes.box(6, 5, 6, 10, 6, 10), TinyShapes.box(7, 4, 7, 9, 6, 9)
-		));
+		// Over the rim and down to the soil, as it is drawn.
+		TinyShapes.gaps(state -> state.getBlock() instanceof FlowerPotBlock, state -> Fixtures.whole(state).collision());
 		// Two pixels deep, with a ledge to get out again.
 		TinyShapes.room(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE), state -> without(
 			TinyShapes.normal(state), TinyShapes.box(5, 12, 5, 11, 13, 11), TinyShapes.box(6, 11, 6, 10, 13, 10)

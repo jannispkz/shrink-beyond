@@ -341,16 +341,18 @@ public class TinyLifeTests {
 		floor(helper);
 		ServerPlayer maker = Testing.tiny(helper, new Vec3(2.5, 2, 2.5), Items.AIR);
 		ServerPlayer big = Testing.survivor(helper, new Vec3(1.5, 2, 1.5), Items.AIR);
-		ServerPlayer small = Testing.tiny(helper, new Vec3(3.5, 2, 3.5), Items.AIR);
-		join(helper, maker, big, small);
+		ServerPlayer small = Testing.tiny(helper, new Vec3(2.7, 2, 2.7), Items.AIR);
+		ServerPlayer far = Testing.tiny(helper, new Vec3(3.5, 2, 3.5), Items.AIR);
+		join(helper, maker, big, small, far);
 		// Newcomers cannot be hurt for the first three seconds.
 		for (int tick = 0; tick < 80; tick++) {
 			maker.tick();
 		}
 
-		forget(big, small);
+		forget(big, small, far);
 		maker.hurt(helper.getLevel().damageSources().generic(), 1.0F);
 		checkVoice(helper, big, small, "hurt");
+		helper.assertTrue(heard(far, "hurt").isEmpty(), "over twenty steps away for them, nobody hears that");
 
 		forget(big, small);
 		ItemStack bread = new ItemStack(Items.BREAD);
@@ -369,7 +371,7 @@ public class TinyLifeTests {
 		forget(big, small, maker);
 		big.playSound(SoundEvents.PLAYER_HURT, 1.0F, 1.0F);
 		helper.assertTrue(heard(small, "hurt").stream().allMatch(packet -> packet.getVolume() == 1.0F && packet.getPitch() == 1.0F), "unchanged");
-		leave(helper, maker, big, small);
+		leave(helper, maker, big, small, far);
 		helper.succeed();
 	}
 
@@ -384,7 +386,7 @@ public class TinyLifeTests {
 		TinyVoices.little(helper.getLevel(), null, chest, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, 0.5F, 0.95F);
 		checkVoice(helper, big, small, "chest.open");
 		ClientboundSoundPacket plain = heard(small, "chest.open").getFirst();
-		helper.assertTrue(plain.getPitch() == 0.95F && plain.getVolume() > 0.45F && plain.getVolume() <= 0.5F, "as ever, not " + plain.getVolume() + " and " + plain.getPitch());
+		helper.assertTrue(plain.getPitch() == 0.95F && plain.getVolume() > 0.3F && plain.getVolume() <= 0.5F, "as ever, not " + plain.getVolume() + " and " + plain.getPitch());
 
 		// It has to survive being sent, too.
 		RegistryFriendlyByteBuf sent = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());

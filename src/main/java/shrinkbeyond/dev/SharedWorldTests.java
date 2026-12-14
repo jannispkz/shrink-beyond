@@ -624,7 +624,7 @@ public class SharedWorldTests {
 		helper.assertTrue(player.isUsingItem(), "should start to eat");
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(4, 4, 4))) {
 			if (!pos.equals(BLOCK)) {
-				helper.setBlock(pos, Blocks.STONE);
+				helper.setBlock(pos, Blocks.BEDROCK);
 			}
 		}
 		for (int i = 0; i < 60; i++) {

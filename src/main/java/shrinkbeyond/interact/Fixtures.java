@@ -23,6 +23,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
@@ -34,6 +35,7 @@ import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DetectorRailBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.LeverBlock;
@@ -53,9 +55,10 @@ import shrinkbeyond.pixel.PixelRegion;
 import shrinkbeyond.play.BigCampfire;
 
 /**
- * Levers, buttons, pressure plates, doors, trapdoors, fence gates, rails, cauldrons and campfires as pixels. Tiny players
+ * Levers, buttons, pressure plates, doors, trapdoors, fence gates, rails, cauldrons, campfires and flower pots as pixels. Tiny players
  * dig into them while they stay what they are and keep working, until the part that does the work is gone. A cauldron
- * lets out whatever is above a hole through it, and a campfire goes out without its embers.
+ * lets out whatever is above a hole through it, a campfire goes out without its embers, and a plant falls out of a pot
+ * without soil.
  *
  * <p>Which pixels are gone is kept for the block turned one standard way and switched off, so that holes move along when
  * a door swings or a lever flips. {@link Holes} keeps them.
@@ -125,7 +128,7 @@ public final class Fixtures {
 		Block block = state.getBlock();
 		return block instanceof LeverBlock || block instanceof ButtonBlock || block instanceof BasePressurePlateBlock || block instanceof DoorBlock
 			|| block instanceof TrapDoorBlock || block instanceof FenceGateBlock || block instanceof BaseRailBlock || block instanceof AbstractCauldronBlock
-			|| block instanceof CampfireBlock;
+			|| block instanceof CampfireBlock || block instanceof FlowerPotBlock;
 	}
 
 	/** What is left of it. */
@@ -189,6 +192,10 @@ public final class Fixtures {
 		dug.or(taken);
 		Holes.set(level, pos, state.getBlock(), dug);
 
+		if (state.getBlock() instanceof FlowerPotBlock) {
+			dropPlant(level, pos, state);
+		}
+
 		Parts parts = parts(state);
 		boolean cutHinge = taken.intersects(parts.hinge) || taken.intersects(parts.otherHinge);
 		boolean empty = pixels(level, pos, state).count() == 0;
@@ -208,6 +215,15 @@ public final class Fixtures {
 			update(level, pos, state);
 		}
 		return gone;
+	}
+
+	/** Without any soil left, a plant falls out of its pot. */
+	private static void dropPlant(ServerLevel level, BlockPos pos, BlockState state) {
+		Block plant = ((FlowerPotBlock) state.getBlock()).getPotted();
+		if (plant != Blocks.AIR && isDead(level, pos, state)) {
+			level.setBlockAndUpdate(pos, Blocks.FLOWER_POT.defaultBlockState());
+			Block.popResource(level, pos, new ItemStack(plant));
+		}
 	}
 
 	/** Puts pixels that were dug out back. */
@@ -358,7 +374,7 @@ public final class Fixtures {
 		}
 	}
 
-	/** Whether the part that does the work is gone: the handle, the knob, most of a plate, or the redstone of a rail. */
+	/** Whether the part that does the work is gone: the handle, the knob, most of a plate, the redstone of a rail, or the soil in a pot. */
 	public static boolean isDead(BlockGetter level, BlockPos pos, BlockState state) {
 		Holes.Dug dug = Holes.at(level, pos, state);
 		if (dug == null) {
@@ -512,6 +528,8 @@ public final class Fixtures {
 			}
 		} else if (block instanceof CampfireBlock) {
 			campfire(block, parts);
+		} else if (block instanceof FlowerPotBlock) {
+			pot(block, parts);
 		} else {
 			panel(state, parts);
 		}
@@ -529,6 +547,20 @@ public final class Fixtures {
 		forBox(5, 0, 0, 11, 1, 16, (x, y, z) -> {
 			parts.looks[PixelGrid.index(x, y, z)] = embers;
 			parts.working.set(PixelGrid.index(x, y, z));
+		});
+	}
+
+	/** Soil with a rim around it. A cactus fills the pot, so there the soil goes all the way up. */
+	private static void pot(Block block, Parts parts) {
+		BlockState clay = Blocks.FLOWER_POT.defaultBlockState();
+		forBox(5, 0, 5, 11, 6, 11, (x, y, z) -> {
+			int index = PixelGrid.index(x, y, z);
+			if (x == 5 || x == 10 || z == 5 || z == 10) {
+				parts.looks[index] = clay;
+			} else if (y < 4 || block == Blocks.POTTED_CACTUS) {
+				parts.looks[index] = Blocks.DIRT.defaultBlockState();
+				parts.working.set(index);
+			}
 		});
 	}
 

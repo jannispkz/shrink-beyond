@@ -360,7 +360,7 @@ public class SurvivalTests {
 	@GameTest(structure = EMPTY)
 	public static void aTinyMushroomWithNoRoomIsHandedBackTiny(GameTestHelper helper) {
 		ServerPlayer player = onStone(helper);
-		helper.setBlock(FLOOR.above(2), Blocks.STONE);
+		helper.setBlock(FLOOR.above(2), Blocks.BEDROCK);
 		Testing.hold(player, Items.BROWN_MUSHROOM, 1);
 		eat(player);
 		var held = player.getInventory().getNonEquipmentItems().stream().filter(stack -> !stack.isEmpty()).toList();

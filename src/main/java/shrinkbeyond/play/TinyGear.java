@@ -6,9 +6,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
@@ -20,8 +17,8 @@ import shrinkbeyond.depth.Depth;
 import shrinkbeyond.size.TinySize;
 
 /**
- * What someone wears or fights with has to be their size. Normal armour, pumpkins and heads come off someone tiny and
- * stay off, a normal weapon is no better than their fist, and a normal shield is too heavy to lift.
+ * What someone wears has to be their size. Normal armour, pumpkins and heads come off someone tiny and stay off, and a
+ * normal shield is too heavy to lift. A normal weapon works like a normal tool does.
  */
 public final class TinyGear {
 	private TinyGear() {
@@ -62,24 +59,6 @@ public final class TinyGear {
 				player.getInventory().placeItemBackInInventory(player.getItemBySlot(slot).copyAndClear(), Prediction.SERVER_ONLY);
 			}
 		}
-	}
-
-	/** Whether what they hold is a normal thing, far too big to swing. */
-	public static boolean holdsSomethingTooBig(Player player) {
-		return TinySize.usesTinyThings(player) && !player.getMainHandItem().isEmpty() && !TinyItem.isTiny(player.getMainHandItem());
-	}
-
-	/** How hard someone hits with nothing in their hand, whatever is in it now. */
-	public static double bareHanded(Player player) {
-		AttributeInstance bare = new AttributeInstance(Attributes.ATTACK_DAMAGE, changed -> {
-		});
-		bare.replaceFrom(player.getAttribute(Attributes.ATTACK_DAMAGE));
-		player.getMainHandItem().forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
-			if (attribute.equals(Attributes.ATTACK_DAMAGE)) {
-				bare.removeModifier(modifier.id());
-			}
-		});
-		return bare.getValue();
 	}
 
 	/** Whether this is the thing, or a tiny one in the hands of someone small enough for it to do them any good. */

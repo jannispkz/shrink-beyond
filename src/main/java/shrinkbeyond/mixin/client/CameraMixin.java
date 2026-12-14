@@ -9,9 +9,12 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,6 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shrinkbeyond.client.NearPlane;
 import shrinkbeyond.client.TravelView;
 import shrinkbeyond.giant.GiantSize;
+import shrinkbeyond.interact.Carrying;
 import shrinkbeyond.pixel.TinyWater;
 import shrinkbeyond.size.TinySize;
 
@@ -46,6 +50,9 @@ abstract class CameraMixin {
 
 	@Shadow
 	private Vec3 position;
+
+	@Shadow
+	private boolean detached;
 
 	@Shadow
 	private float fov;
@@ -77,6 +84,17 @@ abstract class CameraMixin {
 		double height = TravelView.cameraHeight();
 		if (height != 0.0) {
 			this.setPosition(this.position.add(0.0, height, 0.0));
+		}
+	}
+
+	/** On the shoulder of a giant the arm next to it would fill the whole picture, so the view is from a little above. */
+	@Inject(method = "alignWithEntity", at = @At("RETURN"))
+	private void shrinkbeyond$lookOverTheShoulder(float partialTick, CallbackInfo info) {
+		if (!this.detached && !TravelView.isActive() && this.entity instanceof Player rider && Carrying.carrierOf(rider) instanceof Player carrier && GiantSize.isHuge(carrier)) {
+			Vec3 from = this.position;
+			Vec3 to = from.add(Carrying.overTheShoulder(carrier, rider, partialTick));
+			HitResult hit = this.level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, rider));
+			this.setPosition(hit.getType() == HitResult.Type.MISS ? to : from.lerp(hit.getLocation(), 0.8));
 		}
 	}
 

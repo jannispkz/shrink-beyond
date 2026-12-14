@@ -17,6 +17,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -35,6 +36,7 @@ public class FixtureModel extends ChangedModel {
 	);
 	/** The position and the place on the texture, among the numbers of a corner. */
 	private static final int[] PLACED = {0, 1, 2, Quads.U, Quads.V};
+	private static final Set<String> POT = Set.of("block/flower_pot", "block/dirt");
 	/** The corners of each side of a cube, in the order the game draws them: down, up, north, south, west, east. */
 	private static final int[][][] CORNERS = {
 		{{0, 0, 1}, {0, 0, 0}, {1, 0, 0}, {1, 0, 1}},
@@ -51,7 +53,7 @@ public class FixtureModel extends ChangedModel {
 	 * @param crossing whether parts of the model run through each other, with faces that nobody sees until one is gone
 	 * @param stick what is left of a lever handle that was dug into, or null
 	 */
-	private record Cut(PixelGrid whole, PixelGrid left, boolean crossing, @Nullable List<Peg> stick) {
+	private record Cut(PixelGrid whole, PixelGrid left, boolean crossing, boolean pot, @Nullable List<Peg> stick) {
 	}
 
 	/** One pixel of a lever handle, and where its colour is on the texture. */
@@ -88,7 +90,8 @@ public class FixtureModel extends ChangedModel {
 				dugStick = true;
 			}
 		}
-		Cut cut = new Cut(whole, left, state.getBlock() instanceof CampfireBlock, dugStick ? stick : null);
+		boolean pot = state.getBlock() instanceof FlowerPotBlock;
+		Cut cut = new Cut(whole, left, state.getBlock() instanceof CampfireBlock || pot, pot, dugStick ? stick : null);
 		for (BlockStateModelPart part : Models.parts(this.original, level, pos, state, random)) {
 			parts.add(QuadPart.of(part, quads -> cut(quads, cut)));
 		}
@@ -104,8 +107,9 @@ public class FixtureModel extends ChangedModel {
 		BakedQuad.MaterialInfo stick = null;
 		for (BakedQuad quad : all) {
 			String texture = Quads.sprite(quad).contents().name().getPath();
-			if (CONTENTS.contains(texture)) {
-				// What is in a cauldron has no pixels to lose, and neither has a fire.
+			boolean plant = cut.pot() && !POT.contains(texture);
+			if (CONTENTS.contains(texture) || plant) {
+				// What is in a cauldron or pot has no pixels to lose, and neither has a fire.
 				quads.add(quad);
 			} else if (!texture.equals("block/lever")) {
 				// Where parts run through each other, the walls of the holes have a face once it can be seen.

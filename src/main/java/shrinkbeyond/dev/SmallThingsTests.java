@@ -474,7 +474,7 @@ public class SmallThingsTests {
 	@GameTest(structure = EMPTY)
 	public static void aMushroomWithoutRoomIsNoMeal(GameTestHelper helper) {
 		for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(4, 4, 4))) {
-			helper.setBlock(pos, Blocks.STONE);
+			helper.setBlock(pos, Blocks.BEDROCK);
 		}
 		helper.setBlock(BLOCK, Blocks.AIR);
 		ServerPlayer player = player(helper, 8.5, 8.5);
