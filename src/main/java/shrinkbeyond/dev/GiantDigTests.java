@@ -130,6 +130,22 @@ public class GiantDigTests {
 		helper.succeed();
 	}
 
+	/** Or it would be left hanging in the air. */
+	@GameTest(template = YARD)
+	public static void oreComesAlongWithTheRockAroundIt(GameTestHelper helper) {
+		ServerPlayer player = giant(helper, 4.0);
+		BlockPos middle = lump(helper, Blocks.STONE);
+		List<Block> ores = List.of(Blocks.DIAMOND_ORE, Blocks.IRON_ORE, Blocks.REDSTONE_ORE, Blocks.COAL_ORE);
+		for (int i = 0; i < ores.size(); i++) {
+			helper.setBlock(middle.offset(i % 2, i / 2, -3), ores.get(i));
+		}
+		dig(helper, player, middle.offset(0, 0, -3));
+		for (int i = 0; i < ores.size(); i++) {
+			helper.assertBlockPresent(Blocks.AIR, middle.offset(i % 2, i / 2, -3));
+		}
+		helper.succeed();
+	}
+
 	@GameTest(template = YARD)
 	public static void aPunchIsAsBigAsABlockIsToThem(GameTestHelper helper) {
 		BlockPos middle = new BlockPos(0, 100, 0);
@@ -276,7 +292,7 @@ public class GiantDigTests {
 		dig(helper, player, middle);
 		helper.assertBlockPresent(Blocks.CHEST, middle.east());
 		helper.assertValueEqual(((ChestBlockEntity) helper.getBlockEntity(middle.east())).getItem(0).getCount(), 3, "apples");
-		helper.assertBlockPresent(Blocks.DIAMOND_ORE, middle.west());
+		helper.assertBlockPresent(Blocks.AIR, middle.west());
 		helper.assertBlockPresent(Blocks.OBSIDIAN, middle.above());
 		helper.assertTrue(helper.getBlockState(middle.below()).getBlock() instanceof PixelBlock, "the little build is still there");
 		helper.assertTrue(helper.getBlockState(middle.south()).isAir(), "the stone next to them is gone");

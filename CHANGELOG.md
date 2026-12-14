@@ -7,6 +7,7 @@ Changes that players notice, newest first.
 - **Flower pots can be dug into.** Make a way out through the side while you are tiny, piece by piece. The flower stays where it is until there is no soil left. Before, one punch broke the whole pot.
 - A normal flower in a pot is too big to take out or put in while you are tiny, so nobody pulls it out by accident while building next to it.
 - Inside a flower pot you can walk right up to the rim, without a step that nobody can see.
+- Giants no longer leave ore hanging in the air when they punch rock away.
 
 ## 2.2.0 for 26.4
 

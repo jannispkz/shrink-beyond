@@ -334,6 +334,12 @@ public final class GiantHand {
 			return false;
 		}
 		float hardness = state.getBlock() instanceof PixelBlock ? material.getDestroySpeed(level, pos) : state.getDestroySpeed(level, pos);
+		// Ore comes out with the rock around it, whatever they hit it with, as it does when they stomp. Otherwise it would
+		// be left hanging in the air.
+		if (hardest > 0.0F && hardness >= 0.0F && hardness < Stomping.TOO_HARD_TO_DIG && material.is(Tags.Blocks.ORES)
+			&& tool.getItem().canAttackBlock(state, level, pos, player)) {
+			return true;
+		}
 		if (hardness < 0.0F || hardness > hardest || !tool.getItem().canAttackBlock(state, level, pos, player)) {
 			return false;
 		}
